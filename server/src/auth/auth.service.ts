@@ -39,10 +39,11 @@ export class AuthService {
     ip?: string,
     device?: string,
   ) {
-    const key = `pw:${email.toLowerCase()}`;
+    email = email.trim().toLowerCase();
+    const key = `pw:${email}`;
     await this.throttle.assertOpen(key);
     const user = await this.prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
+      where: { email },
     });
     const ok =
       !!user &&
@@ -51,7 +52,7 @@ export class AuthService {
       (await verifySecret(password, user.password));
     if (!ok) {
       await this.throttle.fail(key);
-      throw new UnauthorizedException('이메일 또는 비밀번호가 맞지 않아요.');
+      throw new UnauthorizedException('아이디 또는 비밀번호가 맞지 않아요.');
     }
     await this.throttle.reset(key);
     return this.issue(user, ip, device, 'auth.login');

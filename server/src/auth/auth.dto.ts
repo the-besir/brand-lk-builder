@@ -1,7 +1,8 @@
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsString, MinLength } from 'class-validator';
 
 export class PasswordLoginDto {
-  @IsEmail() email!: string;
+  /** 로그인 아이디. 직원은 이메일, 기본 관리자는 admin */
+  @IsString() @MinLength(1) email!: string;
   @IsString() @MinLength(1) password!: string;
 }
 

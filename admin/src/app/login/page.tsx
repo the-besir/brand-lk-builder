@@ -1,16 +1,47 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { Icon } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 
-/** 콘솔 로그인 화면(왼쪽 소개 + 오른쪽 로그인 카드). 직원은 이메일 + 비밀번호로 들어온다 */
+// 아이디 기억하기: 아이디만 이 브라우저에 남긴다. 비밀번호는 브라우저 비밀번호 저장 기능에 맡긴다
+const SAVED_ID = 'lk_admin_login_id';
+
+function readSavedId() {
+  try {
+    return localStorage.getItem(SAVED_ID) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeSavedId(id: string | null) {
+  try {
+    if (id) localStorage.setItem(SAVED_ID, id);
+    else localStorage.removeItem(SAVED_ID);
+  } catch {
+    // 사생활 보호 모드 등에서는 저장하지 않는다
+  }
+}
+
+/** 콘솔 로그인 화면(왼쪽 소개 + 오른쪽 로그인 카드). 직원은 이메일, 기본 관리자는 admin 으로 들어온다 */
 function LoginForm() {
   const next = useSearchParams().get('next') || '/';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  const [remember, setRemember] = useState(false);
+
+  useEffect(() => {
+    const saved = readSavedId();
+    if (saved) {
+      setEmail(saved);
+      setRemember(true);
+    }
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -18,6 +49,7 @@ function LoginForm() {
     setError('');
     try {
       await api('session/login', { body: { email, password } });
+      writeSavedId(remember ? email.trim() : null);
       window.location.href = next.startsWith('/') ? next : '/';
     } catch (err) {
       setError((err as Error).message);
@@ -55,10 +87,43 @@ function LoginForm() {
           </div>
         </div>
         <div className="col">
-          <label htmlFor="em">이메일</label>
-          <input id="em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <label htmlFor="em">아이디(이메일)</label>
+          <input
+            id="em"
+            type="text"
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
           <label htmlFor="pw">비밀번호</label>
-          <input id="pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <div className="pw-field">
+            <input
+              id="pw"
+              type={showPw ? 'text' : 'password'}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <button
+              type="button"
+              className="pw-toggle"
+              onClick={() => setShowPw((v) => !v)}
+              aria-label={showPw ? '비밀번호 숨기기' : '비밀번호 보기'}
+              aria-pressed={showPw}
+            >
+              <Icon name={showPw ? 'eyeOff' : 'eye'} size={18} />
+            </button>
+          </div>
+          <label className="remember">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            아이디 기억하기
+          </label>
           <button className="btn pri" style={{ width: '100%', marginTop: 8 }} disabled={busy}>
             {busy ? '확인 중…' : '로그인'}
           </button>

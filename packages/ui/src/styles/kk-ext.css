@@ -61,3 +61,41 @@ html[data-theme] .with-top .side {
   border-radius: 8px;
   padding: 3px 6px;
 }
+
+/* 로그인: 비밀번호 보기 버튼, 아이디 기억하기 */
+.pw-field {
+  position: relative;
+}
+.pw-field input {
+  padding-right: 44px;
+}
+.pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+.pw-toggle:hover {
+  color: inherit;
+}
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.remember input {
+  width: auto;
+  margin: 0;
+}
