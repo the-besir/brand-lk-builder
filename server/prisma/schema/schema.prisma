@@ -1,0 +1,10 @@
+// 스키마는 영역별 파일로 나눈다: platform, automation. 업무 영역(interior: 문의·견적·현장 …)은 2단계부터 붙인다.
+// 설계 근거는 명세 "데이터 모델": https://the-besir.info/spec/lk-builder
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

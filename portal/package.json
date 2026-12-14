@@ -1,0 +1,24 @@
+{
+  "name": "portal",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 15000",
+    "build": "next build",
+    "start": "next start --port 15000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@the-besir/ui": "workspace:*",
+    "next": "16.2.2",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@the-besir/config": "workspace:*",
+    "@types/node": "^22.10.7",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.7.3"
+  }
+}

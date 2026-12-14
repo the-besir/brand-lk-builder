@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Build
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Server
+server/generated/
+
+# iOS / Android
+ios/build/
+ios/**/xcuserdata/
+aos/.gradle/
+aos/build/
+aos/app/build/
+aos/local.properties
+*.keystore
+*.aab
+*.apk
+
+# 기존 시트 등 원본 데이터 파일 (개인정보·비밀번호 포함, 레포에 넣지 않는다)
+*.xlsx
+*.xls
+*.csv

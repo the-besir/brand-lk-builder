@@ -1,0 +1,26 @@
+{
+  "name": "brand-lk-builder",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev --filter=server --filter=admin --filter=portal",
+    "dev:server": "turbo run dev --filter=server",
+    "dev:admin": "turbo run dev --filter=admin",
+    "dev:portal": "turbo run dev --filter=portal",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "db:generate": "pnpm --filter server exec prisma generate",
+    "db:migrate": "pnpm --filter server exec prisma migrate dev",
+    "db:validate": "pnpm --filter server exec prisma validate"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2",
+    "turbo": "^2.5.0",
+    "typescript": "^5.7.3"
+  }
+}

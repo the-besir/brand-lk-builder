@@ -1,0 +1,25 @@
+{
+  "name": "@the-besir/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "admin·portal 공용: 서버 API 중계(BFF), 브라우저용 api 호출, 로그인 사용자 정보",
+  "exports": {
+    "./bff": "./src/bff.ts",
+    "./client": "./src/client.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "next": "16.2.2",
+    "react": "^19"
+  },
+  "devDependencies": {
+    "@the-besir/config": "workspace:*",
+    "@types/react": "^19",
+    "next": "16.2.2",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "typescript": "^5.7.3"
+  }
+}

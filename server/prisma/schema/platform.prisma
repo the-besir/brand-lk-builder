@@ -1,0 +1,171 @@
+// 계정·권한·감사로그·승인함·알림·파일·설정·외부 계정 연결
+// 명세 "사용자와 권한": https://the-besir.info/spec/lk-builder
+
+enum UserKind {
+  OPERATOR // 더비서 운영자. 전체 + 운영 메뉴
+  ADMIN // 대표·이사. 전 메뉴, 원가·이익·계좌, 승인
+  STAFF // 실장·디자이너·현장 소장. 메뉴별 권한
+  CUSTOMER // 건축주. 고객 포털(휴대폰 인증) — 5단계에서 로그인을 붙인다
+}
+
+enum Access {
+  NONE
+  READ
+  WRITE
+}
+
+model User {
+  id          String    @id @default(uuid(7))
+  kind        UserKind
+  name        String
+  email       String?   @unique // OPERATOR·ADMIN·STAFF 로그인
+  password    String? // scrypt 해시
+  phone       String? // 암호화(enc:v1:...)
+  phoneHash   String?   @unique // 번호로 찾을 때 쓰는 HMAC (고객 휴대폰 인증용)
+  canSeeCost  Boolean   @default(false) // 원가·이익·업체 계좌 열람 (기존 ERP 대표 모드). ADMIN·OPERATOR 는 항상 true 로 본다
+  canApprove  Boolean   @default(false) // 승인함 승인·반려. ADMIN·OPERATOR 는 항상 true 로 본다
+  active      Boolean   @default(true)
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  permissions   MenuPermission[]
+  refreshTokens RefreshToken[]
+}
+
+/// STAFF 의 메뉴별 권한. 키는 packages/shared ADMIN_MENUS
+model MenuPermission {
+  userId String
+  menu   String
+  access Access
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, menu])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid(7))
+  userId    String
+  tokenHash String    @unique
+  device    String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String    @id @default(uuid(7))
+  userId    String?
+  actorKind UserKind?
+  action    String // "user.create", "approval.approve" …
+  target    String?
+  targetId  String?
+  diff      Json?
+  ip        String?
+  createdAt DateTime  @default(now())
+
+  @@index([target, targetId])
+  @@index([createdAt])
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  EXECUTED
+  FAILED
+}
+
+/// 외부로 나가는 행동 대기열: 알림톡·문자 발송, 견적 링크 발송, 고객 포털 초대
+model Approval {
+  id          String         @id @default(uuid(7))
+  kind        String // message.send, estimate.link, portal.invite
+  title       String
+  payload     Json // 실행에 필요한 데이터. 승인 전 수정 가능
+  refType     String? // Project, Estimate, Lead …
+  refId       String?
+  status      ApprovalStatus @default(PENDING)
+  requestedBy String? // userId 또는 "routine:<key>"
+  decidedBy   String?
+  decidedAt   DateTime?
+  reason      String?
+  executeAt   DateTime? // 예약 실행
+  result      Json?
+  error       String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([status, executeAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid(7))
+  userId    String
+  kind      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model PushDevice {
+  id        String   @id @default(uuid(7))
+  userId    String
+  platform  String // ios, android
+  token     String   @unique
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model FileObject {
+  id         String   @id @default(uuid(7))
+  key        String   @unique // S3 키
+  name       String
+  mime       String
+  size       Int
+  width      Int?
+  height     Int?
+  uploadedBy String?
+  createdAt  DateTime @default(now())
+}
+
+/// 키-값 설정. 키 목록은 명세 "설정 키"
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+/// 외부 계정 연결 정보. 비밀번호는 secret 에 서버 키로 암호화해 둔다
+model ExternalAccount {
+  id        String    @id @default(uuid(7))
+  kind      String // suplex, otondo, ohou, solapi, naver_talktalk, kakao_channel
+  scope     String    @default("company")
+  username  String? // 표시용(일부 가림)
+  secret    String? // 비밀번호 (encryptField). 응답·로그에 내보내지 않는다
+  status    String    @default("not_set") // connected, login_failed, expired, revoked, not_set
+  message   String?
+  checkedAt DateTime?
+  oauth     Json? // 공식 API 토큰. 서버 키로 봉투 암호화
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([kind, scope])
+}
+
+/// 로그인 시도 제한. key 예: "pw:<email>"
+model LoginThrottle {
+  key         String    @id
+  count       Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}

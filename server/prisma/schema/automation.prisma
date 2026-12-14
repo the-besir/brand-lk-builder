@@ -1,0 +1,75 @@
+// 루틴·작업 대기열·AI 사용량
+
+/// 루틴 정의는 코드(server/src/routines). 여기는 운영 상태만
+model Routine {
+  key        String    @id // "payment.due"
+  enabled    Boolean   @default(true)
+  schedule   String? // 코드 기본 일정 덮어쓰기(cron)
+  options    Json?
+  lastRunAt  DateTime?
+  lastStatus String?
+}
+
+model RoutineRun {
+  id         String    @id @default(uuid(7))
+  routineKey String
+  trigger    String // cron, manual, event
+  startedAt  DateTime
+  finishedAt DateTime?
+  status     String // running, ok, partial, failed, skipped
+  summary    Json?
+  error      String?
+
+  @@index([routineKey, startedAt])
+}
+
+enum JobStatus {
+  QUEUED
+  LEASED
+  RUNNING
+  DONE
+  FAILED
+  CANCELED
+}
+
+/// 서버 작업 대기열. 수집·외부 입력·AI 처럼 시간이 걸리는 일을 server 의 작업 처리기(JobWorker)가 처리한다
+model Job {
+  id           String    @id @default(uuid(7))
+  kind         String // packages/shared JOB_KINDS
+  scope        String? // projectId 등 작업 대상. 회사 전체면 비움
+  params       Json
+  dedupeKey    String?   @unique // 같은 작업 중복 방지
+  priority     Int       @default(5) // 작을수록 먼저
+  status       JobStatus @default(QUEUED)
+  worker       String? // 처리 중인 프로세스 이름
+  leaseUntil   DateTime?
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(3)
+  runAfter     DateTime  @default(now())
+  result       Json?
+  error        String?
+  artifacts    String[] // 실패 스크린샷 fileId
+  routineRunId String?
+  approvalId   String?
+  createdAt    DateTime  @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  @@index([status, runAfter, priority])
+}
+
+/// AI 호출 기록 (2차). 실행 위치와 관계없이 같은 형식으로 남긴다
+model AiUsage {
+  id           String   @id @default(uuid(7))
+  task         String
+  executor     String @default("server")
+  model        String?
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  cacheTokens  Int      @default(0)
+  refType      String?
+  refId        String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
