@@ -1,0 +1,316 @@
+import type { Metadata } from 'next';
+import { ConfirmButton } from './confirm-button';
+import { FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareData, type ShareFinish, type SharePhoto, type ShareTask } from './data';
+
+/**
+ * 고객 페이지 (손님용, 로그인 없음). 담당자가 콘솔 현장 상세 '고객 페이지' 탭에서 링크를 켜서 보낸다.
+ * 공정 · 현장 사진 · 마감재(후보 확정) · 결제 일정. 원가 · 업체 · 내부 메모는 서버가 아예 주지 않는다.
+ */
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = {
+  title: '우리 집 공사 현황 · 엘케이빌더',
+  robots: { index: false, follow: false },
+  referrer: 'no-referrer',
+};
+
+const SPACES = ['공통', '현관', '거실', '주방', '안방', '작은방1', '작은방2', '드레스룸', '욕실1', '욕실2', '발코니'];
+const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+const md = (v: string | null) => (v ? `${Number(v.slice(5, 7))}.${Number(v.slice(8, 10))}` : '');
+const ymd = (v: string | null) => (v ? `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월 ${Number(v.slice(8, 10))}일` : '');
+const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
+const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
+export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const d = await loadShare(token);
+  if (!d) {
+    return (
+      <Shell>
+        <div className="card" style={{ padding: 28, textAlign: 'center' }}>
+          <h1 style={{ fontSize: 19, margin: '0 0 8px' }}>링크를 열 수 없어요</h1>
+          <p className="mut" style={{ margin: 0, fontSize: 14 }}>
+            링크가 바뀌었거나 닫혔어요. 담당자에게 새 링크를 받아 주세요.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+  const today = kstToday();
+  const nav = [
+    d.tasks && ['sched', '공정'],
+    d.photos && ['photos', '현장 사진'],
+    d.finishes && ['finish', '마감재'],
+    d.pay && ['pay', '결제 일정'],
+  ].filter(Boolean) as [string, string][];
+
+  return (
+    <Shell>
+      <Header d={d} today={today} />
+      {nav.length > 1 && (
+        <nav style={{ display: 'flex', gap: 8, overflowX: 'auto', position: 'sticky', top: 0, zIndex: 2, padding: '10px 0', background: 'var(--bg)' }}>
+          {nav.map(([k, l]) => (
+            <a key={k} href={`#${k}`} className="chip" style={{ whiteSpace: 'nowrap', padding: '6px 14px', borderRadius: 999, border: '1px solid var(--line)', fontSize: 14 }}>
+              {l}
+            </a>
+          ))}
+        </nav>
+      )}
+      {d.tasks && <Schedule tasks={d.tasks} today={today} />}
+      {d.photos && <Photos photos={d.photos} />}
+      {d.finishes && <Finishes token={token} list={d.finishes} />}
+      {d.pay && <Pay pay={d.pay} />}
+      <footer className="mut" style={{ textAlign: 'center', fontSize: 12, padding: '24px 0 40px' }}>
+        (주)엘케이빌더 · 인테리어 · 리모델링
+        {d.project.managerName && <div>담당 {d.project.managerName}</div>}
+      </footer>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main style={{ maxWidth: 560, margin: '0 auto', padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {children}
+    </main>
+  );
+}
+
+function Section({ id, title, sub, children }: { id: string; title: string; sub?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section id={id} className="card" style={{ padding: 18, scrollMarginTop: 60 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+        <h2 style={{ fontSize: 17, margin: 0 }}>{title}</h2>
+        {sub && <span className="mut" style={{ fontSize: 13 }}>{sub}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Bar({ pct }: { pct: number }) {
+  return (
+    <div style={{ height: 8, borderRadius: 99, background: 'var(--line)', overflow: 'hidden' }}>
+      <div style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', background: 'var(--acc, #2f5d2a)' }} />
+    </div>
+  );
+}
+
+function Header({ d, today }: { d: ShareData; today: string }) {
+  const p = d.project;
+  const tasks = d.tasks ?? [];
+  const done = tasks.filter((t) => t.done).length;
+  const left = p.endDate ? days(today, p.endDate) : null;
+  return (
+    <div className="card" style={{ padding: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="엘케이빌더" style={{ height: 30 }} />
+        <span className="tag" style={{ marginLeft: 'auto' }}>
+          {STATUS_LABEL[p.status]}
+        </span>
+      </div>
+      <h1 style={{ fontSize: 21, margin: '14px 0 4px' }}>{p.customerName ? `${p.customerName} 님 댁 공사 현황` : p.name}</h1>
+      <div className="mut" style={{ fontSize: 14 }}>
+        {p.address}
+        {p.areaPyeong ? ` · ${p.areaPyeong}평` : ''}
+      </div>
+      {p.startDate && (
+        <div style={{ marginTop: 14, fontSize: 14 }}>
+          공사 기간 <b>{ymd(p.startDate)}</b> ~ <b>{ymd(p.endDate)}</b>
+          {left != null && p.status !== 'COMPLETED' && p.status !== 'AFTER_SERVICE' && (
+            <span className="mut"> · {left > 0 ? `입주까지 ${left}일` : left === 0 ? '오늘 마무리' : '마무리 중'}</span>
+          )}
+        </div>
+      )}
+      {tasks.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
+            <span>공정 진행</span>
+            <b>
+              {done} / {tasks.length} 끝 ({Math.round((done / tasks.length) * 100)}%)
+            </b>
+          </div>
+          <Bar pct={(done / tasks.length) * 100} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Schedule({ tasks, today }: { tasks: ShareTask[]; today: string }) {
+  if (!tasks.length)
+    return (
+      <Section id="sched" title="공정">
+        <p className="mut" style={{ margin: 0, fontSize: 14 }}>공정표를 준비하고 있어요.</p>
+      </Section>
+    );
+  const now = tasks.filter((t) => !t.done && t.startDate <= today && today <= t.endDate);
+  return (
+    <Section id="sched" title="공정" sub={now.length ? `지금: ${now.map((t) => t.name).join(', ')}` : undefined}>
+      <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {tasks.map((t) => {
+          const cur = !t.done && t.startDate <= today && today <= t.endDate;
+          const late = !t.done && t.endDate < today;
+          return (
+            <li
+              key={t.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '8px 10px',
+                borderRadius: 10,
+                background: cur ? 'color-mix(in srgb, var(--acc, #2f5d2a) 12%, transparent)' : undefined,
+                opacity: t.done ? 0.6 : 1,
+              }}
+            >
+              <span style={{ width: 20, textAlign: 'center', fontSize: 15 }}>{t.done ? '✓' : cur ? '●' : '○'}</span>
+              <span style={{ flex: 1, fontSize: 15, fontWeight: cur ? 700 : 500 }}>{t.name}</span>
+              <span className="mut" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                {md(t.startDate)}
+                {t.endDate !== t.startDate ? ` ~ ${md(t.endDate)}` : ''}
+                {cur ? ' · 진행 중' : late ? ' · 마무리 중' : ''}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mut" style={{ margin: '10px 0 0', fontSize: 12 }}>현장 사정에 따라 하루 이틀 바뀔 수 있어요. 바뀌면 여기에 바로 반영돼요.</p>
+    </Section>
+  );
+}
+
+function Photos({ photos }: { photos: SharePhoto[] }) {
+  if (!photos.length)
+    return (
+      <Section id="photos" title="현장 사진">
+        <p className="mut" style={{ margin: 0, fontSize: 14 }}>공사가 시작되면 날마다 사진이 올라와요.</p>
+      </Section>
+    );
+  const byDate = new Map<string, SharePhoto[]>();
+  for (const p of photos) {
+    const k = p.takenAt ?? '';
+    byDate.set(k, [...(byDate.get(k) ?? []), p]);
+  }
+  return (
+    <Section id="photos" title="현장 사진" sub={`${photos.length}장`}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {[...byDate.entries()].map(([date, ps]) => (
+          <div key={date}>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>{ymd(date)}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+              {ps.map((p) =>
+                p.url ? (
+                  <a key={p.id} href={p.url} target="_blank" rel="noreferrer noopener" style={{ aspectRatio: '1', borderRadius: 6, overflow: 'hidden', background: 'var(--line)', position: 'relative' }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.url} alt={p.caption ?? p.trade ?? '현장 사진'} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    {(p.trade || p.caption) && (
+                      <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '2px 6px', fontSize: 11, color: '#fff', background: 'linear-gradient(transparent, rgba(0,0,0,.6))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {p.caption ?? p.trade}
+                      </span>
+                    )}
+                  </a>
+                ) : null,
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function Finishes({ token, list }: { token: string; list: ShareFinish[] }) {
+  if (!list.length)
+    return (
+      <Section id="finish" title="마감재">
+        <p className="mut" style={{ margin: 0, fontSize: 14 }}>담당자가 마감재 후보를 올리면 여기서 보고 고를 수 있어요.</p>
+      </Section>
+    );
+  const spaces: string[] = [];
+  for (const s of [...SPACES, ...list.map((f) => f.space)]) if (list.some((f) => f.space === s) && !spaces.includes(s)) spaces.push(s);
+  const waiting = list.filter((f) => f.status === 'CANDIDATE').length;
+  return (
+    <Section id="finish" title="마감재" sub={waiting ? `고르실 것 ${waiting}개` : '모두 확정했어요'}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {spaces.map((sp) => (
+          <div key={sp}>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>{sp}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {list
+                .filter((f) => f.space === sp)
+                .map((f) => (
+                  <div key={f.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 8, borderRadius: 12, border: '1px solid var(--line)' }}>
+                    <div style={{ width: 72, height: 56, borderRadius: 8, overflow: 'hidden', background: 'var(--line)', flex: 'none' }}>
+                      {f.photoUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={f.photoUrl} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      )}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="mut" style={{ fontSize: 12 }}>{f.category}</div>
+                      <div style={{ fontSize: 15, fontWeight: 600 }}>
+                        {f.brand ? `${f.brand} ` : ''}
+                        {f.name}
+                      </div>
+                      {(f.spec || f.note) && (
+                        <div className="mut" style={{ fontSize: 13 }}>
+                          {[f.spec, f.note].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                    {f.status === 'CANDIDATE' ? (
+                      <ConfirmButton token={token} id={f.id} name={f.name} />
+                    ) : (
+                      <span className="tag" style={{ whiteSpace: 'nowrap' }}>
+                        ✓ {FINISH_LABEL[f.status]}
+                      </span>
+                    )}
+                  </div>
+                ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="mut" style={{ margin: '12px 0 0', fontSize: 12 }}>사진은 실제 색감과 다를 수 있어요. 확정한 뒤 바꾸시려면 담당자에게 말씀해 주세요.</p>
+    </Section>
+  );
+}
+
+function Pay({ pay }: { pay: NonNullable<ShareData['pay']> }) {
+  return (
+    <Section id="pay" title="결제 일정" sub="VAT 포함">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12, textAlign: 'center' }}>
+        {[
+          ['계약 금액', pay.contract],
+          ['입금 확인', pay.paid],
+          ['남은 금액', pay.outstanding],
+        ].map(([l, v]) => (
+          <div key={l as string} style={{ padding: '10px 4px', borderRadius: 10, border: '1px solid var(--line)' }}>
+            <div className="mut" style={{ fontSize: 12 }}>{l}</div>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>{won(v as number)}</div>
+          </div>
+        ))}
+      </div>
+      {pay.contract > 0 && <Bar pct={(pay.paid / pay.contract) * 100} />}
+      <div style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
+        {pay.milestones.map((m) => (
+          <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>{m.label}</div>
+              <div className="mut" style={{ fontSize: 13 }}>{m.dueDate ? `${ymd(m.dueDate)}까지` : '날짜는 공정에 맞춰 알려 드려요'}</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{won(m.amount)}</div>
+              <div style={{ fontSize: 12, color: m.state === 'OVERDUE' ? 'var(--red, #c0392b)' : undefined }} className={m.state === 'OVERDUE' ? '' : 'mut'}>
+                {MILESTONE_LABEL[m.state]}
+                {m.state === 'PARTIAL' ? ` (${won(m.paid)})` : ''}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="mut" style={{ margin: '8px 0 0', fontSize: 12 }}>입금하시면 담당자가 확인한 뒤 여기에 표시돼요.</p>
+    </Section>
+  );
+}

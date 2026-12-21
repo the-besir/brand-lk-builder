@@ -347,6 +347,11 @@ function PhotoGrid({ photos, onOpen, size }: { photos: SitePhoto[]; onOpen: (p: 
           ) : (
             <span className="xs mut">사진 주소 없음</span>
           )}
+          {p.hidden && (
+            <span className="xs" style={{ position: 'absolute', right: 4, top: 4, background: 'rgba(0,0,0,.65)', color: '#fff', padding: '0 6px', borderRadius: 6 }}>
+              고객 숨김
+            </span>
+          )}
           {p.trade && (
             <span className="xs" style={{ position: 'absolute', left: 4, bottom: 4, background: 'rgba(0,0,0,.55)', color: '#fff', padding: '0 6px', borderRadius: 6 }}>
               {p.trade}
@@ -373,6 +378,7 @@ function PhotoViewer({
 }) {
   const [trade, setTrade] = useState(photo.trade ?? '');
   const [caption, setCaption] = useState(photo.caption ?? '');
+  const [hidden, setHidden] = useState(photo.hidden);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', esc);
@@ -400,7 +406,11 @@ function PhotoViewer({
                 ))}
               </select>
               <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="설명" style={{ flex: 1, minWidth: 160 }} />
-              <button className="btn sm acc" onClick={() => onSave({ trade: trade || null, caption: caption || null })}>
+              <label className="row sm" style={{ gap: 4, width: 'auto', margin: 0 }} title="고객 페이지에 이 사진을 보여 주지 않아요">
+                <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} style={{ width: 'auto' }} />
+                고객 페이지에서 숨김
+              </label>
+              <button className="btn sm acc" onClick={() => onSave({ trade: trade || null, caption: caption || null, hidden })}>
                 저장
               </button>
               <button className="btn sm ghost dan" onClick={onDelete}>

@@ -83,4 +83,6 @@ export class AddPhotosDto {
 export class UpdatePhotoDto {
   @IsOptional() @Nullable() @IsString() @Length(0, 30) trade?: string | null;
   @IsOptional() @Nullable() @IsString() @Length(0, 200) caption?: string | null;
+  /** 고객 페이지에서 숨김 */
+  @IsOptional() @IsBoolean() hidden?: boolean;
 }

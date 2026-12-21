@@ -121,6 +121,14 @@ model Project {
   memo           String?
   estimateId     String? // 계약한 견적 버전
   externalRef    Json? // { suplexId }
+  /// 고객 페이지: 링크 토큰은 해시로 찾고, 콘솔에 다시 보여 주려고 암호화해 둔다
+  shareTokenHash String?       @unique
+  shareTokenEnc  String?
+  shareOn        Boolean       @default(false)
+  /// 고객 페이지에 보일 묶음: sched · photos · finish · pay
+  shareSections  String[]      @default(["sched", "photos", "finish", "pay"])
+  shareViewedAt  DateTime?
+  shareViews     Int           @default(0)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -268,6 +276,8 @@ model SitePhoto {
   fileId    String     @unique
   trade     String? // 어느 공정 사진인지
   caption   String?
+  /// 고객 페이지에서 숨김
+  hidden    Boolean    @default(false)
   takenAt   DateTime   @db.Date
   by        String?
   createdAt DateTime   @default(now())

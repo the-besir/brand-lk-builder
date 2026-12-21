@@ -277,6 +277,8 @@ export interface SitePhoto {
   fileId: string;
   trade: string | null;
   caption: string | null;
+  /** 고객 페이지에서 숨김 */
+  hidden: boolean;
   takenAt: string;
   name: string;
   width: number | null;
@@ -468,3 +470,15 @@ export const FINISH_TONE: Record<FinishStatusKey, string> = {
   CONFIRMED: 'grn',
   ORDERED: 'blu',
 };
+
+/** 고객 페이지 링크 상태 (projects/:id/share) */
+export interface ShareStatus {
+  on: boolean;
+  token: string | null;
+  sections: string[];
+  viewedAt: string | null;
+  views: number;
+}
+
+/** 손님 포털 주소. Vercel 환경변수 NEXT_PUBLIC_PORTAL_URL, 없으면 기본 배포 주소 */
+export const PORTAL_URL = (process.env.NEXT_PUBLIC_PORTAL_URL || 'https://lk-builder-portal.vercel.app').replace(/\/$/, '');

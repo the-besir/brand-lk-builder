@@ -10,7 +10,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { CurrentUser, Menu } from '../auth/auth.decorators';
+import { CurrentUser, Menu, Public } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
 import {
   ConvertLeadDto,
@@ -49,6 +49,8 @@ import {
 } from './finish.dto';
 import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
+import { UpdateShareDto } from './share.dto';
+import { ShareService } from './share.service';
 import { VendorsService } from './vendors.service';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
@@ -159,7 +161,26 @@ export class ProjectsController {
     private readonly schedule: ScheduleService,
     private readonly siteLogs: SiteLogService,
     private readonly finishes: FinishesService,
+    private readonly share: ShareService,
   ) {}
+
+  /* ── 고객 페이지 링크 ── */
+
+  @Get(':id/share')
+  @Menu('proj', 'READ')
+  shareStatus(@Param('id') id: string) {
+    return this.share.status(id);
+  }
+
+  @Put(':id/share')
+  @Menu('proj', 'WRITE')
+  shareUpdate(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateShareDto,
+  ) {
+    return this.share.update(u, id, d);
+  }
 
   /* ── 마감재 선택 ── */
 
@@ -640,5 +661,24 @@ export class MaterialsController {
     @Body() d: UpdateMaterialDto,
   ) {
     return this.materials.update(u, id, d);
+  }
+}
+
+/** 고객 페이지 (로그인 없음, portal /p/:token 이 서버에서 부른다) */
+@Controller('api/v1/share')
+export class ShareController {
+  constructor(private readonly share: ShareService) {}
+
+  @Public()
+  @Get(':token')
+  view(@Param('token') token: string) {
+    return this.share.view(token);
+  }
+
+  @Public()
+  @Post(':token/finishes/:fid/confirm')
+  @HttpCode(200)
+  confirm(@Param('token') token: string, @Param('fid') fid: string) {
+    return this.share.confirmFinish(token, fid);
   }
 }

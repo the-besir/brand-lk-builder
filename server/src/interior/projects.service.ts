@@ -23,7 +23,9 @@ type ProjectRow = Prisma.ProjectGetPayload<{ include: typeof projectInclude }>;
 
 /** 응답용: 고객 전화번호는 복호화, 암호문은 빼고 */
 function view(p: ProjectRow) {
-  const { lead, ...rest } = p;
+  // 고객 페이지 토큰은 따로(projects/:id/share) 준다
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { lead, shareTokenHash, shareTokenEnc, ...rest } = p;
   return {
     ...rest,
     lead: lead

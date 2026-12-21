@@ -196,6 +196,7 @@ export class SiteLogService {
         trade: d.trade === undefined ? undefined : d.trade || null,
         caption:
           d.caption === undefined ? undefined : d.caption?.trim() || null,
+        hidden: d.hidden,
       },
     });
     return this.list(projectId);

@@ -1,0 +1,85 @@
+/** 고객 페이지 데이터 (server /api/v1/share/:token 응답 모양) */
+
+export interface ShareTask {
+  id: string;
+  trade: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  done: boolean;
+}
+export interface SharePhoto {
+  id: string;
+  trade: string | null;
+  caption: string | null;
+  takenAt: string | null;
+  url: string | null;
+}
+export interface ShareFinish {
+  id: string;
+  space: string;
+  category: string;
+  brand: string | null;
+  name: string;
+  spec: string | null;
+  qty: number | null;
+  unit: string | null;
+  note: string | null;
+  status: 'CANDIDATE' | 'CONFIRMED' | 'ORDERED';
+  confirmedAt: string | null;
+  photoUrl: string | null;
+}
+export interface ShareMilestone {
+  id: string;
+  label: string;
+  amount: number;
+  paid: number;
+  dueDate: string | null;
+  state: 'PAID' | 'PARTIAL' | 'OVERDUE' | 'DUE';
+}
+export interface ShareData {
+  project: {
+    name: string;
+    address: string;
+    areaPyeong: number | null;
+    status: 'CONTRACTED' | 'STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'AFTER_SERVICE';
+    startDate: string | null;
+    endDate: string | null;
+    managerName: string | null;
+    customerName: string | null;
+  };
+  sections: string[];
+  tasks: ShareTask[] | null;
+  photos: SharePhoto[] | null;
+  finishes: ShareFinish[] | null;
+  pay: { contract: number; paid: number; outstanding: number; milestones: ShareMilestone[] } | null;
+}
+
+export const apiBase = () => (process.env.API_URL || 'http://localhost:15080').replace(/\/$/, '');
+
+/** 토큰으로 불러오기. 없거나 꺼졌으면 null */
+export async function loadShare(token: string): Promise<ShareData | null> {
+  const r = await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}`, { cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`share ${r.status}`);
+  return (await r.json()) as ShareData;
+}
+
+export const STATUS_LABEL: Record<ShareData['project']['status'], string> = {
+  CONTRACTED: '계약',
+  STARTED: '착공',
+  IN_PROGRESS: '공사 중',
+  COMPLETED: '준공',
+  AFTER_SERVICE: 'A/S',
+};
+export const MILESTONE_LABEL: Record<ShareMilestone['state'], string> = {
+  PAID: '완납',
+  PARTIAL: '일부 입금',
+  OVERDUE: '기한 지남',
+  DUE: '예정',
+};
+export const FINISH_LABEL: Record<ShareFinish['status'], string> = {
+  CANDIDATE: '고르는 중',
+  CONFIRMED: '확정',
+  ORDERED: '확정 · 주문',
+};

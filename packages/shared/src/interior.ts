@@ -304,3 +304,12 @@ export const FINISH_STATUS = {
 } as const;
 export type FinishStatusKey = keyof typeof FINISH_STATUS;
 export const FINISH_STATUS_KEYS = Object.keys(FINISH_STATUS) as FinishStatusKey[];
+
+/** 고객 페이지에 보일 묶음 */
+export const SHARE_SECTION_LABEL = {
+  sched: '공정',
+  photos: '현장 사진',
+  finish: '마감재',
+  pay: '결제 일정',
+} as const;
+export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];

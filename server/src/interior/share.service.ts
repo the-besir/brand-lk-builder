@@ -1,0 +1,275 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { SHARE_SECTIONS } from '@the-besir/shared';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser } from '../auth/auth.types';
+import {
+  decryptField,
+  encryptField,
+  randomToken,
+  sha256,
+} from '../common/crypto';
+import { FilesService } from '../files/files.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { BillingService } from './billing.service';
+import type { UpdateShareDto } from './share.dto';
+
+const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+/**
+ * 고객 페이지: 손님이 로그인 없이 링크 하나로 공정 · 사진 · 마감재 · 결제 일정을 본다(portal /p/:token).
+ * - 토큰은 32바이트 난수. DB 에는 해시(찾기용)와 암호문(콘솔에 링크를 다시 보여 주기용)만 둔다
+ * - 원가 · 업체 · 지출 · 내부 메모는 어떤 경우에도 내보내지 않는다. 사진은 '고객 페이지에서 숨김'이 아닌 것만
+ * - 손님은 후보 마감재를 '확정'할 수 있다(기록에 '고객'으로 남는다)
+ * - 링크를 새로 만들면 전 링크는 바로 막힌다
+ */
+@Injectable()
+export class ShareService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly files: FilesService,
+    private readonly billing: BillingService,
+  ) {}
+
+  /* ── 콘솔 ── */
+
+  async status(projectId: string) {
+    const p = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        shareOn: true,
+        shareTokenEnc: true,
+        shareSections: true,
+        shareViewedAt: true,
+        shareViews: true,
+      },
+    });
+    if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
+    return {
+      on: p.shareOn,
+      token: decryptField(p.shareTokenEnc),
+      sections: p.shareSections,
+      viewedAt: p.shareViewedAt,
+      views: p.shareViews,
+    };
+  }
+
+  /** 켜기 · 끄기 · 보일 묶음 · 링크 새로 만들기. 처음 켤 때 링크가 없으면 만든다 */
+  async update(u: AuthUser, projectId: string, d: UpdateShareDto) {
+    const p = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { id: true, shareTokenHash: true },
+    });
+    if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
+    const newToken =
+      d.regenerate || (d.on && !p.shareTokenHash) ? randomToken() : null;
+    if (d.sections && d.sections.some((s) => !SHARE_SECTIONS.includes(s)))
+      throw new BadRequestException('알 수 없는 묶음이에요.');
+    await this.prisma.project.update({
+      where: { id: projectId },
+      data: {
+        shareOn: d.on,
+        shareSections: d.sections,
+        ...(newToken
+          ? {
+              shareTokenHash: sha256(newToken),
+              shareTokenEnc: encryptField(newToken),
+              shareViews: 0,
+              shareViewedAt: null,
+            }
+          : {}),
+      },
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'project.share',
+      target: 'Project',
+      targetId: projectId,
+      diff: {
+        on: d.on,
+        sections: d.sections,
+        ...(newToken ? { newLink: true } : {}),
+      },
+    });
+    return this.status(projectId);
+  }
+
+  /* ── 손님 (로그인 없음) ── */
+
+  private async byToken(token: string) {
+    // 토큰 모양이 아니면 DB 까지 가지 않는다
+    if (!/^[A-Za-z0-9_-]{40,60}$/.test(token))
+      throw new NotFoundException('링크를 찾지 못했어요.');
+    const p = await this.prisma.project.findUnique({
+      where: { shareTokenHash: sha256(token) },
+      select: {
+        id: true,
+        shareOn: true,
+        shareSections: true,
+        name: true,
+        address: true,
+        areaPyeong: true,
+        status: true,
+        startDate: true,
+        endDate: true,
+        manager: { select: { name: true } },
+        lead: { select: { name: true } },
+      },
+    });
+    if (!p || !p.shareOn)
+      throw new NotFoundException(
+        '링크를 찾지 못했어요. 담당자에게 새 링크를 받아 주세요.',
+      );
+    return p;
+  }
+
+  async view(token: string) {
+    const p = await this.byToken(token);
+    const has = (s: string) => p.shareSections.includes(s);
+    await this.prisma.project.update({
+      where: { id: p.id },
+      data: { shareViewedAt: new Date(), shareViews: { increment: 1 } },
+    });
+
+    const tasks = has('sched')
+      ? await this.prisma.scheduleTask.findMany({
+          where: { projectId: p.id },
+          orderBy: [{ startDate: 'asc' }, { sort: 'asc' }],
+          select: {
+            id: true,
+            trade: true,
+            name: true,
+            startDate: true,
+            endDate: true,
+            done: true,
+          },
+        })
+      : null;
+
+    let photos: {
+      id: string;
+      trade: string | null;
+      caption: string | null;
+      takenAt: string | null;
+      url: string | null;
+    }[] = [];
+    if (has('photos')) {
+      const rows = await this.prisma.sitePhoto.findMany({
+        where: { projectId: p.id, hidden: false },
+        orderBy: [{ takenAt: 'desc' }, { createdAt: 'desc' }],
+        take: 300,
+        select: {
+          id: true,
+          trade: true,
+          caption: true,
+          takenAt: true,
+          file: { select: { id: true, key: true } },
+        },
+      });
+      const urls = await this.files.urls(rows.map((r) => r.file));
+      photos = rows.map((r) => ({
+        id: r.id,
+        trade: r.trade,
+        caption: r.caption,
+        takenAt: iso(r.takenAt),
+        url: urls[r.file.id] ?? null,
+      }));
+    }
+
+    let finishes: unknown[] | null = null;
+    if (has('finish')) {
+      const rows = await this.prisma.finishSelection.findMany({
+        where: { projectId: p.id },
+        orderBy: [{ sort: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          id: true,
+          space: true,
+          category: true,
+          name: true,
+          spec: true,
+          qty: true,
+          unit: true,
+          note: true,
+          status: true,
+          confirmedAt: true,
+          material: {
+            select: { brand: true, photo: { select: { id: true, key: true } } },
+          },
+        },
+      });
+      const urls = await this.files.urls(
+        rows.flatMap((r) => (r.material?.photo ? [r.material.photo] : [])),
+      );
+      finishes = rows.map(({ material, ...f }) => ({
+        ...f,
+        brand: material?.brand ?? null,
+        photoUrl: material?.photo ? (urls[material.photo.id] ?? null) : null,
+      }));
+    }
+
+    let pay: unknown = null;
+    if (has('pay')) {
+      const b = await this.billing.detail(p.id);
+      pay = {
+        contract: b.totals.contract,
+        paid: b.totals.paid,
+        outstanding: b.totals.outstanding,
+        milestones: b.milestones.map((m) => ({
+          id: m.id,
+          label: m.label,
+          amount: m.amount,
+          paid: m.paid,
+          dueDate: iso(m.dueDate),
+          state: m.state,
+        })),
+      };
+    }
+
+    return {
+      project: {
+        name: p.name,
+        address: p.address,
+        areaPyeong: p.areaPyeong,
+        status: p.status,
+        startDate: iso(p.startDate),
+        endDate: iso(p.endDate),
+        managerName: p.manager?.name ?? null,
+        customerName: p.lead?.name ?? null,
+      },
+      sections: p.shareSections,
+      tasks,
+      photos: has('photos') ? photos : null,
+      finishes,
+      pay,
+    };
+  }
+
+  /** 손님이 후보 마감재를 확정 */
+  async confirmFinish(token: string, fid: string) {
+    const p = await this.byToken(token);
+    if (!p.shareSections.includes('finish'))
+      throw new NotFoundException('마감재를 찾지 못했어요.');
+    const f = await this.prisma.finishSelection.findFirst({
+      where: { id: fid, projectId: p.id },
+    });
+    if (!f) throw new NotFoundException('마감재를 찾지 못했어요.');
+    if (f.status === 'CANDIDATE') {
+      await this.prisma.finishSelection.update({
+        where: { id: fid },
+        data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      });
+      await this.audit.log({
+        actor: null,
+        action: 'finish.customer_confirm',
+        target: 'FinishSelection',
+        targetId: fid,
+        diff: { projectId: p.id, space: f.space, name: f.name, by: 'customer' },
+      });
+    }
+    return { ok: true };
+  }
+}
