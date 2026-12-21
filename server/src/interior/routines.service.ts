@@ -1,0 +1,530 @@
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import {
+  AS_STATUS,
+  ROUTINES,
+  milestoneState,
+  type RoutineKey,
+} from '@the-besir/shared';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser } from '../auth/auth.types';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+const DAY = 86_400_000;
+const KST = 9 * 3_600_000;
+const ACTIVE = ['CONTRACTED', 'STARTED', 'IN_PROGRESS'] as const;
+/** 정해진 시각을 놓쳤을 때(서버가 꺼져 있었을 때) 이 시간 안이면 늦게라도 돈다 */
+const CATCH_UP_MIN = 180;
+
+const kstDate = (d = new Date()) =>
+  new Date(d.getTime() + KST).toISOString().slice(0, 10);
+const kstHM = (d = new Date()) =>
+  new Date(d.getTime() + KST).toISOString().slice(11, 16);
+const addDays = (v: string, n: number) =>
+  new Date(Date.parse(`${v}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const day = (v: string) => new Date(`${v}T00:00:00Z`);
+const kstStart = (v: string) => new Date(`${v}T00:00:00+09:00`);
+const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const md = (v: string) => `${Number(v.slice(5, 7))}.${Number(v.slice(8, 10))}`;
+const man = (n: number) =>
+  n >= 10_000
+    ? `${Math.round(n / 10_000).toLocaleString('ko-KR')}만원`
+    : `${n.toLocaleString('ko-KR')}원`;
+const toMin = (hm: string) =>
+  Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+
+/** 지금(hm) 이 루틴 시각(time)이 됐고, 늦어도 CATCH_UP_MIN 안인지 */
+export function dueNow(time: string, hm: string) {
+  if (!/^\d{2}:\d{2}$/.test(time)) return false;
+  const diff = toMin(hm) - toMin(time);
+  return diff >= 0 && diff <= CATCH_UP_MIN;
+}
+
+interface Outcome {
+  items: number;
+  sent: number;
+  text: string;
+}
+type Send = Map<string, string[]>; // userId → 줄들
+
+/**
+ * 루틴 (메뉴 routines). 서버 루틴은 작업 처리기가 켜진 프로세스에서 1분마다 시각을 보고 하루 한 번 돈다.
+ * 여러 프로세스가 떠 있어도 Routine.lastRunAt 을 조건부로 고쳐 먼저 잡은 한 곳만 돈다.
+ * 손으로 돌리기(run)는 오늘 정해진 실행과 상관없이 바로 돈다. 실행마다 RoutineRun 을 남긴다.
+ */
+@Injectable()
+export class RoutinesService
+  implements OnApplicationBootstrap, OnApplicationShutdown
+{
+  private readonly logger = new Logger(RoutinesService.name);
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  onApplicationBootstrap() {
+    if (process.env.JOB_WORKER === 'off' || process.env.ROUTINES === 'off')
+      return;
+    this.timer = setInterval(() => void this.tick(), 60_000);
+  }
+
+  onApplicationShutdown() {
+    clearInterval(this.timer);
+  }
+
+  async tick(now = new Date()) {
+    try {
+      const rows = await this.prisma.routine.findMany();
+      const hm = kstHM(now);
+      const start = kstStart(kstDate(now));
+      for (const r of ROUTINES) {
+        if (r.at !== 'server') continue;
+        const row = rows.find((x) => x.key === r.key);
+        if (row && !row.enabled) continue;
+        if (!dueNow(row?.schedule || r.time, hm)) continue;
+        if (!row)
+          await this.prisma.routine.upsert({
+            where: { key: r.key },
+            create: { key: r.key },
+            update: {},
+          });
+        const claimed = await this.prisma.routine.updateMany({
+          where: {
+            key: r.key,
+            enabled: true,
+            OR: [{ lastRunAt: null }, { lastRunAt: { lt: start } }],
+          },
+          data: { lastRunAt: now },
+        });
+        if (claimed.count) await this.run(r.key, 'cron');
+      }
+    } catch (e) {
+      this.logger.warn(`루틴 시계 오류: ${(e as Error).message}`);
+    }
+  }
+
+  async list() {
+    const [rows, runs] = await Promise.all([
+      this.prisma.routine.findMany(),
+      this.prisma.routineRun.findMany({
+        orderBy: { startedAt: 'desc' },
+        take: 40,
+      }),
+    ]);
+    return {
+      scheduler:
+        process.env.JOB_WORKER !== 'off' && process.env.ROUTINES !== 'off',
+      routines: ROUTINES.map((r) => {
+        const row = rows.find((x) => x.key === r.key);
+        const last = runs.find((x) => x.routineKey === r.key);
+        return {
+          ...r,
+          enabled: row?.enabled ?? true,
+          time: row?.schedule || r.time,
+          lastRun: last ? this.runView(last) : null,
+        };
+      }),
+      runs: runs.map((x) => this.runView(x)),
+    };
+  }
+
+  private runView(x: {
+    id: string;
+    routineKey: string;
+    trigger: string;
+    startedAt: Date;
+    finishedAt: Date | null;
+    status: string;
+    summary: Prisma.JsonValue;
+    error: string | null;
+  }) {
+    const s = (x.summary ?? {}) as Partial<Outcome>;
+    return {
+      id: x.id,
+      key: x.routineKey,
+      trigger: x.trigger,
+      startedAt: x.startedAt.toISOString(),
+      finishedAt: x.finishedAt?.toISOString() ?? null,
+      status: x.status,
+      items: s.items ?? 0,
+      sent: s.sent ?? 0,
+      text: s.text ?? null,
+      error: x.error,
+    };
+  }
+
+  private def(key: string) {
+    const r = ROUTINES.find((x) => x.key === key);
+    if (!r) throw new BadRequestException('없는 루틴이에요.');
+    return r;
+  }
+
+  async update(
+    u: AuthUser,
+    key: string,
+    d: { enabled?: boolean; time?: string },
+  ) {
+    const r = this.def(key);
+    if (r.at !== 'server')
+      throw new BadRequestException(
+        '맥미니 루틴은 수집기가 생기면 켤 수 있어요.',
+      );
+    const data = {
+      ...(d.enabled !== undefined && { enabled: d.enabled }),
+      ...(d.time !== undefined && {
+        schedule: d.time === r.time ? null : d.time,
+      }),
+    };
+    await this.prisma.routine.upsert({
+      where: { key },
+      create: { key, ...data },
+      update: data,
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'routine.update',
+      target: 'Routine',
+      targetId: key,
+      diff: data,
+    });
+    return this.list();
+  }
+
+  /** 손으로 돌리기 */
+  async runNow(u: AuthUser, key: string) {
+    const r = this.def(key);
+    if (r.at !== 'server')
+      throw new BadRequestException(
+        '맥미니 루틴은 수집기가 생기면 돌릴 수 있어요.',
+      );
+    await this.audit.log({
+      actor: u,
+      action: 'routine.run',
+      target: 'Routine',
+      targetId: key,
+    });
+    await this.run(r.key, 'manual');
+    return this.list();
+  }
+
+  private async run(key: RoutineKey, trigger: 'cron' | 'manual') {
+    const run = await this.prisma.routineRun.create({
+      data: {
+        routineKey: key,
+        trigger,
+        startedAt: new Date(),
+        status: 'running',
+      },
+    });
+    let status = 'ok';
+    let summary: Outcome | undefined;
+    let error: string | null = null;
+    try {
+      summary = await this.exec(key);
+      if (!summary.items) status = 'skipped';
+    } catch (e) {
+      status = 'failed';
+      error = (e as Error).message.slice(0, 500);
+      this.logger.warn(`루틴 ${key} 실패: ${error}`);
+    }
+    await this.prisma.$transaction([
+      this.prisma.routineRun.update({
+        where: { id: run.id },
+        data: {
+          finishedAt: new Date(),
+          status,
+          summary: summary as unknown as Prisma.InputJsonValue,
+          error,
+        },
+      }),
+      this.prisma.routine.upsert({
+        where: { key },
+        create: { key, lastStatus: status },
+        update: { lastStatus: status },
+      }),
+    ]);
+  }
+
+  private exec(key: RoutineKey): Promise<Outcome> {
+    const today = kstDate();
+    switch (key) {
+      case 'brief.morning':
+        return this.briefMorning(today);
+      case 'payment.due':
+        return this.paymentDue(today);
+      case 'lead.stale':
+        return this.leadStale(today);
+      case 'as.unscheduled':
+        return this.asUnscheduled();
+      case 'schedule.tomorrow':
+        return this.scheduleTomorrow(today);
+      default:
+        throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
+    }
+  }
+
+  // ───────────── 받는 사람 ─────────────
+
+  /** 대표 + 그 메뉴 권한이 있는 직원 (cost 면 원가 열람 직원만) */
+  private async usersFor(menu: string, cost = false) {
+    const rows = await this.prisma.user.findMany({
+      where: {
+        active: true,
+        OR: [
+          { kind: 'ADMIN' },
+          {
+            kind: 'STAFF',
+            ...(cost && { canSeeCost: true }),
+            permissions: { some: { menu, access: { not: 'NONE' } } },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
+  private add(to: Send, ids: (string | null | undefined)[], line: string) {
+    for (const id of new Set(ids.filter((x): x is string => !!x))) {
+      const ls = to.get(id) ?? [];
+      if (!ls.includes(line)) ls.push(line);
+      to.set(id, ls);
+    }
+  }
+
+  private async deliver(
+    to: Send,
+    kind: string,
+    title: (n: number) => string,
+    link: string,
+  ) {
+    for (const [userId, lines] of to) {
+      await this.notifications.notifyUsers([userId], {
+        kind: `routine.${kind}`,
+        title: title(lines.length),
+        body:
+          lines.slice(0, 15).join('\n') +
+          (lines.length > 15 ? `\n외 ${lines.length - 15}건` : ''),
+        link,
+      });
+    }
+    return to.size;
+  }
+
+  // ───────────── 루틴들 ─────────────
+
+  private async briefMorning(today: string): Promise<Outcome> {
+    const t = day(today);
+    const start = kstStart(today);
+    const end = new Date(start.getTime() + DAY);
+    const [tasks, logs, ms, newLeads, asOpen, asToday] = await Promise.all([
+      this.prisma.scheduleTask.findMany({
+        where: {
+          startDate: { lte: t },
+          endDate: { gte: t },
+          project: { status: { in: [...ACTIVE] } },
+        },
+        select: {
+          trade: true,
+          startDate: true,
+          projectId: true,
+          project: { select: { name: true } },
+        },
+      }),
+      this.prisma.leadLog.findMany({
+        where: { scheduledAt: { gte: start, lt: end }, done: false },
+        select: { scheduledAt: true, lead: { select: { name: true } } },
+        orderBy: { scheduledAt: 'asc' },
+      }),
+      this.unpaid(),
+      this.prisma.lead.count({
+        where: { receivedAt: day(addDays(today, -1)) },
+      }),
+      this.prisma.asTicket.count({
+        where: { status: { in: ['RECEIVED', 'SCHEDULED'] } },
+      }),
+      this.prisma.asTicket.count({
+        where: { status: 'SCHEDULED', visitAt: { gte: start, lt: end } },
+      }),
+    ]);
+    const sites = new Set(tasks.map((x) => x.projectId)).size;
+    const starting = tasks.filter((x) => iso(x.startDate) === today);
+    const soon = addDays(today, 3);
+    const due = ms.filter((m) => m.due && m.due <= soon && m.due >= today);
+    const overdue = ms.filter((m) => m.state === 'OVERDUE');
+    const lines = [
+      `공정 진행 현장 ${sites}곳${starting.length ? ` · 오늘 시작 ${starting.map((x) => `${x.project.name} ${x.trade}`).join(', ')}` : ''}`,
+      `오늘 상담 · 실측 약속 ${logs.length}건${
+        logs.length
+          ? ` (${logs
+              .slice(0, 5)
+              .map((l) => `${kstHM(l.scheduledAt!)} ${l.lead.name}`)
+              .join(', ')})`
+          : ''
+      }`,
+      `3일 안에 받을 돈 ${due.length}건 ${man(due.reduce((a, m) => a + m.left, 0))}${overdue.length ? ` · 연체 ${overdue.length}건 ${man(overdue.reduce((a, m) => a + m.left, 0))}` : ''}`,
+      `어제 들어온 문의 ${newLeads}건`,
+      `처리 중인 A/S ${asOpen}건${asToday ? ` · 오늘 방문 ${asToday}건` : ''}`,
+    ];
+    const ids = (
+      await this.prisma.user.findMany({
+        where: { active: true, kind: 'ADMIN' },
+        select: { id: true },
+      })
+    ).map((u) => u.id);
+    const to: Send = new Map(ids.map((id) => [id, lines]));
+    const sent = await this.deliver(
+      to,
+      'brief.morning',
+      () => `${md(today)} 아침 요약`,
+      '/',
+    );
+    return { items: lines.length, sent, text: lines.join(' / ') };
+  }
+
+  /** 남은 돈이 있는 회차 (진행 · 준공 현장) */
+  private async unpaid() {
+    const today = kstDate();
+    const ms = await this.prisma.paymentMilestone.findMany({
+      where: { project: { status: { in: [...ACTIVE, 'COMPLETED'] } } },
+      select: {
+        label: true,
+        amount: true,
+        dueDate: true,
+        payments: { select: { amount: true } },
+        project: { select: { id: true, name: true, managerId: true } },
+      },
+    });
+    return ms
+      .map((m) => {
+        const paid = m.payments.reduce((a, x) => a + x.amount, 0);
+        const due = iso(m.dueDate);
+        return {
+          label: m.label,
+          project: m.project,
+          due,
+          left: Math.max(0, m.amount - paid),
+          state: milestoneState(
+            { amount: m.amount, paid, dueDate: due },
+            today,
+          ),
+        };
+      })
+      .filter((m) => m.left > 0);
+  }
+
+  private async paymentDue(today: string): Promise<Outcome> {
+    const soon = addDays(today, 3);
+    const ms = (await this.unpaid()).filter(
+      (m) => m.state === 'OVERDUE' || (m.due && m.due <= soon),
+    );
+    const fin = await this.usersFor('fin', true);
+    const to: Send = new Map();
+    for (const m of ms) {
+      const line = `${m.state === 'OVERDUE' ? '[연체] ' : ''}${m.due ? md(m.due) : ''} ${m.project.name} ${m.label} ${man(m.left)}`;
+      this.add(to, [...fin, m.project.managerId], line);
+    }
+    const sent = await this.deliver(
+      to,
+      'payment.due',
+      (n) => `받을 돈 ${n}건 (3일 안 · 연체)`,
+      '/fin',
+    );
+    return { items: ms.length, sent, text: `회차 ${ms.length}건` };
+  }
+
+  private async leadStale(today: string): Promise<Outcome> {
+    const leads = await this.prisma.lead.findMany({
+      where: {
+        status: 'NEW',
+        receivedAt: { lt: day(today) },
+        logs: { none: {} },
+      },
+      select: { name: true, source: true, receivedAt: true, managerId: true },
+      orderBy: { receivedAt: 'asc' },
+    });
+    const all = await this.usersFor('lead');
+    const to: Send = new Map();
+    for (const l of leads) {
+      const line = `${md(iso(l.receivedAt)!)} ${l.name} (${l.source})`;
+      this.add(to, l.managerId ? [l.managerId] : all, line);
+    }
+    const sent = await this.deliver(
+      to,
+      'lead.stale',
+      (n) => `연락 기록이 없는 신규 문의 ${n}건`,
+      '/lead',
+    );
+    return { items: leads.length, sent, text: `문의 ${leads.length}건` };
+  }
+
+  private async asUnscheduled(): Promise<Outcome> {
+    const ts = await this.prisma.asTicket.findMany({
+      where: {
+        status: 'RECEIVED',
+        visitAt: null,
+        createdAt: { lt: new Date(Date.now() - 2 * DAY) },
+      },
+      select: {
+        no: true,
+        title: true,
+        project: { select: { name: true, managerId: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const all = await this.usersFor('as');
+    const to: Send = new Map();
+    for (const t of ts) {
+      this.add(
+        to,
+        [...all, t.project.managerId],
+        `${t.no} ${t.project.name} · ${t.title}`,
+      );
+    }
+    const sent = await this.deliver(
+      to,
+      'as.unscheduled',
+      (n) => `방문 일정이 없는 A/S ${n}건 (${AS_STATUS.RECEIVED})`,
+      '/as',
+    );
+    return { items: ts.length, sent, text: `A/S ${ts.length}건` };
+  }
+
+  private async scheduleTomorrow(today: string): Promise<Outcome> {
+    const tomorrow = addDays(today, 1);
+    const tasks = await this.prisma.scheduleTask.findMany({
+      where: {
+        startDate: day(tomorrow),
+        project: { status: { in: [...ACTIVE] } },
+      },
+      select: {
+        trade: true,
+        name: true,
+        project: { select: { name: true, managerId: true } },
+      },
+    });
+    const admins = await this.usersFor('sched');
+    const to: Send = new Map();
+    for (const t of tasks) {
+      const line = `${t.project.name} · ${t.trade}${t.name && t.name !== t.trade ? ` (${t.name})` : ''}`;
+      this.add(to, t.project.managerId ? [t.project.managerId] : admins, line);
+    }
+    const sent = await this.deliver(
+      to,
+      'schedule.tomorrow',
+      (n) => `내일(${md(tomorrow)}) 시작 공정 ${n}건`,
+      '/sched',
+    );
+    return { items: tasks.length, sent, text: `공정 ${tasks.length}건` };
+  }
+}

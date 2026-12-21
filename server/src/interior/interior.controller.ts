@@ -64,6 +64,8 @@ import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
 import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
+import { UpdateRoutineDto } from './routines.dto';
+import { RoutinesService } from './routines.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
@@ -923,5 +925,34 @@ export class ConnController {
   @Menu('conn', 'WRITE')
   check(@CurrentUser() u: AuthUser, @Param('kind') kind: string) {
     return this.conn.requestCheck(u, kind);
+  }
+}
+
+/** 루틴 (메뉴 routines): 매일 도는 알림 · 요약과 실행 기록 */
+@Controller('api/v1/routines')
+export class RoutinesController {
+  constructor(private readonly routines: RoutinesService) {}
+
+  @Get()
+  @Menu('routines', 'READ')
+  list() {
+    return this.routines.list();
+  }
+
+  @Patch(':key')
+  @Menu('routines', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('key') key: string,
+    @Body() d: UpdateRoutineDto,
+  ) {
+    return this.routines.update(u, key, d);
+  }
+
+  @Post(':key/run')
+  @HttpCode(200)
+  @Menu('routines', 'WRITE')
+  run(@CurrentUser() u: AuthUser, @Param('key') key: string) {
+    return this.routines.runNow(u, key);
   }
 }

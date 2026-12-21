@@ -1,3 +1,4 @@
+import { RoutinesService } from './routines.service';
 import { ConnService } from './conn.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -10,6 +11,7 @@ import {
   MarketingController,
   InquiryController,
   ConnController,
+  RoutinesController,
   DashboardController,
   EstimatesController,
   ExpensesController,
@@ -52,6 +54,7 @@ import { ProjectsService } from './projects.service';
     MarketingController,
     InquiryController,
     ConnController,
+    RoutinesController,
   ],
   providers: [
     LeadsService,
@@ -71,6 +74,7 @@ import { ProjectsService } from './projects.service';
     MarketingService,
     InquiryService,
     ConnService,
+    RoutinesService,
   ],
 })
 export class InteriorModule {}

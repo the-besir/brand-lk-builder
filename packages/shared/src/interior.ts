@@ -409,3 +409,20 @@ export const ACCOUNT_STATUS = {
   revoked: '해지됨',
 } as const;
 export type AccountStatusKey = keyof typeof ACCOUNT_STATUS;
+
+/**
+ * 루틴 (메뉴 routines). at 'server' 는 서버가 매일 time(KST)에 돌리고, at 'macmini' 는 맥미니 수집기가 생기면(6단계) 돈다.
+ * 알림은 앱 안 알림함으로 간다(알림톡 · 문자 발송은 승인함을 거치는 다음 단계).
+ */
+export const ROUTINES = [
+  { key: 'brief.morning', label: '아침 요약', desc: '오늘 공정 · 상담 일정 · 받을 돈 · 새 문의 · A/S 를 대표에게 한 번에', at: 'server', time: '07:30' },
+  { key: 'payment.due', label: '결제 예정 · 연체 알림', desc: '3일 안에 받을 회차와 연체 회차를 수금 담당 · 현장 담당에게', at: 'server', time: '09:00' },
+  { key: 'lead.stale', label: '연락 안 한 문의 알림', desc: '하루 넘게 상담 기록 없이 신규로 남은 문의를 담당자에게', at: 'server', time: '10:00' },
+  { key: 'as.unscheduled', label: 'A/S 일정 미정 알림', desc: '접수 뒤 이틀 넘게 방문 일정이 없는 A/S 를 담당에게', at: 'server', time: '10:00' },
+  { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
+  { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },
+  { key: 'place.rank', label: '플레이스 순위 · 리뷰 모으기', desc: '네이버 플레이스 순위 · 새 리뷰를 모은다', at: 'macmini', time: '08:00' },
+  { key: 'chat.collect', label: '톡톡 · 카카오 문의 모으기', desc: '새 대화를 문의 · 상담으로 넣는다', at: 'macmini', time: '수시' },
+] as const;
+export type RoutineKey = (typeof ROUTINES)[number]['key'];
+export const ROUTINE_RUN_STATUS = { running: '도는 중', ok: '완료', skipped: '보낼 것 없음', failed: '실패' } as const;
