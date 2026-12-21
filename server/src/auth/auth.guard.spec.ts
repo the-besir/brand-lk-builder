@@ -28,7 +28,7 @@ const staff: AuthUser = {
   kind: 'STAFF',
   canApprove: false,
   canSeeCost: false,
-  access: { proj: 'WRITE', est: 'READ', fin: 'READ' },
+  access: { proj: 'WRITE', studio: 'READ', fin: 'READ' },
 };
 const customer: AuthUser = {
   ...base,
@@ -56,10 +56,10 @@ describe('권한 규칙', () => {
     expect(allowed(staff, { type: 'menu', menu: 'proj', level: 'WRITE' })).toBe(
       true,
     );
-    expect(allowed(staff, { type: 'menu', menu: 'est', level: 'WRITE' })).toBe(
+    expect(allowed(staff, { type: 'menu', menu: 'studio', level: 'WRITE' })).toBe(
       false,
     );
-    expect(allowed(staff, { type: 'menu', menu: 'est', level: 'READ' })).toBe(
+    expect(allowed(staff, { type: 'menu', menu: 'studio', level: 'READ' })).toBe(
       true,
     );
     expect(allowed(staff, { type: 'menu', menu: 'vend', level: 'READ' })).toBe(

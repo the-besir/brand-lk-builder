@@ -26,8 +26,15 @@ pnpm --filter server user:create-admin   # 대표 계정 (비밀번호는 화면
 pnpm dev           # server + admin + portal (admin 은 API_URL 로 server 를 찾는다, 기본 localhost:15080)
 ```
 
+서버가 처음 뜰 때 `ADMIN_INITIAL_PASSWORD` 가 있으면 기본 관리자(아이디 `admin`)를 만든다. 첫 로그인 뒤 콘솔에서 비밀번호를 바꾼다.
+
 운영자 계정은 `pnpm --filter server user:create-admin -- --operator` 로 만든다.
 직원 계정과 메뉴 권한 · 원가 열람 · 승인 권한은 콘솔 설정 > 계정 · 권한에서 대표가 관리한다.
 
 수집·입력 작업은 server 안의 작업 처리기가 처리한다(`server/src/jobs`). 브라우저 수집이 붙으면
 같은 이미지로 Cloudtype 서비스를 하나 더 만들어 `node dist/worker` 로 실행하고, API 서버에는 `JOB_WORKER=off` 를 넣는다.
+
+## 배포
+- server: `main` 에 서버 관련 변경이 push 되면 `.github/workflows/deploy-server.yml` 이 Cloudtype(`the-besir/lk-builder`, stage `main`)에 배포한다.
+  GitHub 시크릿 `CLOUDTYPE_TOKEN`, `CLOUDTYPE_APP_YAML`(= Cloudtype 콘솔 서비스 CLI 탭 yaml 원문)이 필요하다. 콘솔에서 환경변수를 바꾸면 yaml 을 시크릿에 다시 붙여 넣는다.
+- admin · portal: Vercel 프로젝트를 각각 만들고 Root Directory 를 `admin` · `portal` 로, 환경변수 `API_URL` 에 Cloudtype server 주소를 넣는다.
