@@ -3,6 +3,7 @@ import { BillingService } from './billing.service';
 import {
   AsController,
   BillingController,
+  PayController,
   DashboardController,
   EstimatesController,
   ExpensesController,
@@ -19,6 +20,7 @@ import { MaterialsService } from './materials.service';
 import { ShareService } from './share.service';
 import { DashboardService } from './dashboard.service';
 import { AsService } from './as.service';
+import { PayService } from './pay.service';
 import { VendorsService } from './vendors.service';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
@@ -26,7 +28,7 @@ import { EstimatesService } from './estimates.service';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
 
-/** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재, 고객 페이지, A/S */
+/** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재, 고객 페이지, A/S, 급여 */
 @Module({
   controllers: [
     LeadsController,
@@ -40,6 +42,7 @@ import { ProjectsService } from './projects.service';
     ShareController,
     DashboardController,
     AsController,
+    PayController,
   ],
   providers: [
     LeadsService,
@@ -55,6 +58,7 @@ import { ProjectsService } from './projects.service';
     ShareService,
     DashboardService,
     AsService,
+    PayService,
   ],
 })
 export class InteriorModule {}

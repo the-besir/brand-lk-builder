@@ -21,6 +21,8 @@ interface Overview {
     planned: number | null;
     /** 발주 완료 이후 지출 */
     spent: number;
+    /** 출역 인건비 (실지출에 포함) */
+    labor?: number;
     requested: number;
     paidOut: number;
     profit: number;
@@ -157,6 +159,7 @@ export default function FinPage() {
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       {won(p.spent) || '0'}
+                      {!!p.labor && <div className="xs mut">인건비 {won(p.labor)}</div>}
                       {p.requested > 0 && <div className="xs mut">요청 {won(p.requested)}</div>}
                     </td>
                     {/* 원가 · 지출 근거가 하나도 없으면 이익률을 내지 않는다(100% 로 보이면 오해) */}
@@ -182,7 +185,7 @@ export default function FinPage() {
                 <span style={{ color: 'var(--grn)' }}>■</span> 입금
               </span>
               <span>
-                <span style={{ color: 'var(--yel)' }}>■</span> 지출(결제 완료일)
+                <span style={{ color: 'var(--yel)' }}>■</span> 지출(결제 완료일 · 급여 지급일)
               </span>
             </div>
             {o.months.map((m) => (

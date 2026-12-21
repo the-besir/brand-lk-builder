@@ -142,6 +142,7 @@ model Project {
   expenses   Expense[]
   finishes   FinishSelection[]
   asTickets  AsTicket[]
+  payDays    PayDay[]
   manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -462,4 +463,81 @@ model AsPhoto {
   file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   @@index([ticketId])
+}
+
+enum PayKind {
+  MONTHLY
+  DAILY
+}
+
+enum PayStubStatus {
+  DRAFT
+  PAID
+}
+
+/// 급여 받는 사람: 직원(월급) · 현장 인력(일당). 연락처 · 계좌는 암호화. 메뉴 pay 는 원가 열람 권한이 있어야 들어온다
+model PayWorker {
+  id             String    @id @default(uuid(7))
+  name           String
+  kind           PayKind   @default(DAILY)
+  trade          String? // 현장 인력 공종 (목공 · 철거 …)
+  phoneEnc       String?
+  bankAccountEnc String?
+  monthly        Int? // 월급(세전, 원)
+  daily          Int? // 일당(세전, 원)
+  /// 일당 공제 방식: DAILY_TAX(일용근로소득) · FREELANCER(3.3%) · NONE
+  taxMode        String    @default("DAILY_TAX")
+  memo           String?
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  days           PayDay[]
+  stubs          PayStub[]
+
+  @@index([active, kind])
+}
+
+/// 출역: 하루에 한 사람 한 줄(0.5 = 반일). rate 는 그날 일당(기록할 때 값을 남긴다). 현장에 붙으면 현장 손익의 인건비가 된다
+model PayDay {
+  id        String    @id @default(uuid(7))
+  workerId  String
+  projectId String?
+  date      DateTime  @db.Date
+  units     Float     @default(1)
+  rate      Int
+  memo      String?
+  by        String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  worker    PayWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@unique([workerId, date])
+  @@index([date])
+  @@index([projectId])
+}
+
+/// 월 급여 정산: 사람마다 달마다 한 장. 실지급 = 기본 + 수당 − 공제
+model PayStub {
+  id            String        @id @default(uuid(7))
+  workerId      String
+  month         String // YYYY-MM
+  base          Int // 월급 또는 일당 × 출역
+  days          Float         @default(0) // 출역 일수(일당)
+  extra         Int           @default(0) // 수당 · 식대 · 보너스
+  deduction     Int           @default(0) // 세금 · 4대보험 · 가불
+  deductionNote String?
+  net           Int
+  status        PayStubStatus @default(DRAFT)
+  paidAt        DateTime?     @db.Date
+  method        String?
+  memo          String?
+  by            String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  worker        PayWorker     @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, month])
+  @@index([month])
+  @@index([paidAt])
 }

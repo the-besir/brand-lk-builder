@@ -50,6 +50,14 @@ import {
 import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
 import { DashboardService } from './dashboard.service';
+import {
+  CreateWorkerDto,
+  GenerateStubsDto,
+  SetDayDto,
+  UpdateStubDto,
+  UpdateWorkerDto,
+} from './pay.dto';
+import { PayService } from './pay.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
@@ -775,5 +783,73 @@ export class AsController {
     @Param('pid') pid: string,
   ) {
     return this.as.removePhoto(u, id, pid);
+  }
+}
+
+/** 급여 관리 (메뉴 pay, 원가 메뉴) */
+@Controller('api/v1/pay')
+export class PayController {
+  constructor(private readonly pay: PayService) {}
+
+  @Get('workers')
+  @Menu('pay', 'READ')
+  workers(@Query('all') all?: string) {
+    return this.pay.workers(all === '1');
+  }
+
+  @Post('workers')
+  @Menu('pay', 'WRITE')
+  createWorker(@CurrentUser() u: AuthUser, @Body() d: CreateWorkerDto) {
+    return this.pay.createWorker(u, d);
+  }
+
+  @Patch('workers/:id')
+  @Menu('pay', 'WRITE')
+  updateWorker(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateWorkerDto,
+  ) {
+    return this.pay.updateWorker(u, id, d);
+  }
+
+  @Get('days')
+  @Menu('pay', 'READ')
+  days(@Query('month') month: string) {
+    return this.pay.days(month);
+  }
+
+  @Put('days')
+  @Menu('pay', 'WRITE')
+  setDay(@CurrentUser() u: AuthUser, @Body() d: SetDayDto) {
+    return this.pay.setDay(u, d);
+  }
+
+  @Get('stubs')
+  @Menu('pay', 'READ')
+  stubs(@Query('month') month: string) {
+    return this.pay.stubs(month);
+  }
+
+  @Post('stubs/generate')
+  @Menu('pay', 'WRITE')
+  generate(@CurrentUser() u: AuthUser, @Body() d: GenerateStubsDto) {
+    return this.pay.generate(u, d.month);
+  }
+
+  @Patch('stubs/:id')
+  @Menu('pay', 'WRITE')
+  updateStub(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateStubDto,
+  ) {
+    return this.pay.updateStub(u, id, d);
+  }
+
+  @Delete('stubs/:id')
+  @Menu('pay', 'WRITE')
+  removeStub(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.pay.removeStub(u, id);
   }
 }

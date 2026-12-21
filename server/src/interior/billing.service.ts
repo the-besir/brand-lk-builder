@@ -402,6 +402,7 @@ export class BillingService {
         milestones: { orderBy: { sort: 'asc' } },
         payments: { select: { amount: true, milestoneId: true } },
         expenses: { select: { amount: true, status: true } },
+        payDays: { select: { units: true, rate: true } },
         estimate: { select: { items: { select: { qty: true, cost: true } } } },
       },
       orderBy: { createdAt: 'desc' },
@@ -446,9 +447,15 @@ export class BillingService {
       const planned = p.estimate
         ? p.estimate.items.reduce((a, i) => a + Math.round(i.qty * i.cost), 0)
         : null;
-      const spent = p.expenses
-        .filter((x) => x.status !== 'REQUESTED')
-        .reduce((a, x) => a + x.amount, 0);
+      // 인건비 = 이 현장에 붙은 출역(일당 × 일수). 실지출에 더한다
+      const labor = p.payDays.reduce(
+        (a, x) => a + Math.round(x.units * x.rate),
+        0,
+      );
+      const spent =
+        p.expenses
+          .filter((x) => x.status !== 'REQUESTED')
+          .reduce((a, x) => a + x.amount, 0) + labor;
       const requested = p.expenses
         .filter((x) => x.status === 'REQUESTED')
         .reduce((a, x) => a + x.amount, 0);
@@ -466,6 +473,7 @@ export class BillingService {
         outstanding: Math.max(0, p.contractAmount - paid),
         planned,
         spent,
+        labor,
         requested,
         paidOut,
         profit,
@@ -487,6 +495,11 @@ export class BillingService {
       where: { status: 'PAID', paidAt: { gte: from } },
       select: { amount: true, paidAt: true },
     });
+    // 급여 지급(지급 완료일 기준, 세전 = 기본 + 수당)도 나간 돈으로 센다
+    const wages = await this.prisma.payStub.findMany({
+      where: { status: 'PAID', paidAt: { gte: from } },
+      select: { base: true, extra: true, paidAt: true },
+    });
     // 월별: 입금(받은 돈)과 지출(결제 완료일 기준 나간 돈). 둘 다 VAT 포함
     const months: { month: string; amount: number; spent: number }[] = [];
     for (let i = 0; i < 12; i++) {
@@ -503,6 +516,12 @@ export class BillingService {
         ? months.find((k) => k.month === iso(x.paidAt)!.slice(0, 7))
         : null;
       if (m) m.spent += x.amount;
+    }
+    for (const x of wages) {
+      const m = x.paidAt
+        ? months.find((k) => k.month === iso(x.paidAt)!.slice(0, 7))
+        : null;
+      if (m) m.spent += x.base + x.extra;
     }
     const active = rows.filter(
       (r) => r.status !== 'COMPLETED' || r.outstanding > 0,

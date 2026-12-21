@@ -339,3 +339,25 @@ export function warrantyEnd(completedOn: string | null | undefined, trade: strin
   const y = Number(completedOn.slice(0, 4)) + warrantyYears(trade);
   return `${y}${completedOn.slice(4, 10)}`;
 }
+
+/** 급여: 월급(직원) · 일당(현장 인력) */
+export const PAY_KIND = { MONTHLY: '월급', DAILY: '일당' } as const;
+export type PayKindKey = keyof typeof PAY_KIND;
+export const PAY_KIND_KEYS = Object.keys(PAY_KIND) as PayKindKey[];
+export const PAY_STUB_STATUS = { DRAFT: '정산 중', PAID: '지급 완료' } as const;
+export type PayStubStatusKey = keyof typeof PAY_STUB_STATUS;
+
+/**
+ * 일용근로소득 원천징수(하루 기준): (일당 − 15만원) × 6% × (1 − 55% 세액공제) = 소득세, 지방소득세는 그 10%.
+ * 10원 미만 버림, 소득세 1,000원 미만은 걷지 않는다(소액부징수). 고용보험 등 4대보험은 따로(직접 넣는다).
+ * 돌려주는 값: 그날 공제할 소득세 + 지방소득세 (제안값, 세무사 확인용)
+ */
+export function dailyWageTax(daily: number) {
+  const cut10 = (n: number) => Math.floor(n / 10) * 10;
+  const income = cut10(Math.max(0, daily - 150_000) * 0.06 * 0.45);
+  if (income < 1000) return 0;
+  return income + cut10(income * 0.1);
+}
+
+/** 3.3% 사업소득 원천징수(프리랜서 · 외주 인력으로 신고하는 경우): 소득세 3% + 지방세 0.3%, 10원 미만 버림 */
+export const freelancerTax = (amount: number) => Math.floor((amount * 0.03) / 10) * 10 + Math.floor((amount * 0.003) / 10) * 10;
