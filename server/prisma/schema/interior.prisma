@@ -174,18 +174,21 @@ model Estimate {
 
 /// 견적 줄. 공간(거실 · 주방 · 욕실1 …)별로 묶어 보인다. cost 는 원가 열람 권한이 없으면 응답에서 뺀다
 model EstimateItem {
-  id         String   @id @default(uuid(7))
+  id         String    @id @default(uuid(7))
   estimateId String
   sort       Int
-  space      String   @default("공통")
+  space      String    @default("공통")
   trade      String // TRADES 14개
   name       String
   spec       String?
-  unit       String   @default("식")
-  qty        Float    @default(1)
-  price      Int      @default(0) // 판매 단가(원)
-  cost       Int      @default(0) // 원가 단가(원)
-  estimate   Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  unit       String    @default("식")
+  qty        Float     @default(1)
+  price      Int       @default(0) // 판매 단가(원)
+  cost       Int       @default(0) // 원가 단가(원)
+  /// 마감재 라이브러리에서 넣은 줄. 계약 뒤 현장 마감재 탭으로 불러온다
+  materialId String?
+  estimate   Estimate  @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  material   Material? @relation(fields: [materialId], references: [id], onDelete: SetNull)
 
   @@index([estimateId, sort])
 }
@@ -355,23 +358,24 @@ model ExpenseFile {
 
 /// 마감재 라이브러리 (메뉴 mat). 견적 · 현장 마감재 선택에서 골라 쓴다. 단가는 VAT 포함(원)
 model Material {
-  id         String            @id @default(uuid(7))
-  category   String // MATERIAL_CATEGORIES
-  brand      String?
-  name       String
-  spec       String? // 모델 · 색상 · 규격
-  unit       String            @default("개")
-  price      Int               @default(0) // 판매 단가
-  cost       Int? // 원가 (canSeeCost 만)
-  vendorId   String?
-  photoId    String?           @unique
-  memo       String?
-  active     Boolean           @default(true)
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @updatedAt
-  vendor     Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-  photo      FileObject?       @relation(fields: [photoId], references: [id], onDelete: SetNull)
-  selections FinishSelection[]
+  id            String            @id @default(uuid(7))
+  category      String // MATERIAL_CATEGORIES
+  brand         String?
+  name          String
+  spec          String? // 모델 · 색상 · 규격
+  unit          String            @default("개")
+  price         Int               @default(0) // 판매 단가
+  cost          Int? // 원가 (canSeeCost 만)
+  vendorId      String?
+  photoId       String?           @unique
+  memo          String?
+  active        Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  vendor        Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  photo         FileObject?       @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  selections    FinishSelection[]
+  estimateItems EstimateItem[]
 
   @@index([category, active])
 }

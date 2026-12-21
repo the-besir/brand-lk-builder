@@ -193,6 +193,66 @@ export class FinishesService {
     return this.list(u, projectId);
   }
 
+  /**
+   * 계약 견적에서 불러오기: 견적에 라이브러리로 넣은 줄을 후보로 올린다.
+   * 같은 공간 · 같은 품목이 이미 있으면 건너뛴다(여러 번 눌러도 겹치지 않게).
+   */
+  async importFromEstimate(u: AuthUser, projectId: string) {
+    const p = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { estimateId: true },
+    });
+    if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
+    if (!p.estimateId)
+      throw new BadRequestException('이 현장에 이어진 계약 견적이 없어요.');
+    const [items, existing, last] = await Promise.all([
+      this.prisma.estimateItem.findMany({
+        where: { estimateId: p.estimateId, materialId: { not: null } },
+        orderBy: { sort: 'asc' },
+        include: { material: true },
+      }),
+      this.prisma.finishSelection.findMany({
+        where: { projectId },
+        select: { space: true, materialId: true },
+      }),
+      this.prisma.finishSelection.findFirst({
+        where: { projectId },
+        orderBy: { sort: 'desc' },
+        select: { sort: true },
+      }),
+    ]);
+    const have = new Set(existing.map((x) => `${x.space}|${x.materialId}`));
+    let sort = (last?.sort ?? -1) + 1;
+    const data: Prisma.FinishSelectionCreateManyInput[] = [];
+    for (const it of items) {
+      if (!it.material) continue;
+      const key = `${it.space}|${it.materialId}`;
+      if (have.has(key)) continue;
+      have.add(key);
+      data.push({
+        projectId,
+        sort: sort++,
+        space: it.space,
+        category: it.material.category,
+        materialId: it.material.id,
+        name: it.material.name,
+        spec: it.material.spec,
+        qty: it.qty,
+        unit: it.unit,
+        by: u.id,
+      });
+    }
+    if (data.length) await this.prisma.finishSelection.createMany({ data });
+    await this.audit.log({
+      actor: u,
+      action: 'finish.import',
+      target: 'Project',
+      targetId: projectId,
+      diff: { estimateId: p.estimateId, added: data.length },
+    });
+    return { added: data.length, list: await this.list(u, projectId) };
+  }
+
   /** 고객 확정한 마감재를 발주 요청(지출)으로 넘긴다. 발주 · 지출 쓰기 권한이 있어야 한다 */
   async order(u: AuthUser, projectId: string, id: string, d: OrderFinishDto) {
     if (u.access.exp !== 'WRITE')

@@ -42,6 +42,11 @@ export class EstimateItemDto {
   @IsInt() @Min(0) @Max(2_000_000_000) price!: number;
   /** 원가 열람 권한이 있을 때만 쓴다 */
   @IsOptional() @IsInt() @Min(0) @Max(2_000_000_000) cost?: number;
+  /** 마감재 라이브러리에서 넣은 줄 */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  materialId?: string | null;
 }
 
 /** 견적 저장: 머리 정보와 줄 전체를 한 번에 바꾼다 */

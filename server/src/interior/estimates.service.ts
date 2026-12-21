@@ -191,6 +191,21 @@ export class EstimatesService {
         '계약된 견적은 고칠 수 없어요. 새 버전으로 복사해서 고쳐 주세요.',
       );
     const oldCost = new Map(e.items.map((x) => [x.id, x.cost]));
+    // 라이브러리 줄: 있는 품목인지 보고, 새 줄의 원가는 라이브러리 원가로 채운다(원가를 못 보는 사람이 넣어도)
+    const mids = [
+      ...new Set(
+        d.items.map((it) => it.materialId).filter((x): x is string => !!x),
+      ),
+    ];
+    const mats = mids.length
+      ? await this.prisma.material.findMany({
+          where: { id: { in: mids } },
+          select: { id: true, cost: true },
+        })
+      : [];
+    const matCost = new Map(mats.map((m) => [m.id, m.cost ?? 0]));
+    const libCost = (it: EstimateItemDto) =>
+      it.materialId && !it.id ? matCost.get(it.materialId) : undefined;
     const rows = d.items.map((it: EstimateItemDto, i) => ({
       estimateId: id,
       sort: i,
@@ -202,8 +217,13 @@ export class EstimatesService {
       qty: it.qty,
       price: it.price,
       cost: u.canSeeCost
-        ? (it.cost ?? (it.id ? oldCost.get(it.id) : undefined) ?? 0)
-        : ((it.id ? oldCost.get(it.id) : undefined) ?? 0),
+        ? (it.cost ??
+          (it.id ? oldCost.get(it.id) : undefined) ??
+          libCost(it) ??
+          0)
+        : ((it.id ? oldCost.get(it.id) : undefined) ?? libCost(it) ?? 0),
+      materialId:
+        it.materialId && matCost.has(it.materialId) ? it.materialId : null,
     }));
     await this.prisma.$transaction([
       this.prisma.estimateItem.deleteMany({ where: { estimateId: id } }),

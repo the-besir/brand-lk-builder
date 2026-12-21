@@ -12,6 +12,7 @@ import {
 } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { MaterialPicker } from './material-picker';
 import { ESTIMATE_TONE, full, md, num, won, type Estimate, type EstimateItem, type EstimateSummary } from './interior';
 
 /**
@@ -141,6 +142,7 @@ export function EstimateEditor({
   const [extraSpaces, setExtraSpaces] = useState<string[]>([]);
   const [dirty, setDirtyState] = useState(false);
   const [newSpace, setNewSpace] = useState('');
+  const [picking, setPicking] = useState<string | null>(null);
 
   const setDirty = useCallback(
     (d: boolean) => {
@@ -195,6 +197,20 @@ export function EstimateEditor({
       return last < 0 ? [...rs, row] : [...rs.slice(0, last + 1), row, ...rs.slice(last + 1)];
     });
     setDirty(true);
+  };
+  /** 라이브러리에서 고른 줄을 그 공간 끝에 넣는다 */
+  const addRows = (space: string, items: Omit<EstimateItem, 'id'>[]) => {
+    setRows((rs) => {
+      const add = items.map((it) => ({ ...it, _k: ++seq }));
+      // 그 공간에 빈 줄 하나만 있으면(공간만 막 만든 상태) 그 줄을 바꾼다
+      const only = rs.filter((r) => r.space === space);
+      const base = only.length === 1 && !only[0]!.name.trim() ? rs.filter((r) => r !== only[0]) : rs;
+      const at = base.map((r) => r.space).lastIndexOf(space);
+      return at < 0 ? [...base, ...add] : [...base.slice(0, at + 1), ...add, ...base.slice(at + 1)];
+    });
+    setPicking(null);
+    setDirty(true);
+    toast(`${items.length}줄 넣었어요. 저장을 눌러 주세요.`);
   };
   const removeRow = (k: number) => {
     setRows((rs) => rs.filter((r) => r._k !== k));
@@ -438,11 +454,15 @@ export function EstimateEditor({
                 <button className="btn sm ghost" onClick={() => addRow(space)}>
                   + 항목
                 </button>
+                <button className="btn sm ghost" onClick={() => setPicking(space)}>
+                  + 마감재 라이브러리
+                </button>
               </div>
             )}
           </div>
         );
       })}
+      {picking && <MaterialPicker space={picking} canSeeCost={canSeeCost} onClose={() => setPicking(null)} onPick={(items) => addRows(picking, items)} />}
       <datalist id="est-units">
         {ESTIMATE_UNITS.map((u) => (
           <option key={u} value={u} />

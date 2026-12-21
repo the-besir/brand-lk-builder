@@ -155,6 +155,8 @@ export interface EstimateItem {
   price: number;
   /** 원가 열람 권한이 없으면 서버가 빼고 준다 */
   cost?: number;
+  /** 마감재 라이브러리에서 넣은 줄 */
+  materialId?: string | null;
 }
 
 export interface Estimate extends Omit<EstimateSummary, 'itemCount' | 'lead'> {
@@ -447,7 +449,7 @@ export interface Material {
   photoUrl: string | null;
   memo: string | null;
   active: boolean;
-  /** 현장 선택에 쓰인 횟수 */
+  /** 견적 · 현장 선택에 쓰인 횟수 */
   used: number;
 }
 

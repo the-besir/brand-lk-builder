@@ -59,6 +59,22 @@ export function FinishTab({ projectId, canWrite }: { projectId: string; canWrite
         <span className="tag grn">고객 확정 {n('CONFIRMED')}</span>
         <span className="tag blu">발주 {n('ORDERED')}</span>
         <span className="grow" />
+        {canWrite && (
+          <button
+            className="btn sm ghost"
+            onClick={async () => {
+              try {
+                const r = await api<{ added: number; list: Finish[] }>(`projects/${projectId}/finishes/import`, { method: 'POST' });
+                setRows(r.list);
+                toast(r.added ? `계약 견적에서 ${r.added}개를 후보로 올렸어요.` : '새로 불러올 마감재가 없어요. 견적에 라이브러리로 넣은 줄만 불러와요.');
+              } catch (e) {
+                toast((e as Error).message);
+              }
+            }}
+          >
+            계약 견적에서 불러오기
+          </button>
+        )}
         {rows.length > 0 && (
           <a className="btn sm ghost" href={`/print/finish/${projectId}`} target="_blank" rel="noreferrer">
             확인서 인쇄

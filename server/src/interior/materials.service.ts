@@ -13,7 +13,7 @@ import type { CreateMaterialDto, UpdateMaterialDto } from './finish.dto';
 const include = {
   vendor: { select: { id: true, name: true } },
   photo: { select: { id: true, key: true } },
-  _count: { select: { selections: true } },
+  _count: { select: { selections: true, estimateItems: true } },
 } satisfies Prisma.MaterialInclude;
 type Row = Prisma.MaterialGetPayload<{ include: typeof include }>;
 
@@ -36,7 +36,7 @@ export class MaterialsService {
     return rows.map(({ photo, cost, _count, ...m }) => ({
       ...m,
       ...(u.canSeeCost ? { cost } : {}),
-      used: _count.selections,
+      used: _count.selections + _count.estimateItems,
       photoUrl: photo ? (urls[photo.id] ?? null) : null,
     }));
   }

@@ -204,6 +204,13 @@ export class ProjectsController {
     return this.finishes.add(u, id, d);
   }
 
+  /** 계약 견적에 라이브러리로 넣은 줄을 후보로 불러오기 */
+  @Post(':id/finishes/import')
+  @Menu('proj', 'WRITE')
+  finishImport(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.finishes.importFromEstimate(u, id);
+  }
+
   @Patch(':id/finishes/:fid')
   @Menu('proj', 'WRITE')
   finishUpdate(
