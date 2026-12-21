@@ -1,0 +1,71 @@
+# main 에 서버 관련 변경이 push 되면 Cloudtype(server)에 배포한다.
+# 배포 설정 · 환경변수는 GitHub 시크릿 CLOUDTYPE_APP_YAML (= Cloudtype 콘솔 서비스의 CLI 탭 yaml 블록 원문)으로 보낸다.
+# Cloudtype 토큰으로는 환경변수 값을 읽을 수 없고(이름만 보임) 다시 빌드도 403 이라, 값은 이 시크릿에서 온다.
+#
+# 콘솔에서 환경변수를 더하거나 바꾸면: 콘솔 CLI 탭의 yaml 을 통째로 복사해 이 시크릿에 다시 붙여 넣는다.
+# 안전장치: 배포 전에 콘솔의 환경변수 이름과 시크릿을 비교해, 콘솔에만 있는 값이 있으면 배포하지 않는다
+# (그대로 배포하면 그 값이 지워진다).
+# 콘솔 환경변수만 바꾸고 코드는 그대로일 때: 시크릿도 고친 뒤 이 워크플로를 수동 실행한다
+# (Actions 화면 'Run workflow' 또는 gh workflow run deploy-server.yml -R the-besir/brand-lk-builder).
+# 실패 이유는 ::error:: 로 남겨 로그인 없이 annotations 로 볼 수 있게 한다.
+# 실패 확인: 로그인 없이 api.github.com/repos/the-besir/brand-lk-builder/actions/runs 와 check-runs/<job id>/annotations 로 볼 수 있다.
+name: Deploy server to Cloudtype
+on:
+  push:
+    branches: [main]
+    paths:
+      - server/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - turbo.json
+      - .github/workflows/deploy-server.yml
+  workflow_dispatch:
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write app.yaml from secret and check console env names
+        env:
+          APP_YAML: ${{ secrets.CLOUDTYPE_APP_YAML }}
+          TOKEN: ${{ secrets.CLOUDTYPE_TOKEN }}
+          LIST: https://api.cloudtype.io/project/the-besir/lk-builder/stage/main/deployment
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_YAML:-}" ]; then echo "::error::CLOUDTYPE_APP_YAML 시크릿이 비어 있다"; exit 1; fi
+          mkdir -p .cloudtype
+          printf '%s\n' "$APP_YAML" > .cloudtype/app.yaml
+          if ! yq -e '.name and .options.env' .cloudtype/app.yaml > /dev/null 2>yq-err.txt; then
+            echo "::error::시크릿 CLOUDTYPE_APP_YAML 을 yaml 로 읽지 못했거나 name · options.env 가 없다 ($(head -c 200 yq-err.txt | tr '\n' ' ')). 콘솔 CLI 탭의 yaml 블록만 정확히 다시 붙여 넣으세요."
+            exit 1
+          fi
+          # 시크릿 안의 ${{ github.* }} 는 풀리지 않으므로 여기서 실제 값으로 채운다.
+          # 공개 레포라 HTTPS 로 받는다(SSH 는 Cloudtype 배포 키가 레포에 없어 Permission denied 였다)
+          yq -i '.context.git.url = "https://github.com/" + strenv(GITHUB_REPOSITORY) + ".git" | .context.git.ref = strenv(GITHUB_REF)' .cloudtype/app.yaml
+          NAME=$(yq '.name' .cloudtype/app.yaml)
+          echo "service=$NAME app=$(yq '.app' .cloudtype/app.yaml) dockerfile=$(yq '.options.dockerfile' .cloudtype/app.yaml)"
+          yq -r '.options.env[].name' .cloudtype/app.yaml | sort -u > secret-env.txt
+          echo "시크릿 env: $(paste -sd, secret-env.txt)"
+
+          # 콘솔의 지금 환경변수 이름 (값은 토큰으로 볼 수 없다)
+          code=$(curl -sS -o list.json -w '%{http_code}' "$LIST" -H "Authorization: Bearer $TOKEN")
+          if [ "${code#2}" = "$code" ]; then echo "::error::Cloudtype 콘솔 설정을 읽지 못했다 (HTTP $code) — 배포하지 않는다. 토큰(CLOUDTYPE_TOKEN)을 확인하세요."; exit 1; fi
+          jq -r --arg n "$NAME" '[.. | objects | select(.name? == $n)] | first // {} | [.. | arrays | select(length > 0 and all(.[]; type == "object" and has("name") and has("value"))) | select(any(.[]; .name == "DATABASE_URL"))] | first // [] | .[].name' list.json | sort -u > console-env.txt
+          if [ ! -s console-env.txt ]; then echo "::error::콘솔 환경변수 이름을 읽지 못했다 (서비스 이름 $NAME 이 콘솔과 같은지 확인) — 배포하지 않는다"; exit 1; fi
+          echo "콘솔 env: $(paste -sd, console-env.txt)"
+          missing=$(comm -23 console-env.txt secret-env.txt | paste -sd, -)
+          if [ -n "$missing" ]; then
+            echo "::error::콘솔에만 있는 환경변수: $missing — 이대로 배포하면 지워진다. Cloudtype 콘솔 CLI 탭의 yaml 을 시크릿 CLOUDTYPE_APP_YAML 에 다시 붙여 넣은 뒤 이 워크플로를 다시 실행하세요."
+            exit 1
+          fi
+      - name: Deploy
+        uses: cloudtype-github-actions/deploy@v1
+        with:
+          token: ${{ secrets.CLOUDTYPE_TOKEN }}
+          project: the-besir/lk-builder
+          stage: main
+          file: .cloudtype/app.yaml
