@@ -52,6 +52,27 @@ export const LEAD_LOG_KIND = {
 } as const;
 export type LeadLogKindKey = keyof typeof LEAD_LOG_KIND;
 
+/**
+ * 공개 문의 폼 링크의 채널 코드 (?ch=). 링크마다 코드를 달리 붙여 어디서 왔는지 남긴다.
+ * 모르는 코드나 코드가 없으면 '홈페이지'.
+ */
+export const INQUIRY_CHANNELS = {
+  home: '홈페이지',
+  litly: '리틀리',
+  insta: '인스타그램',
+  threads: '스레드',
+  place: '네이버 플레이스',
+  talk: '네이버 톡톡',
+  kakao: '카카오 채널',
+  ohou: '오늘의집',
+  etc: '기타',
+} as const satisfies Record<string, (typeof LEAD_SOURCES)[number]>;
+export type InquiryChannelKey = keyof typeof INQUIRY_CHANNELS;
+export const inquirySource = (ch: string | null | undefined) =>
+  ch && ch in INQUIRY_CHANNELS ? INQUIRY_CHANNELS[ch as InquiryChannelKey] : INQUIRY_CHANNELS.home;
+/** 공개 문의 폼에서 고르는 공사 범위 */
+export const INQUIRY_SCOPES = ['전체 리모델링', '부분 공사', '욕실', '주방', '도배 · 바닥', '상가 · 사무실', '기타'] as const;
+
 /** 문의 폼의 희망 시기 */
 export const DESIRED_TIMING = ['1개월 이내', '1~3개월', '3개월 이후', '미정'] as const;
 

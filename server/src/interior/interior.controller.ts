@@ -60,6 +60,8 @@ import {
 import { PayService } from './pay.service';
 import { SetSpendDto } from './marketing.dto';
 import { MarketingService } from './marketing.service';
+import { PublicInquiryDto } from './inquiry.dto';
+import { InquiryService } from './inquiry.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
@@ -871,5 +873,24 @@ export class MarketingController {
   @Menu('mkt', 'WRITE')
   setSpend(@CurrentUser() u: AuthUser, @Body() d: SetSpendDto) {
     return this.mkt.setSpend(u, d);
+  }
+}
+
+/** 공개 문의 폼 (portal /inquiry 가 서버에서 부른다) · 채널 연동 화면의 최근 접수 (메뉴 chan) */
+@Controller('api/v1/inquiry')
+export class InquiryController {
+  constructor(private readonly inquiry: InquiryService) {}
+
+  @Public()
+  @Post()
+  @HttpCode(200)
+  submit(@Body() d: PublicInquiryDto) {
+    return this.inquiry.submit(d);
+  }
+
+  @Get('recent')
+  @Menu('chan', 'READ')
+  recent() {
+    return this.inquiry.recent();
   }
 }

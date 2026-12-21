@@ -104,6 +104,9 @@ importers:
 
   portal:
     dependencies:
+      '@the-besir/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
       '@the-besir/ui':
         specifier: workspace:*
         version: link:../packages/ui
