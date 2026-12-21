@@ -135,6 +135,9 @@ export class ScheduleService {
     if (end < start)
       throw new BadRequestException('끝나는 날이 시작일보다 빨라요.');
     const delta = Math.round((+end - +t.endDate) / DAY);
+    // 트랜잭션 밖에서 미리 찾는다 (안에서 다른 연결로 읽으면 트랜잭션을 기다리다 막힌다)
+    const vendorId =
+      d.vendor === undefined ? undefined : await this.vendorIdOf(d.vendor);
     await this.prisma.$transaction(async (tx) => {
       await tx.scheduleTask.update({
         where: { id: tid },
@@ -145,6 +148,7 @@ export class ScheduleService {
           endDate: end,
           done: d.done,
           vendor: d.vendor === undefined ? undefined : d.vendor?.trim() || null,
+          vendorId,
           memo: d.memo === undefined ? undefined : d.memo?.trim() || null,
         },
       });
@@ -212,6 +216,17 @@ export class ScheduleService {
       orderBy: [{ startDate: { sort: 'asc', nulls: 'last' } }],
     });
     return { from: iso(f), to: iso(t), projects };
+  }
+
+  /** 업체 이름이 협력업체(사용 중)와 똑같으면 그 업체와 잇는다 */
+  private async vendorIdOf(name: string | null | undefined) {
+    const n = name?.trim();
+    if (!n) return null;
+    const v = await this.prisma.vendor.findFirst({
+      where: { name: n, active: true },
+      select: { id: true },
+    });
+    return v?.id ?? null;
   }
 
   private async mustProject(id: string) {

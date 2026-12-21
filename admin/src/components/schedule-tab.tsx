@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TRADES } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { addDay, dateInput, dayDiff, md, today, type Task } from './interior';
+import { addDay, dateInput, dayDiff, md, today, useVendorOptions, type Task } from './interior';
 
 /** 공종별 막대 색 (14개를 4가지 톤으로 돌려 쓴다) */
 const TONES = ['var(--acc2)', 'var(--blu)', 'var(--yel)', 'var(--grn)'];
@@ -30,6 +30,7 @@ export function ScheduleTab({
   const [shift, setShift] = useState(true);
   const [adding, setAdding] = useState(false);
   const [autoStart, setAutoStart] = useState(dateInput(startDate) || today());
+  const vendors = useVendorOptions();
 
   const reload = useCallback(() => {
     api<Task[]>(`projects/${projectId}/tasks`)
@@ -69,6 +70,13 @@ export function ScheduleTab({
 
   return (
     <div className="col" style={{ gap: 12 }}>
+      <datalist id="sched-vendors">
+        {vendors.map((v) => (
+          <option key={v.id} value={v.name}>
+            {v.trade}
+          </option>
+        ))}
+      </datalist>
       {tasks.length === 0 ? (
         <div className="card col" style={{ gap: 10 }}>
           <Empty>
@@ -245,6 +253,7 @@ function VendorInput({ value, disabled, onSave }: { value: string; disabled: boo
       value={v}
       disabled={disabled}
       placeholder="–"
+      list="sched-vendors"
       onChange={(e) => setV(e.target.value)}
       onBlur={() => v.trim() !== value && onSave(v.trim())}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -287,7 +296,7 @@ function TaskForm({
         </div>
         <div style={{ width: 120 }}>
           <label>업체</label>
-          <input value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} />
+          <input value={f.vendor} list="sched-vendors" onChange={(e) => setF({ ...f, vendor: e.target.value })} />
         </div>
       </div>
       <div className="row">

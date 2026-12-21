@@ -32,6 +32,15 @@ import {
   UpdateMilestoneDto,
 } from './billing.dto';
 import { BillingService } from './billing.service';
+import {
+  AddExpenseFilesDto,
+  CreateExpenseDto,
+  CreateVendorDto,
+  UpdateExpenseDto,
+  UpdateVendorDto,
+} from './expense.dto';
+import { ExpensesService } from './expenses.service';
+import { VendorsService } from './vendors.service';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
 import {
@@ -431,5 +440,105 @@ export class ScheduleController {
   @Menu('sched', 'READ')
   board(@Query('from') from?: string, @Query('to') to?: string) {
     return this.schedule.board(from, to);
+  }
+}
+
+/** 협력업체 (메뉴 vend). 계좌는 원가 열람 권한이 있을 때만 응답에 들어간다 */
+@Controller('api/v1/vendors')
+export class VendorsController {
+  constructor(private readonly vendors: VendorsService) {}
+
+  @Get()
+  @Menu('vend', 'READ')
+  list(
+    @CurrentUser() u: AuthUser,
+    @Query('trade') trade?: string,
+    @Query('all') all?: string,
+  ) {
+    return this.vendors.list(u, { trade, all: all === '1' });
+  }
+
+  /** 업체 고르기용 이름 목록 (공정표 · 지출 화면). 콘솔 사용자면 누구나 */
+  @Get('options')
+  options() {
+    return this.vendors.options();
+  }
+
+  @Post()
+  @Menu('vend', 'WRITE')
+  create(@CurrentUser() u: AuthUser, @Body() d: CreateVendorDto) {
+    return this.vendors.create(u, d);
+  }
+
+  @Patch(':id')
+  @Menu('vend', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateVendorDto,
+  ) {
+    return this.vendors.update(u, id, d);
+  }
+}
+
+/** 발주 · 지출 (메뉴 exp) */
+@Controller('api/v1/expenses')
+export class ExpensesController {
+  constructor(private readonly expenses: ExpensesService) {}
+
+  @Get()
+  @Menu('exp', 'READ')
+  list(
+    @CurrentUser() u: AuthUser,
+    @Query('projectId') projectId?: string,
+    @Query('status') status?: string,
+    @Query('vendorId') vendorId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.expenses.list(u, { projectId, status, vendorId, from, to });
+  }
+
+  @Post()
+  @Menu('exp', 'WRITE')
+  create(@CurrentUser() u: AuthUser, @Body() d: CreateExpenseDto) {
+    return this.expenses.create(u, d);
+  }
+
+  @Patch(':id')
+  @Menu('exp', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateExpenseDto,
+  ) {
+    return this.expenses.update(u, id, d);
+  }
+
+  @Delete(':id')
+  @Menu('exp', 'WRITE')
+  @HttpCode(204)
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.expenses.remove(u, id);
+  }
+
+  @Post(':id/files')
+  @Menu('exp', 'WRITE')
+  addFiles(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: AddExpenseFilesDto,
+  ) {
+    return this.expenses.addFiles(u, id, d);
+  }
+
+  @Delete(':id/files/:fid')
+  @Menu('exp', 'WRITE')
+  removeFile(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('fid') fid: string,
+  ) {
+    return this.expenses.removeFile(u, id, fid);
   }
 }

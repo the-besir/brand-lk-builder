@@ -382,8 +382,8 @@ export class BillingService {
   }
 
   /**
-   * 전체 수금 현황 (수금 · 손익 화면): 진행 현장별 계약 · 입금 · 미수, 연체 · 30일 안 예정 회차, 최근 12개월 월별 입금.
-   * 손익(원가 · 지출)은 발주 · 지출이 붙으면 여기에 더한다.
+   * 수금 · 손익 화면: 진행 현장별 계약 · 입금 · 미수 · 예정 원가 · 실지출 · 예상 이익, 연체 · 30일 안 예정 회차, 최근 12개월 월별 입금 · 지출.
+   * 금액은 모두 VAT 포함 기준(계약 · 수금 · 지출을 같은 기준으로 비교한다).
    */
   async overview() {
     const today = kstToday();
@@ -401,6 +401,8 @@ export class BillingService {
         lead: { select: { name: true } },
         milestones: { orderBy: { sort: 'asc' } },
         payments: { select: { amount: true, milestoneId: true } },
+        expenses: { select: { amount: true, status: true } },
+        estimate: { select: { items: { select: { qty: true, cost: true } } } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -440,6 +442,20 @@ export class BillingService {
           });
         }
       }
+      // 손익: 예정 원가 = 계약 견적의 원가 합계, 실지출 = 발주 완료 이후 지출(요청만 된 건 뺌), 예상 이익 = 계약 − 더 큰 쪽
+      const planned = p.estimate
+        ? p.estimate.items.reduce((a, i) => a + Math.round(i.qty * i.cost), 0)
+        : null;
+      const spent = p.expenses
+        .filter((x) => x.status !== 'REQUESTED')
+        .reduce((a, x) => a + x.amount, 0);
+      const requested = p.expenses
+        .filter((x) => x.status === 'REQUESTED')
+        .reduce((a, x) => a + x.amount, 0);
+      const paidOut = p.expenses
+        .filter((x) => x.status === 'PAID')
+        .reduce((a, x) => a + x.amount, 0);
+      const profit = p.contractAmount - Math.max(planned ?? 0, spent);
       return {
         id: p.id,
         name: p.name,
@@ -448,6 +464,12 @@ export class BillingService {
         contract: p.contractAmount,
         paid,
         outstanding: Math.max(0, p.contractAmount - paid),
+        planned,
+        spent,
+        requested,
+        paidOut,
+        profit,
+        margin: p.contractAmount ? profit / p.contractAmount : null,
       };
     });
     due.sort((a, b) =>
@@ -461,15 +483,26 @@ export class BillingService {
       where: { paidAt: { gte: from } },
       select: { amount: true, paidAt: true },
     });
-    const months: { month: string; amount: number }[] = [];
+    const outs = await this.prisma.expense.findMany({
+      where: { status: 'PAID', paidAt: { gte: from } },
+      select: { amount: true, paidAt: true },
+    });
+    // 월별: 입금(받은 돈)과 지출(결제 완료일 기준 나간 돈). 둘 다 VAT 포함
+    const months: { month: string; amount: number; spent: number }[] = [];
     for (let i = 0; i < 12; i++) {
       const d = new Date(from);
       d.setUTCMonth(from.getUTCMonth() + i);
-      months.push({ month: d.toISOString().slice(0, 7), amount: 0 });
+      months.push({ month: d.toISOString().slice(0, 7), amount: 0, spent: 0 });
     }
     for (const x of pays) {
       const m = months.find((k) => k.month === iso(x.paidAt)!.slice(0, 7));
       if (m) m.amount += x.amount;
+    }
+    for (const x of outs) {
+      const m = x.paidAt
+        ? months.find((k) => k.month === iso(x.paidAt)!.slice(0, 7))
+        : null;
+      if (m) m.spent += x.amount;
     }
     const active = rows.filter(
       (r) => r.status !== 'COMPLETED' || r.outstanding > 0,
@@ -487,6 +520,10 @@ export class BillingService {
           .filter((x) => x.state === 'OVERDUE')
           .reduce((a, x) => a + x.remaining, 0),
         thisMonth: months[months.length - 1].amount,
+        thisMonthSpent: months[months.length - 1].spent,
+        spent: active.reduce((a, r) => a + r.spent, 0),
+        requested: active.reduce((a, r) => a + r.requested, 0),
+        profit: active.reduce((a, r) => a + r.profit, 0),
       },
     };
   }

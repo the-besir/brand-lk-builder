@@ -266,3 +266,16 @@ export function autoSchedule(start: string, trades?: string[]) {
 
 /** 현장일지 날씨 */
 export const WEATHER = ['맑음', '흐림', '비', '눈'] as const;
+
+/** 발주 · 지출 상태. 발주 요청 → 발주 완료 → 입고 → 결제 완료 (명세 확인) */
+export const EXPENSE_STATUS = {
+  REQUESTED: '발주 요청',
+  ORDERED: '발주 완료',
+  RECEIVED: '입고',
+  PAID: '결제 완료',
+} as const;
+export type ExpenseStatusKey = keyof typeof EXPENSE_STATUS;
+export const EXPENSE_STATUS_KEYS = Object.keys(EXPENSE_STATUS) as ExpenseStatusKey[];
+
+/** 지출 첨부 종류 */
+export const EXPENSE_FILE_KINDS = ['영수증', '세금계산서', '거래명세서', '견적서', '기타'] as const;

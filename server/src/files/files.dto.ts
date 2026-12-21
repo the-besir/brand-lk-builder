@@ -14,6 +14,8 @@ export const IMAGE_MIME = [
   'image/webp',
   'image/heic',
 ];
+/** 지출 첨부(영수증 · 세금계산서)는 PDF 도 받는다 */
+export const DOC_MIME = [...IMAGE_MIME, 'application/pdf'];
 /** Supabase 무료 요금제의 파일 하나 상한이 50MB. 콘솔은 올리기 전에 긴 변 2000px JPEG 로 줄인다 */
 export const MAX_UPLOAD = 50 * 1024 * 1024;
 
@@ -26,6 +28,21 @@ export class UploadDto {
   @IsInt()
   @Min(1)
   @Max(MAX_UPLOAD, { message: '사진 하나는 50MB까지 올릴 수 있어요.' })
+  size!: number;
+  @IsOptional() @IsInt() width?: number;
+  @IsOptional() @IsInt() height?: number;
+}
+
+/** 지출 첨부: UploadDto 와 같고 PDF 도 받는다 (상속하면 부모의 mime 검사까지 붙어 따로 둔다) */
+export class DocUploadDto {
+  @IsString() @Length(1, 200) name!: string;
+  @IsIn(DOC_MIME, {
+    message: 'jpg · png · webp · heic 사진이나 PDF 만 올릴 수 있어요.',
+  })
+  mime!: string;
+  @IsInt()
+  @Min(1)
+  @Max(MAX_UPLOAD, { message: '파일 하나는 50MB까지 올릴 수 있어요.' })
   size!: number;
   @IsOptional() @IsInt() width?: number;
   @IsOptional() @IsInt() height?: number;

@@ -9,7 +9,23 @@ import { MILESTONE_TONE, PROJECT_TONE, full, md, won } from '@/components/interi
 
 interface Overview {
   today: string;
-  projects: { id: string; name: string; status: ProjectStatusKey; customer: string | null; contract: number; paid: number; outstanding: number }[];
+  projects: {
+    id: string;
+    name: string;
+    status: ProjectStatusKey;
+    customer: string | null;
+    contract: number;
+    paid: number;
+    outstanding: number;
+    /** 계약 견적의 원가 합계 (견적이 없으면 null) */
+    planned: number | null;
+    /** 발주 완료 이후 지출 */
+    spent: number;
+    requested: number;
+    paidOut: number;
+    profit: number;
+    margin: number | null;
+  }[];
   due: {
     projectId: string;
     project: string;
@@ -21,8 +37,18 @@ interface Overview {
     remaining: number;
     state: MilestoneStateKey;
   }[];
-  months: { month: string; amount: number }[];
-  totals: { contract: number; paid: number; outstanding: number; overdue: number; thisMonth: number };
+  months: { month: string; amount: number; spent: number }[];
+  totals: {
+    contract: number;
+    paid: number;
+    outstanding: number;
+    overdue: number;
+    thisMonth: number;
+    thisMonthSpent: number;
+    spent: number;
+    requested: number;
+    profit: number;
+  };
 }
 
 /**
@@ -44,7 +70,7 @@ export default function FinPage() {
       </Card>
     );
   const t = o.totals;
-  const max = Math.max(1, ...o.months.map((m) => m.amount));
+  const max = Math.max(1, ...o.months.map((m) => Math.max(m.amount, m.spent)));
 
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -52,7 +78,11 @@ export default function FinPage() {
         <Kpi label="진행 현장 계약액" value={won(t.contract) || '0'} sub="VAT 포함" />
         <Kpi label="입금" value={won(t.paid) || '0'} sub={t.contract ? `수금률 ${Math.round((t.paid / t.contract) * 100)}%` : ''} />
         <Kpi label="미수" value={won(t.outstanding) || '0'} sub={t.overdue ? `연체 ${won(t.overdue)}` : '연체 없음'} />
-        <Kpi label="이번 달 입금" value={won(t.thisMonth) || '0'} />
+        <Kpi
+          label="예상 이익"
+          value={won(t.profit) || '0'}
+          sub={t.contract ? `이익률 ${Math.round((t.profit / t.contract) * 1000) / 10}% · 지출 ${won(t.spent) || '0'}` : ''}
+        />
       </div>
 
       <Card title="받을 돈 · 연체와 30일 안">
@@ -93,8 +123,8 @@ export default function FinPage() {
         )}
       </Card>
 
-      <div className="grid g2" style={{ alignItems: 'start' }}>
-        <Card title="현장별 수금">
+      <div className="col" style={{ gap: 14 }}>
+        <Card title="현장별 수금 · 손익">
           {o.projects.length === 0 ? (
             <Empty>진행 중인 현장이 없어요.</Empty>
           ) : (
@@ -105,6 +135,9 @@ export default function FinPage() {
                   <th style={{ textAlign: 'right' }}>계약</th>
                   <th style={{ textAlign: 'right' }}>미수</th>
                   <th style={{ textAlign: 'right' }}>수금률</th>
+                  <th style={{ textAlign: 'right' }} title="계약 견적의 원가 합계">예정 원가</th>
+                  <th style={{ textAlign: 'right' }} title="발주 완료 이후 지출">실지출</th>
+                  <th style={{ textAlign: 'right' }} title="계약 − (예정 원가와 실지출 중 큰 쪽)">이익률</th>
                 </tr>
               </thead>
               <tbody>
@@ -119,29 +152,61 @@ export default function FinPage() {
                       {won(p.outstanding) || '0'}
                     </td>
                     <td style={{ textAlign: 'right' }}>{p.contract ? `${Math.round((p.paid / p.contract) * 100)}%` : '–'}</td>
+                    <td style={{ textAlign: 'right' }} className="mut">
+                      {p.planned != null ? won(p.planned) || '0' : '–'}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      {won(p.spent) || '0'}
+                      {p.requested > 0 && <div className="xs mut">요청 {won(p.requested)}</div>}
+                    </td>
+                    {/* 원가 · 지출 근거가 하나도 없으면 이익률을 내지 않는다(100% 로 보이면 오해) */}
+                    {p.margin == null || (!p.planned && p.spent === 0) ? (
+                      <td style={{ textAlign: 'right' }} className="mut">
+                        –
+                      </td>
+                    ) : (
+                      <td style={{ textAlign: 'right' }} className={p.margin < 0.1 ? 'red b' : 'b'}>
+                        {Math.round(p.margin * 1000) / 10}%
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
         </Card>
-        <Card title="월별 입금 (최근 12개월)">
+        <Card title="월별 입금 · 지출 (최근 12개월)">
           <div className="col" style={{ gap: 6 }}>
+            <div className="row xs mut" style={{ gap: 12 }}>
+              <span>
+                <span style={{ color: 'var(--grn)' }}>■</span> 입금
+              </span>
+              <span>
+                <span style={{ color: 'var(--yel)' }}>■</span> 지출(결제 완료일)
+              </span>
+            </div>
             {o.months.map((m) => (
               <div key={m.month} className="row sm" style={{ gap: 8 }}>
                 <span className="mut" style={{ width: 52 }}>
                   {m.month.slice(2).replace('-', '.')}
                 </span>
-                <div className="grow" style={{ height: 10, borderRadius: 5, background: 'var(--line)' }}>
-                  <div style={{ width: `${(m.amount / max) * 100}%`, height: 10, borderRadius: 5, background: 'var(--grn)' }} />
+                <div className="grow col" style={{ gap: 2 }}>
+                  <div style={{ height: 7, borderRadius: 4, background: 'var(--line)' }}>
+                    <div style={{ width: `${(m.amount / max) * 100}%`, height: 7, borderRadius: 4, background: 'var(--grn)' }} />
+                  </div>
+                  <div style={{ height: 7, borderRadius: 4, background: 'var(--line)' }}>
+                    <div style={{ width: `${(m.spent / max) * 100}%`, height: 7, borderRadius: 4, background: 'var(--yel)' }} />
+                  </div>
                 </div>
-                <span style={{ width: 70, textAlign: 'right' }}>{m.amount ? won(m.amount) : '–'}</span>
+                <span style={{ width: 120, textAlign: 'right' }} className="xs">
+                  {m.amount ? won(m.amount) : '–'} / {m.spent ? won(m.spent) : '–'}
+                </span>
               </div>
             ))}
           </div>
         </Card>
       </div>
-      <div className="xs mut">입금 기록은 현장 관리 → 현장 → 수금 탭에서 해요. 지출 · 원가가 붙으면 현장별 이익률도 여기에 보여요.</div>
+      <div className="xs mut">입금은 현장 → 수금 탭, 지출은 발주 · 지출에서 기록해요. 금액은 모두 VAT 포함. 예상 이익 = 계약 − (계약 견적의 원가 합계와 실지출 중 큰 쪽), 이익률 10% 아래는 빨간색.</div>
     </div>
   );
 }

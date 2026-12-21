@@ -10,6 +10,7 @@ const EXT: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/heic': 'heic',
+  'application/pdf': 'pdf',
 };
 
 /** 파일 기록(FileObject) + 저장소 올릴 자리 */
@@ -25,7 +26,11 @@ export class FilesService {
   }
 
   /** 올릴 자리 만들기: 파일 기록 + 서명된 업로드 주소. 브라우저가 올린 뒤 id 로 사진 · 첨부에 붙인다 */
-  async upload(actor: AuthUser, d: UploadDto, folder = 'site') {
+  async upload(
+    actor: AuthUser,
+    d: Pick<UploadDto, 'name' | 'mime' | 'size' | 'width' | 'height'>,
+    folder = 'site',
+  ) {
     const ym = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7);
     const key = `${folder}/${ym}/${randomBytes(12).toString('hex')}.${EXT[d.mime] ?? 'bin'}`;
     const uploadUrl = await this.storage.signUpload(key);

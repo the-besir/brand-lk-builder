@@ -5,6 +5,7 @@ import type {
   DueRuleKey,
   EstimateStatusKey,
   EstimateTotals,
+  ExpenseStatusKey,
   LeadLogKindKey,
   LeadStatusKey,
   MilestoneStateKey,
@@ -300,6 +301,24 @@ export const addDay = (v: string, n: number) => new Date(Date.parse(`${v.slice(0
 
 /** 사진 올리기: 긴 변 2000px JPEG 로 줄여(실패하면 원본) 서버에서 받은 서명 주소로 바로 올린다. 돌려주는 값: fileId */
 export async function uploadPhoto(file: File): Promise<string> {
+  return uploadFile(file, 'files/upload');
+}
+
+/** 지출 첨부(영수증 · 세금계산서): 사진은 줄이고 PDF 는 그대로 */
+export async function uploadDoc(file: File): Promise<string> {
+  return uploadFile(file, 'files/upload/expense');
+}
+
+async function uploadFile(file: File, path: string): Promise<string> {
+  if (file.type === 'application/pdf') {
+    const r = await api<{ id: string; uploadUrl: string }>(path, { body: { name: file.name, mime: file.type, size: file.size } });
+    const fd = new FormData();
+    fd.append('cacheControl', '3600');
+    fd.append('', file, file.name);
+    const up = await fetch(r.uploadUrl, { method: 'PUT', body: fd });
+    if (!up.ok) throw new Error(`파일을 올리지 못했어요 (저장소 ${up.status})`);
+    return r.id;
+  }
   let blob: Blob = file;
   let mime = file.type || 'image/jpeg';
   let width: number | undefined;
@@ -322,11 +341,77 @@ export async function uploadPhoto(file: File): Promise<string> {
     // 브라우저가 못 읽는 형식(예: heic)이면 원본 그대로
   }
   const name = file.name.replace(/\.[^.]+$/, '') + (mime === 'image/jpeg' ? '.jpg' : '');
-  const r = await api<{ id: string; uploadUrl: string }>('files/upload', { body: { name, mime, size: blob.size, width, height } });
+  const r = await api<{ id: string; uploadUrl: string }>(path, { body: { name, mime, size: blob.size, width, height } });
   const fd = new FormData();
   fd.append('cacheControl', '3600');
   fd.append('', blob, name);
   const up = await fetch(r.uploadUrl, { method: 'PUT', body: fd });
   if (!up.ok) throw new Error(`사진을 올리지 못했어요 (저장소 ${up.status})`);
   return r.id;
+}
+
+export interface VendorOption {
+  id: string;
+  name: string;
+  trade: string;
+}
+
+export interface Vendor extends VendorOption {
+  contactName: string | null;
+  phone: string | null;
+  rating: number;
+  memo: string | null;
+  active: boolean;
+  hasBankAccount: boolean;
+  /** 원가 열람 권한이 있을 때만 */
+  bankAccount?: string | null;
+  activeProjects: number;
+}
+
+export interface ExpenseFile {
+  id: string;
+  kind: string;
+  fileId: string;
+  name: string;
+  mime: string;
+  url: string | null;
+}
+
+export interface Expense {
+  id: string;
+  projectId: string;
+  project: { id: string; name: string; status: ProjectStatusKey };
+  date: string;
+  trade: string;
+  vendorId: string | null;
+  vendor: { id: string; name: string } | null;
+  item: string;
+  /** 원가 열람 권한이 없으면 자기가 요청한 건만 보인다 */
+  amount: number | null;
+  status: ExpenseStatusKey;
+  needBy: string | null;
+  paidAt: string | null;
+  method: string | null;
+  memo: string | null;
+  requestedBy: string | null;
+  requestedByName: string | null;
+  files: ExpenseFile[];
+}
+
+export const EXPENSE_TONE: Record<ExpenseStatusKey, string> = {
+  REQUESTED: 'yel',
+  ORDERED: 'blu',
+  RECEIVED: '',
+  PAID: 'grn',
+};
+
+/** 업체 고르기용 목록 (한 화면에서 한 번만 부른다) */
+export function useVendorOptions() {
+  const [list, setList] = useState<VendorOption[]>([]);
+  useEffect(() => {
+    api<VendorOption[]>('vendors/options')
+      .then(setList)
+      .catch(() => setList([]));
+  }, []);
+  return list;
 }

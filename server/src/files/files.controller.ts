@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { CurrentUser, Menu } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
-import { UploadDto } from './files.dto';
+import { DocUploadDto, UploadDto } from './files.dto';
 import { FilesService } from './files.service';
 
-/** 사진 올리기 (지금은 현장 사진만 써서 현장 관리 권한으로 막는다) */
+/** 파일 올리기: 현장 사진(현장 관리 권한) · 지출 첨부(발주 · 지출 권한) */
 @Controller('api/v1/files')
 export class FilesController {
   constructor(private readonly files: FilesService) {}
@@ -19,5 +19,12 @@ export class FilesController {
   @Menu('proj', 'WRITE')
   upload(@CurrentUser() actor: AuthUser, @Body() d: UploadDto) {
     return this.files.upload(actor, d);
+  }
+
+  /** 영수증 · 세금계산서 등 지출 첨부 (사진 · PDF) */
+  @Post('upload/expense')
+  @Menu('exp', 'WRITE')
+  uploadExpense(@CurrentUser() actor: AuthUser, @Body() d: DocUploadDto) {
+    return this.files.upload(actor, d, 'expense');
   }
 }

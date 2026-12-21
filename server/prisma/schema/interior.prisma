@@ -25,6 +25,13 @@ enum EstimateStatus {
   CONTRACTED // 계약
 }
 
+enum ExpenseStatus {
+  REQUESTED // 발주 요청
+  ORDERED // 발주 완료
+  RECEIVED // 입고
+  PAID // 결제 완료
+}
+
 enum LeadLogKind {
   NOTE
   CALL
@@ -124,6 +131,7 @@ model Project {
   tasks      ScheduleTask[]
   siteLogs   SiteLog[]
   photos     SitePhoto[]
+  expenses   Expense[]
   manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -221,14 +229,17 @@ model ScheduleTask {
   startDate DateTime @db.Date
   endDate   DateTime @db.Date
   done      Boolean  @default(false)
-  vendor    String? // 협력업체 이름 (협력업체 관리가 붙으면 vendorId 로)
+  vendor    String? // 업체 이름 (협력업체에 같은 이름이 있으면 vendorId 도 이어진다)
+  vendorId  String?
   memo      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendorRef Vendor?  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
 
   @@index([projectId, sort])
   @@index([startDate, endDate])
+  @@index([vendorId])
 }
 
 /// 현장일지: 하루 한 장이 기본(같은 날 여러 장도 된다). 사진은 SitePhoto 로 붙는다
@@ -264,4 +275,65 @@ model SitePhoto {
   file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   @@index([projectId, takenAt])
+}
+
+/// 협력업체. 전화번호 · 계좌는 암호화. 계좌는 원가 열람 권한(canSeeCost)이 있을 때만 풀어서 준다
+model Vendor {
+  id             String   @id @default(uuid(7))
+  name           String
+  trade          String // TRADES
+  contactName    String?
+  phoneEnc       String?
+  rating         Int      @default(4) // 1~5
+  bankAccountEnc String? // "은행 계좌번호 예금주" 한 줄
+  memo           String?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tasks    ScheduleTask[]
+  expenses Expense[]
+
+  @@index([trade, active])
+}
+
+/// 발주 · 지출. 발주 요청 → 발주 완료 → 입고 → 결제 완료. 금액은 VAT 포함(원)
+model Expense {
+  id          String        @id @default(uuid(7))
+  projectId   String
+  date        DateTime      @db.Date // 요청일(또는 지출일)
+  trade       String // TRADES
+  vendorId    String?
+  item        String
+  amount      Int
+  status      ExpenseStatus @default(REQUESTED)
+  needBy      DateTime?     @db.Date // 필요한 날 (현장 투입일)
+  paidAt      DateTime?     @db.Date
+  method      String? // 계좌이체 · 카드 · 현금 · 기타
+  memo        String?
+  requestedBy String? // userId
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  project Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendor  Vendor?       @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  files   ExpenseFile[]
+
+  @@index([projectId, date])
+  @@index([status, date])
+  @@index([vendorId])
+  @@index([paidAt])
+}
+
+/// 영수증 · 세금계산서 · 견적서 첨부 (비공개 저장소)
+model ExpenseFile {
+  id        String     @id @default(uuid(7))
+  expenseId String
+  fileId    String     @unique
+  kind      String     @default("영수증") // 영수증 · 세금계산서 · 거래명세서 · 기타
+  createdAt DateTime   @default(now())
+  expense   Expense    @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId])
 }
