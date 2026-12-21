@@ -541,3 +541,18 @@ model PayStub {
   @@index([month])
   @@index([paidAt])
 }
+
+/// 채널별 월 광고비 (마케팅 대시보드). 달 · 채널마다 한 줄, 0원이면 지운다
+model AdSpend {
+  id        String   @id @default(uuid(7))
+  month     String // YYYY-MM
+  channel   String // LEAD_SOURCES
+  amount    Int // 원, VAT 포함
+  memo      String?
+  by        String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([month, channel])
+  @@index([month])
+}

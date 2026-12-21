@@ -1,9 +1,11 @@
+import { MarketingService } from './marketing.service';
 import { Module } from '@nestjs/common';
 import { BillingService } from './billing.service';
 import {
   AsController,
   BillingController,
   PayController,
+  MarketingController,
   DashboardController,
   EstimatesController,
   ExpensesController,
@@ -43,6 +45,7 @@ import { ProjectsService } from './projects.service';
     DashboardController,
     AsController,
     PayController,
+    MarketingController,
   ],
   providers: [
     LeadsService,
@@ -59,6 +62,7 @@ import { ProjectsService } from './projects.service';
     DashboardService,
     AsService,
     PayService,
+    MarketingService,
   ],
 })
 export class InteriorModule {}

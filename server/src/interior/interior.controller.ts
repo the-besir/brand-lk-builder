@@ -58,6 +58,8 @@ import {
   UpdateWorkerDto,
 } from './pay.dto';
 import { PayService } from './pay.service';
+import { SetSpendDto } from './marketing.dto';
+import { MarketingService } from './marketing.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
@@ -851,5 +853,23 @@ export class PayController {
   @Menu('pay', 'WRITE')
   removeStub(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.pay.removeStub(u, id);
+  }
+}
+
+/** 마케팅 대시보드 (메뉴 mkt): 채널별 문의 → 계약 전환과 광고비 */
+@Controller('api/v1/marketing')
+export class MarketingController {
+  constructor(private readonly mkt: MarketingService) {}
+
+  @Get()
+  @Menu('mkt', 'READ')
+  overview(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.mkt.overview(from, to);
+  }
+
+  @Put('spend')
+  @Menu('mkt', 'WRITE')
+  setSpend(@CurrentUser() u: AuthUser, @Body() d: SetSpendDto) {
+    return this.mkt.setSpend(u, d);
   }
 }
