@@ -293,11 +293,26 @@ export class LeadsService {
     if (!r.count) throw new NotFoundException('기록을 찾지 못했어요.');
   }
 
-  /** 계약 전환: 현장을 만들고 문의를 '계약'으로. 공정표 · 수금 일정 자동 생성은 시공 단계에서 붙인다 */
+  /** 계약 전환: 현장을 만들고 문의를 '계약'으로. 견적(estimateId)을 고르면 그 견적도 '계약'으로 바꾸고 현장에 잇는다. 공정표 · 수금 일정 자동 생성은 시공 단계에서 붙인다 */
   async convert(actor: AuthUser, leadId: string, d: ConvertLeadDto) {
     const lead = await this.prisma.lead.findUnique({ where: { id: leadId } });
     if (!lead) throw new NotFoundException('문의를 찾지 못했어요.');
+    if (d.estimateId) {
+      const est = await this.prisma.estimate.findFirst({
+        where: { id: d.estimateId, leadId },
+        select: { status: true },
+      });
+      if (!est) throw new NotFoundException('이 손님의 견적이 아니에요.');
+      if (est.status === 'CONTRACTED')
+        throw new BadRequestException('이미 계약된 견적이에요.');
+    }
     const project = await this.prisma.$transaction(async (tx) => {
+      if (d.estimateId) {
+        await tx.estimate.update({
+          where: { id: d.estimateId },
+          data: { status: 'CONTRACTED' },
+        });
+      }
       const p = await tx.project.create({
         data: {
           leadId,
@@ -311,6 +326,7 @@ export class LeadsService {
           startDate: optDay(d.startDate),
           endDate: optDay(d.endDate),
           managerId: d.managerId || lead.managerId,
+          estimateId: d.estimateId || null,
         },
       });
       await tx.lead.update({
@@ -337,6 +353,7 @@ export class LeadsService {
         leadId,
         name: project.name,
         contractAmount: project.contractAmount,
+        estimateId: project.estimateId,
       },
     });
     return project;

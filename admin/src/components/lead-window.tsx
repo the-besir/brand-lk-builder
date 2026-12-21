@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import {
   DESIRED_TIMING,
+  ESTIMATE_STATUS,
   LEAD_LOG_KIND,
   LEAD_SOURCES,
   LEAD_STATUS,
@@ -14,8 +15,10 @@ import {
 } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { EstimateTab } from './estimate-editor';
 import {
   dateInput,
+  full,
   md,
   mdt,
   num,
@@ -23,32 +26,48 @@ import {
   today,
   useManagers,
   won,
+  type EstimateSummary,
   type LeadDetail,
 } from './interior';
 
 /**
  * 손님 상담 창 (수플렉스 프로젝트 화면처럼 손님 한 명의 모든 것을 한 창에).
- * 지금 탭: 개요 · 상담 기록 · 일정 · 계약 · 현장. 견적서 · 고객 페이지 · 3D · 채팅은 다음 단계에서 붙인다.
+ * 지금 탭: 개요 · 상담 기록 · 일정 · 견적서(공간별) · 계약 · 현장. 고객 페이지 · 3D · 채팅은 다음 단계에서 붙인다.
  */
 const TABS = [
   { key: 'info', label: '개요' },
   { key: 'log', label: '상담 기록' },
   { key: 'sched', label: '일정' },
+  { key: 'est', label: '견적서' },
   { key: 'contract', label: '계약 · 현장' },
-  { key: 'est', label: '견적서', soon: true },
   { key: 'page', label: '고객 페이지', soon: true },
   { key: '3d', label: '3D 렌더링', soon: true },
   { key: 'chat', label: '채팅', soon: true },
 ] as const;
-type TabKey = (typeof TABS)[number]['key'];
+export type LeadTabKey = (typeof TABS)[number]['key'];
 
-export function LeadWindow({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+export function LeadWindow({
+  id,
+  onClose,
+  onChanged,
+  initialTab = 'info',
+  estimateId,
+}: {
+  id: string;
+  onClose: () => void;
+  onChanged: () => void;
+  initialTab?: LeadTabKey;
+  /** 견적서 탭에서 처음 열어 둘 버전 */
+  estimateId?: string;
+}) {
   const { me } = useMe();
   const canWrite = me?.access.lead === 'WRITE';
   const canConvert = me?.access.proj === 'WRITE';
+  const estAccess = me?.access.studio ?? 'NONE';
+  const canSeeCost = me?.user.canSeeCost ?? false;
   const managers = useManagers();
   const [lead, setLead] = useState<LeadDetail | null>(null);
-  const [tab, setTab] = useState<TabKey>('info');
+  const [tab, setTab] = useState<LeadTabKey>(initialTab);
 
   const reload = useCallback(() => {
     api<LeadDetail>(`leads/${id}`)
@@ -146,12 +165,29 @@ export function LeadWindow({ id, onClose, onChanged }: { id: string; onClose: ()
             {tab === 'info' && <InfoTab lead={lead} canWrite={canWrite} onSave={patch} onDeleted={() => { onChanged(); onClose(); }} />}
             {tab === 'log' && <LogTab lead={lead} canWrite={canWrite} onChanged={() => { reload(); onChanged(); }} />}
             {tab === 'sched' && <SchedTab lead={lead} canWrite={canWrite} onChanged={() => { reload(); onChanged(); }} />}
+            {tab === 'est' &&
+              (estAccess === 'NONE' ? (
+                <Empty>견적서는 &lsquo;견적 · 상담 스튜디오&rsquo; 메뉴 권한이 있어야 볼 수 있어요.</Empty>
+              ) : (
+                <EstimateTab
+                  leadId={lead.id}
+                  canWrite={estAccess === 'WRITE'}
+                  canSeeCost={canSeeCost}
+                  initialId={estimateId}
+                  onChanged={() => { reload(); onChanged(); }}
+                />
+              ))}
             {tab === 'contract' && (
-              <ContractTab lead={lead} canConvert={canConvert} onConverted={() => { reload(); onChanged(); }} />
+              <ContractTab
+                lead={lead}
+                canConvert={canConvert}
+                canSeeEstimates={estAccess !== 'NONE'}
+                onConverted={() => { reload(); onChanged(); }}
+              />
             )}
             {TABS.find((t) => t.key === tab && 'soon' in t) && (
               <Empty>
-                준비 중이에요. 견적서(공간별) · 고객 페이지 · 3D 렌더링 · 채팅은 다음 단계에서 이 창에 붙여요.
+                준비 중이에요. 고객 페이지 · 3D 렌더링 · 채팅은 다음 단계에서 이 창에 붙여요.
               </Empty>
             )}
           </>
@@ -465,8 +501,20 @@ function SchedTab({ lead, canWrite, onChanged }: { lead: LeadDetail; canWrite: b
 
 /* ───────────── 계약 · 현장 ───────────── */
 
-function ContractTab({ lead, canConvert, onConverted }: { lead: LeadDetail; canConvert: boolean; onConverted: () => void }) {
+function ContractTab({
+  lead,
+  canConvert,
+  canSeeEstimates,
+  onConverted,
+}: {
+  lead: LeadDetail;
+  canConvert: boolean;
+  canSeeEstimates: boolean;
+  onConverted: () => void;
+}) {
   const managers = useManagers();
+  const [estimates, setEstimates] = useState<EstimateSummary[]>([]);
+  const [estimateId, setEstimateId] = useState('');
   const [f, setF] = useState({
     name: [lead.siteName, lead.areaPyeong ? `${lead.areaPyeong}평` : '', lead.name].filter(Boolean).join(' '),
     address: lead.address,
@@ -477,6 +525,28 @@ function ContractTab({ lead, canConvert, onConverted }: { lead: LeadDetail; canC
     managerId: lead.managerId ?? '',
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  // 계약할 견적 고르기: 발송한 최신 버전을 먼저 고르고 금액(VAT 포함)을 채운다
+  useEffect(() => {
+    if (!canSeeEstimates || !canConvert) return;
+    api<EstimateSummary[]>(`estimates?leadId=${lead.id}`)
+      .then((l) => {
+        const open = l.filter((e) => e.status !== 'CONTRACTED');
+        setEstimates(open);
+        const pick = open.find((e) => e.status === 'SENT') ?? open[0];
+        if (pick) {
+          setEstimateId(pick.id);
+          setF((x) => ({ ...x, contractAmount: full(pick.totals.total) }));
+        }
+      })
+      .catch(() => setEstimates([]));
+  }, [lead.id, canSeeEstimates, canConvert]);
+  const pickEstimate = (eid: string) => {
+    setEstimateId(eid);
+    const e = estimates.find((x) => x.id === eid);
+    if (e) setF((x) => ({ ...x, contractAmount: full(e.totals.total) }));
+  };
+
   const convert = async () => {
     const amount = num(f.contractAmount);
     if (!f.name.trim()) return toast('현장 이름을 넣어 주세요.');
@@ -486,7 +556,8 @@ function ContractTab({ lead, canConvert, onConverted }: { lead: LeadDetail; canC
         body: {
           name: f.name,
           address: f.address,
-          contractAmount: amount * 10_000,
+          contractAmount: amount,
+          estimateId: estimateId || undefined,
           contractDate: f.contractDate || undefined,
           startDate: f.startDate || undefined,
           endDate: f.endDate || undefined,
@@ -515,7 +586,7 @@ function ContractTab({ lead, canConvert, onConverted }: { lead: LeadDetail; canC
         <div className="note col" style={{ gap: 10 }}>
           <div className="b">{lead.projects.length ? '현장 하나 더 만들기' : '계약 전환'}</div>
           <div className="xs mut">
-            현장을 만들고 문의 상태를 &lsquo;계약&rsquo;으로 바꿔요. 공정표 · 수금 일정 자동 생성은 시공 단계에서 붙어요.
+            현장을 만들고 문의 상태를 &lsquo;계약&rsquo;으로 바꿔요. 견적을 고르면 그 견적도 &lsquo;계약&rsquo;이 되고 더는 고칠 수 없어요. 공정표 · 수금 일정 자동 생성은 시공 단계에서 붙어요.
           </div>
           <div className="fg fg2">
             <div style={{ gridColumn: '1 / -1' }}>
@@ -526,9 +597,27 @@ function ContractTab({ lead, canConvert, onConverted }: { lead: LeadDetail; canC
               <label>현장 주소</label>
               <input value={f.address} onChange={set('address')} />
             </div>
+            {estimates.length > 0 && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label>계약할 견적</label>
+                <select value={estimateId} onChange={(e) => pickEstimate(e.target.value)}>
+                  <option value="">견적 없이 계약</option>
+                  {estimates.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      v{e.version} {e.no} · {ESTIMATE_STATUS[e.status]} · 합계 {full(e.totals.total)}원
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
-              <label>계약 금액 (만 원, VAT 포함)</label>
-              <input value={f.contractAmount} onChange={set('contractAmount')} inputMode="numeric" placeholder="4800" />
+              <label>계약 금액 (원, VAT 포함)</label>
+              <input
+                value={f.contractAmount}
+                onChange={(e) => setF({ ...f, contractAmount: full(num(e.target.value)) })}
+                inputMode="numeric"
+                placeholder="48,000,000"
+              />
             </div>
             <div>
               <label>계약일</label>

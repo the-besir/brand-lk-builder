@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { CurrentUser, Menu } from '../auth/auth.decorators';
@@ -19,6 +20,12 @@ import {
   UpdateLogDto,
   UpdateProjectDto,
 } from './interior.dto';
+import {
+  CreateEstimateDto,
+  EstimateStatusDto,
+  SaveEstimateDto,
+} from './estimate.dto';
+import { EstimatesService } from './estimates.service';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
 
@@ -133,5 +140,60 @@ export class ProjectsController {
     @Body() d: UpdateProjectDto,
   ) {
     return this.projects.update(u, id, d);
+  }
+}
+
+/** 견적서 (메뉴 studio = 견적 · 상담 스튜디오). 손님 상담 창의 견적서 탭도 이 API. 원가는 canSeeCost 가 없으면 응답에서 빠진다 */
+@Controller('api/v1/estimates')
+export class EstimatesController {
+  constructor(private readonly estimates: EstimatesService) {}
+
+  @Get()
+  @Menu('studio', 'READ')
+  list(
+    @CurrentUser() u: AuthUser,
+    @Query('leadId') leadId?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.estimates.list(u, { leadId, status });
+  }
+
+  @Get(':id')
+  @Menu('studio', 'READ')
+  get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.estimates.get(u, id);
+  }
+
+  @Post()
+  @Menu('studio', 'WRITE')
+  create(@CurrentUser() u: AuthUser, @Body() d: CreateEstimateDto) {
+    return this.estimates.create(u, d);
+  }
+
+  @Put(':id')
+  @Menu('studio', 'WRITE')
+  save(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: SaveEstimateDto,
+  ) {
+    return this.estimates.save(u, id, d);
+  }
+
+  @Patch(':id/status')
+  @Menu('studio', 'WRITE')
+  status(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: EstimateStatusDto,
+  ) {
+    return this.estimates.setStatus(u, id, d.status);
+  }
+
+  @Delete(':id')
+  @Menu('studio', 'WRITE')
+  @HttpCode(204)
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.estimates.remove(u, id);
   }
 }

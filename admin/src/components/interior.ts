@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { LeadLogKindKey, LeadStatusKey, ProjectStatusKey } from '@the-besir/shared';
+import type { EstimateStatusKey, EstimateTotals, LeadLogKindKey, LeadStatusKey, ProjectStatusKey } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
 
 /** 문의 · 현장 화면 공용 타입과 표시 함수. 서버 응답(server/src/interior) 모양과 같다 */
@@ -72,8 +72,55 @@ export interface Project {
   manager: Ref | null;
   memo: string | null;
   lead: { id: string; name: string; source: string; phone: string | null } | null;
+  estimate: { id: string; no: string; version: number } | null;
   createdAt: string;
 }
+
+/** 견적 목록 줄 (줄 없이 합계만) */
+export interface EstimateSummary {
+  id: string;
+  no: string;
+  leadId: string;
+  version: number;
+  title: string;
+  date: string;
+  discountPct: number;
+  status: EstimateStatusKey;
+  memo: string | null;
+  itemCount: number;
+  totals: EstimateTotals;
+  lead: { id: string; name: string; siteName: string | null; address: string };
+  updatedAt: string;
+}
+
+export interface EstimateItem {
+  id?: string;
+  space: string;
+  trade: string;
+  name: string;
+  spec: string | null;
+  unit: string;
+  qty: number;
+  price: number;
+  /** 원가 열람 권한이 없으면 서버가 빼고 준다 */
+  cost?: number;
+}
+
+export interface Estimate extends Omit<EstimateSummary, 'itemCount' | 'lead'> {
+  lead: { id: string; name: string; siteName: string | null; address: string; areaPyeong: number | null };
+  items: EstimateItem[];
+  projects: Ref[];
+  byName: string | null;
+}
+
+export const ESTIMATE_TONE: Record<EstimateStatusKey, string> = {
+  DRAFT: '',
+  SENT: 'blu',
+  CONTRACTED: 'grn',
+};
+
+/** 12,345,000 (원 단위 그대로) */
+export const full = (n: number | null | undefined) => (n == null ? '' : n.toLocaleString('ko-KR'));
 
 /** 2026-12-21 → 12.21 (올해가 아니면 26.12.21) */
 export function md(iso: string | null | undefined) {

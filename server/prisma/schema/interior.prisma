@@ -1,5 +1,5 @@
 // 영업 · 시공: 문의(Lead) → 계약 전환 → 현장(Project)
-// 명세 "데이터 모델 > interior". 견적 · 공정 · 수금 · 지출 · A/S 는 다음 단계에서 Project 에 붙인다.
+// 명세 "데이터 모델 > interior". 견적(Estimate)은 문의에 붙고 계약 전환 때 현장으로 이어진다. 공정 · 수금 · 지출 · A/S 는 다음 단계에서 Project 에 붙인다.
 // 상태 키는 packages/shared interior.ts 와 같다.
 
 enum LeadStatus {
@@ -17,6 +17,12 @@ enum ProjectStatus {
   IN_PROGRESS // 시공중
   COMPLETED // 준공
   AFTER_SERVICE // A/S
+}
+
+enum EstimateStatus {
+  DRAFT // 작성중
+  SENT // 발송
+  CONTRACTED // 계약
 }
 
 enum LeadLogKind {
@@ -51,10 +57,11 @@ model Lead {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
-  manager  User?       @relation("LeadManager", fields: [managerId], references: [id], onDelete: SetNull)
-  events   LeadEvent[]
-  logs     LeadLog[]
-  projects Project[]
+  manager   User?       @relation("LeadManager", fields: [managerId], references: [id], onDelete: SetNull)
+  events    LeadEvent[]
+  logs      LeadLog[]
+  projects  Project[]
+  estimates Estimate[]
 
   @@index([status, receivedAt])
   @@index([phoneHash])
@@ -105,13 +112,57 @@ model Project {
   status         ProjectStatus @default(CONTRACTED)
   managerId      String?
   memo           String?
+  estimateId     String? // 계약한 견적 버전
   externalRef    Json? // { suplexId }
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  lead    Lead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
-  manager User? @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
+  lead     Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  estimate Estimate? @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  manager  User?     @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([leadId])
+}
+
+/// 견적서. 문의 하나에 버전 여러 개(v1, v2 …). 번호 LK-YYMM-NNN 은 달마다 새로 센다
+model Estimate {
+  id          String         @id @default(uuid(7))
+  no          String         @unique
+  leadId      String
+  version     Int
+  title       String
+  date        DateTime       @db.Date
+  discountPct Float          @default(0)
+  status      EstimateStatus @default(DRAFT)
+  memo        String? // 견적서 아래 비고 (손님에게 보임)
+  by          String? // 만든 사람 userId
+  externalRef Json? // { suplexId }
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  lead     Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  items    EstimateItem[]
+  projects Project[]
+
+  @@unique([leadId, version])
+  @@index([status, date])
+}
+
+/// 견적 줄. 공간(거실 · 주방 · 욕실1 …)별로 묶어 보인다. cost 는 원가 열람 권한이 없으면 응답에서 뺀다
+model EstimateItem {
+  id         String   @id @default(uuid(7))
+  estimateId String
+  sort       Int
+  space      String   @default("공통")
+  trade      String // TRADES 14개
+  name       String
+  spec       String?
+  unit       String   @default("식")
+  qty        Float    @default(1)
+  price      Int      @default(0) // 판매 단가(원)
+  cost       Int      @default(0) // 원가 단가(원)
+  estimate   Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+
+  @@index([estimateId, sort])
 }

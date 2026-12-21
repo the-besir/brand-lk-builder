@@ -16,6 +16,7 @@ const optDay = (v: string | null | undefined) =>
 const projectInclude = {
   manager: { select: { id: true, name: true } },
   lead: { select: { id: true, name: true, phoneEnc: true, source: true } },
+  estimate: { select: { id: true, no: true, version: true } },
 } satisfies Prisma.ProjectInclude;
 type ProjectRow = Prisma.ProjectGetPayload<{ include: typeof projectInclude }>;
 

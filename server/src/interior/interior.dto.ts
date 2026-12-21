@@ -86,6 +86,8 @@ export class ConvertLeadDto {
   @IsOptional() @IsDateString() startDate?: string;
   @IsOptional() @IsDateString() endDate?: string;
   @IsOptional() @IsString() managerId?: string;
+  /** 계약한 견적 버전. 주면 그 견적을 '계약'으로 바꾸고 현장에 잇는다 */
+  @IsOptional() @IsString() estimateId?: string;
 }
 
 export class UpdateProjectDto {

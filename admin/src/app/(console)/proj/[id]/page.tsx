@@ -75,7 +75,19 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         </select>
       </div>
       <div className="grid g4">
-        <Info label="계약 금액" value={won(p.contractAmount) || '–'} />
+        <Info
+          label="계약 금액"
+          value={
+            <>
+              {won(p.contractAmount) || '–'}
+              {p.estimate && (
+                <a href={`/print/estimate/${p.estimate.id}`} target="_blank" rel="noreferrer" className="xs acc" style={{ marginLeft: 8 }}>
+                  견적 {p.estimate.no} v{p.estimate.version}
+                </a>
+              )}
+            </>
+          }
+        />
         <Info label="공사 기간" value={p.startDate ? `${md(p.startDate)} ~ ${md(p.endDate)}` : '미정'} />
         <Info label="공기 경과" value={pct == null ? '–' : `${pct}%`} />
         <Info

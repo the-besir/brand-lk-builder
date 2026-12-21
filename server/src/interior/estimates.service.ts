@@ -1,0 +1,319 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, type EstimateStatus } from '@prisma/client';
+import { estimateTotals } from '@the-besir/shared';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser } from '../auth/auth.types';
+import { PrismaService } from '../prisma/prisma.service';
+import type {
+  CreateEstimateDto,
+  EstimateItemDto,
+  SaveEstimateDto,
+} from './estimate.dto';
+
+type Item = Prisma.EstimateItemGetPayload<object>;
+type Tx = Prisma.TransactionClient;
+
+const day = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
+
+/** 오늘 날짜(한국 시간) YYYY-MM-DD */
+const kstToday = () =>
+  new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** 원가 열람 권한이 없으면 줄의 cost 를 빼고, 합계의 원가 · 이익도 null */
+function items(rows: Item[], canSeeCost: boolean) {
+  return rows.map(({ cost, ...r }) => (canSeeCost ? { ...r, cost } : r));
+}
+
+function totals(
+  rows: Pick<Item, 'qty' | 'price' | 'cost'>[],
+  discountPct: number,
+  canSeeCost: boolean,
+) {
+  return estimateTotals(
+    rows.map((r) => ({
+      qty: r.qty,
+      price: r.price,
+      ...(canSeeCost ? { cost: r.cost } : {}),
+    })),
+    discountPct,
+  );
+}
+
+const listInclude = {
+  lead: { select: { id: true, name: true, siteName: true, address: true } },
+  items: { select: { qty: true, price: true, cost: true } },
+} satisfies Prisma.EstimateInclude;
+
+/** 견적서 (메뉴 studio). 문의 하나에 버전 여러 개, 계약 전환 때 현장으로 이어진다 */
+@Injectable()
+export class EstimatesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** 목록 (문의 하나 또는 전체). 줄은 빼고 합계만 */
+  async list(u: AuthUser, q: { leadId?: string; status?: string }) {
+    const rows = await this.prisma.estimate.findMany({
+      where: {
+        ...(q.leadId ? { leadId: q.leadId } : {}),
+        ...(q.status ? { status: q.status as EstimateStatus } : {}),
+      },
+      include: listInclude,
+      orderBy: q.leadId
+        ? { version: 'desc' }
+        : [{ date: 'desc' }, { createdAt: 'desc' }],
+      take: 500,
+    });
+    return rows.map(({ items: its, ...e }) => ({
+      ...e,
+      itemCount: its.length,
+      totals: totals(its, e.discountPct, u.canSeeCost),
+    }));
+  }
+
+  async get(u: AuthUser, id: string) {
+    const e = await this.prisma.estimate.findUnique({
+      where: { id },
+      include: {
+        lead: {
+          select: {
+            id: true,
+            name: true,
+            siteName: true,
+            address: true,
+            areaPyeong: true,
+          },
+        },
+        items: { orderBy: { sort: 'asc' } },
+        projects: { select: { id: true, name: true } },
+      },
+    });
+    if (!e) throw new NotFoundException('견적을 찾지 못했어요.');
+    const author = e.by
+      ? await this.prisma.user.findUnique({
+          where: { id: e.by },
+          select: { name: true },
+        })
+      : null;
+    return {
+      ...e,
+      byName: author?.name ?? null,
+      items: items(e.items, u.canSeeCost),
+      totals: totals(e.items, e.discountPct, u.canSeeCost),
+    };
+  }
+
+  /** 새 버전. copyFrom 이 있으면 그 버전의 줄 · 할인 · 비고를 그대로 복사(원가 포함). 새 버전은 늘 작성중 */
+  async create(u: AuthUser, d: CreateEstimateDto) {
+    const lead = await this.prisma.lead.findUnique({
+      where: { id: d.leadId },
+      select: { id: true, name: true, siteName: true, areaPyeong: true },
+    });
+    if (!lead) throw new NotFoundException('문의를 찾지 못했어요.');
+    const src = d.copyFrom
+      ? await this.prisma.estimate.findFirst({
+          where: { id: d.copyFrom, leadId: d.leadId },
+          include: { items: { orderBy: { sort: 'asc' } } },
+        })
+      : null;
+    if (d.copyFrom && !src)
+      throw new NotFoundException('복사할 견적을 찾지 못했어요.');
+
+    const e = await this.withNumber(async (tx, no) => {
+      const last = await tx.estimate.findFirst({
+        where: { leadId: d.leadId },
+        orderBy: { version: 'desc' },
+        select: { version: true },
+      });
+      const version = (last?.version ?? 0) + 1;
+      const title =
+        d.title?.trim() ||
+        src?.title ||
+        [
+          lead.siteName,
+          lead.areaPyeong ? `${lead.areaPyeong}평` : '',
+          lead.name,
+        ]
+          .filter(Boolean)
+          .join(' ') + ' 인테리어 견적';
+      return tx.estimate.create({
+        data: {
+          no,
+          leadId: d.leadId,
+          version,
+          title,
+          date: day(kstToday()),
+          discountPct: src?.discountPct ?? 0,
+          memo: src?.memo ?? null,
+          by: u.id,
+          items: src
+            ? {
+                create: src.items.map(
+                  ({ id: _id, estimateId: _e, ...it }) => it,
+                ),
+              }
+            : undefined,
+        },
+      });
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'estimate.create',
+      target: 'Estimate',
+      targetId: e.id,
+      diff: {
+        no: e.no,
+        leadId: d.leadId,
+        version: e.version,
+        copyFrom: d.copyFrom,
+      },
+    });
+    return this.get(u, e.id);
+  }
+
+  /**
+   * 저장: 머리 정보와 줄을 통째로 바꾼다. 계약된 견적은 고치지 않는다(새 버전으로 복사해서 고친다).
+   * 원가 열람 권한이 없으면 보낸 cost 는 무시하고, 같은 id 줄의 원가를 그대로 둔다.
+   */
+  async save(u: AuthUser, id: string, d: SaveEstimateDto) {
+    const e = await this.prisma.estimate.findUnique({
+      where: { id },
+      include: { items: true },
+    });
+    if (!e) throw new NotFoundException('견적을 찾지 못했어요.');
+    if (e.status === 'CONTRACTED')
+      throw new BadRequestException(
+        '계약된 견적은 고칠 수 없어요. 새 버전으로 복사해서 고쳐 주세요.',
+      );
+    const oldCost = new Map(e.items.map((x) => [x.id, x.cost]));
+    const rows = d.items.map((it: EstimateItemDto, i) => ({
+      estimateId: id,
+      sort: i,
+      space: it.space.trim(),
+      trade: it.trade.trim(),
+      name: it.name.trim(),
+      spec: it.spec?.trim() || null,
+      unit: it.unit.trim(),
+      qty: it.qty,
+      price: it.price,
+      cost: u.canSeeCost
+        ? (it.cost ?? (it.id ? oldCost.get(it.id) : undefined) ?? 0)
+        : ((it.id ? oldCost.get(it.id) : undefined) ?? 0),
+    }));
+    await this.prisma.$transaction([
+      this.prisma.estimateItem.deleteMany({ where: { estimateId: id } }),
+      this.prisma.estimateItem.createMany({ data: rows }),
+      this.prisma.estimate.update({
+        where: { id },
+        data: {
+          title: d.title.trim(),
+          date: day(d.date),
+          discountPct: d.discountPct,
+          memo: d.memo === undefined ? undefined : d.memo?.trim() || null,
+        },
+      }),
+    ]);
+    const t = estimateTotals(rows, d.discountPct);
+    await this.audit.log({
+      actor: u,
+      action: 'estimate.save',
+      target: 'Estimate',
+      targetId: id,
+      diff: { no: e.no, items: rows.length, supply: t.supply },
+    });
+    return this.get(u, id);
+  }
+
+  /**
+   * 상태 바꾸기 (작성중 ↔ 발송). '계약'은 계약 전환으로만 된다.
+   * 발송으로 바꾸면 문의가 아직 신규 · 상담 예약 · 실측이면 '견적 발송'으로 (명세 상태 흐름)
+   */
+  async setStatus(u: AuthUser, id: string, status: EstimateStatus) {
+    const e = await this.prisma.estimate.findUnique({
+      where: { id },
+      include: { lead: { select: { status: true } } },
+    });
+    if (!e) throw new NotFoundException('견적을 찾지 못했어요.');
+    if (status === 'CONTRACTED' || e.status === 'CONTRACTED')
+      throw new BadRequestException(
+        "'계약'은 손님 상담 창의 계약 전환에서 바뀌어요.",
+      );
+    if (status === e.status) return this.get(u, id);
+    await this.prisma.estimate.update({ where: { id }, data: { status } });
+    if (
+      status === 'SENT' &&
+      ['NEW', 'APPOINTMENT', 'SURVEY'].includes(e.lead.status)
+    ) {
+      await this.prisma.$transaction([
+        this.prisma.lead.update({
+          where: { id: e.leadId },
+          data: { status: 'QUOTED' },
+        }),
+        this.prisma.leadEvent.create({
+          data: {
+            leadId: e.leadId,
+            kind: 'status',
+            from: e.lead.status,
+            to: 'QUOTED',
+            by: u.id,
+          },
+        }),
+      ]);
+    }
+    await this.audit.log({
+      actor: u,
+      action: 'estimate.status',
+      target: 'Estimate',
+      targetId: id,
+      diff: { no: e.no, from: e.status, to: status },
+    });
+    return this.get(u, id);
+  }
+
+  async remove(u: AuthUser, id: string) {
+    const e = await this.prisma.estimate.findUnique({ where: { id } });
+    if (!e) throw new NotFoundException('견적을 찾지 못했어요.');
+    if (e.status === 'CONTRACTED')
+      throw new BadRequestException('계약된 견적은 지울 수 없어요.');
+    await this.prisma.estimate.delete({ where: { id } });
+    await this.audit.log({
+      actor: u,
+      action: 'estimate.delete',
+      target: 'Estimate',
+      targetId: id,
+      diff: { no: e.no, leadId: e.leadId, version: e.version },
+    });
+  }
+
+  /** 견적 번호 LK-YYMM-NNN (한국 시간 기준 달마다 001부터). 동시에 만들어 번호가 겹치면 다시 센다 */
+  private async withNumber<T>(fn: (tx: Tx, no: string) => Promise<T>) {
+    const ym = kstToday().slice(2, 7).replace('-', '');
+    const prefix = `LK-${ym}-`;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(async (tx) => {
+          const last = await tx.estimate.findFirst({
+            where: { no: { startsWith: prefix } },
+            orderBy: { no: 'desc' },
+            select: { no: true },
+          });
+          const n = last ? Number(last.no.slice(prefix.length)) + 1 : 1;
+          return fn(tx, `${prefix}${String(n).padStart(3, '0')}`);
+        });
+      } catch (err) {
+        if (
+          attempt < 4 &&
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2002'
+        )
+          continue;
+        throw err;
+      }
+    }
+  }
+}
