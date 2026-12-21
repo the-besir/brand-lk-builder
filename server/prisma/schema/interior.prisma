@@ -141,6 +141,7 @@ model Project {
   photos     SitePhoto[]
   expenses   Expense[]
   finishes   FinishSelection[]
+  snsPosts   SnsPost[]
   asTickets  AsTicket[]
   payDays    PayDay[]
   manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
@@ -555,4 +556,24 @@ model AdSpend {
 
   @@unique([month, channel])
   @@index([month])
+}
+
+/// 인스타 · 스레드 게시물. 올리기는 승인함(sns.post)을 거쳐 Meta 공식 API 로, 토큰이 없으면 직접 올리고 '올렸어요'로 표시
+model SnsPost {
+  id         String    @id @default(uuid(7))
+  projectId  String?
+  platforms  String[] // SNS_PLATFORMS
+  caption    String
+  photoIds   String[] // SitePhoto id, 올릴 순서대로 (1~10장)
+  status     String    @default("DRAFT") // DRAFT, REQUESTED, POSTED (승인 대기 · 예약 · 실패 · 반려는 승인함 상태로 본다)
+  approvalId String?
+  manual     Boolean   @default(false) // 직접 올리고 표시만 했는지
+  links      Json? // { instagram: permalink, threads: permalink }
+  postedAt   DateTime?
+  by         String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  project    Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
 }

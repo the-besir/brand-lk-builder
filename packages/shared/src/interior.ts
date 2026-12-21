@@ -426,3 +426,51 @@ export const ROUTINES = [
 ] as const;
 export type RoutineKey = (typeof ROUTINES)[number]['key'];
 export const ROUTINE_RUN_STATUS = { running: '도는 중', ok: '완료', skipped: '보낼 것 없음', failed: '실패' } as const;
+
+/** 게시할 곳 */
+export const SNS_PLATFORMS = { instagram: '인스타그램', threads: '스레드' } as const;
+export type SnsPlatform = keyof typeof SNS_PLATFORMS;
+export const SNS_PLATFORM_KEYS = Object.keys(SNS_PLATFORMS) as SnsPlatform[];
+/** 글자 수 한도 (인스타 캡션 2,200 · 스레드 500) */
+export const SNS_MAX_TEXT: Record<SnsPlatform, number> = { instagram: 2200, threads: 500 };
+/** 게시물 상태(화면). 승인함 상태를 합쳐 보여 준다 */
+export const SNS_STATUS = {
+  DRAFT: '작성 중',
+  PENDING: '승인 대기',
+  SCHEDULED: '예약됨',
+  POSTED: '올림',
+  FAILED: '실패',
+  REJECTED: '반려',
+} as const;
+export type SnsStatusKey = keyof typeof SNS_STATUS;
+
+/**
+ * 시공 사진 게시물 글 초안. 고객 이름이 들어가지 않게 단지명 · 지역 · 평수 · 공종만 쓴다.
+ * place 는 '삼봉 OO아파트' 처럼 손님이 알아볼 수 없을 정도로만.
+ */
+export function snsCaptionDraft(d: { place?: string | null; pyeong?: number | null; trades: string[]; brand?: string }) {
+  const brand = d.brand ?? '엘케이빌더';
+  const head = [d.place?.trim(), d.pyeong ? `${d.pyeong}평` : null].filter(Boolean).join(' ');
+  const trades = [...new Set(d.trades.filter(Boolean))];
+  const lines = [
+    `${head ? `${head} ` : ''}인테리어 시공 기록`,
+    '',
+    trades.length ? `${trades.join(' · ')} 공사를 마쳤어요.` : '공사를 마쳤어요.',
+    '생활하시면서 편한 동선과 오래가는 마감을 먼저 생각했어요.',
+    '',
+    '상담 · 실측 문의는 프로필 링크로 남겨 주세요.',
+    '',
+    [
+      `#${brand}`,
+      '#완주인테리어',
+      '#전주인테리어',
+      '#아파트인테리어',
+      '#리모델링',
+      d.pyeong ? `#${d.pyeong}평인테리어` : null,
+      ...trades.slice(0, 4).map((t) => `#${t.replace(/[·\s]/g, '')}`),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  ];
+  return lines.join('\n');
+}

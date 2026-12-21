@@ -66,6 +66,13 @@ import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
 import { UpdateRoutineDto } from './routines.dto';
 import { RoutinesService } from './routines.service';
+import {
+  CreateSnsPostDto,
+  MarkPostedDto,
+  RequestSnsPostDto,
+  UpdateSnsPostDto,
+} from './sns.dto';
+import { SnsService } from './sns.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
@@ -954,5 +961,80 @@ export class RoutinesController {
   @Menu('routines', 'WRITE')
   run(@CurrentUser() u: AuthUser, @Param('key') key: string) {
     return this.routines.runNow(u, key);
+  }
+}
+
+/** 인스타 · 스레드 (메뉴 insta): 현장 사진 게시물 */
+@Controller('api/v1/sns')
+export class SnsController {
+  constructor(private readonly sns: SnsService) {}
+
+  @Get()
+  @Menu('insta', 'READ')
+  list() {
+    return this.sns.list();
+  }
+
+  @Get('projects')
+  @Menu('insta', 'READ')
+  projects() {
+    return this.sns.projects();
+  }
+
+  @Get('projects/:id/photos')
+  @Menu('insta', 'READ')
+  photos(@Param('id') id: string) {
+    return this.sns.photos(id);
+  }
+
+  @Post()
+  @Menu('insta', 'WRITE')
+  create(@CurrentUser() u: AuthUser, @Body() d: CreateSnsPostDto) {
+    return this.sns.create(u, d);
+  }
+
+  @Patch(':id')
+  @Menu('insta', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateSnsPostDto,
+  ) {
+    return this.sns.update(u, id, d);
+  }
+
+  @Delete(':id')
+  @Menu('insta', 'WRITE')
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.sns.remove(u, id);
+  }
+
+  @Post(':id/request')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  request(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: RequestSnsPostDto,
+  ) {
+    return this.sns.request(u, id, d);
+  }
+
+  @Post(':id/withdraw')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  withdraw(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.sns.withdraw(u, id);
+  }
+
+  @Post(':id/posted')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  posted(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: MarkPostedDto,
+  ) {
+    return this.sns.markPosted(u, id, d);
   }
 }

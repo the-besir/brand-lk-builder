@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 
-type Status = 'PENDING' | 'APPROVED' | 'EXECUTED' | 'FAILED' | 'REJECTED' | 'EXPIRED';
+type Status =
+  'PENDING' | 'APPROVED' | 'EXECUTED' | 'FAILED' | 'REJECTED' | 'EXPIRED';
 
 interface ApprovalRow {
   id: string;
@@ -33,6 +34,7 @@ const KIND_LABEL: Record<string, string> = {
   'message.send': '문자 · 알림톡',
   'estimate.link': '견적 링크 발송',
   'portal.invite': '고객 포털 초대',
+  'sns.post': '인스타 · 스레드 게시',
 };
 
 const STATUS_CLASS: Record<Status, string> = {
@@ -45,7 +47,14 @@ const STATUS_CLASS: Record<Status, string> = {
 };
 
 const dt = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  iso
+    ? new Date(iso).toLocaleString('ko-KR', {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
 
 /** 승인함: 밖으로 나가는 일(알림톡·문자·견적 링크)을 확인하고 승인하거나 반려한다 */
 export default function ApprovalsPage() {
@@ -68,7 +77,11 @@ export default function ApprovalsPage() {
     <div className="col" style={{ gap: 14 }}>
       <div className="seg" style={{ alignSelf: 'flex-start' }}>
         {FILTERS.map((f) => (
-          <button key={f.label} className={filter === f.key ? 'on' : ''} onClick={() => setFilter(f.key)}>
+          <button
+            key={f.label}
+            className={filter === f.key ? 'on' : ''}
+            onClick={() => setFilter(f.key)}
+          >
             {f.label}
           </button>
         ))}
@@ -87,7 +100,13 @@ export default function ApprovalsPage() {
         </Card>
       ) : (
         rows.map((a) => (
-          <ApprovalCard key={a.id} a={a} canWrite={canWrite} canApprove={canApprove} onChanged={reload} />
+          <ApprovalCard
+            key={a.id}
+            a={a}
+            canWrite={canWrite}
+            canApprove={canApprove}
+            onChanged={reload}
+          />
         ))
       )}
     </div>
@@ -125,7 +144,10 @@ function ApprovalCard({
     } catch {
       return toast('내용 형식이 맞지 않아요.');
     }
-    return run(() => api(`approvals/${a.id}`, { method: 'PATCH', body: { payload } }), '내용을 고쳤어요.');
+    return run(
+      () => api(`approvals/${a.id}`, { method: 'PATCH', body: { payload } }),
+      '내용을 고쳤어요.',
+    );
   };
 
   return (
@@ -136,26 +158,66 @@ function ApprovalCard({
           {a.title}
         </>
       }
-      right={<span className={STATUS_CLASS[a.status]}>{FILTERS.find((f) => f.key === a.status)?.label ?? a.status}</span>}
+      right={
+        <span className={STATUS_CLASS[a.status]}>
+          {FILTERS.find((f) => f.key === a.status)?.label ?? a.status}
+        </span>
+      }
     >
       <div className="xs mut" style={{ marginBottom: 8 }}>
         요청 {dt(a.createdAt)}
-        {a.requestedBy?.startsWith('routine:') ? ` · 루틴 ${a.requestedBy.slice(8)}` : ''}
+        {a.requestedBy?.startsWith('routine:')
+          ? ` · 루틴 ${a.requestedBy.slice(8)}`
+          : ''}
         {a.executeAt ? ` · 실행 예정 ${dt(a.executeAt)}` : ''}
         {a.decidedAt ? ` · 처리 ${dt(a.decidedAt)}` : ''}
       </div>
-      <textarea
-        rows={Math.min(12, text.split('\n').length + 1)}
-        value={text}
-        readOnly={!pending || !canWrite}
-        onChange={(e) => setText(e.target.value)}
-        style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12 }}
-      />
-      {a.reason && <div className="note" style={{ marginTop: 8 }}>반려 사유: {a.reason}</div>}
-      {a.error && <div className="note red" style={{ marginTop: 8 }}>실행 오류: {a.error}</div>}
+      {a.kind === 'sns.post' ? (
+        <div>
+          <pre
+            className="sm"
+            style={{
+              whiteSpace: 'pre-wrap',
+              fontFamily: 'inherit',
+              margin: 0,
+              padding: 12,
+              borderRadius: 10,
+              border: '1px solid var(--line)',
+            }}
+          >
+            {(a.payload as { caption?: string }).caption ?? ''}
+          </pre>
+          <div className="xs mut" style={{ marginTop: 6 }}>
+            사진 {(a.payload as { photos?: number }).photos ?? 0}장 · 글 ·
+            사진은{' '}
+            <a href="/insta" className="b">
+              인스타 · 스레드
+            </a>
+            에서 고쳐요(고치면 요청을 다시 올려요).
+          </div>
+        </div>
+      ) : (
+        <textarea
+          rows={Math.min(12, text.split('\n').length + 1)}
+          value={text}
+          readOnly={!pending || !canWrite}
+          onChange={(e) => setText(e.target.value)}
+          style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12 }}
+        />
+      )}
+      {a.reason && (
+        <div className="note" style={{ marginTop: 8 }}>
+          반려 사유: {a.reason}
+        </div>
+      )}
+      {a.error && (
+        <div className="note red" style={{ marginTop: 8 }}>
+          실행 오류: {a.error}
+        </div>
+      )}
       {pending && (
         <div className="row wrap" style={{ marginTop: 10, gap: 8 }}>
-          {canWrite && (
+          {canWrite && a.kind !== 'sns.post' && (
             <button className="btn sm ghost" onClick={save}>
               고친 내용 저장
             </button>
@@ -163,11 +225,32 @@ function ApprovalCard({
           <span className="grow" />
           {canApprove ? (
             <>
-              <input placeholder="반려 사유 (선택)" value={reason} onChange={(e) => setReason(e.target.value)} style={{ maxWidth: 220 }} />
-              <button className="btn sm" onClick={() => run(() => api(`approvals/${a.id}/reject`, { body: { reason } }), '반려했어요.')}>
+              <input
+                placeholder="반려 사유 (선택)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                style={{ maxWidth: 220 }}
+              />
+              <button
+                className="btn sm"
+                onClick={() =>
+                  run(
+                    () => api(`approvals/${a.id}/reject`, { body: { reason } }),
+                    '반려했어요.',
+                  )
+                }
+              >
                 반려
               </button>
-              <button className="btn sm acc" onClick={() => run(() => api(`approvals/${a.id}/approve`, { method: 'POST' }), '승인했어요.')}>
+              <button
+                className="btn sm acc"
+                onClick={() =>
+                  run(
+                    () => api(`approvals/${a.id}/approve`, { method: 'POST' }),
+                    '승인했어요.',
+                  )
+                }
+              >
                 승인
               </button>
             </>
