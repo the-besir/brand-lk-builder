@@ -117,9 +117,11 @@ model Project {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  lead     Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
-  estimate Estimate? @relation(fields: [estimateId], references: [id], onDelete: SetNull)
-  manager  User?     @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
+  lead       Lead?              @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  estimate   Estimate?          @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  milestones PaymentMilestone[]
+  payments   Payment[]
+  manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([leadId])
@@ -165,4 +167,43 @@ model EstimateItem {
   estimate   Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
 
   @@index([estimateId, sort])
+}
+
+/// 수금 회차 (계약금 · 착공금 · 중도금 · 잔금 · 추가 공사 …). 금액은 VAT 포함.
+/// dueRule 이 있으면 현장 날짜(계약 · 착공 · 준공)가 바뀔 때 예정일을 다시 계산하고, 직접 날짜를 고치면 null 이 된다
+model PaymentMilestone {
+  id        String    @id @default(uuid(7))
+  projectId String
+  sort      Int
+  label     String
+  ratio     Float? // 계약 금액 대비 % (추가 공사처럼 따로 정한 금액이면 null)
+  amount    Int
+  dueDate   DateTime? @db.Date
+  dueRule   String? // DUE_RULE: CONTRACT, START, MID, END_PLUS_3
+  memo      String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  payments  Payment[]
+
+  @@index([projectId, sort])
+  @@index([dueDate])
+}
+
+/// 입금 기록. 회차에 붙이거나(milestoneId) 회차 없이 받은 돈으로 둔다
+model Payment {
+  id          String            @id @default(uuid(7))
+  projectId   String
+  milestoneId String?
+  amount      Int
+  paidAt      DateTime          @db.Date
+  method      String            @default("계좌이체")
+  memo        String?
+  by          String? // 기록한 사람 userId
+  createdAt   DateTime          @default(now())
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone   PaymentMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, paidAt])
+  @@index([paidAt])
 }

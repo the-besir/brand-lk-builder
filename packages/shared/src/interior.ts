@@ -130,3 +130,71 @@ export function estimateTotals(items: EstimateLine[], discountPct = 0) {
   return { sale, discount, supply, vat, total, cost, profit, margin };
 }
 export type EstimateTotals = ReturnType<typeof estimateTotals>;
+
+/**
+ * 수금 일정 기본값 (명세 "계산 규칙", 확인됨): 계약금 10% · 착공금 30% · 중도금 30% · 잔금 30%, 금액은 VAT 포함.
+ * 예정일 규칙: 계약일 / 착공일 / 공사 중간(공정표가 붙으면 6번째 공정 시작일로 바꾼다) / 준공 + 3일.
+ * 현장마다 비율 · 날짜를 고칠 수 있다.
+ */
+export const DUE_RULE = {
+  CONTRACT: '계약일',
+  START: '착공일',
+  MID: '공사 중간',
+  END_PLUS_3: '준공 + 3일',
+} as const;
+export type DueRuleKey = keyof typeof DUE_RULE;
+
+export const PAYMENT_DEFAULT_SCHEDULE: { label: string; ratio: number; rule: DueRuleKey }[] = [
+  { label: '계약금', ratio: 10, rule: 'CONTRACT' },
+  { label: '착공금', ratio: 30, rule: 'START' },
+  { label: '중도금', ratio: 30, rule: 'MID' },
+  { label: '잔금', ratio: 30, rule: 'END_PLUS_3' },
+];
+
+export const PAYMENT_METHODS = ['계좌이체', '카드', '현금', '기타'] as const;
+
+/** 비율대로 나누기. 천 원 단위로 자르고 남는 돈은 마지막 회차에 */
+export function splitByRatio(total: number, ratios: number[]) {
+  const sum = ratios.reduce((a, r) => a + r, 0) || 1;
+  const out = ratios.map((r) => Math.floor((total * r) / sum / 1000) * 1000);
+  if (out.length) out[out.length - 1]! += total - out.reduce((a, x) => a + x, 0);
+  return out;
+}
+
+/** 예정일 규칙 → 날짜(YYYY-MM-DD). 기준 날짜가 없으면 null */
+export function dueByRule(
+  rule: DueRuleKey,
+  p: { contractDate?: string | null; startDate?: string | null; endDate?: string | null },
+): string | null {
+  const d = (v?: string | null) => (v ? v.slice(0, 10) : null);
+  const add = (v: string, days: number) => new Date(Date.parse(`${v}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  const s = d(p.startDate);
+  const e = d(p.endDate);
+  switch (rule) {
+    case 'CONTRACT':
+      return d(p.contractDate);
+    case 'START':
+      return s;
+    case 'MID':
+      if (!s || !e) return null;
+      return add(s, Math.round((Date.parse(e) - Date.parse(s)) / 86_400_000 / 2));
+    case 'END_PLUS_3':
+      return e ? add(e, 3) : null;
+  }
+}
+
+/** 회차 상태: 완납 · 일부 입금 · 연체 · 예정 */
+export const MILESTONE_STATE = {
+  PAID: '완납',
+  PARTIAL: '일부 입금',
+  OVERDUE: '연체',
+  DUE: '예정',
+} as const;
+export type MilestoneStateKey = keyof typeof MILESTONE_STATE;
+
+export function milestoneState(m: { amount: number; paid: number; dueDate: string | null }, today: string): MilestoneStateKey {
+  if (m.paid >= m.amount && m.amount > 0) return 'PAID';
+  if (m.dueDate && m.dueDate.slice(0, 10) < today) return 'OVERDUE';
+  if (m.paid > 0) return 'PARTIAL';
+  return 'DUE';
+}

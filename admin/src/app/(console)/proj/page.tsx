@@ -86,21 +86,32 @@ export default function ProjectsPage() {
                   <span className="grow" />
                   <span className="xs mut">{p.manager?.name ?? ''}</span>
                 </div>
-                {pct != null && (
-                  <div style={{ marginTop: 10 }}>
-                    <div style={{ height: 6, borderRadius: 6, background: 'var(--line)' }}>
-                      <div style={{ width: `${pct}%`, height: 6, borderRadius: 6, background: 'var(--acc)' }} />
-                    </div>
-                    <div className="xs mut" style={{ marginTop: 4 }}>
-                      공기 {pct}% 경과
-                    </div>
-                  </div>
+                {pct != null && <Bar pct={pct} color="var(--acc)" label={`공기 ${pct}% 경과`} />}
+                {p.contractAmount > 0 && (
+                  <Bar
+                    pct={Math.min(100, Math.round((p.paid / p.contractAmount) * 100))}
+                    color="var(--grn)"
+                    label={`수금 ${Math.round((p.paid / p.contractAmount) * 100)}% · 미수 ${won(Math.max(0, p.contractAmount - p.paid)) || '0'}`}
+                  />
                 )}
               </Link>
             );
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+function Bar({ pct, color, label }: { pct: number; color: string; label: string }) {
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div style={{ height: 6, borderRadius: 6, background: 'var(--line)' }}>
+        <div style={{ width: `${pct}%`, height: 6, borderRadius: 6, background: color }} />
+      </div>
+      <div className="xs mut" style={{ marginTop: 4 }}>
+        {label}
+      </div>
     </div>
   );
 }

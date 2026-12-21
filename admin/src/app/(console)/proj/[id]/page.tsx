@@ -5,13 +5,14 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { PROJECT_STATUS, PROJECT_STATUS_KEYS } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
-import { PROJECT_TONE, dateInput, elapsed, md, num, tel, useManagers, won, type Project } from '@/components/interior';
+import { BillingTab } from '@/components/billing-tab';
+import { PROJECT_TONE, dateInput, full, elapsed, md, num, tel, useManagers, won, type Project } from '@/components/interior';
 
-/** 현장 상세 탭. 개요만 지금 있고, 나머지는 시공 · 재무 단계에서 붙인다(수플렉스 프로젝트 탭 구성 참고) */
+/** 현장 상세 탭. 개요 · 수금이 지금 있고, 나머지는 시공 · 재무 단계에서 붙인다(수플렉스 프로젝트 탭 구성 참고) */
 const TABS = [
   { key: 'info', label: '개요' },
   { key: 'sched', label: '공정표', soon: true },
-  { key: 'pay', label: '수금', soon: true },
+  { key: 'pay', label: '수금' },
   { key: 'exp', label: '발주 · 지출', soon: true },
   { key: 'finish', label: '마감재', soon: true },
   { key: 'log', label: '현장일지 · 사진', soon: true },
@@ -117,9 +118,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       </div>
       {tab === 'info' ? (
         <InfoTab p={p} canWrite={canWrite} onSave={patch} />
+      ) : tab === 'pay' ? (
+        <BillingTab projectId={p.id} canWrite={canWrite} onChanged={reload} />
       ) : (
         <Card>
-          <Empty>준비 중이에요. 공정표 · 수금 · 발주 · 지출 · 마감재 · 현장일지 · A/S · 고객 페이지는 다음 단계에서 이 현장에 붙어요.</Empty>
+          <Empty>준비 중이에요. 공정표 · 발주 · 지출 · 마감재 · 현장일지 · A/S · 고객 페이지는 다음 단계에서 이 현장에 붙어요.</Empty>
         </Card>
       )}
     </div>
@@ -143,7 +146,7 @@ function InfoTab({ p, canWrite, onSave }: { p: Project; canWrite: boolean; onSav
     name: p.name,
     address: p.address,
     areaPyeong: p.areaPyeong?.toString() ?? '',
-    contractAmount: p.contractAmount ? String(p.contractAmount / 10_000) : '',
+    contractAmount: p.contractAmount ? full(p.contractAmount) : '',
     contractDate: dateInput(p.contractDate),
     startDate: dateInput(p.startDate),
     endDate: dateInput(p.endDate),
@@ -159,7 +162,7 @@ function InfoTab({ p, canWrite, onSave }: { p: Project; canWrite: boolean; onSav
       name: f.name,
       address: f.address,
       areaPyeong: num(f.areaPyeong),
-      contractAmount: (num(f.contractAmount) ?? 0) * 10_000,
+      contractAmount: num(f.contractAmount) ?? 0,
       contractDate: f.contractDate || null,
       startDate: f.startDate || null,
       endDate: f.endDate || null,
@@ -184,8 +187,8 @@ function InfoTab({ p, canWrite, onSave }: { p: Project; canWrite: boolean; onSav
           <input value={f.address} onChange={set('address')} disabled={!canWrite} />
         </div>
         <div>
-          <label>계약 금액 (만 원, VAT 포함)</label>
-          <input value={f.contractAmount} onChange={set('contractAmount')} disabled={!canWrite} inputMode="numeric" />
+          <label>계약 금액 (원, VAT 포함)</label>
+          <input value={f.contractAmount} onChange={(e) => setF({ ...f, contractAmount: full(num(e.target.value)) })} disabled={!canWrite} inputMode="numeric" />
         </div>
         <div>
           <label>계약일</label>

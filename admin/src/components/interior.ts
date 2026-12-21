@@ -1,7 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { EstimateStatusKey, EstimateTotals, LeadLogKindKey, LeadStatusKey, ProjectStatusKey } from '@the-besir/shared';
+import type {
+  DueRuleKey,
+  EstimateStatusKey,
+  EstimateTotals,
+  LeadLogKindKey,
+  LeadStatusKey,
+  MilestoneStateKey,
+  ProjectStatusKey,
+} from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
 
 /** 문의 · 현장 화면 공용 타입과 표시 함수. 서버 응답(server/src/interior) 모양과 같다 */
@@ -73,8 +81,48 @@ export interface Project {
   memo: string | null;
   lead: { id: string; name: string; source: string; phone: string | null } | null;
   estimate: { id: string; no: string; version: number } | null;
+  /** 입금 합계 (VAT 포함) */
+  paid: number;
   createdAt: string;
 }
+
+export interface Milestone {
+  id: string;
+  sort: number;
+  label: string;
+  ratio: number | null;
+  amount: number;
+  dueDate: string | null;
+  dueRule: DueRuleKey | null;
+  memo: string | null;
+  paid: number;
+  state: MilestoneStateKey;
+}
+
+export interface PaymentRow {
+  id: string;
+  milestoneId: string | null;
+  amount: number;
+  paidAt: string;
+  method: string;
+  memo: string | null;
+  byName: string | null;
+}
+
+export interface Billing {
+  projectId: string;
+  contractAmount: number;
+  milestones: Milestone[];
+  payments: PaymentRow[];
+  totals: { contract: number; scheduled: number; paid: number; outstanding: number; overdue: number; gap: number };
+}
+
+export const MILESTONE_TONE: Record<MilestoneStateKey, string> = {
+  PAID: 'grn',
+  PARTIAL: 'yel',
+  OVERDUE: 'red',
+  DUE: '',
+};
 
 /** 견적 목록 줄 (줄 없이 합계만) */
 export interface EstimateSummary {

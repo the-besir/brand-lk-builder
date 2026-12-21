@@ -586,7 +586,7 @@ function ContractTab({
         <div className="note col" style={{ gap: 10 }}>
           <div className="b">{lead.projects.length ? '현장 하나 더 만들기' : '계약 전환'}</div>
           <div className="xs mut">
-            현장을 만들고 문의 상태를 &lsquo;계약&rsquo;으로 바꿔요. 견적을 고르면 그 견적도 &lsquo;계약&rsquo;이 되고 더는 고칠 수 없어요. 공정표 · 수금 일정 자동 생성은 시공 단계에서 붙어요.
+            현장을 만들고 문의 상태를 &lsquo;계약&rsquo;으로 바꿔요. 견적을 고르면 그 견적도 &lsquo;계약&rsquo;이 되고 더는 고칠 수 없어요. 수금 일정(계약금 10% · 착공금 30% · 중도금 30% · 잔금 30%)도 함께 만들어져요.
           </div>
           <div className="fg fg2">
             <div style={{ gridColumn: '1 / -1' }}>

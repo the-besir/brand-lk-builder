@@ -26,6 +26,12 @@ import {
   SaveEstimateDto,
 } from './estimate.dto';
 import { EstimatesService } from './estimates.service';
+import {
+  CreateMilestoneDto,
+  CreatePaymentDto,
+  UpdateMilestoneDto,
+} from './billing.dto';
+import { BillingService } from './billing.service';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
 
@@ -115,10 +121,82 @@ export class LeadsController {
   }
 }
 
-/** 현장 관리 (메뉴 proj) */
+/** 현장 관리 (메뉴 proj). 현장의 수금 회차 · 입금 기록도 여기 (현장 보기 권한이면 보고, 수정 권한이면 기록) */
 @Controller('api/v1/projects')
 export class ProjectsController {
-  constructor(private readonly projects: ProjectsService) {}
+  constructor(
+    private readonly projects: ProjectsService,
+    private readonly billing: BillingService,
+  ) {}
+
+  @Get(':id/billing')
+  @Menu('proj', 'READ')
+  billingDetail(@Param('id') id: string) {
+    return this.billing.detail(id);
+  }
+
+  @Post(':id/milestones/default')
+  @Menu('proj', 'WRITE')
+  defaultMilestones(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.billing.createDefault(u, id);
+  }
+
+  @Post(':id/milestones/redistribute')
+  @Menu('proj', 'WRITE')
+  redistribute(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.billing.redistribute(u, id);
+  }
+
+  @Post(':id/milestones')
+  @Menu('proj', 'WRITE')
+  addMilestone(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CreateMilestoneDto,
+  ) {
+    return this.billing.addMilestone(u, id, d);
+  }
+
+  @Patch(':id/milestones/:mid')
+  @Menu('proj', 'WRITE')
+  updateMilestone(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('mid') mid: string,
+    @Body() d: UpdateMilestoneDto,
+  ) {
+    return this.billing.updateMilestone(u, id, mid, d);
+  }
+
+  @Delete(':id/milestones/:mid')
+  @Menu('proj', 'WRITE')
+  removeMilestone(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('mid') mid: string,
+  ) {
+    return this.billing.removeMilestone(u, id, mid);
+  }
+
+  @Post(':id/payments')
+  @Menu('proj', 'WRITE')
+  addPayment(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CreatePaymentDto,
+  ) {
+    return this.billing.addPayment(u, id, d);
+  }
+
+  @Delete(':id/payments/:pid')
+  @Menu('proj', 'WRITE')
+  removePayment(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('pid') pid: string,
+  ) {
+    return this.billing.removePayment(u, id, pid);
+  }
 
   @Get()
   @Menu('proj', 'READ')
@@ -195,5 +273,17 @@ export class EstimatesController {
   @HttpCode(204)
   remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.estimates.remove(u, id);
+  }
+}
+
+/** 수금 · 손익 (메뉴 fin, 원가 메뉴라 canSeeCost 도 필요) */
+@Controller('api/v1/billing')
+export class BillingController {
+  constructor(private readonly billing: BillingService) {}
+
+  @Get('overview')
+  @Menu('fin', 'READ')
+  overview() {
+    return this.billing.overview();
   }
 }

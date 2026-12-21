@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { decryptField } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { BillingService, syncDueDates } from './billing.service';
 import type { UpdateProjectDto } from './interior.dto';
 
 const optDay = (v: string | null | undefined) =>
@@ -41,6 +42,7 @@ export class ProjectsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly billing: BillingService,
   ) {}
 
   async list(q: { status?: string; search?: string }) {
@@ -63,7 +65,8 @@ export class ProjectsService {
       ],
       take: 500,
     });
-    return rows.map(view);
+    const paid = await this.billing.paidByProject(rows.map((r) => r.id));
+    return rows.map((r) => ({ ...view(r), paid: paid[r.id] ?? 0 }));
   }
 
   async get(id: string) {
@@ -72,7 +75,8 @@ export class ProjectsService {
       include: projectInclude,
     });
     if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
-    return view(p);
+    const paid = await this.billing.paidByProject([id]);
+    return { ...view(p), paid: paid[id] ?? 0 };
   }
 
   async update(actor: AuthUser, id: string, d: UpdateProjectDto) {
@@ -96,6 +100,13 @@ export class ProjectsService {
       },
       include: projectInclude,
     });
+    // 날짜가 바뀌면 수금 회차 예정일(계약일 · 착공일 · 공사 중간 · 준공 + 3일)을 다시 맞춘다
+    if (
+      contractDate !== undefined ||
+      startDate !== undefined ||
+      endDate !== undefined
+    )
+      await syncDueDates(this.prisma, p);
     await this.audit.log({
       actor,
       action: 'project.update',
@@ -103,6 +114,7 @@ export class ProjectsService {
       targetId: id,
       diff: d as Prisma.InputJsonValue,
     });
-    return view(p);
+    const paid = await this.billing.paidByProject([id]);
+    return { ...view(p), paid: paid[id] ?? 0 };
   }
 }

@@ -13,6 +13,7 @@ import {
   phoneHash,
 } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { createDefaultMilestones } from './billing.service';
 import type {
   ConvertLeadDto,
   CreateLeadDto,
@@ -293,7 +294,7 @@ export class LeadsService {
     if (!r.count) throw new NotFoundException('기록을 찾지 못했어요.');
   }
 
-  /** 계약 전환: 현장을 만들고 문의를 '계약'으로. 견적(estimateId)을 고르면 그 견적도 '계약'으로 바꾸고 현장에 잇는다. 공정표 · 수금 일정 자동 생성은 시공 단계에서 붙인다 */
+  /** 계약 전환: 현장을 만들고 문의를 '계약'으로. 견적(estimateId)을 고르면 그 견적도 '계약'으로 바꾸고 현장에 잇는다. 기본 수금 일정도 만든다. 공정표 자동 생성은 시공 단계에서 붙인다 */
   async convert(actor: AuthUser, leadId: string, d: ConvertLeadDto) {
     const lead = await this.prisma.lead.findUnique({ where: { id: leadId } });
     if (!lead) throw new NotFoundException('문의를 찾지 못했어요.');
@@ -329,6 +330,8 @@ export class LeadsService {
           estimateId: d.estimateId || null,
         },
       });
+      // 수금 일정 자동 생성: 계약금 10 · 착공금 30 · 중도금 30 · 잔금 30 (VAT 포함)
+      await createDefaultMilestones(tx, p);
       await tx.lead.update({
         where: { id: leadId },
         data: { status: 'CONTRACTED' },
