@@ -20,11 +20,16 @@ interface Account {
   note: string | null;
   message: string | null;
   checkedAt: string | null;
-  checking: boolean;
 }
 interface Overview {
   server: { key: string; label: string; ok: boolean; message: string }[];
   agentSeenAt: string | null;
+  agent: {
+    worker?: string;
+    version?: string | null;
+    profiles?: string[];
+  } | null;
+  collector: boolean;
   accounts: Account[];
 }
 
@@ -54,19 +59,6 @@ export default function ConnPage() {
   }, []);
   useEffect(reload, [reload]);
 
-  const check = async (a: Account) => {
-    try {
-      setO(
-        await api<Overview>(`conn/accounts/${a.kind}/check`, {
-          method: 'POST',
-        }),
-      );
-      toast(`${a.label} 확인을 맥미니에 맡겼어요.`);
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-
   if (!o)
     return (
       <Card title="연결">
@@ -74,6 +66,8 @@ export default function ConnPage() {
       </Card>
     );
   const bad = o.server.filter((s) => !s.ok).length;
+  const offline =
+    !!o.agentSeenAt && Date.now() - Date.parse(o.agentSeenAt) > 3_600_000;
 
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -102,15 +96,25 @@ export default function ConnPage() {
             ))}
             <tr>
               <td>
-                <span className={`tag ${o.agentSeenAt ? 'grn' : ''}`}>
-                  {o.agentSeenAt ? '정상' : '대기'}
+                <span
+                  className={`tag ${!o.collector ? '' : offline ? 'red' : o.agentSeenAt ? 'grn' : ''}`}
+                >
+                  {!o.collector
+                    ? '꺼짐'
+                    : offline
+                      ? '끊김'
+                      : o.agentSeenAt
+                        ? '정상'
+                        : '대기'}
                 </span>
               </td>
               <td className="b">맥미니 수집기</td>
               <td className="sm mut">
-                {o.agentSeenAt
-                  ? `마지막 연락 ${mdt(o.agentSeenAt)}`
-                  : '아직 연결 전이에요. 맥미니에 수집기를 설치하면 여기에 마지막 연락 시각이 보여요.'}
+                {!o.collector
+                  ? '서버 환경변수 COLLECTOR_TOKEN(24자 이상)을 넣으면 맥미니 수집기가 붙을 수 있어요.'
+                  : o.agentSeenAt
+                    ? `마지막 연락 ${mdt(o.agentSeenAt)}${o.agent?.worker ? ` · ${o.agent.worker}` : ''}${o.agent?.version ? ` v${o.agent.version}` : ''}${o.agent?.profiles?.length ? ` · 로그인 ${o.agent.profiles.join(', ')}` : ''}`
+                    : '아직 연락이 없어요. 맥미니 수집기 brands.json 에 이 서버 주소와 키를 넣어 주세요.'}
               </td>
             </tr>
           </tbody>
@@ -153,7 +157,6 @@ export default function ConnPage() {
                     <span className={`tag ${TONE[a.status]}`}>
                       {ACCOUNT_STATUS[a.status] ?? a.status}
                     </span>
-                    {a.checking && <div className="xs mut">확인 대기 중</div>}
                   </td>
                   <td className="sm">
                     {a.checkedAt ? mdt(a.checkedAt) : '–'}
@@ -162,15 +165,6 @@ export default function ConnPage() {
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {canWrite && (
                       <>
-                        {a.at === 'macmini' && (
-                          <button
-                            className="btn sm ghost"
-                            disabled={a.checking}
-                            onClick={() => void check(a)}
-                          >
-                            확인 요청
-                          </button>
-                        )}{' '}
                         <button className="btn sm" onClick={() => setEdit(a)}>
                           메모
                         </button>
@@ -183,9 +177,8 @@ export default function ConnPage() {
           </table>
         </div>
         <div className="note" style={{ marginTop: 12 }}>
-          &lsquo;확인 요청&rsquo;은 맥미니 수집기가 켜져 있을 때 그 계정으로
-          로그인해 보고 결과를 남겨요. 수집기 설치 전에는 대기 중으로 남아
-          있어요.
+          맥미니 계정은 수집기가 5분마다 보내는 로그인 상태로 자동으로 바뀌어요.
+          로그인은 맥미니에서 직접 해요(비밀번호는 맥미니에만).
         </div>
       </Card>
 

@@ -421,7 +421,7 @@ export const ROUTINES = [
   { key: 'as.unscheduled', label: 'A/S 일정 미정 알림', desc: '접수 뒤 이틀 넘게 방문 일정이 없는 A/S 를 담당에게', at: 'server', time: '10:00' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },
-  { key: 'place.rank', label: '플레이스 순위 · 리뷰 모으기', desc: '네이버 플레이스 순위 · 새 리뷰를 모은다', at: 'macmini', time: '08:00' },
+  { key: 'place.stats', label: '플레이스 리뷰 수 · 별점 모으기', desc: '맥미니 수집기에 맡겨 네이버 플레이스 방문자 · 블로그 리뷰 수와 별점을 하루 한 번 쌓는다', at: 'server', time: '08:00' },
   { key: 'chat.collect', label: '톡톡 · 카카오 문의 모으기', desc: '새 대화를 문의 · 상담으로 넣는다', at: 'macmini', time: '수시' },
 ] as const;
 export type RoutineKey = (typeof ROUTINES)[number]['key'];

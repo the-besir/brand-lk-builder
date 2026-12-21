@@ -577,3 +577,12 @@ model SnsPost {
 
   @@index([createdAt])
 }
+
+/// 네이버 플레이스 하루 기록 (맥미니 수집기 naver.place-stats). 못 읽은 칸은 null (0으로 바꾸지 않는다)
+model PlaceStat {
+  date           DateTime @id @db.Date // KST 날짜
+  visitorReviews Int?
+  blogReviews    Int?
+  rating         Float?
+  updatedAt      DateTime @updatedAt
+}

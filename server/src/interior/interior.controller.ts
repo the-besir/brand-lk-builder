@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { CurrentUser, Menu, Public } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
@@ -73,6 +74,15 @@ import {
   UpdateSnsPostDto,
 } from './sns.dto';
 import { SnsService } from './sns.service';
+import {
+  DoneDto,
+  FailDto,
+  HeartbeatDto,
+  LeaseDto,
+  PlaceSettingsDto,
+} from './collector.dto';
+import { CollectorGuard } from './collector.guard';
+import { CollectorService } from './collector.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
@@ -926,13 +936,6 @@ export class ConnController {
   ) {
     return this.conn.update(u, kind, d);
   }
-
-  @Post('accounts/:kind/check')
-  @HttpCode(200)
-  @Menu('conn', 'WRITE')
-  check(@CurrentUser() u: AuthUser, @Param('kind') kind: string) {
-    return this.conn.requestCheck(u, kind);
-  }
 }
 
 /** 루틴 (메뉴 routines): 매일 도는 알림 · 요약과 실행 기록 */
@@ -1036,5 +1039,68 @@ export class SnsController {
     @Body() d: MarkPostedDto,
   ) {
     return this.sns.markPosted(u, id, d);
+  }
+}
+
+/** 맥미니 수집기 전용 (로그인 대신 COLLECTOR_TOKEN). 규격: the-besir-collector/docs/CONTRACT.md v1 */
+@Controller('api/v1/collector')
+@Public()
+@UseGuards(CollectorGuard)
+export class CollectorController {
+  constructor(private readonly svc: CollectorService) {}
+
+  @Post('heartbeat')
+  @HttpCode(200)
+  heartbeat(@Body() d: HeartbeatDto) {
+    return this.svc.heartbeat(d.worker, d.version, d.profiles);
+  }
+
+  @Post('lease')
+  @HttpCode(200)
+  lease(@Body() d: LeaseDto) {
+    return this.svc.lease(d.worker, d.kinds, d.max ?? 5);
+  }
+
+  @Post('jobs/:id/done')
+  @HttpCode(200)
+  done(@Param('id') id: string, @Body() d: DoneDto) {
+    return this.svc.done(d.worker, id, d.result);
+  }
+
+  @Post('jobs/:id/fail')
+  @HttpCode(200)
+  fail(@Param('id') id: string, @Body() d: FailDto) {
+    return this.svc.fail(
+      d.worker,
+      id,
+      d.error,
+      d.retry ?? true,
+      d.needsLogin ?? false,
+    );
+  }
+}
+
+/** 네이버 플레이스 (메뉴 naver): 플레이스 번호 · 하루 기록 */
+@Controller('api/v1/place')
+export class PlaceController {
+  constructor(private readonly svc: CollectorService) {}
+
+  @Get()
+  @Menu('naver', 'READ')
+  get() {
+    return this.svc.place();
+  }
+
+  @Put('settings')
+  @Menu('naver', 'WRITE')
+  set(@CurrentUser() u: AuthUser, @Body() d: PlaceSettingsDto) {
+    return this.svc.setPlace(u, d.place);
+  }
+
+  @Post('collect')
+  @HttpCode(200)
+  @Menu('naver', 'WRITE')
+  collect(@CurrentUser() u: AuthUser) {
+    return this.svc.collectNow(u);
   }
 }

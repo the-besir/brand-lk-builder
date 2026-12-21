@@ -16,6 +16,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { CollectorService } from './collector.service';
 
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
@@ -70,6 +71,7 @@ export class RoutinesService
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly collector: CollectorService,
   ) {}
 
   onApplicationBootstrap() {
@@ -83,6 +85,9 @@ export class RoutinesService
   }
 
   async tick(now = new Date()) {
+    await this.collector
+      .watch()
+      .catch((e: Error) => this.logger.warn(`수집기 감시 오류: ${e.message}`));
     try {
       const rows = await this.prisma.routine.findMany();
       const hm = kstHM(now);
@@ -268,6 +273,8 @@ export class RoutinesService
         return this.asUnscheduled();
       case 'schedule.tomorrow':
         return this.scheduleTomorrow(today);
+      case 'place.stats':
+        return this.placeStats(today);
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -498,6 +505,24 @@ export class RoutinesService
       '/as',
     );
     return { items: ts.length, sent, text: `A/S ${ts.length}건` };
+  }
+
+  /** 수집기에 맡기기만 한다. 결과는 수집기가 보내면 PlaceStat 에 쌓인다 */
+  private async placeStats(today: string): Promise<Outcome> {
+    const job = await this.collector.collect(today);
+    if (!job)
+      return {
+        items: 0,
+        sent: 0,
+        text: '플레이스 번호가 없어요 (네이버 플레이스 화면에서 넣어 주세요)',
+      };
+    return {
+      items: 1,
+      sent: 0,
+      text: process.env.COLLECTOR_TOKEN
+        ? '맥미니 수집기에 맡겼어요'
+        : '맡겼지만 수집기 키(COLLECTOR_TOKEN)가 서버에 없어요',
+    };
   }
 
   private async scheduleTomorrow(today: string): Promise<Outcome> {

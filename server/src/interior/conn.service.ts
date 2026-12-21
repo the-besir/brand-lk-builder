@@ -7,7 +7,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { StorageService } from '../files/storage.service';
-import { JobsService } from '../jobs/jobs.service';
+import { metaReady } from './meta.client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UpdateAccountDto } from './conn.dto';
 
@@ -26,44 +26,43 @@ export function maskId(v: string) {
  * 연결 (메뉴 conn). 서버 설정 상태와 외부 계정 연결 상태를 한 화면에.
  * - 서버: DB · 파일 저장소 · 작업 처리기 · 주소 환경변수
  * - 외부 계정: EXTERNAL_ACCOUNTS 목록에 ExternalAccount 상태를 붙인다. 콘솔은 표시용 아이디(가려서 저장) · 메모만 고친다.
- *   '확인 요청'은 account.check 작업을 대기열에 넣고, 맥미니 수집기가 가져가 로그인해 보고 상태를 남긴다(6단계).
+ *   맥미니 계정 상태는 수집기가 5분마다 보내는 로그인 프로필로 맞춘다(collector.service). Meta 는 서버 토큰이 있는지로 본다.
  */
 @Injectable()
 export class ConnService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
-    private readonly jobs: JobsService,
     private readonly audit: AuditService,
   ) {}
 
   async overview() {
     const since = new Date(Date.now() - DAY);
     const t0 = Date.now();
-    const [dbOk, storage, rows, pending, failed24h, queued, agent] =
-      await Promise.all([
-        this.prisma.$queryRaw`SELECT 1`.then(
-          () => true,
-          () => false,
-        ),
-        this.storage.check(),
-        this.prisma.externalAccount.findMany({ where: { scope: 'company' } }),
-        this.prisma.job.findMany({
-          where: {
-            kind: 'account.check',
-            status: { in: ['QUEUED', 'LEASED', 'RUNNING'] },
-          },
-          select: { scope: true },
-        }),
-        this.prisma.job.count({
-          where: { status: 'FAILED', finishedAt: { gte: since } },
-        }),
-        this.prisma.job.count({ where: { status: 'QUEUED' } }),
-        this.prisma.setting.findUnique({ where: { key: 'agent.lastSeen' } }),
-      ]);
+    const [dbOk, storage, rows, failed24h, queued, agent] = await Promise.all([
+      this.prisma.$queryRaw`SELECT 1`.then(
+        () => true,
+        () => false,
+      ),
+      this.storage.check(),
+      this.prisma.externalAccount.findMany({ where: { scope: 'company' } }),
+      this.prisma.job.count({
+        where: { status: 'FAILED', finishedAt: { gte: since } },
+      }),
+      this.prisma.job.count({ where: { status: 'QUEUED' } }),
+      this.prisma.setting.findMany({
+        where: { key: { in: ['agent.lastSeen', 'agent.info'] } },
+      }),
+    ]);
     const dbMs = Date.now() - t0;
+    const seen = agent.find((x) => x.key === 'agent.lastSeen')?.value;
+    const seenAt = typeof seen === 'string' ? seen : null;
+    const info = (agent.find((x) => x.key === 'agent.info')?.value ?? null) as {
+      worker?: string;
+      version?: string | null;
+      profiles?: string[];
+    } | null;
     const byKind = new Map(rows.map((r) => [r.kind, r]));
-    const waiting = new Set(pending.map((j) => j.scope));
     const env = (k: string) => !!process.env[k];
 
     return {
@@ -90,9 +89,26 @@ export class ConnService {
           message: `${process.env.JOB_WORKER === 'off' ? '이 서버에선 꺼짐 · ' : ''}대기 ${queued}건 · 24시간 실패 ${failed24h}건`,
         },
       ],
-      agentSeenAt: typeof agent?.value === 'string' ? agent.value : null,
+      agentSeenAt: seenAt,
+      agent: info,
+      collector: !!process.env.COLLECTOR_TOKEN,
       accounts: EXTERNAL_ACCOUNTS.map((a) => {
         const r = byKind.get(a.kind);
+        if (a.kind === 'meta') {
+          const m = metaReady();
+          const on = [m.instagram && '인스타', m.threads && '스레드'].filter(
+            Boolean,
+          );
+          if (on.length)
+            return {
+              ...a,
+              status: 'connected',
+              username: r?.username ?? null,
+              note: r?.note ?? null,
+              message: `서버 토큰 있음: ${on.join(' · ')}`,
+              checkedAt: null,
+            };
+        }
         return {
           ...a,
           status: r?.status ?? 'not_set',
@@ -100,7 +116,6 @@ export class ConnService {
           note: r?.note ?? null,
           message: r?.message ?? null,
           checkedAt: r?.checkedAt?.toISOString() ?? null,
-          checking: waiting.has(a.kind),
         };
       }),
     };
@@ -140,29 +155,6 @@ export class ConnService {
       target: 'ExternalAccount',
       targetId: kind,
       diff: data,
-    });
-    return this.overview();
-  }
-
-  /** 맥미니 수집기에 로그인 확인을 맡긴다. 10분 안에 다시 눌러도 하나만 */
-  async requestCheck(u: AuthUser, kindRaw: string) {
-    const kind = this.kindOf(kindRaw);
-    const a = EXTERNAL_ACCOUNTS.find((x) => x.kind === kind)!;
-    if (a.at !== 'macmini')
-      throw new BadRequestException(
-        '이 계정은 서버 환경변수로 연결해요. 확인 요청은 맥미니 계정만 돼요.',
-      );
-    const slot = Math.floor(Date.now() / 600_000);
-    await this.jobs.enqueue(
-      'account.check',
-      { kind },
-      { scope: kind, dedupeKey: `account.check:${kind}:${slot}` },
-    );
-    await this.audit.log({
-      actor: u,
-      action: 'conn.account.check',
-      target: 'ExternalAccount',
-      targetId: kind,
     });
     return this.overview();
   }
