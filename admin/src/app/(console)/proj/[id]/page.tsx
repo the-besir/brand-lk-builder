@@ -7,17 +7,18 @@ import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { BillingTab } from '@/components/billing-tab';
 import { ExpensePanel } from '@/components/expense-panel';
+import { FinishTab } from '@/components/finish-tab';
 import { ScheduleTab } from '@/components/schedule-tab';
 import { SiteTab } from '@/components/site-tab';
 import { PROJECT_TONE, dateInput, full, elapsed, md, num, tel, useManagers, won, type Project } from '@/components/interior';
 
-/** 현장 상세 탭. 개요 · 공정표 · 수금 · 발주 · 지출 · 현장일지 · 사진이 지금 있고, 나머지는 시공 · 재무 단계에서 붙인다(수플렉스 프로젝트 탭 구성 참고) */
+/** 현장 상세 탭. 개요 · 공정표 · 수금 · 발주 · 지출 · 마감재 · 현장일지 · 사진이 지금 있고, 나머지는 시공 · 재무 단계에서 붙인다(수플렉스 프로젝트 탭 구성 참고) */
 const TABS = [
   { key: 'info', label: '개요' },
   { key: 'sched', label: '공정표' },
   { key: 'pay', label: '수금' },
   { key: 'exp', label: '발주 · 지출' },
-  { key: 'finish', label: '마감재', soon: true },
+  { key: 'finish', label: '마감재' },
   { key: 'log', label: '현장일지 · 사진' },
   { key: 'as', label: 'A/S', soon: true },
   { key: 'page', label: '고객 페이지', soon: true },
@@ -125,6 +126,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         <BillingTab projectId={p.id} canWrite={canWrite} onChanged={reload} />
       ) : tab === 'sched' ? (
         <ScheduleTab projectId={p.id} startDate={p.startDate} canWrite={canWrite} onChanged={reload} />
+      ) : tab === 'finish' ? (
+        <FinishTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'log' ? (
         <SiteTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'exp' ? (
@@ -137,7 +140,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         )
       ) : (
         <Card>
-          <Empty>준비 중이에요. 마감재 · A/S · 고객 페이지는 다음 단계에서 이 현장에 붙어요.</Empty>
+          <Empty>준비 중이에요. A/S · 고객 페이지는 다음 단계에서 이 현장에 붙어요.</Empty>
         </Card>
       )}
     </div>

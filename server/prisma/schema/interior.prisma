@@ -132,6 +132,7 @@ model Project {
   siteLogs   SiteLog[]
   photos     SitePhoto[]
   expenses   Expense[]
+  finishes   FinishSelection[]
   manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -291,8 +292,9 @@ model Vendor {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  tasks    ScheduleTask[]
-  expenses Expense[]
+  tasks     ScheduleTask[]
+  expenses  Expense[]
+  materials Material[]
 
   @@index([trade, active])
 }
@@ -315,9 +317,10 @@ model Expense {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  project Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  vendor  Vendor?       @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendor  Vendor?          @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   files   ExpenseFile[]
+  finish  FinishSelection?
 
   @@index([projectId, date])
   @@index([status, date])
@@ -336,4 +339,59 @@ model ExpenseFile {
   file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   @@index([expenseId])
+}
+
+/// 마감재 라이브러리 (메뉴 mat). 견적 · 현장 마감재 선택에서 골라 쓴다. 단가는 VAT 포함(원)
+model Material {
+  id         String            @id @default(uuid(7))
+  category   String // MATERIAL_CATEGORIES
+  brand      String?
+  name       String
+  spec       String? // 모델 · 색상 · 규격
+  unit       String            @default("개")
+  price      Int               @default(0) // 판매 단가
+  cost       Int? // 원가 (canSeeCost 만)
+  vendorId   String?
+  photoId    String?           @unique
+  memo       String?
+  active     Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  vendor     Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  photo      FileObject?       @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  selections FinishSelection[]
+
+  @@index([category, active])
+}
+
+enum FinishStatus {
+  CANDIDATE
+  CONFIRMED
+  ORDERED
+}
+
+/// 현장 마감재 선택: 공간마다 고른 마감재. 이름 · 사양은 고를 때 값을 남긴다(라이브러리가 바뀌어도 그대로)
+model FinishSelection {
+  id          String       @id @default(uuid(7))
+  projectId   String
+  sort        Int          @default(0)
+  space       String
+  category    String
+  materialId  String?
+  name        String
+  spec        String?
+  qty         Float?
+  unit        String?
+  note        String?
+  status      FinishStatus @default(CANDIDATE)
+  confirmedAt DateTime?
+  expenseId   String?      @unique
+  by          String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  material    Material?    @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  expense     Expense?     @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, sort])
 }

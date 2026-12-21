@@ -4,7 +4,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { DocUploadDto, UploadDto } from './files.dto';
 import { FilesService } from './files.service';
 
-/** 파일 올리기: 현장 사진(현장 관리 권한) · 지출 첨부(발주 · 지출 권한) */
+/** 파일 올리기: 현장 사진(현장 관리 권한) · 지출 첨부(발주 · 지출 권한) · 마감재 사진(마감재 권한) */
 @Controller('api/v1/files')
 export class FilesController {
   constructor(private readonly files: FilesService) {}
@@ -26,5 +26,12 @@ export class FilesController {
   @Menu('exp', 'WRITE')
   uploadExpense(@CurrentUser() actor: AuthUser, @Body() d: DocUploadDto) {
     return this.files.upload(actor, d, 'expense');
+  }
+
+  /** 마감재 라이브러리 사진 */
+  @Post('upload/material')
+  @Menu('mat', 'WRITE')
+  uploadMaterial(@CurrentUser() actor: AuthUser, @Body() d: UploadDto) {
+    return this.files.upload(actor, d, 'material');
   }
 }

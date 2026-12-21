@@ -6,6 +6,7 @@ import type {
   EstimateStatusKey,
   EstimateTotals,
   ExpenseStatusKey,
+  FinishStatusKey,
   LeadLogKindKey,
   LeadStatusKey,
   MilestoneStateKey,
@@ -304,6 +305,11 @@ export async function uploadPhoto(file: File): Promise<string> {
   return uploadFile(file, 'files/upload');
 }
 
+/** 마감재 라이브러리 사진 */
+export async function uploadMaterialPhoto(file: File): Promise<string> {
+  return uploadFile(file, 'files/upload/material');
+}
+
 /** 지출 첨부(영수증 · 세금계산서): 사진은 줄이고 PDF 는 그대로 */
 export async function uploadDoc(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/expense');
@@ -415,3 +421,50 @@ export function useVendorOptions() {
   }, []);
   return list;
 }
+
+export interface Material {
+  id: string;
+  category: string;
+  brand: string | null;
+  name: string;
+  spec: string | null;
+  unit: string;
+  /** 판매 단가 (VAT 포함) */
+  price: number;
+  /** 원가. 원가 열람 권한이 있을 때만 */
+  cost?: number | null;
+  vendorId: string | null;
+  vendor: { id: string; name: string } | null;
+  photoId: string | null;
+  photoUrl: string | null;
+  memo: string | null;
+  active: boolean;
+  /** 현장 선택에 쓰인 횟수 */
+  used: number;
+}
+
+export interface Finish {
+  id: string;
+  projectId: string;
+  sort: number;
+  space: string;
+  category: string;
+  materialId: string | null;
+  material: { id: string; brand: string | null; price: number; cost?: number | null; vendorId: string | null; active: boolean } | null;
+  name: string;
+  spec: string | null;
+  qty: number | null;
+  unit: string | null;
+  note: string | null;
+  status: FinishStatusKey;
+  confirmedAt: string | null;
+  expenseId: string | null;
+  expense: { id: string; status: ExpenseStatusKey } | null;
+  photoUrl: string | null;
+}
+
+export const FINISH_TONE: Record<FinishStatusKey, string> = {
+  CANDIDATE: 'yel',
+  CONFIRMED: 'grn',
+  ORDERED: 'blu',
+};

@@ -40,6 +40,15 @@ import {
   UpdateVendorDto,
 } from './expense.dto';
 import { ExpensesService } from './expenses.service';
+import {
+  CreateFinishDto,
+  CreateMaterialDto,
+  OrderFinishDto,
+  UpdateFinishDto,
+  UpdateMaterialDto,
+} from './finish.dto';
+import { FinishesService } from './finishes.service';
+import { MaterialsService } from './materials.service';
 import { VendorsService } from './vendors.service';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
@@ -149,7 +158,59 @@ export class ProjectsController {
     private readonly billing: BillingService,
     private readonly schedule: ScheduleService,
     private readonly siteLogs: SiteLogService,
+    private readonly finishes: FinishesService,
   ) {}
+
+  /* ── 마감재 선택 ── */
+
+  @Get(':id/finishes')
+  @Menu('proj', 'READ')
+  finishList(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.finishes.list(u, id);
+  }
+
+  @Post(':id/finishes')
+  @Menu('proj', 'WRITE')
+  finishAdd(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CreateFinishDto,
+  ) {
+    return this.finishes.add(u, id, d);
+  }
+
+  @Patch(':id/finishes/:fid')
+  @Menu('proj', 'WRITE')
+  finishUpdate(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('fid') fid: string,
+    @Body() d: UpdateFinishDto,
+  ) {
+    return this.finishes.update(u, id, fid, d);
+  }
+
+  @Delete(':id/finishes/:fid')
+  @Menu('proj', 'WRITE')
+  finishRemove(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('fid') fid: string,
+  ) {
+    return this.finishes.remove(u, id, fid);
+  }
+
+  /** 고객 확정 → 발주 요청(지출). 발주 · 지출 쓰기 권한은 서비스에서 본다 */
+  @Post(':id/finishes/:fid/order')
+  @Menu('proj', 'WRITE')
+  finishOrder(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('fid') fid: string,
+    @Body() d: OrderFinishDto,
+  ) {
+    return this.finishes.order(u, id, fid, d);
+  }
 
   /* ── 공정표 ── */
 
@@ -540,5 +601,44 @@ export class ExpensesController {
     @Param('fid') fid: string,
   ) {
     return this.expenses.removeFile(u, id, fid);
+  }
+}
+
+/** 마감재 라이브러리 (메뉴 mat). 원가는 원가 열람 권한이 있을 때만 응답에 들어간다 */
+@Controller('api/v1/materials')
+export class MaterialsController {
+  constructor(private readonly materials: MaterialsService) {}
+
+  @Get()
+  @Menu('mat', 'READ')
+  list(
+    @CurrentUser() u: AuthUser,
+    @Query('category') category?: string,
+    @Query('q') q?: string,
+    @Query('all') all?: string,
+  ) {
+    return this.materials.list(u, { category, q, all: all === '1' });
+  }
+
+  /** 현장 마감재 탭에서 고르기용 (사용 중인 품목). 콘솔 사용자면 누구나 */
+  @Get('options')
+  options(@CurrentUser() u: AuthUser, @Query('category') category?: string) {
+    return this.materials.list(u, { category });
+  }
+
+  @Post()
+  @Menu('mat', 'WRITE')
+  create(@CurrentUser() u: AuthUser, @Body() d: CreateMaterialDto) {
+    return this.materials.create(u, d);
+  }
+
+  @Patch(':id')
+  @Menu('mat', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateMaterialDto,
+  ) {
+    return this.materials.update(u, id, d);
   }
 }

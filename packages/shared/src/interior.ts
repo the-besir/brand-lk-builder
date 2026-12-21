@@ -279,3 +279,28 @@ export const EXPENSE_STATUS_KEYS = Object.keys(EXPENSE_STATUS) as ExpenseStatusK
 
 /** 지출 첨부 종류 */
 export const EXPENSE_FILE_KINDS = ['영수증', '세금계산서', '거래명세서', '견적서', '기타'] as const;
+
+/** 마감재 분류 (명세: 바닥 · 벽 · 주방 · 욕실 · 조명 · 도어) */
+export const MATERIAL_CATEGORIES = ['바닥', '벽 · 도배', '타일', '주방', '욕실', '조명', '도어 · 창호', '가구', '기타'] as const;
+
+/** 마감재 분류 → 발주할 때 공종 */
+export const MATERIAL_TRADE: Record<string, string> = {
+  바닥: '바닥',
+  '벽 · 도배': '도배',
+  타일: '타일',
+  주방: '주방가구',
+  욕실: '욕실',
+  조명: '조명기구',
+  '도어 · 창호': '창호·중문',
+  가구: '맞춤가구',
+  기타: '기타·관리',
+};
+
+/** 현장 마감재 선택 상태. 후보 → 고객 확정 → 발주 */
+export const FINISH_STATUS = {
+  CANDIDATE: '후보',
+  CONFIRMED: '고객 확정',
+  ORDERED: '발주',
+} as const;
+export type FinishStatusKey = keyof typeof FINISH_STATUS;
+export const FINISH_STATUS_KEYS = Object.keys(FINISH_STATUS) as FinishStatusKey[];

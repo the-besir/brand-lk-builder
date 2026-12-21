@@ -278,13 +278,19 @@ export class ExpensesService {
         uploadedBy: true,
         sitePhoto: { select: { id: true } },
         expenseFile: { select: { id: true } },
+        material: { select: { id: true } },
       },
     });
     if (fs.length !== ids.length)
       throw new BadRequestException(
         '올린 파일을 찾지 못했어요. 다시 올려 주세요.',
       );
-    if (fs.some((f) => f.uploadedBy !== u.id || f.sitePhoto || f.expenseFile))
+    if (
+      fs.some(
+        (f) =>
+          f.uploadedBy !== u.id || f.sitePhoto || f.expenseFile || f.material,
+      )
+    )
       throw new BadRequestException('이 파일은 붙일 수 없어요.');
   }
 

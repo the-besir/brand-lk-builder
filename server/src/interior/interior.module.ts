@@ -5,11 +5,14 @@ import {
   EstimatesController,
   ExpensesController,
   LeadsController,
+  MaterialsController,
   ProjectsController,
   ScheduleController,
   VendorsController,
 } from './interior.controller';
 import { ExpensesService } from './expenses.service';
+import { FinishesService } from './finishes.service';
+import { MaterialsService } from './materials.service';
 import { VendorsService } from './vendors.service';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
@@ -17,7 +20,7 @@ import { EstimatesService } from './estimates.service';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
 
-/** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출 */
+/** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재 */
 @Module({
   controllers: [
     LeadsController,
@@ -27,6 +30,7 @@ import { ProjectsService } from './projects.service';
     ScheduleController,
     VendorsController,
     ExpensesController,
+    MaterialsController,
   ],
   providers: [
     LeadsService,
@@ -37,6 +41,8 @@ import { ProjectsService } from './projects.service';
     SiteLogService,
     VendorsService,
     ExpensesService,
+    MaterialsService,
+    FinishesService,
   ],
 })
 export class InteriorModule {}

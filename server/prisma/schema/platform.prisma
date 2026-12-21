@@ -139,6 +139,7 @@ model FileObject {
   createdAt   DateTime     @default(now())
   sitePhoto   SitePhoto?
   expenseFile ExpenseFile?
+  material    Material?
 }
 
 /// 키-값 설정. 키 목록은 명세 "설정 키"
