@@ -126,7 +126,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       ) : tab === 'pay' ? (
         <BillingTab projectId={p.id} canWrite={canWrite} onChanged={reload} />
       ) : tab === 'sched' ? (
-        <ScheduleTab projectId={p.id} startDate={p.startDate} canWrite={canWrite} onChanged={reload} />
+        <ScheduleTab projectId={p.id} startDate={p.startDate} endDate={p.endDate} canWrite={canWrite} onChanged={reload} />
       ) : tab === 'page' ? (
         <ShareTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'finish' ? (

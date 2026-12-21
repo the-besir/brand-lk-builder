@@ -49,6 +49,7 @@ import {
 } from './finish.dto';
 import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
+import { DashboardService } from './dashboard.service';
 import { UpdateShareDto } from './share.dto';
 import { ShareService } from './share.service';
 import { VendorsService } from './vendors.service';
@@ -680,5 +681,16 @@ export class ShareController {
   @HttpCode(200)
   confirm(@Param('token') token: string, @Param('fid') fid: string) {
     return this.share.confirmFinish(token, fid);
+  }
+}
+
+/** 대시보드. 콘솔 사용자 누구나, 묶음은 메뉴 권한대로 */
+@Controller('api/v1/dashboard')
+export class DashboardController {
+  constructor(private readonly dash: DashboardService) {}
+
+  @Get()
+  get(@CurrentUser() u: AuthUser) {
+    return this.dash.get(u);
   }
 }

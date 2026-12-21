@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BillingService } from './billing.service';
 import {
   BillingController,
+  DashboardController,
   EstimatesController,
   ExpensesController,
   LeadsController,
@@ -15,6 +16,7 @@ import { ExpensesService } from './expenses.service';
 import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
 import { ShareService } from './share.service';
+import { DashboardService } from './dashboard.service';
 import { VendorsService } from './vendors.service';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
@@ -34,6 +36,7 @@ import { ProjectsService } from './projects.service';
     ExpensesController,
     MaterialsController,
     ShareController,
+    DashboardController,
   ],
   providers: [
     LeadsService,
@@ -47,6 +50,7 @@ import { ProjectsService } from './projects.service';
     MaterialsService,
     FinishesService,
     ShareService,
+    DashboardService,
   ],
 })
 export class InteriorModule {}

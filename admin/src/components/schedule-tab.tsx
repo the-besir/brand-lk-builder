@@ -18,11 +18,14 @@ export const tradeColor = (trade: string) => TONES[Math.max(0, (TRADES as readon
 export function ScheduleTab({
   projectId,
   startDate,
+  endDate,
   canWrite,
   onChanged,
 }: {
   projectId: string;
   startDate: string | null;
+  /** 현장 공사 종료일. 공정표가 이보다 늦게 끝나면 맞추자고 알린다(잔금 기한이 종료일 기준이라) */
+  endDate?: string | null;
   canWrite: boolean;
   onChanged: () => void;
 }) {
@@ -68,8 +71,33 @@ export function ScheduleTab({
   const done = tasks.filter((t) => t.done).length;
   const now = today();
 
+  const end = dateInput(endDate);
+  const over = range && end && range.to > end ? range.to : null;
+  const setEnd = async (v: string) => {
+    try {
+      await api(`projects/${projectId}`, { method: 'PATCH', body: { endDate: v } });
+      toast(`공사 종료일을 ${md(v)}로 바꿨어요. 잔금 기한도 다시 맞췄어요.`);
+      onChanged();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
   return (
     <div className="col" style={{ gap: 12 }}>
+      {over && (
+        <div className="note row wrap" style={{ gap: 8 }}>
+          <span className="sm">
+            공정표가 공사 종료일({md(end)})보다 늦은 <b>{md(over)}</b>에 끝나요. 잔금 기한은 종료일 기준이라 중도금보다 앞설 수 있어요.
+          </span>
+          <span className="grow" />
+          {canWrite && (
+            <button className="btn sm acc" onClick={() => setEnd(over)}>
+              종료일을 {md(over)}로
+            </button>
+          )}
+        </div>
+      )}
       <datalist id="sched-vendors">
         {vendors.map((v) => (
           <option key={v.id} value={v.name}>
