@@ -31,6 +31,8 @@ model User {
 
   permissions   MenuPermission[]
   refreshTokens RefreshToken[]
+  leads         Lead[]           @relation("LeadManager")
+  projects      Project[]        @relation("ProjectManager")
 }
 
 /// STAFF 의 메뉴별 권한. 키는 packages/shared ADMIN_MENUS

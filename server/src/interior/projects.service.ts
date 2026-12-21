@@ -1,0 +1,107 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma, ProjectStatus } from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser } from '../auth/auth.types';
+import { decryptField } from '../common/crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import type { UpdateProjectDto } from './interior.dto';
+
+const optDay = (v: string | null | undefined) =>
+  v === undefined
+    ? undefined
+    : v === null
+      ? null
+      : new Date(`${v.slice(0, 10)}T00:00:00Z`);
+
+const projectInclude = {
+  manager: { select: { id: true, name: true } },
+  lead: { select: { id: true, name: true, phoneEnc: true, source: true } },
+} satisfies Prisma.ProjectInclude;
+type ProjectRow = Prisma.ProjectGetPayload<{ include: typeof projectInclude }>;
+
+/** 응답용: 고객 전화번호는 복호화, 암호문은 빼고 */
+function view(p: ProjectRow) {
+  const { lead, ...rest } = p;
+  return {
+    ...rest,
+    lead: lead
+      ? {
+          id: lead.id,
+          name: lead.name,
+          source: lead.source,
+          phone: decryptField(lead.phoneEnc),
+        }
+      : null,
+  };
+}
+
+@Injectable()
+export class ProjectsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(q: { status?: string; search?: string }) {
+    const where: Prisma.ProjectWhereInput = {};
+    if (q.status) where.status = q.status as ProjectStatus;
+    const s = q.search?.trim();
+    if (s) {
+      where.OR = [
+        { name: { contains: s, mode: 'insensitive' } },
+        { address: { contains: s, mode: 'insensitive' } },
+        { lead: { name: { contains: s, mode: 'insensitive' } } },
+      ];
+    }
+    const rows = await this.prisma.project.findMany({
+      where,
+      include: projectInclude,
+      orderBy: [
+        { startDate: { sort: 'desc', nulls: 'first' } },
+        { createdAt: 'desc' },
+      ],
+      take: 500,
+    });
+    return rows.map(view);
+  }
+
+  async get(id: string) {
+    const p = await this.prisma.project.findUnique({
+      where: { id },
+      include: projectInclude,
+    });
+    if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
+    return view(p);
+  }
+
+  async update(actor: AuthUser, id: string, d: UpdateProjectDto) {
+    if (
+      !(await this.prisma.project.findUnique({
+        where: { id },
+        select: { id: true },
+      }))
+    ) {
+      throw new NotFoundException('현장을 찾지 못했어요.');
+    }
+    const { contractDate, startDate, endDate, ...rest } = d;
+    const p = await this.prisma.project.update({
+      where: { id },
+      data: {
+        ...rest,
+        name: rest.name?.trim(),
+        contractDate: optDay(contractDate),
+        startDate: optDay(startDate),
+        endDate: optDay(endDate),
+      },
+      include: projectInclude,
+    });
+    await this.audit.log({
+      actor,
+      action: 'project.update',
+      target: 'Project',
+      targetId: id,
+      diff: d as Prisma.InputJsonValue,
+    });
+    return view(p);
+  }
+}

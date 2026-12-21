@@ -56,12 +56,12 @@ describe('권한 규칙', () => {
     expect(allowed(staff, { type: 'menu', menu: 'proj', level: 'WRITE' })).toBe(
       true,
     );
-    expect(allowed(staff, { type: 'menu', menu: 'studio', level: 'WRITE' })).toBe(
-      false,
-    );
-    expect(allowed(staff, { type: 'menu', menu: 'studio', level: 'READ' })).toBe(
-      true,
-    );
+    expect(
+      allowed(staff, { type: 'menu', menu: 'studio', level: 'WRITE' }),
+    ).toBe(false);
+    expect(
+      allowed(staff, { type: 'menu', menu: 'studio', level: 'READ' }),
+    ).toBe(true);
     expect(allowed(staff, { type: 'menu', menu: 'vend', level: 'READ' })).toBe(
       false,
     );

@@ -1,0 +1,117 @@
+// 영업 · 시공: 문의(Lead) → 계약 전환 → 현장(Project)
+// 명세 "데이터 모델 > interior". 견적 · 공정 · 수금 · 지출 · A/S 는 다음 단계에서 Project 에 붙인다.
+// 상태 키는 packages/shared interior.ts 와 같다.
+
+enum LeadStatus {
+  NEW // 신규 문의
+  APPOINTMENT // 상담 예약
+  SURVEY // 실측
+  QUOTED // 견적 발송
+  CONTRACTED // 계약
+  ON_HOLD // 보류
+}
+
+enum ProjectStatus {
+  CONTRACTED // 계약
+  STARTED // 착공
+  IN_PROGRESS // 시공중
+  COMPLETED // 준공
+  AFTER_SERVICE // A/S
+}
+
+enum LeadLogKind {
+  NOTE
+  CALL
+  VISIT
+  SURVEY
+  MESSAGE
+  SCHEDULE
+}
+
+/// 문의 · 고객 (기존 ERP leads). 손님 상담 창의 주인
+model Lead {
+  id             String     @id @default(uuid(7))
+  name           String
+  phoneEnc       String? // 암호화(enc:v1:...)
+  phoneHash      String? // 번호로 찾기 · 중복 문의 확인
+  address        String     @default("") // 현장 주소 · 단지 원문
+  siteName       String? // 단지명 (오톤도 연결 키)
+  areaPyeong     Int?
+  budget         Int? // 원
+  source         String     @default("기타") // LEAD_SOURCES
+  status         LeadStatus @default(NEW)
+  receivedAt     DateTime   @default(now()) @db.Date
+  appointmentAt  DateTime? // 다음 방문 상담 일시
+  managerId      String?
+  memo           String?
+  preferredStyle String?
+  desiredTiming  String?
+  consentAt      DateTime? // 개인정보 동의 (보관 1년)
+  externalRef    Json? // { suplexId, formRowId, talktalkUserId, kakaoUserId }
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  manager  User?       @relation("LeadManager", fields: [managerId], references: [id], onDelete: SetNull)
+  events   LeadEvent[]
+  logs     LeadLog[]
+  projects Project[]
+
+  @@index([status, receivedAt])
+  @@index([phoneHash])
+}
+
+/// 상태 · 담당자 변경 이력
+model LeadEvent {
+  id     String   @id @default(uuid(7))
+  leadId String
+  kind   String // status, manager, convert
+  from   String?
+  to     String?
+  by     String? // userId
+  at     DateTime @default(now())
+  lead   Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, at])
+}
+
+/// 손님 상담 기록 · 일정. 날짜가 있는 것(scheduledAt)은 일정 탭에도 보인다
+model LeadLog {
+  id          String      @id @default(uuid(7))
+  leadId      String
+  kind        LeadLogKind @default(NOTE)
+  content     String
+  scheduledAt DateTime? // 약속 일시 (방문 상담 · 실측 등)
+  done        Boolean     @default(false)
+  by          String? // userId
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  lead        Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+  @@index([scheduledAt])
+}
+
+/// 현장 (기존 ERP projects). 계약 전환으로 만든다
+model Project {
+  id             String        @id @default(uuid(7))
+  leadId         String?
+  name           String // 예: "OO아파트 34평 김OO"
+  address        String        @default("")
+  areaPyeong     Int?
+  contractAmount Int           @default(0) // 계약 금액(VAT 포함, 원)
+  contractDate   DateTime?     @db.Date
+  startDate      DateTime?     @db.Date
+  endDate        DateTime?     @db.Date
+  status         ProjectStatus @default(CONTRACTED)
+  managerId      String?
+  memo           String?
+  externalRef    Json? // { suplexId }
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  lead    Lead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  manager User? @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([leadId])
+}

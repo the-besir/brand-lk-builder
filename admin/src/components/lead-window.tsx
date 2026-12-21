@@ -1,0 +1,567 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  DESIRED_TIMING,
+  LEAD_LOG_KIND,
+  LEAD_SOURCES,
+  LEAD_STATUS,
+  LEAD_STATUS_KEYS,
+  PROJECT_STATUS,
+  type LeadLogKindKey,
+  type LeadStatusKey,
+} from '@the-besir/shared';
+import { Empty, toast } from '@the-besir/ui';
+import { api, useMe } from '@the-besir/web/client';
+import {
+  dateInput,
+  md,
+  mdt,
+  num,
+  tel,
+  today,
+  useManagers,
+  won,
+  type LeadDetail,
+} from './interior';
+
+/**
+ * 손님 상담 창 (수플렉스 프로젝트 화면처럼 손님 한 명의 모든 것을 한 창에).
+ * 지금 탭: 개요 · 상담 기록 · 일정 · 계약 · 현장. 견적서 · 고객 페이지 · 3D · 채팅은 다음 단계에서 붙인다.
+ */
+const TABS = [
+  { key: 'info', label: '개요' },
+  { key: 'log', label: '상담 기록' },
+  { key: 'sched', label: '일정' },
+  { key: 'contract', label: '계약 · 현장' },
+  { key: 'est', label: '견적서', soon: true },
+  { key: 'page', label: '고객 페이지', soon: true },
+  { key: '3d', label: '3D 렌더링', soon: true },
+  { key: 'chat', label: '채팅', soon: true },
+] as const;
+type TabKey = (typeof TABS)[number]['key'];
+
+export function LeadWindow({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+  const { me } = useMe();
+  const canWrite = me?.access.lead === 'WRITE';
+  const canConvert = me?.access.proj === 'WRITE';
+  const managers = useManagers();
+  const [lead, setLead] = useState<LeadDetail | null>(null);
+  const [tab, setTab] = useState<TabKey>('info');
+
+  const reload = useCallback(() => {
+    api<LeadDetail>(`leads/${id}`)
+      .then(setLead)
+      .catch((e: Error) => {
+        toast(e.message);
+        onClose();
+      });
+  }, [id, onClose]);
+  useEffect(reload, [reload]);
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+
+  const patch = async (body: Record<string, unknown>, msg = '저장했어요.') => {
+    try {
+      await api(`leads/${id}`, { method: 'PATCH', body });
+      toast(msg);
+      reload();
+      onChanged();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  const upcoming = lead?.logs.filter((l) => l.scheduledAt && !l.done).length ?? 0;
+
+  return (
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box wide" style={{ maxWidth: 980 }}>
+        {!lead ? (
+          <Empty>불러오는 중…</Empty>
+        ) : (
+          <>
+            <div className="row wrap" style={{ gap: 10, marginBottom: 6 }}>
+              <h2 style={{ margin: 0 }}>{lead.name}</h2>
+              {lead.phone && (
+                <a className="tag" href={`tel:${lead.phone}`}>
+                  {tel(lead.phone)}
+                </a>
+              )}
+              <span className="tag">{lead.source}</span>
+              <span className="grow" />
+              <select
+                value={lead.status}
+                disabled={!canWrite}
+                onChange={(e) => patch({ status: e.target.value }, '상태를 바꿨어요.')}
+                style={{ width: 'auto' }}
+              >
+                {LEAD_STATUS_KEYS.map((k) => (
+                  <option key={k} value={k}>
+                    {LEAD_STATUS[k]}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={lead.managerId ?? ''}
+                disabled={!canWrite}
+                onChange={(e) => patch({ managerId: e.target.value || null }, '담당자를 바꿨어요.')}
+                style={{ width: 'auto' }}
+              >
+                <option value="">담당자 없음</option>
+                {managers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+              <button className="btn sm ghost" onClick={onClose}>
+                닫기
+              </button>
+            </div>
+            <div className="xs mut" style={{ marginBottom: 12 }}>
+              {[lead.address, lead.areaPyeong ? `${lead.areaPyeong}평` : '', lead.budget ? `예산 ${won(lead.budget)}` : '', `접수 ${md(lead.receivedAt)}`]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+            <div className="tabs">
+              {TABS.map((t) => (
+                <button
+                  key={t.key}
+                  className={`tab ${tab === t.key ? 'on' : ''}`}
+                  onClick={() => setTab(t.key)}
+                  style={'soon' in t ? { opacity: 0.45 } : undefined}
+                >
+                  {t.label}
+                  {t.key === 'log' && lead.logs.length > 0 && <span className="c">{lead.logs.length}</span>}
+                  {t.key === 'sched' && upcoming > 0 && <span className="c">{upcoming}</span>}
+                </button>
+              ))}
+            </div>
+            {tab === 'info' && <InfoTab lead={lead} canWrite={canWrite} onSave={patch} onDeleted={() => { onChanged(); onClose(); }} />}
+            {tab === 'log' && <LogTab lead={lead} canWrite={canWrite} onChanged={() => { reload(); onChanged(); }} />}
+            {tab === 'sched' && <SchedTab lead={lead} canWrite={canWrite} onChanged={() => { reload(); onChanged(); }} />}
+            {tab === 'contract' && (
+              <ContractTab lead={lead} canConvert={canConvert} onConverted={() => { reload(); onChanged(); }} />
+            )}
+            {TABS.find((t) => t.key === tab && 'soon' in t) && (
+              <Empty>
+                준비 중이에요. 견적서(공간별) · 고객 페이지 · 3D 렌더링 · 채팅은 다음 단계에서 이 창에 붙여요.
+              </Empty>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ───────────── 개요 ───────────── */
+
+function InfoTab({
+  lead,
+  canWrite,
+  onSave,
+  onDeleted,
+}: {
+  lead: LeadDetail;
+  canWrite: boolean;
+  onSave: (b: Record<string, unknown>) => Promise<void>;
+  onDeleted: () => void;
+}) {
+  const init = () => ({
+    name: lead.name,
+    phone: tel(lead.phone),
+    address: lead.address,
+    siteName: lead.siteName ?? '',
+    areaPyeong: lead.areaPyeong?.toString() ?? '',
+    budget: lead.budget ? String(lead.budget / 10_000) : '',
+    source: lead.source,
+    receivedAt: dateInput(lead.receivedAt),
+    desiredTiming: lead.desiredTiming ?? '',
+    preferredStyle: lead.preferredStyle ?? '',
+    memo: lead.memo ?? '',
+  });
+  const [f, setF] = useState(init);
+  useEffect(() => setF(init()), [lead]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  const save = () => {
+    if (!f.name.trim()) return toast('성함을 넣어 주세요.');
+    const budget = num(f.budget);
+    return onSave({
+      name: f.name,
+      phone: f.phone || null,
+      address: f.address,
+      siteName: f.siteName || null,
+      areaPyeong: num(f.areaPyeong),
+      budget: budget == null ? null : budget * 10_000,
+      source: f.source,
+      receivedAt: f.receivedAt || undefined,
+      desiredTiming: f.desiredTiming || null,
+      preferredStyle: f.preferredStyle || null,
+      memo: f.memo || null,
+    });
+  };
+  const remove = async () => {
+    if (!confirm(`${lead.name} 문의를 지울까요? 상담 기록도 함께 지워져요.`)) return;
+    try {
+      await api(`leads/${lead.id}`, { method: 'DELETE' });
+      toast('지웠어요.');
+      onDeleted();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      <div className="fg fg2">
+        <div>
+          <label>성함</label>
+          <input value={f.name} onChange={set('name')} disabled={!canWrite} />
+        </div>
+        <div>
+          <label>연락처</label>
+          <input value={f.phone} onChange={set('phone')} disabled={!canWrite} inputMode="tel" placeholder="010-0000-0000" />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label>현장 주소</label>
+          <input value={f.address} onChange={set('address')} disabled={!canWrite} placeholder="전주시 완산구 … OO아파트 101동 1001호" />
+        </div>
+        <div>
+          <label>단지명</label>
+          <input value={f.siteName} onChange={set('siteName')} disabled={!canWrite} />
+        </div>
+        <div>
+          <label>평형</label>
+          <input value={f.areaPyeong} onChange={set('areaPyeong')} disabled={!canWrite} inputMode="numeric" placeholder="34" />
+        </div>
+        <div>
+          <label>예산 (만 원)</label>
+          <input value={f.budget} onChange={set('budget')} disabled={!canWrite} inputMode="numeric" placeholder="5000" />
+        </div>
+        <div>
+          <label>희망 시기</label>
+          <select value={f.desiredTiming} onChange={set('desiredTiming')} disabled={!canWrite}>
+            <option value="">–</option>
+            {DESIRED_TIMING.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label>유입 채널</label>
+          <select value={f.source} onChange={set('source')} disabled={!canWrite}>
+            {LEAD_SOURCES.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label>접수일</label>
+          <input type="date" value={f.receivedAt} onChange={set('receivedAt')} disabled={!canWrite} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label>희망 스타일</label>
+          <input value={f.preferredStyle} onChange={set('preferredStyle')} disabled={!canWrite} placeholder="모던 화이트, 내추럴 우드 …" />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label>메모 (요청사항)</label>
+          <textarea rows={3} value={f.memo} onChange={set('memo')} disabled={!canWrite} />
+        </div>
+      </div>
+      {canWrite && (
+        <div className="row">
+          {lead.projects.length === 0 && (
+            <button className="btn sm ghost dan" onClick={remove}>
+              문의 지우기
+            </button>
+          )}
+          <span className="grow" />
+          <button className="btn acc" onClick={save}>
+            저장
+          </button>
+        </div>
+      )}
+      {lead.events.length > 0 && (
+        <div className="xs mut" style={{ marginTop: 4 }}>
+          {lead.events.slice(0, 6).map((ev) => (
+            <div key={ev.id}>
+              {md(ev.at)} {ev.byName ?? ''} ·{' '}
+              {ev.kind === 'manager'
+                ? '담당자 변경'
+                : ev.kind === 'convert'
+                  ? '계약 전환'
+                  : `${LEAD_STATUS[ev.from as LeadStatusKey] ?? ev.from} → ${LEAD_STATUS[ev.to as LeadStatusKey] ?? ev.to}`}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────────── 상담 기록 ───────────── */
+
+const LOG_KINDS = Object.keys(LEAD_LOG_KIND) as LeadLogKindKey[];
+
+function LogComposer({
+  leadId,
+  defaultKind,
+  needDate,
+  onAdded,
+}: {
+  leadId: string;
+  defaultKind: LeadLogKindKey;
+  needDate?: boolean;
+  onAdded: () => void;
+}) {
+  const [kind, setKind] = useState<LeadLogKindKey>(defaultKind);
+  const [content, setContent] = useState('');
+  const [at, setAt] = useState('');
+  const add = async () => {
+    if (!content.trim()) return toast('내용을 적어 주세요.');
+    if (needDate && !at) return toast('날짜와 시간을 골라 주세요.');
+    try {
+      await api(`leads/${leadId}/logs`, {
+        body: { kind, content, scheduledAt: at ? new Date(at).toISOString() : undefined },
+      });
+      setContent('');
+      setAt('');
+      toast(needDate ? '일정을 넣었어요.' : '기록했어요.');
+      onAdded();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  return (
+    <div className="note col" style={{ gap: 8 }}>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <select value={kind} onChange={(e) => setKind(e.target.value as LeadLogKindKey)} style={{ width: 'auto' }}>
+          {LOG_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {LEAD_LOG_KIND[k]}
+            </option>
+          ))}
+        </select>
+        <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} style={{ width: 'auto' }} title="약속 일시 (선택)" />
+        {!needDate && <span className="xs mut">약속 일시를 넣으면 일정 탭에도 보여요</span>}
+      </div>
+      <textarea
+        rows={3}
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        placeholder={needDate ? '예: 현장 실측 방문 (관리사무소 주차 등록 필요)' : '상담 내용, 손님 요청, 다음에 할 일 …'}
+      />
+      <div className="row">
+        <span className="grow" />
+        <button className="btn sm acc" onClick={add}>
+          {needDate ? '일정 넣기' : '기록 남기기'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function LogTab({ lead, canWrite, onChanged }: { lead: LeadDetail; canWrite: boolean; onChanged: () => void }) {
+  const remove = async (logId: string) => {
+    if (!confirm('이 기록을 지울까요?')) return;
+    try {
+      await api(`leads/${lead.id}/logs/${logId}`, { method: 'DELETE' });
+      onChanged();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      {canWrite && <LogComposer leadId={lead.id} defaultKind="CALL" onAdded={onChanged} />}
+      {lead.logs.length === 0 ? (
+        <Empty>아직 상담 기록이 없어요. 통화 · 방문 상담 · 실측 내용을 날짜별로 남겨 두세요.</Empty>
+      ) : (
+        lead.logs.map((l) => (
+          <div key={l.id} className="list-row" style={{ alignItems: 'flex-start', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ minWidth: 92 }}>
+              <div className="sm b">{md(l.createdAt)}</div>
+              <span className="tag" style={{ marginTop: 4 }}>
+                {LEAD_LOG_KIND[l.kind]}
+              </span>
+            </div>
+            <div className="grow" style={{ whiteSpace: 'pre-wrap' }}>
+              {l.content}
+              <div className="xs mut" style={{ marginTop: 4 }}>
+                {l.byName ?? ''}
+                {l.scheduledAt ? ` · 약속 ${mdt(l.scheduledAt)}` : ''}
+              </div>
+            </div>
+            {canWrite && (
+              <button className="btn sm ghost" onClick={() => remove(l.id)}>
+                지우기
+              </button>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+/* ───────────── 일정 ───────────── */
+
+function SchedTab({ lead, canWrite, onChanged }: { lead: LeadDetail; canWrite: boolean; onChanged: () => void }) {
+  const items = lead.logs
+    .filter((l) => l.scheduledAt)
+    .sort((a, b) => +new Date(a.scheduledAt!) - +new Date(b.scheduledAt!));
+  const toggle = async (logId: string, done: boolean) => {
+    try {
+      await api(`leads/${lead.id}/logs/${logId}`, { method: 'PATCH', body: { done } });
+      onChanged();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const now = Date.now();
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      {canWrite && <LogComposer leadId={lead.id} defaultKind="VISIT" needDate onAdded={onChanged} />}
+      {items.length === 0 ? (
+        <Empty>잡힌 일정이 없어요. 방문 상담 · 실측 약속을 넣으면 문의 카드에 다음 약속이 보여요.</Empty>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th style={{ width: 36 }}>완료</th>
+              <th>일시</th>
+              <th>종류</th>
+              <th>내용</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((l) => {
+              const past = +new Date(l.scheduledAt!) < now;
+              return (
+                <tr key={l.id} style={{ opacity: l.done ? 0.5 : 1 }}>
+                  <td>
+                    <input type="checkbox" checked={l.done} disabled={!canWrite} onChange={(e) => toggle(l.id, e.target.checked)} />
+                  </td>
+                  <td className={!l.done && past ? 'red' : ''}>{mdt(l.scheduledAt)}</td>
+                  <td>{LEAD_LOG_KIND[l.kind]}</td>
+                  <td style={{ whiteSpace: 'normal' }}>{l.content}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/* ───────────── 계약 · 현장 ───────────── */
+
+function ContractTab({ lead, canConvert, onConverted }: { lead: LeadDetail; canConvert: boolean; onConverted: () => void }) {
+  const managers = useManagers();
+  const [f, setF] = useState({
+    name: [lead.siteName, lead.areaPyeong ? `${lead.areaPyeong}평` : '', lead.name].filter(Boolean).join(' '),
+    address: lead.address,
+    contractAmount: '',
+    contractDate: today(),
+    startDate: '',
+    endDate: '',
+    managerId: lead.managerId ?? '',
+  });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const convert = async () => {
+    const amount = num(f.contractAmount);
+    if (!f.name.trim()) return toast('현장 이름을 넣어 주세요.');
+    if (amount == null) return toast('계약 금액을 넣어 주세요.');
+    try {
+      await api(`leads/${lead.id}/convert`, {
+        body: {
+          name: f.name,
+          address: f.address,
+          contractAmount: amount * 10_000,
+          contractDate: f.contractDate || undefined,
+          startDate: f.startDate || undefined,
+          endDate: f.endDate || undefined,
+          managerId: f.managerId || undefined,
+        },
+      });
+      toast('현장을 만들었어요. 현장 관리에서 볼 수 있어요.', 3200);
+      onConverted();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      {lead.projects.map((p) => (
+        <Link key={p.id} href={`/proj/${p.id}`} className="note row" style={{ gap: 10 }}>
+          <span className="tag grn">{PROJECT_STATUS[p.status]}</span>
+          <span className="b">{p.name}</span>
+          <span className="grow" />
+          <span className="sm mut">현장 열기 →</span>
+        </Link>
+      ))}
+      {lead.projects.length === 0 && !canConvert && <Empty>아직 계약 전이에요. 계약 전환은 현장 관리 수정 권한이 있는 사람이 해요.</Empty>}
+      {canConvert && (
+        <div className="note col" style={{ gap: 10 }}>
+          <div className="b">{lead.projects.length ? '현장 하나 더 만들기' : '계약 전환'}</div>
+          <div className="xs mut">
+            현장을 만들고 문의 상태를 &lsquo;계약&rsquo;으로 바꿔요. 공정표 · 수금 일정 자동 생성은 시공 단계에서 붙어요.
+          </div>
+          <div className="fg fg2">
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label>현장 이름</label>
+              <input value={f.name} onChange={set('name')} />
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label>현장 주소</label>
+              <input value={f.address} onChange={set('address')} />
+            </div>
+            <div>
+              <label>계약 금액 (만 원, VAT 포함)</label>
+              <input value={f.contractAmount} onChange={set('contractAmount')} inputMode="numeric" placeholder="4800" />
+            </div>
+            <div>
+              <label>계약일</label>
+              <input type="date" value={f.contractDate} onChange={set('contractDate')} />
+            </div>
+            <div>
+              <label>착공 예정일</label>
+              <input type="date" value={f.startDate} onChange={set('startDate')} />
+            </div>
+            <div>
+              <label>준공 예정일</label>
+              <input type="date" value={f.endDate} onChange={set('endDate')} />
+            </div>
+            <div>
+              <label>현장 담당</label>
+              <select value={f.managerId} onChange={set('managerId')}>
+                <option value="">–</option>
+                {managers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="row">
+            <span className="grow" />
+            <button className="btn acc" onClick={convert}>
+              계약 전환 · 현장 만들기
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

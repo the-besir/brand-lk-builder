@@ -1,0 +1,216 @@
+'use client';
+
+import Link from 'next/link';
+import { use, useCallback, useEffect, useState } from 'react';
+import { PROJECT_STATUS, PROJECT_STATUS_KEYS } from '@the-besir/shared';
+import { Card, Empty, toast } from '@the-besir/ui';
+import { api, useMe } from '@the-besir/web/client';
+import { PROJECT_TONE, dateInput, elapsed, md, num, tel, useManagers, won, type Project } from '@/components/interior';
+
+/** 현장 상세 탭. 개요만 지금 있고, 나머지는 시공 · 재무 단계에서 붙인다(수플렉스 프로젝트 탭 구성 참고) */
+const TABS = [
+  { key: 'info', label: '개요' },
+  { key: 'sched', label: '공정표', soon: true },
+  { key: 'pay', label: '수금', soon: true },
+  { key: 'exp', label: '발주 · 지출', soon: true },
+  { key: 'finish', label: '마감재', soon: true },
+  { key: 'log', label: '현장일지 · 사진', soon: true },
+  { key: 'as', label: 'A/S', soon: true },
+  { key: 'page', label: '고객 페이지', soon: true },
+] as const;
+type TabKey = (typeof TABS)[number]['key'];
+
+export default function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { me } = useMe();
+  const canWrite = me?.access.proj === 'WRITE';
+  const [p, setP] = useState<Project | null>(null);
+  const [tab, setTab] = useState<TabKey>('info');
+
+  const reload = useCallback(() => {
+    api<Project>(`projects/${id}`)
+      .then(setP)
+      .catch((e: Error) => toast(e.message));
+  }, [id]);
+  useEffect(reload, [reload]);
+
+  const patch = async (body: Record<string, unknown>, msg = '저장했어요.') => {
+    try {
+      setP(await api<Project>(`projects/${id}`, { method: 'PATCH', body }));
+      toast(msg);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  if (!p) {
+    return (
+      <Card>
+        <Empty>불러오는 중…</Empty>
+      </Card>
+    );
+  }
+  const pct = elapsed(p);
+
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <div className="row wrap" style={{ gap: 10 }}>
+        <Link href="/proj" className="btn sm ghost">
+          ← 현장 목록
+        </Link>
+        <span className={`tag ${PROJECT_TONE[p.status]}`}>{PROJECT_STATUS[p.status]}</span>
+        <h2 style={{ margin: 0, fontSize: 19 }}>{p.name}</h2>
+        <span className="grow" />
+        <select
+          value={p.status}
+          disabled={!canWrite}
+          onChange={(e) => patch({ status: e.target.value }, '상태를 바꿨어요.')}
+          style={{ width: 'auto' }}
+        >
+          {PROJECT_STATUS_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {PROJECT_STATUS[k]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="grid g4">
+        <Info label="계약 금액" value={won(p.contractAmount) || '–'} />
+        <Info label="공사 기간" value={p.startDate ? `${md(p.startDate)} ~ ${md(p.endDate)}` : '미정'} />
+        <Info label="공기 경과" value={pct == null ? '–' : `${pct}%`} />
+        <Info
+          label="고객"
+          value={
+            p.lead ? (
+              <Link href={`/lead?open=${p.lead.id}`} className="acc">
+                {p.lead.name} {p.lead.phone ? `· ${tel(p.lead.phone)}` : ''}
+              </Link>
+            ) : (
+              '–'
+            )
+          }
+        />
+      </div>
+      <div className="tabs">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            className={`tab ${tab === t.key ? 'on' : ''}`}
+            onClick={() => setTab(t.key)}
+            style={'soon' in t ? { opacity: 0.45 } : undefined}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'info' ? (
+        <InfoTab p={p} canWrite={canWrite} onSave={patch} />
+      ) : (
+        <Card>
+          <Empty>준비 중이에요. 공정표 · 수금 · 발주 · 지출 · 마감재 · 현장일지 · A/S · 고객 페이지는 다음 단계에서 이 현장에 붙어요.</Empty>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function Info({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="card kpi">
+      <div className="l">{label}</div>
+      <div className="v" style={{ fontSize: 17 }}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function InfoTab({ p, canWrite, onSave }: { p: Project; canWrite: boolean; onSave: (b: Record<string, unknown>) => Promise<void> }) {
+  const managers = useManagers();
+  const init = () => ({
+    name: p.name,
+    address: p.address,
+    areaPyeong: p.areaPyeong?.toString() ?? '',
+    contractAmount: p.contractAmount ? String(p.contractAmount / 10_000) : '',
+    contractDate: dateInput(p.contractDate),
+    startDate: dateInput(p.startDate),
+    endDate: dateInput(p.endDate),
+    managerId: p.managerId ?? '',
+    memo: p.memo ?? '',
+  });
+  const [f, setF] = useState(init);
+  useEffect(() => setF(init()), [p]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const save = () => {
+    if (!f.name.trim()) return toast('현장 이름을 넣어 주세요.');
+    return onSave({
+      name: f.name,
+      address: f.address,
+      areaPyeong: num(f.areaPyeong),
+      contractAmount: (num(f.contractAmount) ?? 0) * 10_000,
+      contractDate: f.contractDate || null,
+      startDate: f.startDate || null,
+      endDate: f.endDate || null,
+      managerId: f.managerId || null,
+      memo: f.memo || null,
+    });
+  };
+  const managerOptions = managers.length ? managers : p.manager ? [p.manager] : [];
+  return (
+    <Card>
+      <div className="fg fg3">
+        <div style={{ gridColumn: 'span 2' }}>
+          <label>현장 이름</label>
+          <input value={f.name} onChange={set('name')} disabled={!canWrite} />
+        </div>
+        <div>
+          <label>평형</label>
+          <input value={f.areaPyeong} onChange={set('areaPyeong')} disabled={!canWrite} inputMode="numeric" />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label>현장 주소</label>
+          <input value={f.address} onChange={set('address')} disabled={!canWrite} />
+        </div>
+        <div>
+          <label>계약 금액 (만 원, VAT 포함)</label>
+          <input value={f.contractAmount} onChange={set('contractAmount')} disabled={!canWrite} inputMode="numeric" />
+        </div>
+        <div>
+          <label>계약일</label>
+          <input type="date" value={f.contractDate} onChange={set('contractDate')} disabled={!canWrite} />
+        </div>
+        <div>
+          <label>현장 담당</label>
+          <select value={f.managerId} onChange={set('managerId')} disabled={!canWrite}>
+            <option value="">–</option>
+            {managerOptions.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label>착공일</label>
+          <input type="date" value={f.startDate} onChange={set('startDate')} disabled={!canWrite} />
+        </div>
+        <div>
+          <label>준공 예정일</label>
+          <input type="date" value={f.endDate} onChange={set('endDate')} disabled={!canWrite} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label>현장 메모</label>
+          <textarea rows={4} value={f.memo} onChange={set('memo')} disabled={!canWrite} placeholder="비밀번호 · 주차 · 관리사무소 연락처 · 공사 시간 제한 …" />
+        </div>
+      </div>
+      {canWrite && (
+        <div className="row" style={{ marginTop: 12 }}>
+          <span className="grow" />
+          <button className="btn acc" onClick={save}>
+            저장
+          </button>
+        </div>
+      )}
+    </Card>
+  );
+}
