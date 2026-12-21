@@ -28,18 +28,46 @@ export class DashboardService {
     const weekEnd = addDays(today, 6);
     const monthStart = `${today.slice(0, 7)}-01`;
 
-    const [projects, leads, money, expenses, approvals] = await Promise.all([
-      can('proj') || can('sched')
-        ? this.projects(today, weekEnd, canFin)
-        : null,
-      can('lead') ? this.leads(today, monthStart) : null,
-      canFin ? this.money(today, monthStart) : null,
-      can('exp') ? this.expenses(u) : null,
-      can('approvals')
-        ? this.prisma.approval.count({ where: { status: 'PENDING' } })
-        : null,
-    ]);
-    return { today, weekEnd, projects, leads, money, expenses, approvals };
+    const [projects, leads, money, expenses, approvals, as] = await Promise.all(
+      [
+        can('proj') || can('sched')
+          ? this.projects(today, weekEnd, canFin)
+          : null,
+        can('lead') ? this.leads(today, monthStart) : null,
+        canFin ? this.money(today, monthStart) : null,
+        can('exp') ? this.expenses(u) : null,
+        can('approvals')
+          ? this.prisma.approval.count({ where: { status: 'PENDING' } })
+          : null,
+        can('as') ? this.as() : null,
+      ],
+    );
+    return { today, weekEnd, projects, leads, money, expenses, approvals, as };
+  }
+
+  /** 처리 안 된 A/S (접수 · 방문 예정), 방문 일시 빠른 순 */
+  private async as() {
+    const rows = await this.prisma.asTicket.findMany({
+      where: { status: { in: ['RECEIVED', 'SCHEDULED'] } },
+      orderBy: [
+        { visitAt: { sort: 'asc', nulls: 'first' } },
+        { createdAt: 'asc' },
+      ],
+      take: 30,
+      select: {
+        id: true,
+        no: true,
+        title: true,
+        trade: true,
+        status: true,
+        visitAt: true,
+        source: true,
+        createdAt: true,
+        project: { select: { id: true, name: true } },
+        vendor: { select: { name: true } },
+      },
+    });
+    return rows;
   }
 
   /** 진행 현장 표 · 이번 주 공정 · 늦어진 공정 · 손님 확정 기다리는 마감재 */

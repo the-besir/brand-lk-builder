@@ -14,7 +14,10 @@ import {
 } from '../common/crypto';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { AsService } from './as.service';
+import type { ShareAsDto } from './as.dto';
 import { BillingService } from './billing.service';
+import type { UploadDto } from '../files/files.dto';
 import type { UpdateShareDto } from './share.dto';
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -33,6 +36,7 @@ export class ShareService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly billing: BillingService,
+    private readonly as: AsService,
   ) {}
 
   /* ── 콘솔 ── */
@@ -229,7 +233,10 @@ export class ShareService {
       };
     }
 
+    const as = has('as') ? await this.as.shareList(p.id) : null;
+
     return {
+      as,
       project: {
         name: p.name,
         address: p.address,
@@ -246,6 +253,22 @@ export class ShareService {
       finishes,
       pay,
     };
+  }
+
+  /** 손님 A/S 사진 올릴 자리 */
+  async asUpload(token: string, d: UploadDto) {
+    const p = await this.byToken(token);
+    if (!p.shareSections.includes('as'))
+      throw new NotFoundException('A/S 접수를 찾지 못했어요.');
+    return this.as.shareUpload(p.id, d);
+  }
+
+  /** 손님 A/S 접수 */
+  async asCreate(token: string, d: ShareAsDto) {
+    const p = await this.byToken(token);
+    if (!p.shareSections.includes('as'))
+      throw new NotFoundException('A/S 접수를 찾지 못했어요.');
+    return this.as.shareCreate(p.id, d);
   }
 
   /** 손님이 후보 마감재를 확정 */

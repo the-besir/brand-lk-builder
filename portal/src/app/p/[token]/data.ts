@@ -37,6 +37,19 @@ export interface ShareMilestone {
   dueDate: string | null;
   state: 'PAID' | 'PARTIAL' | 'OVERDUE' | 'DUE';
 }
+export interface ShareAs {
+  id: string;
+  no: string;
+  title: string;
+  trade: string | null;
+  status: 'RECEIVED' | 'SCHEDULED' | 'DONE' | 'CANCELED';
+  visitAt: string | null;
+  doneAt: string | null;
+  resolution: string | null;
+  createdAt: string;
+  warranty: { end: string | null; inWarranty: boolean | null };
+  photos: { id: string; kind: string; url: string | null }[];
+}
 export interface ShareData {
   project: {
     name: string;
@@ -53,6 +66,7 @@ export interface ShareData {
   photos: SharePhoto[] | null;
   finishes: ShareFinish[] | null;
   pay: { contract: number; paid: number; outstanding: number; milestones: ShareMilestone[] } | null;
+  as: ShareAs[] | null;
 }
 
 export const apiBase = () => (process.env.API_URL || 'http://localhost:15080').replace(/\/$/, '');
@@ -82,4 +96,11 @@ export const FINISH_LABEL: Record<ShareFinish['status'], string> = {
   CANDIDATE: '고르는 중',
   CONFIRMED: '확정',
   ORDERED: '확정 · 주문',
+};
+
+export const AS_LABEL: Record<ShareAs['status'], string> = {
+  RECEIVED: '접수됨',
+  SCHEDULED: '방문 예정',
+  DONE: '처리 완료',
+  CANCELED: '취소',
 };

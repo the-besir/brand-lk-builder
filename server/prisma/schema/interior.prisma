@@ -126,7 +126,7 @@ model Project {
   shareTokenEnc  String?
   shareOn        Boolean       @default(false)
   /// 고객 페이지에 보일 묶음: sched · photos · finish · pay
-  shareSections  String[]      @default(["sched", "photos", "finish", "pay"])
+  shareSections  String[]      @default(["sched", "photos", "finish", "pay", "as"])
   shareViewedAt  DateTime?
   shareViews     Int           @default(0)
   createdAt      DateTime      @default(now())
@@ -141,6 +141,7 @@ model Project {
   photos     SitePhoto[]
   expenses   Expense[]
   finishes   FinishSelection[]
+  asTickets  AsTicket[]
   manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -305,6 +306,7 @@ model Vendor {
   tasks     ScheduleTask[]
   expenses  Expense[]
   materials Material[]
+  asTickets AsTicket[]
 
   @@index([trade, active])
 }
@@ -404,4 +406,56 @@ model FinishSelection {
   expense     Expense?     @relation(fields: [expenseId], references: [id], onDelete: SetNull)
 
   @@index([projectId, sort])
+}
+
+enum AsStatus {
+  RECEIVED
+  SCHEDULED
+  DONE
+  CANCELED
+}
+
+/// A/S 접수. 번호 AS-YYMM-NNN. 보증 여부는 준공일(현장 종료일) + 공종으로 계산(설비 · 욕실 2년, 나머지 1년)
+model AsTicket {
+  id               String    @id @default(uuid(7))
+  no               String    @unique
+  projectId        String
+  trade            String?
+  title            String
+  content          String    @default("")
+  source           String    @default("전화") // AS_SOURCES
+  reporterName     String?
+  reporterPhoneEnc String?
+  status           AsStatus  @default(RECEIVED)
+  visitAt          DateTime?
+  vendorId         String?
+  assigneeId       String? // 담당 직원 userId
+  /// 유상 처리(보증 밖 · 고객 과실)
+  charged          Boolean   @default(false)
+  /// 처리 비용(원). canSeeCost 만
+  cost             Int?
+  resolution       String?
+  doneAt           DateTime?
+  by               String? // 접수한 userId, 고객 페이지 접수면 null
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendor           Vendor?   @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  photos           AsPhoto[]
+
+  @@index([projectId, createdAt])
+  @@index([status, visitAt])
+}
+
+/// A/S 사진: 접수 · 처리 전 · 처리 후
+model AsPhoto {
+  id        String     @id @default(uuid(7))
+  ticketId  String
+  fileId    String     @unique
+  kind      String     @default("접수")
+  createdAt DateTime   @default(now())
+  ticket    AsTicket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
 }

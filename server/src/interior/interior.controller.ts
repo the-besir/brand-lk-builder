@@ -50,6 +50,9 @@ import {
 import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
 import { DashboardService } from './dashboard.service';
+import { AsService } from './as.service';
+import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
+import { UploadDto } from '../files/files.dto';
 import { UpdateShareDto } from './share.dto';
 import { ShareService } from './share.service';
 import { VendorsService } from './vendors.service';
@@ -676,6 +679,19 @@ export class ShareController {
     return this.share.view(token);
   }
 
+  /** 손님 A/S 사진 올릴 자리 (사진만, 50MB 까지) */
+  @Public()
+  @Post(':token/upload')
+  upload(@Param('token') token: string, @Body() d: UploadDto) {
+    return this.share.asUpload(token, d);
+  }
+
+  @Public()
+  @Post(':token/as')
+  createAs(@Param('token') token: string, @Body() d: ShareAsDto) {
+    return this.share.asCreate(token, d);
+  }
+
   @Public()
   @Post(':token/finishes/:fid/confirm')
   @HttpCode(200)
@@ -692,5 +708,65 @@ export class DashboardController {
   @Get()
   get(@CurrentUser() u: AuthUser) {
     return this.dash.get(u);
+  }
+}
+
+/** A/S (메뉴 as) */
+@Controller('api/v1/as')
+export class AsController {
+  constructor(private readonly as: AsService) {}
+
+  @Get()
+  @Menu('as', 'READ')
+  list(
+    @CurrentUser() u: AuthUser,
+    @Query('projectId') projectId?: string,
+    @Query('status') status?: string,
+    @Query('open') open?: string,
+  ) {
+    return this.as.list(u, { projectId, status, open: open === '1' });
+  }
+
+  @Post()
+  @Menu('as', 'WRITE')
+  create(@CurrentUser() u: AuthUser, @Body() d: CreateAsDto) {
+    return this.as.create(u, d);
+  }
+
+  @Patch(':id')
+  @Menu('as', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdateAsDto,
+  ) {
+    return this.as.update(u, id, d);
+  }
+
+  @Delete(':id')
+  @Menu('as', 'WRITE')
+  @HttpCode(204)
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.as.remove(u, id);
+  }
+
+  @Post(':id/photos')
+  @Menu('as', 'WRITE')
+  addPhotos(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: AddAsPhotosDto,
+  ) {
+    return this.as.addPhotos(u, id, d);
+  }
+
+  @Delete(':id/photos/:pid')
+  @Menu('as', 'WRITE')
+  removePhoto(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('pid') pid: string,
+  ) {
+    return this.as.removePhoto(u, id, pid);
   }
 }

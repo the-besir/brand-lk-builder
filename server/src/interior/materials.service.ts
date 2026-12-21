@@ -159,6 +159,7 @@ export class MaterialsService {
         sitePhoto: { select: { id: true } },
         expenseFile: { select: { id: true } },
         material: { select: { id: true } },
+        asPhoto: { select: { id: true } },
       },
     });
     if (!f)
@@ -170,6 +171,7 @@ export class MaterialsService {
       f.sitePhoto ||
       f.expenseFile ||
       f.material ||
+      f.asPhoto ||
       !f.mime.startsWith('image/')
     )
       throw new BadRequestException('이 사진은 붙일 수 없어요.');

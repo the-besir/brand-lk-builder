@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type {
+  AsStatusKey,
   DueRuleKey,
   EstimateStatusKey,
   EstimateTotals,
@@ -307,6 +308,11 @@ export async function uploadPhoto(file: File): Promise<string> {
   return uploadFile(file, 'files/upload');
 }
 
+/** A/S 사진 (접수 · 처리 전 · 처리 후) */
+export async function uploadAsPhoto(file: File): Promise<string> {
+  return uploadFile(file, 'files/upload/as');
+}
+
 /** 마감재 라이브러리 사진 */
 export async function uploadMaterialPhoto(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/material');
@@ -482,3 +488,40 @@ export interface ShareStatus {
 
 /** 손님 포털 주소. Vercel 환경변수 NEXT_PUBLIC_PORTAL_URL, 없으면 기본 배포 주소 */
 export const PORTAL_URL = (process.env.NEXT_PUBLIC_PORTAL_URL || 'https://lk-builder-portal.vercel.app').replace(/\/$/, '');
+
+export interface AsTicket {
+  id: string;
+  no: string;
+  projectId: string;
+  project: { id: string; name: string; status: ProjectStatusKey; endDate: string | null; address: string };
+  trade: string | null;
+  title: string;
+  content: string;
+  source: string;
+  reporterName: string | null;
+  reporterPhone: string | null;
+  status: AsStatusKey;
+  visitAt: string | null;
+  vendorId: string | null;
+  vendor: { id: string; name: string } | null;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  charged: boolean;
+  /** 원가 열람 권한이 있을 때만 */
+  cost?: number | null;
+  resolution: string | null;
+  doneAt: string | null;
+  by: string | null;
+  byName: string | null;
+  createdAt: string;
+  /** 보증 끝나는 날 · 접수일이 보증 안인지 (준공일이 없으면 null) */
+  warranty: { end: string | null; inWarranty: boolean | null };
+  photos: { id: string; kind: string; fileId: string; url: string | null }[];
+}
+
+export const AS_TONE: Record<AsStatusKey, string> = {
+  RECEIVED: 'yel',
+  SCHEDULED: 'blu',
+  DONE: 'grn',
+  CANCELED: '',
+};

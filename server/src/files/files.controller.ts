@@ -28,6 +28,13 @@ export class FilesController {
     return this.files.upload(actor, d, 'expense');
   }
 
+  /** A/S 사진 (접수 · 처리 전 · 처리 후) */
+  @Post('upload/as')
+  @Menu('as', 'WRITE')
+  uploadAs(@CurrentUser() actor: AuthUser, @Body() d: UploadDto) {
+    return this.files.upload(actor, d, 'as');
+  }
+
   /** 마감재 라이브러리 사진 */
   @Post('upload/material')
   @Menu('mat', 'WRITE')

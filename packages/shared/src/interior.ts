@@ -311,5 +311,31 @@ export const SHARE_SECTION_LABEL = {
   photos: '현장 사진',
   finish: '마감재',
   pay: '결제 일정',
+  as: 'A/S 접수',
 } as const;
 export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];
+
+/** A/S 상태. 접수 → 방문 예정 → 처리 완료 (또는 취소) */
+export const AS_STATUS = {
+  RECEIVED: '접수',
+  SCHEDULED: '방문 예정',
+  DONE: '처리 완료',
+  CANCELED: '취소',
+} as const;
+export type AsStatusKey = keyof typeof AS_STATUS;
+export const AS_STATUS_KEYS = Object.keys(AS_STATUS) as AsStatusKey[];
+
+/** A/S 접수 경로 */
+export const AS_SOURCES = ['전화', '문자 · 카톡', '고객 페이지', '현장 방문', '기타'] as const;
+/** A/S 사진 종류 */
+export const AS_PHOTO_KINDS = ['접수', '처리 전', '처리 후'] as const;
+
+/** 하자 보증: 준공일로부터 1년, 설비 · 방수(욕실)는 2년 (견적서 비고와 같다) */
+export const WARRANTY_NOTE = '준공일로부터 1년 (설비 · 방수 2년)';
+export const warrantyYears = (trade: string | null | undefined) => (trade === '설비' || trade === '욕실' ? 2 : 1);
+/** 보증 끝나는 날 (YYYY-MM-DD). 준공일이 없으면 null */
+export function warrantyEnd(completedOn: string | null | undefined, trade: string | null | undefined) {
+  if (!completedOn) return null;
+  const y = Number(completedOn.slice(0, 4)) + warrantyYears(trade);
+  return `${y}${completedOn.slice(4, 10)}`;
+}

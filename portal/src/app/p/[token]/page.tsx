@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
+import { AsForm } from './as-form';
 import { ConfirmButton } from './confirm-button';
-import { FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareData, type ShareFinish, type SharePhoto, type ShareTask } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareFinish, type SharePhoto, type ShareTask } from './data';
 
 /**
  * 고객 페이지 (손님용, 로그인 없음). 담당자가 콘솔 현장 상세 '고객 페이지' 탭에서 링크를 켜서 보낸다.
@@ -41,6 +42,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
     d.photos && ['photos', '현장 사진'],
     d.finishes && ['finish', '마감재'],
     d.pay && ['pay', '결제 일정'],
+    d.as && ['as', 'A/S'],
   ].filter(Boolean) as [string, string][];
 
   return (
@@ -59,6 +61,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
       {d.photos && <Photos photos={d.photos} />}
       {d.finishes && <Finishes token={token} list={d.finishes} />}
       {d.pay && <Pay pay={d.pay} />}
+      {d.as && <AfterService token={token} list={d.as} customerName={d.project.customerName} />}
       <footer className="mut" style={{ textAlign: 'center', fontSize: 12, padding: '24px 0 40px' }}>
         (주)엘케이빌더 · 인테리어 · 리모델링
         {d.project.managerName && <div>담당 {d.project.managerName}</div>}
@@ -313,4 +316,52 @@ function Pay({ pay }: { pay: NonNullable<ShareData['pay']> }) {
       <p className="mut" style={{ margin: '8px 0 0', fontSize: 12 }}>입금하시면 담당자가 확인한 뒤 여기에 표시돼요.</p>
     </Section>
   );
+}
+
+function AfterService({ token, list, customerName }: { token: string; list: ShareAs[]; customerName: string | null }) {
+  return (
+    <Section id="as" title="A/S" sub="하자 보증: 준공일로부터 1년 (설비 · 방수 2년)">
+      <AsForm token={token} customerName={customerName} />
+      {list.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 12 }}>
+          {list.map((a) => (
+            <div key={a.id} style={{ padding: '12px 0', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <b style={{ fontSize: 15, flex: 1 }}>{a.title}</b>
+                <span className="tag" style={{ whiteSpace: 'nowrap' }}>
+                  {AS_LABEL[a.status]}
+                </span>
+              </div>
+              <div className="mut" style={{ fontSize: 13 }}>
+                {a.no} · {ymd(a.createdAt.slice(0, 10))} 접수
+                {a.status === 'SCHEDULED' && a.visitAt ? ` · 방문 ${visit(a.visitAt)}` : ''}
+                {a.status === 'DONE' && a.doneAt ? ` · ${ymd(a.doneAt.slice(0, 10))} 처리` : ''}
+              </div>
+              {a.resolution && <div style={{ fontSize: 14 }}>{a.resolution}</div>}
+              {a.photos.some((p) => p.url) && (
+                <div style={{ display: 'flex', gap: 4, overflowX: 'auto' }}>
+                  {a.photos.map((p) =>
+                    p.url ? (
+                      <a key={p.id} href={p.url} target="_blank" rel="noreferrer noopener" style={{ position: 'relative', width: 72, height: 72, flex: 'none', borderRadius: 6, overflow: 'hidden' }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.url} alt={p.kind} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 10, color: '#fff', background: 'rgba(0,0,0,.5)', textAlign: 'center' }}>{p.kind}</span>
+                      </a>
+                    ) : null,
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/** 방문 일시: 12월 23일 (화) 14:00 (한국 시간) */
+function visit(v: string) {
+  const d = new Date(new Date(v).getTime() + 9 * 3600_000);
+  const w = '일월화수목금토'[d.getUTCDay()];
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${w}) ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }

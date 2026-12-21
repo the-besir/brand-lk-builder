@@ -48,6 +48,15 @@ export class FilesService {
     return { id: f.id, uploadUrl };
   }
 
+  /** 로그인 사용자가 아닌 쪽(고객 페이지 등)이 올릴 때. uploadedBy 에 출처 문자열을 남긴다 */
+  async uploadAs(
+    uploadedBy: string,
+    d: Pick<UploadDto, 'name' | 'mime' | 'size' | 'width' | 'height'>,
+    folder: string,
+  ) {
+    return this.upload({ id: uploadedBy } as AuthUser, d, folder);
+  }
+
   /** 파일 id → 볼 수 있는 주소 (비공개라 서명된 주소, 7일) */
   async urls(files: { id: string; key: string }[]) {
     const signed = await this.storage.signDownloads(files.map((f) => f.key));

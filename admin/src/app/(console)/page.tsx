@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { LEAD_LOG_KIND, LEAD_STATUS, LEAD_STATUS_KEYS, PROJECT_STATUS, type LeadLogKindKey, type LeadStatusKey, type MilestoneStateKey, type ProjectStatusKey } from '@the-besir/shared';
+import { AS_STATUS, LEAD_LOG_KIND, LEAD_STATUS, LEAD_STATUS_KEYS, PROJECT_STATUS, type AsStatusKey, type LeadLogKindKey, type LeadStatusKey, type MilestoneStateKey, type ProjectStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
-import { MILESTONE_TONE, PROJECT_TONE, elapsed, full, md, mdt, won } from '@/components/interior';
+import { AS_TONE, MILESTONE_TONE, PROJECT_TONE, elapsed, full, md, mdt, won } from '@/components/interior';
 
 interface DTask {
   id: string;
@@ -50,6 +50,7 @@ interface Dash {
   } | null;
   expenses: { id: string; item: string; trade: string; amount: number | null; needBy: string | null; project: { id: string; name: string }; vendor: { name: string } | null }[] | null;
   approvals: number | null;
+  as: { id: string; no: string; title: string; trade: string | null; status: AsStatusKey; visitAt: string | null; source: string; createdAt: string; project: { id: string; name: string }; vendor: { name: string } | null }[] | null;
 }
 
 /**
@@ -75,7 +76,7 @@ export default function DashboardPage() {
   const p = d.projects;
   const started = p?.list.filter((x) => x.status !== 'CONTRACTED').length ?? 0;
   const pipeline = d.leads ? LEAD_STATUS_KEYS.filter((k) => k !== 'CONTRACTED').reduce((a, k) => a + (d.leads!.pipeline[k] ?? 0), 0) : 0;
-  const nothing = !p && !d.leads && !d.money && !d.expenses && d.approvals == null;
+  const nothing = !p && !d.leads && !d.money && !d.expenses && d.approvals == null && !d.as;
 
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -100,11 +101,11 @@ export default function DashboardPage() {
             sub={d.money.overdue ? <span className="red">기한 지남 {won(d.money.overdue)}</span> : '기한 지난 돈 없음'}
           />
         )}
-        {(d.expenses || d.approvals != null) && (
+        {(d.expenses || d.approvals != null || d.as) && (
           <Kpi
             label="처리할 일"
-            value={`${(d.expenses?.length ?? 0) + (d.approvals ?? 0)}건`}
-            sub={[d.expenses && `발주 요청 ${d.expenses.length}`, d.approvals != null && `승인 대기 ${d.approvals}`].filter(Boolean).join(' · ')}
+            value={`${(d.expenses?.length ?? 0) + (d.approvals ?? 0) + (d.as?.length ?? 0)}건`}
+            sub={[d.expenses && `발주 요청 ${d.expenses.length}`, d.as && `A/S ${d.as.length}`, d.approvals != null && `승인 대기 ${d.approvals}`].filter(Boolean).join(' · ')}
           />
         )}
       </div>
@@ -216,6 +217,40 @@ export default function DashboardPage() {
             </Card>
           )}
         </div>
+      )}
+
+      {d.as && d.as.length > 0 && (
+        <Card title={`처리할 A/S ${d.as.length}`} right={<Link href="/as" className="sm acc">A/S 관리 →</Link>}>
+          <table>
+            <tbody>
+              {d.as.slice(0, 8).map((a) => (
+                <tr key={a.id}>
+                  <td className="sm" style={{ width: 130 }}>
+                    {a.visitAt ? <span className={a.visitAt.slice(0, 10) <= d.today ? 'b' : ''}>{mdt(a.visitAt)}</span> : <span className="mut">{md(a.createdAt)} 접수</span>}
+                  </td>
+                  <td>
+                    <b>{a.title}</b>
+                    {a.source === '고객 페이지' && (
+                      <span className="tag yel" style={{ marginLeft: 6 }}>
+                        고객 접수
+                      </span>
+                    )}
+                    <div className="xs mut">
+                      <Link href={`/proj/${a.project.id}`} className="acc">
+                        {a.project.name}
+                      </Link>
+                      {a.trade ? ` · ${a.trade}` : ''}
+                      {a.vendor ? ` · ${a.vendor.name}` : ''}
+                    </div>
+                  </td>
+                  <td style={{ width: 90 }}>
+                    <span className={`tag ${AS_TONE[a.status]}`}>{AS_STATUS[a.status]}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
       )}
 
       {p && (

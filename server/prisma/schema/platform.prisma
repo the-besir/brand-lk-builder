@@ -140,6 +140,7 @@ model FileObject {
   sitePhoto   SitePhoto?
   expenseFile ExpenseFile?
   material    Material?
+  asPhoto     AsPhoto?
 }
 
 /// 키-값 설정. 키 목록은 명세 "설정 키"
