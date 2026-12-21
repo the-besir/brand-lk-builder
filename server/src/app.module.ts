@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { ApprovalsModule } from './approvals/approvals.module';
 import { JobsModule } from './jobs/jobs.module';
 import { AiModule } from './ai/ai.module';
+import { FilesModule } from './files/files.module';
 import { InteriorModule } from './interior/interior.module';
 
 @Module({
@@ -23,6 +24,7 @@ import { InteriorModule } from './interior/interior.module';
     ApprovalsModule,
     JobsModule,
     AiModule,
+    FilesModule,
     InteriorModule,
   ],
 })

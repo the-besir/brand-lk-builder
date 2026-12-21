@@ -139,7 +139,7 @@ export type EstimateTotals = ReturnType<typeof estimateTotals>;
 export const DUE_RULE = {
   CONTRACT: '계약일',
   START: '착공일',
-  MID: '공사 중간',
+  MID: '6번째 공정 시작 (공정표 없으면 공사 중간)',
   END_PLUS_3: '준공 + 3일',
 } as const;
 export type DueRuleKey = keyof typeof DUE_RULE;
@@ -164,7 +164,13 @@ export function splitByRatio(total: number, ratios: number[]) {
 /** 예정일 규칙 → 날짜(YYYY-MM-DD). 기준 날짜가 없으면 null */
 export function dueByRule(
   rule: DueRuleKey,
-  p: { contractDate?: string | null; startDate?: string | null; endDate?: string | null },
+  p: {
+    contractDate?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    /** 공정표가 있으면 6번째 공정 시작일 (명세: 중도금 = 6번째 공정 시작) */
+    midDate?: string | null;
+  },
 ): string | null {
   const d = (v?: string | null) => (v ? v.slice(0, 10) : null);
   const add = (v: string, days: number) => new Date(Date.parse(`${v}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -176,6 +182,7 @@ export function dueByRule(
     case 'START':
       return s;
     case 'MID':
+      if (p.midDate) return d(p.midDate);
       if (!s || !e) return null;
       return add(s, Math.round((Date.parse(e) - Date.parse(s)) / 86_400_000 / 2));
     case 'END_PLUS_3':
@@ -198,3 +205,64 @@ export function milestoneState(m: { amount: number; paid: number; dueDate: strin
   if (m.paid > 0) return 'PARTIAL';
   return 'DUE';
 }
+
+/**
+ * 공정표 자동 생성용 공종별 기본 일수(작업일). [제안] 실제 값은 대표 확인 뒤 설정(schedule.tradeDays)으로 옮긴다.
+ * 순서는 TRADES 순서(철거 → 설비 → 전기 → 목공 → 도장 → 타일 → 욕실 → 도배 → 바닥 → 가구 → 창호 → 조명 → 마무리).
+ */
+export const TRADE_DAYS: Record<(typeof TRADES)[number], number> = {
+  '가설·철거': 3,
+  설비: 2,
+  '전기·조명': 2,
+  목공: 5,
+  '도장·필름': 3,
+  타일: 3,
+  욕실: 3,
+  도배: 2,
+  바닥: 2,
+  주방가구: 1,
+  맞춤가구: 2,
+  '창호·중문': 1,
+  조명기구: 1,
+  '기타·관리': 1,
+};
+
+/** 공정표에서 일하지 않는 요일 (0 = 일요일) */
+export const SCHEDULE_OFF_DAYS = [0];
+
+const addDays = (v: string, n: number) =>
+  new Date(Date.parse(`${v}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const isOff = (v: string) => SCHEDULE_OFF_DAYS.includes(new Date(`${v}T00:00:00Z`).getUTCDay());
+
+/** 쉬는 날이면 다음 작업일로 */
+export function nextWorkDay(v: string) {
+  let d = v;
+  while (isOff(d)) d = addDays(d, 1);
+  return d;
+}
+
+/** 작업일 n 일짜리 공정의 마지막 날 (시작일 포함) */
+export function endAfterWorkDays(start: string, days: number) {
+  let d = nextWorkDay(start);
+  for (let left = Math.max(1, days) - 1; left > 0; left--) d = nextWorkDay(addDays(d, 1));
+  return d;
+}
+
+/**
+ * 공정표 자동 생성: 공종을 순서대로 이어 붙인다. trades 를 주면(계약 견적에 나온 공종) 그 공종만.
+ * 돌려주는 값: [{ trade, name, startDate, endDate }] (YYYY-MM-DD)
+ */
+export function autoSchedule(start: string, trades?: string[]) {
+  const list = TRADES.filter((t) => !trades?.length || trades.includes(t));
+  const out: { trade: string; name: string; startDate: string; endDate: string }[] = [];
+  let cur = nextWorkDay(start);
+  for (const t of list) {
+    const end = endAfterWorkDays(cur, TRADE_DAYS[t]);
+    out.push({ trade: t, name: t === '기타·관리' ? '마무리 · 입주 청소' : t, startDate: cur, endDate: end });
+    cur = nextWorkDay(addDays(end, 1));
+  }
+  return out;
+}
+
+/** 현장일지 날씨 */
+export const WEATHER = ['맑음', '흐림', '비', '눈'] as const;

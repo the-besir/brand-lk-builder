@@ -121,6 +121,9 @@ model Project {
   estimate   Estimate?          @relation(fields: [estimateId], references: [id], onDelete: SetNull)
   milestones PaymentMilestone[]
   payments   Payment[]
+  tasks      ScheduleTask[]
+  siteLogs   SiteLog[]
+  photos     SitePhoto[]
   manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -206,4 +209,59 @@ model Payment {
 
   @@index([projectId, paidAt])
   @@index([paidAt])
+}
+
+/// 공정 (공정표 한 줄). 자동 생성은 공종 순서 · 기본 일수(shared TRADE_DAYS)로 이어 붙이고, 날짜는 끌어서 · 직접 고친다
+model ScheduleTask {
+  id        String   @id @default(uuid(7))
+  projectId String
+  sort      Int
+  trade     String // TRADES
+  name      String
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  done      Boolean  @default(false)
+  vendor    String? // 협력업체 이름 (협력업체 관리가 붙으면 vendorId 로)
+  memo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sort])
+  @@index([startDate, endDate])
+}
+
+/// 현장일지: 하루 한 장이 기본(같은 날 여러 장도 된다). 사진은 SitePhoto 로 붙는다
+model SiteLog {
+  id        String      @id @default(uuid(7))
+  projectId String
+  date      DateTime    @db.Date
+  weather   String?
+  workers   String? // 투입 인원 · 업체 (예: 목공 3, 전기 1)
+  content   String
+  by        String? // userId
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  photos    SitePhoto[]
+
+  @@index([projectId, date])
+}
+
+/// 현장 사진. 파일은 비공개 저장소(SITE_BUCKET)에 두고 볼 때마다 서명된 주소를 준다(손님 집 내부라 공개하지 않는다)
+model SitePhoto {
+  id        String     @id @default(uuid(7))
+  projectId String
+  logId     String?
+  fileId    String     @unique
+  trade     String? // 어느 공정 사진인지
+  caption   String?
+  takenAt   DateTime   @db.Date
+  by        String?
+  createdAt DateTime   @default(now())
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  log       SiteLog?   @relation(fields: [logId], references: [id], onDelete: SetNull)
+  file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, takenAt])
 }

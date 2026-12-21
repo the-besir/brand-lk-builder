@@ -26,6 +26,8 @@ type DatesOf = {
   contractDate: Date | null;
   startDate: Date | null;
   endDate: Date | null;
+  /** 6번째 공정 시작일 (공정표가 있을 때). 중도금 예정일 */
+  midDate?: Date | null;
 };
 
 const day = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
@@ -39,8 +41,20 @@ function dueFor(rule: DueRuleKey, p: DatesOf) {
     contractDate: iso(p.contractDate),
     startDate: iso(p.startDate),
     endDate: iso(p.endDate),
+    midDate: iso(p.midDate ?? null),
   });
   return d ? day(d) : null;
+}
+
+/** 공정표의 6번째 공정 시작일 (명세: 중도금 = 6번째 공정 시작). 공정이 6개보다 적으면 null */
+export async function midDateOf(db: Db, projectId: string) {
+  const t = await db.scheduleTask.findFirst({
+    where: { projectId },
+    orderBy: [{ sort: 'asc' }, { startDate: 'asc' }],
+    skip: 5,
+    select: { startDate: true },
+  });
+  return t?.startDate ?? null;
 }
 
 /** 계약 전환 때 기본 수금 일정(10 · 30 · 30 · 30)을 만든다. 계약 금액이 0 이면 만들지 않는다 */
@@ -67,8 +81,9 @@ export async function createDefaultMilestones(
   return PAYMENT_DEFAULT_SCHEDULE.length;
 }
 
-/** 현장 날짜가 바뀌면 규칙이 있는 회차의 예정일을 다시 계산한다 */
-export async function syncDueDates(db: Db, p: DatesOf & { id: string }) {
+/** 현장 날짜나 공정표가 바뀌면 규칙이 있는 회차의 예정일을 다시 계산한다 */
+export async function syncDueDates(db: Db, p0: DatesOf & { id: string }) {
+  const p = { ...p0, midDate: await midDateOf(db, p0.id) };
   const ms = await db.paymentMilestone.findMany({
     where: { projectId: p.id, dueRule: { not: null } },
   });
@@ -488,7 +503,7 @@ export class BillingService {
       },
     });
     if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
-    return p;
+    return { ...p, midDate: await midDateOf(this.prisma, id) };
   }
 
   private async userNames(ids: (string | null)[]) {

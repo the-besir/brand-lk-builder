@@ -128,15 +128,16 @@ model PushDevice {
 }
 
 model FileObject {
-  id         String   @id @default(uuid(7))
-  key        String   @unique // S3 키
+  id         String     @id @default(uuid(7))
+  key        String     @unique // S3 키
   name       String
   mime       String
   size       Int
   width      Int?
   height     Int?
   uploadedBy String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime   @default(now())
+  sitePhoto  SitePhoto?
 }
 
 /// 키-값 설정. 키 목록은 명세 "설정 키"

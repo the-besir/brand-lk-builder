@@ -5,19 +5,30 @@ import {
   EstimatesController,
   LeadsController,
   ProjectsController,
+  ScheduleController,
 } from './interior.controller';
+import { ScheduleService } from './schedule.service';
+import { SiteLogService } from './site-log.service';
 import { EstimatesService } from './estimates.service';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
 
-/** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금 */
+/** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진 */
 @Module({
   controllers: [
     LeadsController,
     ProjectsController,
     EstimatesController,
     BillingController,
+    ScheduleController,
   ],
-  providers: [LeadsService, ProjectsService, EstimatesService, BillingService],
+  providers: [
+    LeadsService,
+    ProjectsService,
+    EstimatesService,
+    BillingService,
+    ScheduleService,
+    SiteLogService,
+  ],
 })
 export class InteriorModule {}

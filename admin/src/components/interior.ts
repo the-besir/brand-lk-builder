@@ -255,3 +255,78 @@ export function tel(p: string | null | undefined) {
   if (d.length === 10) return d.startsWith('02') ? `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
   return p;
 }
+
+/** 공정 (공정표 한 줄) */
+export interface Task {
+  id: string;
+  sort: number;
+  trade: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  done: boolean;
+  vendor: string | null;
+  memo: string | null;
+}
+
+export interface SitePhoto {
+  id: string;
+  logId: string | null;
+  fileId: string;
+  trade: string | null;
+  caption: string | null;
+  takenAt: string;
+  name: string;
+  width: number | null;
+  height: number | null;
+  /** 비공개 저장소의 서명된 주소 (7일). 저장소가 꺼져 있으면 null */
+  url: string | null;
+  byName: string | null;
+}
+
+export interface SiteLog {
+  id: string;
+  date: string;
+  weather: string | null;
+  workers: string | null;
+  content: string;
+  byName: string | null;
+  createdAt: string;
+}
+
+/** YYYY-MM-DD 끼리 날짜 차이(일) */
+export const dayDiff = (a: string, b: string) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 86_400_000);
+export const addDay = (v: string, n: number) => new Date(Date.parse(`${v.slice(0, 10)}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** 사진 올리기: 긴 변 2000px JPEG 로 줄여(실패하면 원본) 서버에서 받은 서명 주소로 바로 올린다. 돌려주는 값: fileId */
+export async function uploadPhoto(file: File): Promise<string> {
+  let blob: Blob = file;
+  let mime = file.type || 'image/jpeg';
+  let width: number | undefined;
+  let height: number | undefined;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    width = Math.round(bmp.width * k);
+    height = Math.round(bmp.height * k);
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    c.getContext('2d')!.drawImage(bmp, 0, 0, width, height);
+    const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+    if (b) {
+      blob = b;
+      mime = 'image/jpeg';
+    }
+  } catch {
+    // 브라우저가 못 읽는 형식(예: heic)이면 원본 그대로
+  }
+  const name = file.name.replace(/\.[^.]+$/, '') + (mime === 'image/jpeg' ? '.jpg' : '');
+  const r = await api<{ id: string; uploadUrl: string }>('files/upload', { body: { name, mime, size: blob.size, width, height } });
+  const fd = new FormData();
+  fd.append('cacheControl', '3600');
+  fd.append('', blob, name);
+  const up = await fetch(r.uploadUrl, { method: 'PUT', body: fd });
+  if (!up.ok) throw new Error(`사진을 올리지 못했어요 (저장소 ${up.status})`);
+  return r.id;
+}

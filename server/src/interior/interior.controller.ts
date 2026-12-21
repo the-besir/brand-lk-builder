@@ -32,6 +32,17 @@ import {
   UpdateMilestoneDto,
 } from './billing.dto';
 import { BillingService } from './billing.service';
+import { ScheduleService } from './schedule.service';
+import { SiteLogService } from './site-log.service';
+import {
+  AddPhotosDto,
+  AutoScheduleDto,
+  CreateSiteLogDto,
+  CreateTaskDto,
+  UpdatePhotoDto,
+  UpdateSiteLogDto,
+  UpdateTaskDto,
+} from './site.dto';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
 
@@ -127,7 +138,130 @@ export class ProjectsController {
   constructor(
     private readonly projects: ProjectsService,
     private readonly billing: BillingService,
+    private readonly schedule: ScheduleService,
+    private readonly siteLogs: SiteLogService,
   ) {}
+
+  /* ── 공정표 ── */
+
+  @Get(':id/tasks')
+  @Menu('proj', 'READ')
+  tasks(@Param('id') id: string) {
+    return this.schedule.list(id);
+  }
+
+  @Post(':id/tasks/auto')
+  @Menu('proj', 'WRITE')
+  autoTasks(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: AutoScheduleDto,
+  ) {
+    return this.schedule.auto(u, id, d);
+  }
+
+  @Post(':id/tasks')
+  @Menu('proj', 'WRITE')
+  addTask(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CreateTaskDto,
+  ) {
+    return this.schedule.add(u, id, d);
+  }
+
+  @Patch(':id/tasks/:tid')
+  @Menu('proj', 'WRITE')
+  updateTask(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('tid') tid: string,
+    @Body() d: UpdateTaskDto,
+  ) {
+    return this.schedule.update(u, id, tid, d);
+  }
+
+  @Delete(':id/tasks/:tid')
+  @Menu('proj', 'WRITE')
+  removeTask(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('tid') tid: string,
+  ) {
+    return this.schedule.remove(u, id, tid);
+  }
+
+  /* ── 현장일지 · 사진 ── */
+
+  @Get(':id/site')
+  @Menu('proj', 'READ')
+  site(@Param('id') id: string) {
+    return this.siteLogs.list(id);
+  }
+
+  @Post(':id/site/logs')
+  @Menu('proj', 'WRITE')
+  addSiteLog(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CreateSiteLogDto,
+  ) {
+    return this.siteLogs.createLog(u, id, d);
+  }
+
+  @Patch(':id/site/logs/:lid')
+  @Menu('proj', 'WRITE')
+  updateSiteLog(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('lid') lid: string,
+    @Body() d: UpdateSiteLogDto,
+  ) {
+    return this.siteLogs.updateLog(u, id, lid, d);
+  }
+
+  @Delete(':id/site/logs/:lid')
+  @Menu('proj', 'WRITE')
+  removeSiteLog(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('lid') lid: string,
+  ) {
+    return this.siteLogs.removeLog(u, id, lid);
+  }
+
+  @Post(':id/site/photos')
+  @Menu('proj', 'WRITE')
+  addPhotos(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: AddPhotosDto,
+  ) {
+    return this.siteLogs.addPhotos(u, id, d);
+  }
+
+  @Patch(':id/site/photos/:pid')
+  @Menu('proj', 'WRITE')
+  updatePhoto(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('pid') pid: string,
+    @Body() d: UpdatePhotoDto,
+  ) {
+    return this.siteLogs.updatePhoto(u, id, pid, d);
+  }
+
+  @Delete(':id/site/photos/:pid')
+  @Menu('proj', 'WRITE')
+  removePhoto(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('pid') pid: string,
+  ) {
+    return this.siteLogs.removePhoto(u, id, pid);
+  }
+
+  /* ── 수금 ── */
 
   @Get(':id/billing')
   @Menu('proj', 'READ')
@@ -285,5 +419,17 @@ export class BillingController {
   @Menu('fin', 'READ')
   overview() {
     return this.billing.overview();
+  }
+}
+
+/** 공정 일정표 (메뉴 sched): 진행 현장 전체 간트 */
+@Controller('api/v1/schedule')
+export class ScheduleController {
+  constructor(private readonly schedule: ScheduleService) {}
+
+  @Get()
+  @Menu('sched', 'READ')
+  board(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.schedule.board(from, to);
   }
 }

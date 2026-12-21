@@ -1,0 +1,64 @@
+import { Injectable } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import type { AuthUser } from '../auth/auth.types';
+import { PrismaService } from '../prisma/prisma.service';
+import type { UploadDto } from './files.dto';
+import { StorageService } from './storage.service';
+
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+};
+
+/** 파일 기록(FileObject) + 저장소 올릴 자리 */
+@Injectable()
+export class FilesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
+
+  status() {
+    return { enabled: this.storage.enabled };
+  }
+
+  /** 올릴 자리 만들기: 파일 기록 + 서명된 업로드 주소. 브라우저가 올린 뒤 id 로 사진 · 첨부에 붙인다 */
+  async upload(actor: AuthUser, d: UploadDto, folder = 'site') {
+    const ym = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7);
+    const key = `${folder}/${ym}/${randomBytes(12).toString('hex')}.${EXT[d.mime] ?? 'bin'}`;
+    const uploadUrl = await this.storage.signUpload(key);
+    const f = await this.prisma.fileObject.create({
+      data: {
+        key,
+        name: d.name.slice(0, 200),
+        mime: d.mime,
+        size: d.size,
+        width: d.width ?? null,
+        height: d.height ?? null,
+        uploadedBy: actor.id,
+      },
+    });
+    return { id: f.id, uploadUrl };
+  }
+
+  /** 파일 id → 볼 수 있는 주소 (비공개라 서명된 주소, 7일) */
+  async urls(files: { id: string; key: string }[]) {
+    const signed = await this.storage.signDownloads(files.map((f) => f.key));
+    return Object.fromEntries(
+      files.map((f) => [f.id, signed[f.key] ?? null]),
+    ) as Record<string, string | null>;
+  }
+
+  /** 기록과 저장소 파일을 함께 지운다 */
+  async remove(ids: string[]) {
+    if (!ids.length) return;
+    const fs = await this.prisma.fileObject.findMany({
+      where: { id: { in: ids } },
+      select: { key: true },
+    });
+    await this.prisma.fileObject.deleteMany({ where: { id: { in: ids } } });
+    await this.storage.remove(fs.map((f) => f.key));
+  }
+}
