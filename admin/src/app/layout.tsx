@@ -6,7 +6,7 @@ import '@the-besir/ui/styles/kk-ext.css';
 export const metadata: Metadata = {
   title: '엘케이빌더 콘솔',
   manifest: '/manifest.json',
-  icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }, { url: '/icon-192.png', sizes: '192x192' }], apple: '/apple-touch-icon.png' },
+  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {
