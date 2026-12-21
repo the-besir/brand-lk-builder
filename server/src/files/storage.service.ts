@@ -29,6 +29,33 @@ export class StorageService {
     return !!(this.base && this.key);
   }
 
+  /** 연결 화면용: 저장소에 닿는지, 버킷이 있는지 (4초 안에) */
+  async check(): Promise<{ ok: boolean; message: string }> {
+    if (!this.enabled)
+      return {
+        ok: false,
+        message: '환경변수 SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY 가 없어요',
+      };
+    try {
+      const r = await fetch(`${this.base}/storage/v1/bucket/${this.bucket}`, {
+        headers: { authorization: `Bearer ${this.key}`, apikey: this.key },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (r.ok) return { ok: true, message: `버킷 ${this.bucket}` };
+      if (r.status === 404 || r.status === 400)
+        return {
+          ok: true,
+          message: `버킷 ${this.bucket} 는 첫 업로드 때 만들어요`,
+        };
+      return {
+        ok: false,
+        message: `저장소 응답 ${r.status} (키를 확인해 주세요)`,
+      };
+    } catch {
+      return { ok: false, message: '저장소에 닿지 않아요 (SUPABASE_URL 확인)' };
+    }
+  }
+
   private async call(path: string, body: unknown, method = 'POST') {
     const r = await fetch(`${this.base}/storage/v1${path}`, {
       method,

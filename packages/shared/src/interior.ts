@@ -382,3 +382,30 @@ export function dailyWageTax(daily: number) {
 
 /** 3.3% 사업소득 원천징수(프리랜서 · 외주 인력으로 신고하는 경우): 소득세 3% + 지방세 0.3%, 10원 미만 버림 */
 export const freelancerTax = (amount: number) => Math.floor((amount * 0.03) / 10) * 10 + Math.floor((amount * 0.003) / 10) * 10;
+
+/**
+ * 연결(메뉴 conn)에 보이는 외부 계정. 비밀번호 · 토큰은 콘솔에서 받지 않는다:
+ * 로그인해서 쓰는 곳(at 'macmini')은 맥미니 수집기에만, 공식 API 키(at 'server')는 서버 환경변수에만 둔다.
+ * 상태는 맥미니 수집기 · 서버가 확인해 ExternalAccount 에 남긴다.
+ */
+export const EXTERNAL_ACCOUNTS = [
+  { kind: 'suplex', label: '수플렉스', use: '기존 ERP 현장 · 고객 데이터 가져오기', at: 'macmini' },
+  { kind: 'otondo', label: '오톤도', use: '단지 도면 · 평면 찾기 (견적 · 3D 상담)', at: 'macmini' },
+  { kind: 'ohou', label: '오늘의집', use: '시공 사례 · 상담 신청 · 리뷰', at: 'macmini' },
+  { kind: 'naver_place', label: '네이버 플레이스 · 광고', use: '플레이스 순위 · 리뷰 · 광고 성과', at: 'macmini' },
+  { kind: 'naver_talktalk', label: '네이버 톡톡', use: '톡톡 문의를 문의 · 상담에 자동으로', at: 'macmini' },
+  { kind: 'kakao_channel', label: '카카오 채널', use: '카카오 문의를 문의 · 상담에 자동으로', at: 'macmini' },
+  { kind: 'meta', label: '인스타그램 · 스레드', use: '게시물 올리기 · 댓글 · DM (Meta 공식 API)', at: 'server' },
+  { kind: 'solapi', label: '알림톡 · 문자 (솔라피)', use: '견적 링크 · 결제 안내 · A/S 안내 발송', at: 'server' },
+] as const;
+export type ExternalAccountKind = (typeof EXTERNAL_ACCOUNTS)[number]['kind'];
+export const EXTERNAL_KINDS = EXTERNAL_ACCOUNTS.map((a) => a.kind) as ExternalAccountKind[];
+/** 계정 상태 (ExternalAccount.status) */
+export const ACCOUNT_STATUS = {
+  not_set: '연결 전',
+  connected: '연결됨',
+  login_failed: '로그인 실패',
+  expired: '만료',
+  revoked: '해지됨',
+} as const;
+export type AccountStatusKey = keyof typeof ACCOUNT_STATUS;

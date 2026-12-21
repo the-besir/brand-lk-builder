@@ -62,6 +62,8 @@ import { SetSpendDto } from './marketing.dto';
 import { MarketingService } from './marketing.service';
 import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
+import { UpdateAccountDto } from './conn.dto';
+import { ConnService } from './conn.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
@@ -892,5 +894,34 @@ export class InquiryController {
   @Menu('chan', 'READ')
   recent() {
     return this.inquiry.recent();
+  }
+}
+
+/** 연결 (메뉴 conn): 서버 설정 · 외부 계정 상태 */
+@Controller('api/v1/conn')
+export class ConnController {
+  constructor(private readonly conn: ConnService) {}
+
+  @Get()
+  @Menu('conn', 'READ')
+  overview() {
+    return this.conn.overview();
+  }
+
+  @Patch('accounts/:kind')
+  @Menu('conn', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('kind') kind: string,
+    @Body() d: UpdateAccountDto,
+  ) {
+    return this.conn.update(u, kind, d);
+  }
+
+  @Post('accounts/:kind/check')
+  @HttpCode(200)
+  @Menu('conn', 'WRITE')
+  check(@CurrentUser() u: AuthUser, @Param('kind') kind: string) {
+    return this.conn.requestCheck(u, kind);
   }
 }

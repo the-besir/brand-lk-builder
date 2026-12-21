@@ -159,7 +159,8 @@ model ExternalAccount {
   username  String? // 표시용(일부 가림)
   secret    String? // 비밀번호 (encryptField). 응답·로그에 내보내지 않는다
   status    String    @default("not_set") // connected, login_failed, expired, revoked, not_set
-  message   String?
+  message   String? // 마지막 확인 결과 (수집기 · 서버가 남긴다)
+  note      String? // 콘솔 메모 (계정 주인 · 담당자 등). 비밀번호는 넣지 않는다
   checkedAt DateTime?
   oauth     Json? // 공식 API 토큰. 서버 키로 봉투 암호화
   createdAt DateTime  @default(now())

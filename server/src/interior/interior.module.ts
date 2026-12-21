@@ -1,3 +1,4 @@
+import { ConnService } from './conn.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
 import { Module } from '@nestjs/common';
@@ -8,6 +9,7 @@ import {
   PayController,
   MarketingController,
   InquiryController,
+  ConnController,
   DashboardController,
   EstimatesController,
   ExpensesController,
@@ -49,6 +51,7 @@ import { ProjectsService } from './projects.service';
     PayController,
     MarketingController,
     InquiryController,
+    ConnController,
   ],
   providers: [
     LeadsService,
@@ -67,6 +70,7 @@ import { ProjectsService } from './projects.service';
     PayService,
     MarketingService,
     InquiryService,
+    ConnService,
   ],
 })
 export class InteriorModule {}
