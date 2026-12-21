@@ -26,7 +26,7 @@ pnpm --filter server user:create-admin   # 대표 계정 (비밀번호는 화면
 pnpm dev           # server + admin + portal (admin 은 API_URL 로 server 를 찾는다, 기본 localhost:15080)
 ```
 
-서버가 처음 뜰 때 `ADMIN_INITIAL_PASSWORD` 가 있으면 기본 관리자(아이디 `admin`)를 만든다. 첫 로그인 뒤 콘솔에서 비밀번호를 바꾼다.
+서버가 처음 뜰 때 `ADMIN_INITIAL_EMAIL` · `ADMIN_INITIAL_PASSWORD` 가 있으면 그 이메일로 대표(ADMIN) 계정을 만든다. 첫 로그인 뒤 콘솔에서 비밀번호를 바꾼다.
 
 운영자 계정은 `pnpm --filter server user:create-admin -- --operator` 로 만든다.
 직원 계정과 메뉴 권한 · 원가 열람 · 승인 권한은 콘솔 설정 > 계정 · 권한에서 대표가 관리한다.
