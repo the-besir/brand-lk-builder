@@ -20,6 +20,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CollectorService } from './collector.service';
 import { CareService } from './care.service';
+import { PayablesService } from './payables.service';
 
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
@@ -76,6 +77,7 @@ export class RoutinesService
     private readonly audit: AuditService,
     private readonly collector: CollectorService,
     private readonly care: CareService,
+    private readonly payables: PayablesService,
   ) {}
 
   onApplicationBootstrap() {
@@ -281,6 +283,8 @@ export class RoutinesService
         return this.placeStats(today);
       case 'care.due':
         return this.careDue(today);
+      case 'vendor.pay':
+        return this.vendorPay(today);
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -581,5 +585,40 @@ export class RoutinesService
     );
     await this.care.markNotified(ts.map((t) => t.id));
     return { items: ts.length, sent, text: `연락 ${ts.length}건` };
+  }
+
+  /** 오늘 지급할 협력업체 대금 + 밀린 지급 합계를 원가 권한이 있는 지출 담당에게 */
+  private async vendorPay(today: string): Promise<Outcome> {
+    const owed = await this.payables.owed(today);
+    const due = owed.filter((x) => x.state === 'TODAY');
+    const late = owed.filter((x) => x.state === 'OVERDUE');
+    if (!due.length && !late.length)
+      return { items: 0, sent: 0, text: '오늘 지급할 것 없음' };
+    const n = (v: number) => v.toLocaleString('ko-KR');
+    const lines = due.map(
+      (x) =>
+        `${x.vendor?.name ?? '업체 미지정'} · ${x.project.name} · ${x.item} · ${n(x.amount)}원`,
+    );
+    if (late.length)
+      lines.push(
+        `밀린 지급 ${late.length}건 · ${n(late.reduce((a, x) => a + x.amount, 0))}원`,
+      );
+    const to: Send = new Map();
+    for (const l of lines) this.add(to, await this.usersFor('exp', true), l);
+    const sum = due.reduce((a, x) => a + x.amount, 0);
+    const sent = await this.deliver(
+      to,
+      'vendor.pay',
+      () =>
+        due.length
+          ? `오늘 협력업체 지급 ${due.length}건 · ${n(sum)}원`
+          : `밀린 협력업체 지급 ${late.length}건`,
+      '/exp?tab=pay',
+    );
+    return {
+      items: due.length + late.length,
+      sent,
+      text: `오늘 ${due.length}건 · 밀림 ${late.length}건`,
+    };
   }
 }

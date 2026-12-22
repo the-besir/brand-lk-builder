@@ -180,6 +180,8 @@ export class ExpensesService {
         d.needBy === undefined ? undefined : d.needBy ? day(d.needBy) : null,
       method: d.method,
       memo: d.memo === undefined ? undefined : d.memo?.trim() || null,
+      payDue:
+        d.payDue === undefined ? undefined : d.payDue ? day(d.payDue) : null,
     };
     if (d.status && d.status !== e.status) {
       data.status = d.status;

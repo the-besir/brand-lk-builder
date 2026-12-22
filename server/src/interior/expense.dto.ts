@@ -18,6 +18,7 @@ import {
   EXPENSE_FILE_KINDS,
   EXPENSE_STATUS_KEYS,
   PAYMENT_METHODS,
+  VENDOR_PAY_TERM_KEYS,
   type ExpenseStatusKey,
 } from '@the-besir/shared';
 
@@ -33,6 +34,10 @@ export class CreateVendorDto {
   /** "은행 계좌번호 예금주" 한 줄. 원가 열람 권한이 있을 때만 저장된다 */
   @IsOptional() @IsString() @Length(0, 100) bankAccount?: string;
   @IsOptional() @IsString() @Length(0, 1000) memo?: string;
+  /** 결제 조건 (VENDOR_PAY_TERMS) */
+  @IsOptional()
+  @IsIn(VENDOR_PAY_TERM_KEYS, { message: '결제 조건이 맞지 않아요.' })
+  payTerm?: string;
 }
 
 export class UpdateVendorDto {
@@ -46,6 +51,10 @@ export class UpdateVendorDto {
     string | null;
   @IsOptional() @Nullable() @IsString() @Length(0, 1000) memo?: string | null;
   @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional()
+  @Nullable()
+  @IsIn(VENDOR_PAY_TERM_KEYS, { message: '결제 조건이 맞지 않아요.' })
+  payTerm?: string | null;
 }
 
 export class ExpenseFileInputDto {
@@ -83,6 +92,19 @@ export class UpdateExpenseDto {
   @IsOptional() @IsDateString() paidAt?: string;
   @IsOptional() @Nullable() @IsIn(PAYMENT_METHODS) method?: string | null;
   @IsOptional() @Nullable() @IsString() @Length(0, 1000) memo?: string | null;
+  /** 지급 예정일 직접 정하기 (null 이면 업체 결제 조건대로) */
+  @IsOptional() @Nullable() @IsDateString() payDue?: string | null;
+}
+
+/** 여러 건 한꺼번에 지급 완료 */
+export class PayExpensesDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  ids!: string[];
+  /** 지급일 (없으면 오늘) */
+  @IsOptional() @IsDateString() paidAt?: string;
+  @IsOptional() @IsIn(PAYMENT_METHODS) method?: string;
 }
 
 export class AddExpenseFilesDto {

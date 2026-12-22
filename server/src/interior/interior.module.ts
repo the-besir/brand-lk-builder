@@ -11,6 +11,7 @@ import { CompletionService } from './completion.service';
 import { CareService } from './care.service';
 import { CloseService } from './close.service';
 import { DocsService } from './docs.service';
+import { PayablesService } from './payables.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -38,6 +39,7 @@ import {
   ProjectsController,
   CareController,
   CloseController,
+  PayablesController,
   ScheduleController,
   ShareController,
   VendorsController,
@@ -63,6 +65,7 @@ import { ProjectsService } from './projects.service';
     ProjectsController,
     CareController,
     CloseController,
+    PayablesController,
     EstimatesController,
     BillingController,
     ScheduleController,
@@ -111,6 +114,7 @@ import { ProjectsService } from './projects.service';
     CareService,
     CloseService,
     DocsService,
+    PayablesService,
     ThrottleService,
     RoutinesService,
     SnsService,

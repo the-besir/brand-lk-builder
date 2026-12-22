@@ -44,8 +44,10 @@ import {
   CreateVendorDto,
   UpdateExpenseDto,
   UpdateVendorDto,
+  PayExpensesDto,
 } from './expense.dto';
 import { ExpensesService } from './expenses.service';
+import { PayablesService } from './payables.service';
 import {
   CreateFinishDto,
   CreateMaterialDto,
@@ -846,6 +848,31 @@ export class VendorsController {
     @Body() d: UpdateVendorDto,
   ) {
     return this.vendors.update(u, id, d);
+  }
+}
+
+/** 협력업체 지급 일정 · 월별 정산 (메뉴 exp + 원가 권한, 서비스에서 확인) */
+@Controller('api/v1/payables')
+export class PayablesController {
+  constructor(private readonly payables: PayablesService) {}
+
+  @Get()
+  @Menu('exp', 'READ')
+  list(@CurrentUser() u: AuthUser) {
+    return this.payables.list(u);
+  }
+
+  @Get('month')
+  @Menu('exp', 'READ')
+  month(@CurrentUser() u: AuthUser, @Query('month') month: string) {
+    return this.payables.month(u, month ?? '');
+  }
+
+  @Post('pay')
+  @Menu('exp', 'WRITE')
+  @HttpCode(200)
+  pay(@CurrentUser() u: AuthUser, @Body() d: PayExpensesDto) {
+    return this.payables.pay(u, d);
   }
 }
 

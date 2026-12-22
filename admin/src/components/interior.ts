@@ -386,6 +386,8 @@ export interface Vendor extends VendorOption {
   hasBankAccount: boolean;
   /** 원가 열람 권한이 있을 때만 */
   bankAccount?: string | null;
+  /** 결제 조건 VENDOR_PAY_TERMS (없으면 바로) */
+  payTerm: string | null;
   activeProjects: number;
 }
 

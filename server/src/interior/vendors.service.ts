@@ -66,6 +66,7 @@ export class VendorsService {
             ? encryptField(d.bankAccount.trim())
             : null,
         memo: d.memo?.trim() || null,
+        payTerm: d.payTerm ?? null,
       },
     });
     await this.audit.log({
@@ -90,6 +91,7 @@ export class VendorsService {
       rating: d.rating,
       memo: d.memo === undefined ? undefined : d.memo?.trim() || null,
       active: d.active,
+      payTerm: d.payTerm,
     };
     if (d.phone !== undefined)
       data.phoneEnc = d.phone ? encryptField(normalizePhone(d.phone)) : null;

@@ -412,6 +412,36 @@ export const SHARE_SECTION_LABEL = {
 } as const;
 export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];
 
+/** 협력업체 결제 조건: 지출일(발주 · 지출 날짜)에서 지급 예정일을 정한다 */
+export const VENDOR_PAY_TERMS = {
+  ON_ORDER: '바로 (발주 · 지출일)',
+  DAYS_7: '7일 뒤',
+  DAYS_15: '15일 뒤',
+  DAYS_30: '30일 뒤',
+  MONTH_END_10: '월말 마감 · 다음 달 10일',
+  MONTH_END_25: '월말 마감 · 다음 달 25일',
+} as const;
+export type VendorPayTerm = keyof typeof VENDOR_PAY_TERMS;
+export const VENDOR_PAY_TERM_KEYS = Object.keys(VENDOR_PAY_TERMS) as VendorPayTerm[];
+/** 지급 예정일 (YYYY-MM-DD). 조건이 없으면 바로 */
+export function payDueOf(base: string, term?: string | null): string {
+  const d = new Date(`${base.slice(0, 10)}T00:00:00Z`);
+  const plus = (n: number) => new Date(d.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+  switch (term) {
+    case 'DAYS_7':
+      return plus(7);
+    case 'DAYS_15':
+      return plus(15);
+    case 'DAYS_30':
+      return plus(30);
+    case 'MONTH_END_10':
+    case 'MONTH_END_25':
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, term === 'MONTH_END_10' ? 10 : 25)).toISOString().slice(0, 10);
+    default:
+      return base.slice(0, 10);
+  }
+}
+
 /** 현장 문서함에 올리는 문서 종류 */
 export const PROJECT_DOC_KINDS = ['도면', '허가 · 신고', '계약 원본', '견적 원본', '시공 자료', '기타'] as const;
 export type ProjectDocKind = (typeof PROJECT_DOC_KINDS)[number];
@@ -525,6 +555,7 @@ export const ROUTINES = [
   { key: 'payment.due', label: '결제 예정 · 연체 알림', desc: '3일 안에 받을 회차와 연체 회차를 수금 담당 · 현장 담당에게', at: 'server', time: '09:00' },
   { key: 'lead.stale', label: '연락 안 한 문의 알림', desc: '하루 넘게 상담 기록 없이 신규로 남은 문의를 담당자에게', at: 'server', time: '10:00' },
   { key: 'as.unscheduled', label: 'A/S 일정 미정 알림', desc: '접수 뒤 이틀 넘게 방문 일정이 없는 A/S 를 담당에게', at: 'server', time: '10:00' },
+  { key: 'vendor.pay', label: '협력업체 지급 알림', desc: '오늘 지급할 협력업체 대금과 밀린 지급을 원가 권한이 있는 지출 담당에게', at: 'server', time: '09:10' },
   { key: 'care.due', label: '사후 관리 연락 알림', desc: '준공 한 달 안부 · 1년 점검 제안 · 2년 보증 만료 안내 때가 된 현장을 현장 담당 · A/S 담당에게', at: 'server', time: '09:30' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },

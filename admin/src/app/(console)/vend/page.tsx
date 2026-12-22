@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { TRADES } from '@the-besir/shared';
+import { TRADES, VENDOR_PAY_TERMS, VENDOR_PAY_TERM_KEYS, type VendorPayTerm } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { tel, type Vendor } from '@/components/interior';
@@ -121,6 +121,7 @@ export default function VendorsPage() {
                       <td style={{ textAlign: 'right' }}>{v.activeProjects ? `${v.activeProjects}곳` : <span className="mut">–</span>}</td>
                       <td className="sm">
                         {canSeeCost ? (v.bankAccount ?? <span className="mut">–</span>) : v.hasBankAccount ? <span className="mut">등록됨</span> : <span className="mut">–</span>}
+                        {v.payTerm && v.payTerm !== 'ON_ORDER' && <div className="xs mut">{VENDOR_PAY_TERMS[v.payTerm as VendorPayTerm]}</div>}
                       </td>
                       {canWrite && (
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -177,6 +178,7 @@ function VendorForm({
     phone: tel(v?.phone),
     rating: v?.rating ?? 4,
     bankAccount: v?.bankAccount ?? '',
+    payTerm: v?.payTerm ?? '',
     memo: v?.memo ?? '',
     active: v?.active ?? true,
   });
@@ -191,6 +193,7 @@ function VendorForm({
       memo: f.memo || (v ? null : undefined),
     };
     if (canSeeCost) b.bankAccount = f.bankAccount || (v ? null : undefined);
+    b.payTerm = f.payTerm || (v ? null : undefined);
     if (v) b.active = f.active;
     onSave(b);
   };
@@ -229,6 +232,17 @@ function VendorForm({
             <input value={f.bankAccount} onChange={(e) => setF({ ...f, bankAccount: e.target.value })} placeholder="전북은행 123-45-678901 홍길동" />
           </div>
         )}
+        <div>
+          <label>결제 조건 (지급 예정일 계산)</label>
+          <select value={f.payTerm} onChange={(e) => setF({ ...f, payTerm: e.target.value })}>
+            <option value="">{VENDOR_PAY_TERMS.ON_ORDER} · 기본</option>
+            {VENDOR_PAY_TERM_KEYS.filter((k) => k !== 'ON_ORDER').map((k) => (
+              <option key={k} value={k}>
+                {VENDOR_PAY_TERMS[k]}
+              </option>
+            ))}
+          </select>
+        </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label>메모</label>
           <input value={f.memo} onChange={(e) => setF({ ...f, memo: e.target.value })} placeholder="예: 주말 작업 가능, 자재 직접 수급" />
