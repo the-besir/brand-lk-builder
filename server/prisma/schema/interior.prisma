@@ -150,6 +150,7 @@ model Project {
   contractSigns ContractSign[]
   changeOrders  ChangeOrder[]
   completions   Completion[]
+  careTasks     CareTask[]
 
   @@index([status])
   @@index([leadId])
@@ -709,4 +710,25 @@ model Completion {
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId, requestedAt])
+}
+
+/// 사후 관리 연락 (준공 뒤). 준공 확인 때 · 루틴이 현장마다 만들고(kind 당 하나), 준공일이 바뀌면 할 일인 것만 날짜를 다시 맞춘다.
+/// kind: CARE_KINDS (call.1m · visit.1y · end.2y), status: OPEN · DONE · SKIPPED
+model CareTask {
+  id         String    @id @default(uuid(7))
+  projectId  String
+  kind       String
+  dueOn      DateTime  @db.Date
+  until      DateTime? @db.Date // 그 연락에 걸린 보증 끝나는 날
+  status     String    @default("OPEN")
+  notifiedAt DateTime? // 루틴이 담당에게 알린 때
+  doneAt     DateTime?
+  doneBy     String?
+  note       String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, kind])
+  @@index([status, dueOn])
 }

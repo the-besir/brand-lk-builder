@@ -74,6 +74,8 @@ import { CompanyService } from './company.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
+import { CareService } from './care.service';
+import { CareStatusDto } from './care.dto';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
 import { DraftQueryDto, SendMessageDto } from './messages.dto';
 import { MessagesService } from './messages.service';
@@ -983,6 +985,34 @@ export class ShareController {
   @HttpCode(200)
   confirm(@Param('token') token: string, @Param('fid') fid: string) {
     return this.share.confirmFinish(token, fid);
+  }
+}
+
+/** 사후 관리 (준공 뒤 연락): A/S 메뉴 */
+@Controller('api/v1/care')
+export class CareController {
+  constructor(private readonly care: CareService) {}
+
+  @Get()
+  @Menu('as', 'READ')
+  list() {
+    return this.care.list();
+  }
+
+  @Post(':id/status')
+  @Menu('as', 'WRITE')
+  @HttpCode(200)
+  setStatus(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CareStatusDto,
+  ) {
+    return this.care.setStatus(
+      u,
+      id,
+      d.status as 'OPEN' | 'DONE' | 'SKIPPED',
+      d.note,
+    );
   }
 }
 

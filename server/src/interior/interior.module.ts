@@ -8,6 +8,7 @@ import { EstimateLinkService } from './estimate-link.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
+import { CareService } from './care.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -33,6 +34,7 @@ import {
   LeadsController,
   MaterialsController,
   ProjectsController,
+  CareController,
   ScheduleController,
   ShareController,
   VendorsController,
@@ -56,6 +58,7 @@ import { ProjectsService } from './projects.service';
   controllers: [
     LeadsController,
     ProjectsController,
+    CareController,
     EstimatesController,
     BillingController,
     ScheduleController,
@@ -101,6 +104,7 @@ import { ProjectsService } from './projects.service';
     ContractService,
     ChangeService,
     CompletionService,
+    CareService,
     ThrottleService,
     RoutinesService,
     SnsService,

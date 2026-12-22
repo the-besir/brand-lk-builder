@@ -521,6 +521,7 @@ export const ROUTINES = [
   { key: 'payment.due', label: '결제 예정 · 연체 알림', desc: '3일 안에 받을 회차와 연체 회차를 수금 담당 · 현장 담당에게', at: 'server', time: '09:00' },
   { key: 'lead.stale', label: '연락 안 한 문의 알림', desc: '하루 넘게 상담 기록 없이 신규로 남은 문의를 담당자에게', at: 'server', time: '10:00' },
   { key: 'as.unscheduled', label: 'A/S 일정 미정 알림', desc: '접수 뒤 이틀 넘게 방문 일정이 없는 A/S 를 담당에게', at: 'server', time: '10:00' },
+  { key: 'care.due', label: '사후 관리 연락 알림', desc: '준공 한 달 안부 · 1년 점검 제안 · 2년 보증 만료 안내 때가 된 현장을 현장 담당 · A/S 담당에게', at: 'server', time: '09:30' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },
   { key: 'place.stats', label: '플레이스 리뷰 수 · 별점 모으기', desc: '맥미니 수집기에 맡겨 네이버 플레이스 방문자 · 블로그 리뷰 수와 별점을 하루 한 번 쌓는다', at: 'server', time: '08:00' },
@@ -587,6 +588,7 @@ export const MSG_KINDS = {
   'share.link': { label: '고객 페이지 링크', menu: 'proj' },
   'vendor.schedule': { label: '2주 공정 안내', menu: 'sched' },
   'as.visit': { label: 'A/S 방문 안내', menu: 'as' },
+  'care.notice': { label: '사후 관리 안내', menu: 'as' },
 } as const;
 export type MsgKind = keyof typeof MSG_KINDS;
 export const MSG_KIND_KEYS = Object.keys(MSG_KINDS) as MsgKind[];
@@ -630,4 +632,27 @@ export function changeTotals(items: ChangeLine[]) {
   const vat = Math.round(supply * ESTIMATE_VAT_RATE);
   const cost = items.reduce((a, l) => a + Math.round(l.qty * (l.cost ?? 0)), 0);
   return { supply, vat, total: supply + vat, cost };
+}
+
+/* ── 사후 관리 (준공 뒤 연락) ── */
+/** 준공 뒤 연락할 때. 날짜는 준공일 · 보증 끝나는 날로 정한다 */
+export const CARE_KINDS = {
+  'call.1m': { label: '한 달 안부 연락', desc: '준공 30일 뒤. 불편한 곳 확인 · 리뷰 부탁' },
+  'visit.1y': { label: '1년 점검 방문 제안', desc: '1년 보증 끝나기 30일 전. 무료 점검 방문으로 하자를 미리 잡는다' },
+  'end.2y': { label: '설비 · 욕실 보증 만료 안내', desc: '2년 보증 끝나기 30일 전' },
+} as const;
+export type CareKind = keyof typeof CARE_KINDS;
+export const CARE_KIND_KEYS = Object.keys(CARE_KINDS) as CareKind[];
+export const CARE_STATUS = { OPEN: '할 일', DONE: '완료', SKIPPED: '건너뜀' } as const;
+export type CareStatusKey = keyof typeof CARE_STATUS;
+
+const addDaysIso = (v: string, n: number) => new Date(Date.parse(`${v}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** 준공일 · 보증 표로 연락 날짜를 정한다. 그 기간 보증이 없으면 그 연락은 없다 */
+export function careDues(completedOn: string, warranty: { years: number; until: string }[]) {
+  const out: { kind: CareKind; dueOn: string; until: string | null }[] = [{ kind: 'call.1m', dueOn: addDaysIso(completedOn, 30), until: null }];
+  const y1 = warranty.find((w) => w.years === 1);
+  const y2 = warranty.find((w) => w.years === 2);
+  if (y1) out.push({ kind: 'visit.1y', dueOn: addDaysIso(y1.until, -30), until: y1.until });
+  if (y2) out.push({ kind: 'end.2y', dueOn: addDaysIso(y2.until, -30), until: y2.until });
+  return out;
 }

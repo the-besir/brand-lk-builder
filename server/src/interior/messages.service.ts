@@ -28,6 +28,7 @@ import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
 import { EstimateLinkService } from './estimate-link.service';
 import { EstimatesService } from './estimates.service';
+import { CareService } from './care.service';
 import type { SendMessageDto } from './messages.dto';
 import { sendSms, solapiReady } from './solapi.client';
 
@@ -89,6 +90,7 @@ export class MessagesService implements OnModuleInit {
     private readonly company: CompanyService,
     private readonly links: EstimateLinkService,
     private readonly estimates: EstimatesService,
+    private readonly care: CareService,
   ) {}
 
   onModuleInit() {
@@ -240,6 +242,59 @@ export class MessagesService implements OnModuleInit {
           '',
           '일정이 어려우시면 미리 연락 부탁드려요.',
         ].join('\n'),
+      };
+    }
+    if (kind === 'care.notice') {
+      const c = await this.prisma.careTask.findUnique({
+        where: { id: ref },
+        select: {
+          kind: true,
+          status: true,
+          until: true,
+          projectId: true,
+          project: {
+            select: {
+              name: true,
+              lead: { select: { name: true, phoneEnc: true } },
+            },
+          },
+        },
+      });
+      if (!c) throw new NotFoundException('사후 관리 할 일을 찾지 못했어요.');
+      const name = c.project.lead?.name ?? '고객';
+      const url = await this.shareUrl(c.projectId);
+      const until = c.until
+        ? `${c.until.getUTCFullYear()}년 ${c.until.getUTCMonth() + 1}월 ${c.until.getUTCDate()}일`
+        : '';
+      const asLine = url
+        ? `불편한 곳은 고객 페이지 'A/S 접수'에 사진과 함께 남겨 주시거나 이 번호로 연락 주세요.\n${url}`
+        : '불편한 곳은 이 번호로 편하게 연락 주세요.';
+      const body =
+        c.kind === 'call.1m'
+          ? [
+              `${head} ${name}님, 안녕하세요.`,
+              '새 집에서 한 달 잘 지내셨나요? 생활해 보시니 불편하거나 손볼 곳은 없으신지 여쭤봐요.',
+              asLine,
+              '만족하셨다면 네이버 리뷰 한 줄이 저희에게 큰 힘이 돼요. 감사합니다.',
+            ]
+          : c.kind === 'visit.1y'
+            ? [
+                `${head} ${name}님, 안녕하세요.`,
+                `공사를 마친 지 곧 1년이에요. 일반 공종 하자 보증이 ${until}까지예요.`,
+                '보증이 끝나기 전에 무료 점검 방문을 해 드리려 해요. 편한 날짜를 알려 주세요.',
+                asLine,
+              ]
+            : [
+                `${head} ${name}님, 안녕하세요.`,
+                `설비 · 욕실(방수) 하자 보증이 ${until}까지예요.`,
+                '누수 · 배수 · 실리콘 등 점검이 필요하시면 보증 기간 안에 알려 주세요.',
+                asLine,
+              ];
+      return {
+        projectId: c.projectId,
+        toName: name,
+        phone: decryptField(c.project.lead?.phoneEnc),
+        text: body.join('\n'),
       };
     }
     // as.visit
@@ -412,6 +467,8 @@ export class MessagesService implements OnModuleInit {
     }
     if (d.manual && kind === 'estimate.link')
       await this.estimates.markSent(d.ref, u.id);
+    if (d.manual && kind === 'care.notice')
+      await this.care.markSentDone(d.ref, u.id);
     await this.audit.log({
       actor: u,
       action: d.manual ? 'message.manual' : 'message.request',
@@ -472,6 +529,8 @@ export class MessagesService implements OnModuleInit {
     });
     if (m.kind === 'estimate.link')
       await this.estimates.markSent(m.refId, m.by).catch(() => undefined);
+    if (m.kind === 'care.notice')
+      await this.care.markSentDone(m.refId, m.by).catch(() => undefined);
     return { to: m.toMask, providerId: r.id };
   }
 

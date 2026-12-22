@@ -8,7 +8,9 @@ import {
 import type { Prisma } from '@prisma/client';
 import {
   AS_STATUS,
+  CARE_KINDS,
   ROUTINES,
+  type CareKind,
   milestoneState,
   type RoutineKey,
 } from '@the-besir/shared';
@@ -17,6 +19,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CollectorService } from './collector.service';
+import { CareService } from './care.service';
 
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
@@ -72,6 +75,7 @@ export class RoutinesService
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     private readonly collector: CollectorService,
+    private readonly care: CareService,
   ) {}
 
   onApplicationBootstrap() {
@@ -275,6 +279,8 @@ export class RoutinesService
         return this.scheduleTomorrow(today);
       case 'place.stats':
         return this.placeStats(today);
+      case 'care.due':
+        return this.careDue(today);
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -551,5 +557,29 @@ export class RoutinesService
       '/sched',
     );
     return { items: tasks.length, sent, text: `공정 ${tasks.length}건` };
+  }
+
+  /** 사후 관리: 준공 현장의 연락 할 일을 맞추고, 때가 됐는데 안 알린 것을 현장 담당 · A/S 담당에게 */
+  private async careDue(today: string): Promise<Outcome> {
+    await this.care.ensureAll();
+    const ts = await this.care.dueToNotify(today);
+    const all = await this.usersFor('as');
+    const to: Send = new Map();
+    for (const t of ts) {
+      const who = t.project.lead?.name ? ` (${t.project.lead.name}님)` : '';
+      this.add(
+        to,
+        [...all, t.project.managerId],
+        `${t.project.name}${who} · ${CARE_KINDS[t.kind as CareKind]?.label ?? t.kind} · ${md(iso(t.dueOn)!)}`,
+      );
+    }
+    const sent = await this.deliver(
+      to,
+      'care.due',
+      (n) => `사후 관리 연락할 때가 된 현장 ${n}곳`,
+      '/as?tab=care',
+    );
+    await this.care.markNotified(ts.map((t) => t.id));
+    return { items: ts.length, sent, text: `연락 ${ts.length}건` };
   }
 }

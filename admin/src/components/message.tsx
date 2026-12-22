@@ -33,14 +33,36 @@ const dt = (iso: string) =>
   new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** 문자 보내기 버튼. 누르면 MessageModal */
-export function MessageButton({ kind, refId, label, className = 'btn sm ghost' }: { kind: MsgKind; refId: string; label?: string; className?: string }) {
+export function MessageButton({
+  kind,
+  refId,
+  label,
+  className = 'btn sm ghost',
+  onClose,
+}: {
+  kind: MsgKind;
+  refId: string;
+  label?: string;
+  className?: string;
+  /** 창을 닫을 때 (보낸 뒤 목록을 다시 불러올 때) */
+  onClose?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button className={className} onClick={() => setOpen(true)}>
         {label ?? '문자'}
       </button>
-      {open && <MessageModal kind={kind} refId={refId} onClose={() => setOpen(false)} />}
+      {open && (
+        <MessageModal
+          kind={kind}
+          refId={refId}
+          onClose={() => {
+            setOpen(false);
+            onClose?.();
+          }}
+        />
+      )}
     </>
   );
 }

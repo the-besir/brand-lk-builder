@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
 import { stableHash } from './contract.service';
+import { CareService, projectTrades } from './care.service';
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const day = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
@@ -62,6 +63,7 @@ export class CompletionService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly throttle: ThrottleService,
+    private readonly care: CareService,
   ) {}
 
   async snapshot(
@@ -78,26 +80,16 @@ export class CompletionService {
         startDate: true,
         endDate: true,
         contractAmount: true,
-        estimateId: true,
         lead: { select: { name: true } },
-        tasks: { select: { trade: true }, orderBy: { sort: 'asc' } },
         changeOrders: { where: { status: 'APPROVED' }, select: { id: true } },
       },
     });
     if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
-    const [b, co, items] = await Promise.all([
+    const [b, co, trades] = await Promise.all([
       this.billing.detail(projectId),
       this.company.get(),
-      // 공정표가 없으면 계약 견적의 공종으로 보증 표를 만든다
-      !p.tasks.length && p.estimateId
-        ? this.prisma.estimateItem.findMany({
-            where: { estimateId: p.estimateId },
-            select: { trade: true },
-            orderBy: { sort: 'asc' },
-          })
-        : Promise.resolve([] as { trade: string }[]),
+      projectTrades(this.prisma, projectId),
     ]);
-    const trades = (p.tasks.length ? p.tasks : items).map((t) => t.trade);
     return {
       projectName: p.name,
       address: p.address,
@@ -363,6 +355,8 @@ export class CompletionService {
           : {}),
       },
     });
+    // 사후 관리 연락 일정을 준공일에 맞춘다
+    await this.care.ensure(projectId).catch(() => undefined);
   }
 
   /* ── 고객 페이지 ── */
