@@ -28,7 +28,11 @@ import {
   CreateEstimateDto,
   EstimateLinkDto,
   EstimateStatusDto,
+  PriceItemDto,
   SaveEstimateDto,
+  TemplateDto,
+  TemplateFromEstimateDto,
+  UpdatePriceItemDto,
 } from './estimate.dto';
 import { EstimatesService } from './estimates.service';
 import { EstimateLinkService } from './estimate-link.service';
@@ -49,6 +53,7 @@ import {
 import { ExpensesService } from './expenses.service';
 import { PayablesService } from './payables.service';
 import { VatService } from './vat.service';
+import { PriceService } from './price.service';
 import { PurchaseEvidenceDto, SalesEvidenceDto } from './vat.dto';
 import {
   CreateFinishDto,
@@ -850,6 +855,87 @@ export class VendorsController {
     @Body() d: UpdateVendorDto,
   ) {
     return this.vendors.update(u, id, d);
+  }
+}
+
+/** 견적 단가표 · 표준 견적 템플릿 (메뉴 mat), 견적 편집에서 꺼내 쓰기 (studio) */
+@Controller('api/v1/price')
+export class PriceController {
+  constructor(private readonly price: PriceService) {}
+
+  @Get('catalog')
+  @Menu('studio', 'READ')
+  catalog(@CurrentUser() u: AuthUser) {
+    return this.price.catalog(u);
+  }
+
+  @Get('items')
+  @Menu('mat', 'READ')
+  items(@CurrentUser() u: AuthUser, @Query('all') all?: string) {
+    return this.price.items(u, all === '1');
+  }
+
+  @Post('items')
+  @Menu('mat', 'WRITE')
+  create(@CurrentUser() u: AuthUser, @Body() d: PriceItemDto) {
+    return this.price.create(u, d);
+  }
+
+  @Post('items/import')
+  @Menu('mat', 'WRITE')
+  @HttpCode(200)
+  importItems(@CurrentUser() u: AuthUser) {
+    return this.price.importFromEstimates(u);
+  }
+
+  @Patch('items/:id')
+  @Menu('mat', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: UpdatePriceItemDto,
+  ) {
+    return this.price.update(u, id, d);
+  }
+
+  @Delete('items/:id')
+  @Menu('mat', 'WRITE')
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.price.remove(u, id);
+  }
+
+  @Get('templates')
+  @Menu('mat', 'READ')
+  templates(@CurrentUser() u: AuthUser, @Query('all') all?: string) {
+    return this.price.templates(u, all === '1');
+  }
+
+  @Post('templates')
+  @Menu('mat', 'WRITE')
+  createTemplate(@CurrentUser() u: AuthUser, @Body() d: TemplateDto) {
+    return this.price.createTemplate(u, d);
+  }
+
+  @Post('templates/from-estimate')
+  @Menu('mat', 'WRITE')
+  fromEstimate(@CurrentUser() u: AuthUser, @Body() d: TemplateFromEstimateDto) {
+    return this.price.fromEstimate(u, d.estimateId, d.name ?? '');
+  }
+
+  @Put('templates/:id')
+  @Menu('mat', 'WRITE')
+  updateTemplate(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: TemplateDto,
+  ) {
+    return this.price.updateTemplate(u, id, d);
+  }
+
+  @Delete('templates/:id')
+  @Menu('mat', 'WRITE')
+  removeTemplate(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.price.removeTemplate(u, id);
   }
 }
 

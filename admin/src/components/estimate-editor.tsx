@@ -13,6 +13,7 @@ import {
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { MaterialPicker } from './material-picker';
+import { TemplatePicker, type PickedLine } from './template-picker';
 import { ESTIMATE_TONE, full, md, num, won, type Estimate, type EstimateItem, type EstimateSummary } from './interior';
 import { EstimateLinkButton } from './estimate-link';
 
@@ -144,6 +145,7 @@ export function EstimateEditor({
   const [dirty, setDirtyState] = useState(false);
   const [newSpace, setNewSpace] = useState('');
   const [picking, setPicking] = useState<string | null>(null);
+  const [tpl, setTpl] = useState(false);
 
   const setDirty = useCallback(
     (d: boolean) => {
@@ -212,6 +214,22 @@ export function EstimateEditor({
     setPicking(null);
     setDirty(true);
     toast(`${items.length}줄 넣었어요. 저장을 눌러 주세요.`);
+  };
+  /** 템플릿 · 단가표 줄: 공간마다 그 공간 끝에 넣는다 (replace 면 지금 줄을 모두 바꾼다) */
+  const applyLines = (lines: PickedLine[], replace: boolean) => {
+    setRows((rs) => {
+      let out = replace ? [] : rs.filter((r) => r.name.trim() || r.price > 0);
+      for (const l of lines) {
+        const row: Row = { ...l, _k: ++seq };
+        const at = out.map((r) => r.space).lastIndexOf(l.space);
+        out = at < 0 ? [...out, row] : [...out.slice(0, at + 1), row, ...out.slice(at + 1)];
+      }
+      return out;
+    });
+    if (replace) setExtraSpaces([]);
+    setTpl(false);
+    setDirty(true);
+    toast(`${lines.length}줄 넣었어요. 수량 · 단가를 확인하고 저장을 눌러 주세요.`);
   };
   const removeRow = (k: number) => {
     setRows((rs) => rs.filter((r) => r._k !== k));
@@ -354,6 +372,14 @@ export function EstimateEditor({
       </div>
 
       {/* 공간별 줄 */}
+      {!locked && (
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn sm" onClick={() => setTpl(true)}>
+            템플릿 · 단가표에서 넣기
+          </button>
+          <span className="xs mut">평형과 공사 범위(공종)만 고르면 표준 견적 줄이 채워져요.</span>
+        </div>
+      )}
       {spaces.length === 0 && <Empty>아래에서 공간을 추가하고 항목을 넣어 주세요.</Empty>}
       {spaces.map((space, si) => {
         const rs = rows.filter((r) => r.space === space);
@@ -464,6 +490,15 @@ export function EstimateEditor({
           </div>
         );
       })}
+      {tpl && (
+        <TemplatePicker
+          pyeong={est.lead.areaPyeong}
+          canSeeCost={canSeeCost}
+          hasRows={rows.some((r) => r.name.trim())}
+          onClose={() => setTpl(false)}
+          onApply={applyLines}
+        />
+      )}
       {picking && <MaterialPicker space={picking} canSeeCost={canSeeCost} onClose={() => setPicking(null)} onPick={(items) => addRows(picking, items)} />}
       <datalist id="est-units">
         {ESTIMATE_UNITS.map((u) => (

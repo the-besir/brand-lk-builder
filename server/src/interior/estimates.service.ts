@@ -237,8 +237,29 @@ export class EstimatesService {
         })
       : [];
     const matCost = new Map(mats.map((m) => [m.id, m.cost ?? 0]));
+    // 단가표 · 템플릿에서 넣은 새 줄도 원가를 단가표 원가로 채운다
+    const pids = [
+      ...new Set(
+        d.items
+          .filter((it) => !it.id && it.priceItemId)
+          .map((it) => it.priceItemId!),
+      ),
+    ];
+    const prices = pids.length
+      ? await this.prisma.priceItem.findMany({
+          where: { id: { in: pids } },
+          select: { id: true, cost: true },
+        })
+      : [];
+    const priceCost = new Map(prices.map((p) => [p.id, p.cost]));
     const libCost = (it: EstimateItemDto) =>
-      it.materialId && !it.id ? matCost.get(it.materialId) : undefined;
+      it.id
+        ? undefined
+        : it.materialId
+          ? matCost.get(it.materialId)
+          : it.priceItemId
+            ? priceCost.get(it.priceItemId)
+            : undefined;
     const rows = d.items.map((it: EstimateItemDto, i) => ({
       estimateId: id,
       sort: i,

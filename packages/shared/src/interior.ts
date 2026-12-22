@@ -412,6 +412,45 @@ export const SHARE_SECTION_LABEL = {
 } as const;
 export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];
 
+/* ── 견적 단가표 · 템플릿 ── */
+/** 단가표 수량 기준: 고정 수량 · 평형 비례 (평형 × 수량) */
+export const PRICE_BASIS = { EA: '고정 수량', PYEONG: '평형 × 수량' } as const;
+export type PriceBasis = keyof typeof PRICE_BASIS;
+export const PRICE_BASIS_KEYS = Object.keys(PRICE_BASIS) as PriceBasis[];
+export interface TemplateLine {
+  priceItemId: string;
+  space: string;
+  trade: string;
+  name: string;
+  spec: string | null;
+  unit: string;
+  basis: string;
+  qty: number;
+  price: number;
+  cost?: number;
+}
+/** 줄 수량: 평형 비례면 평형 × 수량 (소수 둘째 자리 반올림, 평형이 없으면 수량 그대로) */
+export function templateQty(basis: string, qty: number, pyeong: number | null | undefined) {
+  if (basis !== 'PYEONG' || !pyeong) return qty;
+  return Math.round(pyeong * qty * 100) / 100;
+}
+/** 템플릿 → 견적 줄. 뺀 공종(excluded)은 건너뛴다 */
+export function templateLines(lines: TemplateLine[], pyeong: number | null | undefined, excluded: string[] = []) {
+  return lines
+    .filter((l) => !excluded.includes(l.trade))
+    .map((l) => ({
+      space: l.space,
+      trade: l.trade,
+      name: l.name,
+      spec: l.spec,
+      unit: l.unit,
+      qty: templateQty(l.basis, l.qty, pyeong),
+      price: l.price,
+      cost: l.cost,
+      priceItemId: l.priceItemId,
+    }));
+}
+
 /* ── 부가세 · 증빙 ── */
 /** 매출 증빙 (입금마다). 없으면 '발행 필요' */
 export const SALES_EVIDENCE = {

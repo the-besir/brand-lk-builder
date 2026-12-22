@@ -159,6 +159,8 @@ export interface EstimateItem {
   cost?: number;
   /** 마감재 라이브러리에서 넣은 줄 */
   materialId?: string | null;
+  /** 견적 단가표 · 템플릿에서 넣은 새 줄 (저장 때 서버가 원가를 채운다) */
+  priceItemId?: string;
 }
 
 export interface Estimate extends Omit<EstimateSummary, 'itemCount' | 'lead'> {

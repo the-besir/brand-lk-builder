@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ESTIMATE_UNITS, MATERIAL_CATEGORIES } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { PricePanel, TemplatePanel } from '@/components/price-panel';
 import { full, num, uploadMaterialPhoto, useVendorOptions, type Material } from '@/components/interior';
 
 /**
@@ -12,6 +13,37 @@ import { full, num, uploadMaterialPhoto, useVendorOptions, type Material } from 
  * 원가는 원가 열람 권한이 있을 때만 보이고 고칠 수 있다. 지우지 않고 '사용 안 함'으로 숨긴다.
  */
 export default function MaterialsPage() {
+  const { me } = useMe();
+  const canWrite = me?.access.mat === 'WRITE';
+  const canSeeCost = me?.user.canSeeCost ?? false;
+  const [tab, setTab] = useState<'mat' | 'price' | 'tpl'>('mat');
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t === 'price' || t === 'tpl') setTab(t);
+  }, []);
+  const go = (t: 'mat' | 'price' | 'tpl') => {
+    setTab(t);
+    window.history.replaceState(null, '', t === 'mat' ? window.location.pathname : `?tab=${t}`);
+  };
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <div className="tabs">
+        <button className={`tab ${tab === 'mat' ? 'on' : ''}`} onClick={() => go('mat')}>
+          마감재
+        </button>
+        <button className={`tab ${tab === 'price' ? 'on' : ''}`} onClick={() => go('price')}>
+          견적 단가표
+        </button>
+        <button className={`tab ${tab === 'tpl' ? 'on' : ''}`} onClick={() => go('tpl')}>
+          견적 템플릿
+        </button>
+      </div>
+      {tab === 'mat' ? <MaterialsLibrary /> : tab === 'price' ? <PricePanel canWrite={canWrite} canSeeCost={canSeeCost} /> : <TemplatePanel canWrite={canWrite} canSeeCost={canSeeCost} />}
+    </div>
+  );
+}
+
+function MaterialsLibrary() {
   const { me } = useMe();
   const canWrite = me?.access.mat === 'WRITE';
   const canSeeCost = me?.user.canSeeCost ?? false;

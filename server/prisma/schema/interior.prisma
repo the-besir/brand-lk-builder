@@ -784,3 +784,49 @@ model ProjectDoc {
 
   @@index([projectId, createdAt])
 }
+
+/// 견적 단가표 (메뉴 mat). 판매 단가 · 원가는 공급가(VAT 별도). basis PYEONG 이면 견적 수량 = 평형 × qty
+model PriceItem {
+  id        String                 @id @default(uuid(7))
+  trade     String // TRADES
+  space     String                 @default("공통")
+  name      String
+  spec      String?
+  unit      String                 @default("식")
+  price     Int                    @default(0)
+  cost      Int                    @default(0) // 원가 열람 권한만
+  basis     String                 @default("EA") // PRICE_BASIS
+  qty       Float                  @default(1)
+  memo      String?
+  active    Boolean                @default(true)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+  templates EstimateTemplateItem[]
+
+  @@index([trade, active])
+}
+
+/// 표준 견적 템플릿: 단가표 항목 묶음. 넣을 때 단가는 지금 단가표 값을 쓴다
+model EstimateTemplate {
+  id        String                 @id @default(uuid(7))
+  name      String
+  desc      String?
+  active    Boolean                @default(true)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+  items     EstimateTemplateItem[]
+}
+
+model EstimateTemplateItem {
+  id          String           @id @default(uuid(7))
+  templateId  String
+  sort        Int
+  priceItemId String
+  space       String           @default("공통")
+  basis       String           @default("EA")
+  qty         Float            @default(1)
+  template    EstimateTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  priceItem   PriceItem        @relation(fields: [priceItemId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, sort])
+}

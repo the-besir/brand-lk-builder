@@ -17,6 +17,8 @@ import {
 } from 'class-validator';
 import {
   ESTIMATE_STATUS_KEYS,
+  PRICE_BASIS_KEYS,
+  TRADES,
   type EstimateStatusKey,
 } from '@the-besir/shared';
 
@@ -48,6 +50,8 @@ export class EstimateItemDto {
   @ValidateIf((_, v) => v !== null)
   @IsString()
   materialId?: string | null;
+  /** 견적 단가표 · 템플릿에서 넣은 새 줄 (저장할 때 원가를 단가표 원가로 채운다, 저장하지는 않는다) */
+  @IsOptional() @IsString() priceItemId?: string;
 }
 
 /** 견적 저장: 머리 정보와 줄 전체를 한 번에 바꾼다 */
@@ -75,4 +79,92 @@ export class EstimateStatusDto {
 export class EstimateLinkDto {
   @IsOptional() @IsBoolean() on?: boolean;
   @IsOptional() @IsBoolean() regenerate?: boolean;
+}
+
+/* ── 견적 단가표 · 템플릿 ── */
+
+export class PriceItemDto {
+  @IsIn(TRADES, { message: '공종을 골라 주세요.' })
+  trade!: string;
+  @IsOptional() @IsString() @Length(1, 30) space?: string;
+  @IsString()
+  @Length(1, 100, { message: '품명을 1~100자로 적어 주세요.' })
+  name!: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Length(0, 100)
+  spec?: string | null;
+  @IsString() @Length(1, 10) unit!: string;
+  @IsInt() @Min(0) @Max(2_000_000_000) price!: number;
+  @IsOptional() @IsInt() @Min(0) @Max(2_000_000_000) cost?: number;
+  @IsOptional() @IsIn(PRICE_BASIS_KEYS) basis?: string;
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(100_000)
+  qty?: number;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Length(0, 200)
+  memo?: string | null;
+  @IsOptional() @IsBoolean() active?: boolean;
+}
+
+export class UpdatePriceItemDto {
+  @IsOptional()
+  @IsIn(TRADES, { message: '공종을 골라 주세요.' })
+  trade?: string;
+  @IsOptional() @IsString() @Length(1, 30) space?: string;
+  @IsOptional() @IsString() @Length(1, 100) name?: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Length(0, 100)
+  spec?: string | null;
+  @IsOptional() @IsString() @Length(1, 10) unit?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(2_000_000_000) price?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(2_000_000_000) cost?: number;
+  @IsOptional() @IsIn(PRICE_BASIS_KEYS) basis?: string;
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(100_000)
+  qty?: number;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Length(0, 200)
+  memo?: string | null;
+  @IsOptional() @IsBoolean() active?: boolean;
+}
+
+export class TemplateItemDto {
+  @IsString() priceItemId!: string;
+  @IsString() @Length(1, 30) space!: string;
+  @IsIn(PRICE_BASIS_KEYS) basis!: string;
+  @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(100_000) qty!: number;
+}
+
+export class TemplateDto {
+  @IsString()
+  @Length(1, 60, { message: '템플릿 이름을 1~60자로 적어 주세요.' })
+  name!: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Length(0, 300)
+  desc?: string | null;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsArray()
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => TemplateItemDto)
+  items!: TemplateItemDto[];
+}
+
+export class TemplateFromEstimateDto {
+  @IsString() estimateId!: string;
+  @IsOptional() @IsString() @Length(0, 60) name?: string;
 }
