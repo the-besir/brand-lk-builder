@@ -50,6 +50,8 @@ import {
   UpdateVendorDto,
   PayExpensesDto,
   CreateOrdersDto,
+  ReceiveDto,
+  ResolveReceiptDto,
 } from './expense.dto';
 import { ExpensesService } from './expenses.service';
 import { PayablesService } from './payables.service';
@@ -82,6 +84,7 @@ import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
 import { OrderService } from './order.service';
+import { ReceiptService } from './receipt.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
@@ -1004,7 +1007,34 @@ export class ExpensesController {
   constructor(
     private readonly expenses: ExpensesService,
     private readonly orders: OrderService,
+    private readonly receipts: ReceiptService,
   ) {}
+
+  @Get('issues')
+  @Menu('exp', 'READ')
+  issues() {
+    return this.receipts.issues();
+  }
+
+  @Post(':id/receive')
+  @Menu('exp', 'WRITE')
+  receive(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: ReceiveDto,
+  ) {
+    return this.receipts.receive(u, id, d);
+  }
+
+  @Post(':id/receive/resolve')
+  @Menu('exp', 'WRITE')
+  resolveReceipt(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: ResolveReceiptDto,
+  ) {
+    return this.receipts.resolve(u, id, d);
+  }
 
   @Get()
   @Menu('exp', 'READ')

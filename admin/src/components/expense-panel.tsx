@@ -26,6 +26,7 @@ import {
   type Project,
 } from './interior';
 import { OrderPlan } from './order-plan';
+import { ReceiveDialog, ResolveDialog, receiptSummary } from './receipt-dialogs';
 
 const NEXT: Partial<Record<ExpenseStatusKey, ExpenseStatusKey>> = {
   REQUESTED: 'ORDERED',
@@ -50,6 +51,10 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [paying, setPaying] = useState<Expense | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [receiving, setReceiving] = useState<Expense | null>(null);
+  const [resolving, setResolving] = useState<Expense | null>(null);
+  /** 따로 보기: 입고 기다림(발주 완료) · 입고 문제 */
+  const [special, setSpecial] = useState<'' | 'wait' | 'issue'>('');
   const [projects, setProjects] = useState<Project[]>([]);
 
   const reload = useCallback(() => {
@@ -70,9 +75,11 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
     return (rows ?? []).filter(
       (r) =>
         (!status || r.status === status) &&
+        (special !== 'wait' || r.status === 'ORDERED') &&
+        (special !== 'issue' || r.receiptIssue) &&
         (!s || [r.item, r.trade, r.vendor?.name ?? '', r.project.name, r.memo ?? ''].some((x) => x.includes(s))),
     );
-  }, [rows, status, q]);
+  }, [rows, status, q, special]);
 
   const patch = async (id: string, body: Record<string, unknown>, msg: string) => {
     try {
@@ -88,6 +95,7 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
   const advance = (e: Expense) => {
     const n = NEXT[e.status];
     if (!n) return;
+    if (n === 'RECEIVED') return setReceiving(e);
     if (n === 'PAID') return setPaying(e);
     patch(e.id, { status: n }, `${EXPENSE_STATUS[n]}(으)로 바꿨어요.`);
   };
@@ -111,6 +119,10 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
     ? TRADES.map((t) => ({ t, v: sum(rows.filter((r) => r.trade === t && r.status !== 'REQUESTED')) })).filter((x) => x.v > 0)
     : [];
   const maxTrade = Math.max(1, ...byTrade.map((x) => x.v));
+  const waiting = rows.filter((r) => r.status === 'ORDERED');
+  const soonDay = new Date(Date.now() + 2 * 86_400_000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const soon = waiting.filter((r) => r.needBy && r.needBy.slice(0, 10) <= soonDay).length;
+  const issueCount = rows.filter((r) => r.receiptIssue).length;
 
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -144,6 +156,22 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
               <span style={{ width: 70, textAlign: 'right' }}>{won(x.v)}</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {(waiting.length > 0 || issueCount > 0) && (
+        <div className="row wrap" style={{ gap: 8 }}>
+          {issueCount > 0 && (
+            <button className={`btn sm ${special === 'issue' ? 'acc' : ''}`} onClick={() => setSpecial((x) => (x === 'issue' ? '' : 'issue'))}>
+              <span className={special === 'issue' ? 'b' : 'red b'}>입고 문제 {issueCount}</span>&nbsp;처리 기다림
+            </button>
+          )}
+          {waiting.length > 0 && (
+            <button className={`btn sm ${special === 'wait' ? 'acc' : ''}`} onClick={() => setSpecial((x) => (x === 'wait' ? '' : 'wait'))}>
+              입고 기다림 {waiting.length}
+              {soon > 0 && <span className={special === 'wait' ? '' : 'red'}>&nbsp;· 2일 안 {soon}</span>}
+            </button>
+          )}
         </div>
       )}
 
@@ -254,6 +282,16 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
                     </td>
                     <td>
                       <span className={`tag ${EXPENSE_TONE[e.status]}`}>{EXPENSE_STATUS[e.status]}</span>
+                      {e.receiptIssue ? (
+                        <div className="xs red" style={{ whiteSpace: 'normal', maxWidth: 220 }}>
+                          입고 문제 · {receiptSummary(e)}
+                        </div>
+                      ) : e.receipt ? (
+                        <div className="xs mut">
+                          입고 확인 {md(e.receipt.at)} {e.receipt.byName}
+                          {e.receipt.resolved ? ' · 문제 처리됨' : ''}
+                        </div>
+                      ) : null}
                       {e.paidAt && (
                         <div className="xs mut">
                           {md(e.paidAt)} {e.method ?? ''}
@@ -265,9 +303,26 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
                     </td>
                     {canWrite && (
                       <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                        {NEXT[e.status] && (NEXT[e.status] !== 'PAID' || canSeeCost) && (
-                          <button className="btn sm" onClick={() => advance(e)}>
-                            → {EXPENSE_STATUS[NEXT[e.status]!]}
+                        {e.receiptIssue && (
+                          <button className="btn sm acc" onClick={() => setResolving(e)}>
+                            문제 처리
+                          </button>
+                        )}
+                        {e.status === 'ORDERED' ? (
+                          <button className="btn sm" onClick={() => setReceiving(e)}>
+                            입고 확인
+                          </button>
+                        ) : (
+                          NEXT[e.status] &&
+                          (NEXT[e.status] !== 'PAID' || canSeeCost) && (
+                            <button className="btn sm" onClick={() => advance(e)}>
+                              → {EXPENSE_STATUS[NEXT[e.status]!]}
+                            </button>
+                          )
+                        )}
+                        {e.status === 'RECEIVED' && !e.receiptIssue && (
+                          <button className="btn sm ghost" onClick={() => setReceiving(e)}>
+                            {e.receipt ? '입고 다시' : '입고 기록'}
                           </button>
                         )}
                         {(e.status !== 'PAID' || canSeeCost) && (
@@ -297,6 +352,27 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
           onClose={() => setPlanning(false)}
           onMade={() => {
             setPlanning(false);
+            reload();
+          }}
+        />
+      )}
+
+      {receiving && (
+        <ReceiveDialog
+          e={receiving}
+          onClose={() => setReceiving(null)}
+          onDone={() => {
+            setReceiving(null);
+            reload();
+          }}
+        />
+      )}
+      {resolving && (
+        <ResolveDialog
+          e={resolving}
+          onClose={() => setResolving(null)}
+          onDone={() => {
+            setResolving(null);
             reload();
           }}
         />

@@ -274,7 +274,7 @@ export class ExpensesService {
   }
 
   /** 붙일 파일이 이 사람이 올린 것이고 아직 아무 데도 안 붙었는지 */
-  private async checkFiles(u: AuthUser, files: ExpenseFileInputDto[]) {
+  async checkFiles(u: AuthUser, files: ExpenseFileInputDto[]) {
     if (!files.length) return;
     const ids = files.map((f) => f.fileId);
     if (new Set(ids).size !== ids.length)

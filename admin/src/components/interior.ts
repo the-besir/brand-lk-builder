@@ -12,6 +12,7 @@ import type {
   LeadStatusKey,
   MilestoneStateKey,
   ProjectStatusKey,
+  ReceiptStateKey,
 } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
 
@@ -424,6 +425,16 @@ export interface Expense {
   requestedByName: string | null;
   /** 견적으로 만든 발주 줄 (cost 는 금액을 못 보면 null) */
   lines: { ref: string; name: string; spec: string | null; unit: string; qty: number; cost: number | null }[] | null;
+  /** 입고 확인 (줄마다 정상으로 받은 수량 · 문제) */
+  receipt: {
+    at: string;
+    byName: string;
+    note: string | null;
+    lines: { ref: string; name: string; spec: string | null; unit: string; ordered: number; qty: number; state: ReceiptStateKey; note: string | null }[];
+    resolved?: { at: string; byName: string; note: string | null; reorderId: string | null };
+  } | null;
+  /** 처리 안 한 입고 문제 */
+  receiptIssue: boolean;
   files: ExpenseFile[];
 }
 

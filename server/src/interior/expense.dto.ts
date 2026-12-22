@@ -6,6 +6,7 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Length,
@@ -18,6 +19,8 @@ import {
   EXPENSE_FILE_KINDS,
   EXPENSE_STATUS_KEYS,
   PAYMENT_METHODS,
+  RECEIPT_STATE_KEYS,
+  type ReceiptStateKey,
   VENDOR_PAY_TERM_KEYS,
   type ExpenseStatusKey,
 } from '@the-besir/shared';
@@ -135,4 +138,35 @@ export class CreateOrdersDto {
   @ValidateNested({ each: true })
   @Type(() => OrderGroupDto)
   groups!: OrderGroupDto[];
+}
+
+/** 입고 확인 한 줄: 정상으로 받은 수량과 문제 */
+export class ReceiveLineDto {
+  @IsString() @Length(1, 80) ref!: string;
+  @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(1_000_000) qty!: number;
+  @IsIn(RECEIPT_STATE_KEYS, { message: '입고 상태가 맞지 않아요.' })
+  state!: ReceiptStateKey;
+  @IsOptional() @IsString() @Length(0, 200) note?: string;
+}
+
+export class ReceiveDto {
+  @IsArray()
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiveLineDto)
+  lines!: ReceiveLineDto[];
+  @IsOptional() @IsString() @Length(0, 1000) note?: string;
+  /** 입고 사진 · 거래명세서 */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ExpenseFileInputDto)
+  files?: ExpenseFileInputDto[];
+}
+
+export class ResolveReceiptDto {
+  /** 모자란 수량으로 재요청 만들기 (금액 0원) */
+  @IsBoolean() reorder!: boolean;
+  @IsOptional() @IsString() @Length(0, 500) note?: string;
 }

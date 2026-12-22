@@ -375,7 +375,12 @@ export type ExpenseStatusKey = keyof typeof EXPENSE_STATUS;
 export const EXPENSE_STATUS_KEYS = Object.keys(EXPENSE_STATUS) as ExpenseStatusKey[];
 
 /** 지출 첨부 종류 */
-export const EXPENSE_FILE_KINDS = ['영수증', '세금계산서', '거래명세서', '견적서', '기타'] as const;
+export const EXPENSE_FILE_KINDS = ['영수증', '세금계산서', '거래명세서', '견적서', '입고 사진', '기타'] as const;
+
+/** 입고 확인 줄 상태. 수량은 '정상으로 받은 수량', 모자란 만큼이 문제 */
+export const RECEIPT_STATES = { OK: '정상', SHORT: '부족', DAMAGED: '파손', WRONG: '다른 물건' } as const;
+export type ReceiptStateKey = keyof typeof RECEIPT_STATES;
+export const RECEIPT_STATE_KEYS = Object.keys(RECEIPT_STATES) as ReceiptStateKey[];
 
 /** 마감재 분류 (명세: 바닥 · 벽 · 주방 · 욕실 · 조명 · 도어) */
 export const MATERIAL_CATEGORIES = ['바닥', '벽 · 도배', '타일', '주방', '욕실', '조명', '도어 · 창호', '가구', '기타'] as const;
