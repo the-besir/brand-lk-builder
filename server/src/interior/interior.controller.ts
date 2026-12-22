@@ -86,6 +86,12 @@ import { CompanyService } from './company.service';
 import { OrderService } from './order.service';
 import { ReceiptService } from './receipt.service';
 import { BudgetService } from './budget.service';
+import { WeekReportService } from './week-report.service';
+import {
+  CreateWeekReportDto,
+  PublishWeekReportDto,
+  UpdateWeekReportDto,
+} from './week-report.dto';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
@@ -1729,5 +1735,70 @@ export class BudgetController {
   @Menu('exp', 'READ')
   get(@CurrentUser() u: AuthUser, @Param('projectId') projectId: string) {
     return this.budget.get(u, projectId);
+  }
+}
+
+/** 주간 공사 보고 (메뉴 proj) */
+@Controller('api/v1/projects/:pid/weeks')
+export class WeekReportController {
+  constructor(private readonly weeks: WeekReportService) {}
+
+  @Get()
+  @Menu('proj', 'READ')
+  list(@Param('pid') pid: string) {
+    return this.weeks.list(pid);
+  }
+
+  @Post()
+  @Menu('proj', 'WRITE')
+  create(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Body() d: CreateWeekReportDto,
+  ) {
+    return this.weeks.create(u, pid, d.week);
+  }
+
+  @Patch(':id')
+  @Menu('proj', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+    @Body() d: UpdateWeekReportDto,
+  ) {
+    return this.weeks.update(u, pid, id, d);
+  }
+
+  @Post(':id/rebuild')
+  @Menu('proj', 'WRITE')
+  rebuild(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+  ) {
+    return this.weeks.rebuild(u, pid, id);
+  }
+
+  @Post(':id/publish')
+  @Menu('proj', 'WRITE')
+  publish(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+    @Body() d: PublishWeekReportDto,
+  ) {
+    return this.weeks.publish(u, pid, id, d.on);
+  }
+
+  @Delete(':id')
+  @Menu('proj', 'WRITE')
+  @HttpCode(204)
+  remove(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+  ) {
+    return this.weeks.remove(u, pid, id);
   }
 }

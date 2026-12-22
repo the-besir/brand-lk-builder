@@ -4,7 +4,7 @@ import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
-import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareTask } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareTask, type ShareWeek } from './data';
 
 /**
  * 고객 페이지 (손님용, 로그인 없음). 담당자가 콘솔 현장 상세 '고객 페이지' 탭에서 링크를 켜서 보낸다.
@@ -44,6 +44,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
     d.completion && ['completion', d.completion.status === 'REQUESTED' ? '준공 확인 · 확인 필요' : '준공 · 하자 보증'],
     d.contract && ['contract', '계약서'],
     d.changes && ['changes', d.changes.orders.some((o) => o.status === 'REQUESTED') ? '변경 공사 · 동의 필요' : '변경 공사'],
+    !!d.weeks?.length && ['weeks', '주간 보고'],
     d.tasks && ['sched', '공정'],
     d.photos && ['photos', '현장 사진'],
     d.finishes && ['finish', '마감재'],
@@ -67,6 +68,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
       {d.completion && <CompletionSection token={token} c={d.completion} customerName={d.project.customerName} />}
       {d.contract && <ContractSection token={token} c={d.contract} customerName={d.project.customerName} />}
       {d.changes && <ChangesSection token={token} c={d.changes} customerName={d.project.customerName} />}
+      {!!d.weeks?.length && <Weeks weeks={d.weeks} />}
       {d.tasks && <Schedule tasks={d.tasks} today={today} />}
       {d.photos && <Photos photos={d.photos} />}
       {d.finishes && <Finishes token={token} list={d.finishes} />}
@@ -78,6 +80,56 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         {d.project.managerName && <div>담당 {d.project.managerName}</div>}
       </footer>
     </Shell>
+  );
+}
+
+/** 주간 공사 보고: 최신 것은 펼치고, 지난 것은 접어 둔다 */
+function Weeks({ weeks }: { weeks: ShareWeek[] }) {
+  const md = (v: string) => `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}`;
+  /** 인사 · 끝인사 줄은 페이지에서 빼고 본문만 */
+  const body = (t: string) =>
+    t
+      .split('\n')
+      .filter((l, i, a) => !(i === 0 && l.includes('안녕하세요')) && !(i === a.length - 1 && l.includes('연락 주세요')))
+      .join('\n')
+      .trim();
+  return (
+    <Section id="weeks" title="주간 보고" sub={`${weeks.length}주`}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {weeks.map((w, i) => (
+          <details key={w.id} open={i === 0} style={{ border: '1px solid var(--line)', borderRadius: 10, padding: '10px 12px' }}>
+            <summary style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15 }}>
+              <span style={{ flex: 1 }}>
+                {md(w.from)} ~ {md(w.to)}
+              </span>
+              {w.progress != null && (
+                <span className="mut" style={{ fontWeight: 400, fontSize: 13 }}>
+                  공정률 {w.progress}%
+                </span>
+              )}
+            </summary>
+            {w.progress != null && (
+              <div style={{ height: 6, borderRadius: 3, background: 'var(--line)', margin: '10px 0 4px' }}>
+                <div style={{ width: `${w.progress}%`, height: 6, borderRadius: 3, background: 'var(--acc, #2f5d2a)' }} />
+              </div>
+            )}
+            <p style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', fontSize: 14, lineHeight: 1.65 }}>{body(w.text)}</p>
+            {w.photos.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, marginTop: 10 }}>
+                {w.photos.map((p) =>
+                  p.url ? (
+                    <a key={p.id} href={p.url} target="_blank" rel="noreferrer noopener" style={{ aspectRatio: '1', borderRadius: 6, overflow: 'hidden', background: 'var(--line)' }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.url} alt={p.caption ?? p.trade ?? '현장 사진'} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    </a>
+                  ) : null,
+                )}
+              </div>
+            )}
+          </details>
+        ))}
+      </div>
+    </Section>
   );
 }
 

@@ -644,6 +644,7 @@ export const ROUTINES = [
   { key: 'vendor.pay', label: '협력업체 지급 알림', desc: '오늘 지급할 협력업체 대금과 밀린 지급을 원가 권한이 있는 지출 담당에게', at: 'server', time: '09:10' },
   { key: 'vat.check', label: '부가세 증빙 점검', desc: '신고 달(1 · 4 · 7 · 10월) 10일 · 20일에 지난 분기 매출 증빙 빠짐 · 매입 확인 필요 건수를 수금 · 손익 담당에게', at: 'server', time: '09:20' },
   { key: 'care.due', label: '사후 관리 연락 알림', desc: '준공 한 달 안부 · 1년 점검 제안 · 2년 보증 만료 안내 때가 된 현장을 현장 담당 · A/S 담당에게', at: 'server', time: '09:30' },
+  { key: 'week.report', label: '주간 공사 보고 초안', desc: '월요일 아침, 공사 중인 현장마다 지난주 공정률 · 마친 공정 · 이번 주 일정 · 사진 보고 초안을 만들어 현장 담당에게 (확인하고 고객 페이지에 올린 뒤 문자)', at: 'server', time: '08:30' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },
   { key: 'place.stats', label: '플레이스 리뷰 수 · 별점 모으기', desc: '맥미니 수집기에 맡겨 네이버 플레이스 방문자 · 블로그 리뷰 수와 별점을 하루 한 번 쌓는다', at: 'server', time: '08:00' },
@@ -711,6 +712,7 @@ export const MSG_KINDS = {
   'vendor.schedule': { label: '2주 공정 안내', menu: 'sched' },
   'as.visit': { label: 'A/S 방문 안내', menu: 'as' },
   'care.notice': { label: '사후 관리 안내', menu: 'as' },
+  'week.report': { label: '주간 공사 보고', menu: 'proj' },
 } as const;
 export type MsgKind = keyof typeof MSG_KINDS;
 export const MSG_KIND_KEYS = Object.keys(MSG_KINDS) as MsgKind[];
@@ -777,4 +779,72 @@ export function careDues(completedOn: string, warranty: { years: number; until: 
   if (y1) out.push({ kind: 'visit.1y', dueOn: addDaysIso(y1.until, -30), until: y1.until });
   if (y2) out.push({ kind: 'end.2y', dueOn: addDaysIso(y2.until, -30), until: y2.until });
   return out;
+}
+
+/* ── 주간 공사 보고 ── */
+export const WEEK_REPORT_STATUS = { DRAFT: '초안', PUBLISHED: '고객 페이지에 올림' } as const;
+export type WeekReportStatusKey = keyof typeof WEEK_REPORT_STATUS;
+
+export interface WeekReportData {
+  /** 보고 주 (월요일 · 일요일, YYYY-MM-DD) */
+  from: string;
+  to: string;
+  /** 주말 기준 공정률 · 지난주 말 공정률 (공정 기간 가중, 0~100) */
+  progress: number | null;
+  prevProgress: number | null;
+  done: { trade: string; name: string }[];
+  doing: { trade: string; name: string }[];
+  next: { trade: string; name: string; start: string; end: string }[];
+  /** 다음 주에 공정이 없을 때 그 뒤 첫 공정 */
+  later?: { trade: string; name: string; start: string } | null;
+  logs: number;
+  photos: number;
+}
+
+/**
+ * 공정률: 공정마다 기간(일)을 무게로, 끝난 공정은 1, 아닌 공정은 그날까지 지난 비율(최대 0.95).
+ * 공정이 없으면 null
+ */
+export function scheduleProgress(tasks: { startDate: string; endDate: string; done: boolean }[], at: string) {
+  const d = (v: string) => Date.parse(`${v.slice(0, 10)}T00:00:00Z`) / 86_400_000;
+  let w = 0;
+  let got = 0;
+  const now = d(at);
+  for (const t of tasks) {
+    const s = d(t.startDate);
+    const e = d(t.endDate);
+    const len = Math.max(1, e - s + 1);
+    w += len;
+    got += t.done ? len : Math.min(0.95, Math.max(0, (now - s + 1) / len)) * len;
+  }
+  return w ? Math.round((got / w) * 100) : null;
+}
+
+const mdOf = (v: string) => `${Number(v.slice(5, 7))}/${Number(v.slice(8, 10))}`;
+
+/** 주간 보고 문자 초안 (링크는 보낼 때 붙인다) */
+export function weekReportText(d: WeekReportData, x: { company: string; customer: string | null; project: string }) {
+  const names = (l: { trade: string; name: string }[]) =>
+    [...new Set(l.map((t) => (t.name.includes(t.trade) || !t.trade ? t.name : `${t.trade} ${t.name}`)))].slice(0, 5).join(' · ');
+  const diff = d.progress != null && d.prevProgress != null ? d.progress - d.prevProgress : null;
+  const lines = [
+    `[${x.company}] ${x.customer ?? '고객'}님, 안녕하세요.`,
+    `${x.project} ${mdOf(d.from)}~${mdOf(d.to)} 공사 소식 전해 드려요.`,
+    '',
+    d.progress != null ? `공정률 ${d.progress}%${diff && diff > 0 ? ` (지난주보다 +${diff}%)` : ''}` : null,
+    d.done.length ? `마친 공정: ${names(d.done)}` : null,
+    d.doing.length ? `진행 중: ${names(d.doing)}` : null,
+    d.next.length
+      ? `이번 주 예정: ${d.next
+          .slice(0, 5)
+          .map((t) => `${t.trade === t.name ? t.name : `${t.trade} ${t.name}`}(${mdOf(t.start)}~)`)
+          .join(' · ')}`
+      : d.later
+        ? `다음 공정: ${d.later.trade === d.later.name ? d.later.name : `${d.later.trade} ${d.later.name}`} ${mdOf(d.later.start)}부터 시작해요.`
+        : '남은 공정 없이 마무리 점검만 남았어요.',
+    d.photos ? `현장 사진 ${d.photos}장을 고객 페이지에 올려 두었어요.` : null,
+    '',
+    '궁금한 점은 이 번호로 편하게 연락 주세요.',
+  ];
+  return lines.filter((l) => l !== null).join('\n');
 }

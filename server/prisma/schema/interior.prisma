@@ -150,6 +150,7 @@ model Project {
   contractSigns ContractSign[]
   changeOrders  ChangeOrder[]
   budgetAlerts  BudgetAlert[]
+  weekReports   WeekReport[]
   completions   Completion[]
   careTasks     CareTask[]
   closes        ProjectClose[]
@@ -855,4 +856,28 @@ model BudgetAlert {
 
   @@unique([projectId, key, level])
   @@index([at])
+}
+
+/// 주간 공사 보고 (손님용). 월요일 루틴이 지난주 초안을 만들고, 담당이 문구 · 사진을 고쳐 고객 페이지에 올린 뒤 문자로 알린다
+model WeekReport {
+  id          String    @id @default(uuid(7))
+  projectId   String
+  /// 보고 주의 월요일
+  weekStart   DateTime  @db.Date
+  /// DRAFT · PUBLISHED
+  status      String    @default("DRAFT")
+  /// WeekReportData (공정률 · 마친 · 진행 · 이번 주 공정 · 일지 · 사진 수)
+  data        Json
+  text        String
+  /// 고객 페이지에 같이 보일 현장 사진 (SitePhoto id)
+  photoIds    String[]  @default([])
+  publishedAt DateTime?
+  publishedBy String?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, weekStart])
+  @@index([status])
 }

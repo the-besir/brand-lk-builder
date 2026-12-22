@@ -22,6 +22,7 @@ import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
 import { DocsService } from './docs.service';
+import { WeekReportService } from './week-report.service';
 import type { ChangeSignDto } from './change.dto';
 import type { UploadDto } from '../files/files.dto';
 import type { ContractSignDto, UpdateShareDto } from './share.dto';
@@ -48,6 +49,7 @@ export class ShareService {
     private readonly completions: CompletionService,
     private readonly as: AsService,
     private readonly docs: DocsService,
+    private readonly weeks: WeekReportService,
   ) {}
 
   /* ── 콘솔 ── */
@@ -254,10 +256,14 @@ export class ShareService {
     const completion = await this.completions.forShare(p.id);
     // 문서: 담당자가 '고객 페이지에 보이기'로 둔 것만 (도면 · 허가 등)
     const docs = await this.docs.forShare(p.id);
+    // 주간 보고: 담당이 올린 것만, 사진 묶음을 쓸 때만
+    const weeks =
+      has('photos') || has('sched') ? await this.weeks.forShare(p.id) : [];
 
     return {
       as,
       docs,
+      weeks,
       contract,
       changes,
       completion,

@@ -216,6 +216,37 @@ export class MessagesService implements OnModuleInit {
         ].join('\n'),
       };
     }
+    if (kind === 'week.report') {
+      const r = await this.prisma.weekReport.findUnique({
+        where: { id: ref },
+        select: {
+          status: true,
+          text: true,
+          projectId: true,
+          project: {
+            select: { lead: { select: { name: true, phoneEnc: true } } },
+          },
+        },
+      });
+      if (!r) throw new NotFoundException('주간 보고를 찾지 못했어요.');
+      if (r.status !== 'PUBLISHED')
+        throw new BadRequestException(
+          '주간 보고를 먼저 고객 페이지에 올려 주세요.',
+        );
+      const url = await this.shareUrl(r.projectId);
+      if (!url)
+        throw new BadRequestException(
+          process.env.PORTAL_URL
+            ? '고객 페이지 링크가 꺼져 있어요. 먼저 켜 주세요.'
+            : '서버에 PORTAL_URL 이 없어 링크를 만들 수 없어요.',
+        );
+      return {
+        projectId: r.projectId,
+        toName: r.project.lead?.name ?? '고객',
+        phone: decryptField(r.project.lead?.phoneEnc),
+        text: `${r.text}\n\n주간 보고 · 사진 보기\n${url}`,
+      };
+    }
     if (kind === 'vendor.schedule') {
       const v = await this.prisma.vendor.findUnique({
         where: { id: ref },

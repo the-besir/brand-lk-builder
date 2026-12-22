@@ -132,8 +132,19 @@ export interface ShareDoc {
   url: string | null;
 }
 
+/** 담당자가 올린 주간 공사 보고 */
+export interface ShareWeek {
+  id: string;
+  from: string;
+  to: string;
+  progress: number | null;
+  text: string;
+  photos: { id: string; caption: string | null; trade: string | null; url: string | null }[];
+}
+
 export interface ShareData {
   docs?: ShareDoc[];
+  weeks?: ShareWeek[];
   completion: ShareCompletion | null;
   contract: ShareContract | null;
   changes: { needsPhone: boolean; orders: ShareChange[] } | null;

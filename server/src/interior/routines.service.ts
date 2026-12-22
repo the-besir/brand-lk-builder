@@ -22,6 +22,7 @@ import { CollectorService } from './collector.service';
 import { CareService } from './care.service';
 import { PayablesService } from './payables.service';
 import { VatService } from './vat.service';
+import { WeekReportService } from './week-report.service';
 
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
@@ -80,6 +81,7 @@ export class RoutinesService
     private readonly care: CareService,
     private readonly payables: PayablesService,
     private readonly vat: VatService,
+    private readonly weeks: WeekReportService,
   ) {}
 
   onApplicationBootstrap() {
@@ -292,6 +294,8 @@ export class RoutinesService
         return this.vendorPay(today);
       case 'vat.check':
         return this.vatCheck(today, trigger === 'manual');
+      case 'week.report':
+        return this.weekReport(today, trigger === 'manual');
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -665,6 +669,30 @@ export class RoutinesService
       items,
       sent,
       text: `${v.label} 매출 ${t.salesMissing} · 매입 ${t.purchaseMissing}`,
+    };
+  }
+
+  /** 월요일(손으로 돌리면 아무 날): 공사 중 현장 지난주 보고 초안 → 현장 담당(없으면 현장 메뉴 쓰는 사람) */
+  private async weekReport(today: string, force: boolean): Promise<Outcome> {
+    const dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+    if (!force && dow !== 1) return { items: 0, sent: 0, text: '월요일 아님' };
+    const r = await this.weeks.weeklyDrafts(today);
+    if (!r.made.length)
+      return { items: 0, sent: 0, text: `${r.week} 주 새 초안 없음` };
+    const proj = await this.usersFor('proj');
+    const to: Send = new Map();
+    for (const p of r.made)
+      this.add(to, p.managerId ? [p.managerId] : proj, p.name);
+    const sent = await this.deliver(
+      to,
+      'week.report',
+      (n) => `주간 공사 보고 초안 ${n}건 · 확인하고 손님께 보내 주세요`,
+      r.made.length === 1 ? `/proj/${r.made[0].id}?tab=week` : '/proj',
+    );
+    return {
+      items: r.made.length,
+      sent,
+      text: `${r.week} 주 초안 ${r.made.length}건`,
     };
   }
 }
