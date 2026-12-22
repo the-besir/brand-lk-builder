@@ -7,6 +7,7 @@ import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { md, mdt, num, tel, today, useManagers, won, type Lead } from '@/components/interior';
 import { LeadWindow } from '@/components/lead-window';
+import { SalesPanel } from '@/components/sales-panel';
 
 const STATUS_TONE: Record<LeadStatusKey, string> = {
   NEW: 'blu',
@@ -32,10 +33,11 @@ function Leads() {
   const router = useRouter();
   const params = useSearchParams();
   const openId = params.get('open');
-  const [view, setView] = useState<'board' | 'list'>('board');
+  const [view, setView] = useState<'board' | 'list' | 'sales'>(params.get('view') === 'sales' ? 'sales' : 'board');
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Lead[] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [ver, setVer] = useState(0);
 
   const reload = useCallback(() => {
     api<Lead[]>(`leads${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`)
@@ -82,13 +84,18 @@ function Leads() {
           <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
             전체 목록
           </button>
+          <button className={view === 'sales' ? 'on' : ''} onClick={() => setView('sales')}>
+            영업 현황
+          </button>
         </div>
+        {view !== 'sales' && (
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="이름 · 주소 · 단지 · 전화번호"
           style={{ maxWidth: 260 }}
         />
+        )}
         <span className="grow" />
         {canWrite && (
           <button className="btn acc" onClick={() => setAdding((v) => !v)}>
@@ -107,7 +114,9 @@ function Leads() {
         />
       )}
 
-      {!rows ? (
+      {view === 'sales' ? (
+        <SalesPanel ver={ver} onOpen={(id) => open(id)} />
+      ) : !rows ? (
         <Card>
           <Empty>불러오는 중…</Empty>
         </Card>
@@ -182,7 +191,19 @@ function Leads() {
         </Card>
       )}
 
-      {openId && <LeadWindow id={openId} onClose={close} onChanged={reload} />}
+      {openId && (
+        <LeadWindow
+          id={openId}
+          onClose={() => {
+            close();
+            setVer((v) => v + 1);
+          }}
+          onChanged={() => {
+            reload();
+            setVer((v) => v + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

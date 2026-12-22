@@ -22,6 +22,7 @@ import { SurveyService } from './survey.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
+import { SalesService } from './sales.service';
 import { Module } from '@nestjs/common';
 import { BillingService } from './billing.service';
 import {
@@ -29,6 +30,7 @@ import {
   BillingController,
   PayController,
   MarketingController,
+  SalesController,
   InquiryController,
   ConnController,
   CompanyController,
@@ -94,6 +96,7 @@ import { ProjectsService } from './projects.service';
     AsController,
     PayController,
     MarketingController,
+    SalesController,
     InquiryController,
     ConnController,
     CompanyController,
@@ -120,6 +123,7 @@ import { ProjectsService } from './projects.service';
     AsService,
     PayService,
     MarketingService,
+    SalesService,
     InquiryService,
     ConnService,
     CompanyService,

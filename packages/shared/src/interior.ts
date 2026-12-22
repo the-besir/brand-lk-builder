@@ -639,10 +639,20 @@ export type AccountStatusKey = keyof typeof ACCOUNT_STATUS;
  * 루틴 (메뉴 routines). at 'server' 는 서버가 매일 time(KST)에 돌리고, at 'macmini' 는 맥미니 수집기가 생기면(6단계) 돈다.
  * 알림은 앱 안 알림함으로 간다(알림톡 · 문자 발송은 승인함을 거치는 다음 단계).
  */
+/** 영업 현황: 이 날수만큼 아무 기록(상담 · 상태 · 견적)이 없으면 '연락 끊김' */
+export const SALES_STALE_DAYS = { NEW: 1, APPOINTMENT: 7, SURVEY: 7, QUOTED: 5 } as const;
+/** 영업 현황 평수대 */
+export const SALES_PYEONG_BANDS = [
+  { key: '~24', label: '24평 이하', max: 24 },
+  { key: '25-34', label: '25~34평', max: 34 },
+  { key: '35-44', label: '35~44평', max: 44 },
+  { key: '45~', label: '45평 이상', max: Infinity },
+] as const;
+
 export const ROUTINES = [
   { key: 'brief.morning', label: '아침 요약', desc: '오늘 공정 · 상담 일정 · 받을 돈 · 새 문의 · A/S 를 대표에게 한 번에', at: 'server', time: '07:30' },
   { key: 'payment.due', label: '결제 예정 · 연체 알림', desc: '3일 안에 받을 회차와 연체 회차를 수금 담당 · 현장 담당에게', at: 'server', time: '09:00' },
-  { key: 'lead.stale', label: '연락 안 한 문의 알림', desc: '하루 넘게 상담 기록 없이 신규로 남은 문의를 담당자에게', at: 'server', time: '10:00' },
+  { key: 'lead.stale', label: '연락 안 한 문의 알림', desc: '하루 넘게 연락 기록 없는 신규 문의와, 상담 · 실측 뒤 7일 · 견적 뒤 5일 넘게 기록이 없는 문의를 담당자에게', at: 'server', time: '10:00' },
   { key: 'as.unscheduled', label: 'A/S 일정 미정 알림', desc: '접수 뒤 이틀 넘게 방문 일정이 없는 A/S 를 담당에게', at: 'server', time: '10:00' },
   { key: 'vendor.pay', label: '협력업체 지급 알림', desc: '오늘 지급할 협력업체 대금과 밀린 지급을 원가 권한이 있는 지출 담당에게', at: 'server', time: '09:10' },
   { key: 'vat.check', label: '부가세 증빙 점검', desc: '신고 달(1 · 4 · 7 · 10월) 10일 · 20일에 지난 분기 매출 증빙 빠짐 · 매입 확인 필요 건수를 수금 · 손익 담당에게', at: 'server', time: '09:20' },

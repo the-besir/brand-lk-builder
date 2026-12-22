@@ -9,6 +9,7 @@ import type { Prisma } from '@prisma/client';
 import {
   AS_STATUS,
   CARE_KINDS,
+  LEAD_STATUS,
   ROUTINES,
   type CareKind,
   milestoneState,
@@ -23,6 +24,7 @@ import { CareService } from './care.service';
 import { PayablesService } from './payables.service';
 import { VatService } from './vat.service';
 import { WeekReportService } from './week-report.service';
+import { SalesService, staleLeads } from './sales.service';
 
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
@@ -82,6 +84,7 @@ export class RoutinesService
     private readonly payables: PayablesService,
     private readonly vat: VatService,
     private readonly weeks: WeekReportService,
+    private readonly sales: SalesService,
   ) {}
 
   onApplicationBootstrap() {
@@ -471,27 +474,28 @@ export class RoutinesService
     return { items: ms.length, sent, text: `회차 ${ms.length}건` };
   }
 
+  /** 연락 끊긴 문의 (영업 현황과 같은 기준: 신규 1일 · 상담 · 실측 7일 · 견적 5일 넘게 기록 없음) */
   private async leadStale(today: string): Promise<Outcome> {
-    const leads = await this.prisma.lead.findMany({
-      where: {
-        status: 'NEW',
-        receivedAt: { lt: day(today) },
-        logs: { none: {} },
-      },
-      select: { name: true, source: true, receivedAt: true, managerId: true },
-      orderBy: { receivedAt: 'asc' },
-    });
+    const [open, names] = await Promise.all([
+      this.sales.openLeads(),
+      this.sales.names(),
+    ]);
+    const leads = staleLeads(open, today, names);
     const all = await this.usersFor('lead');
     const to: Send = new Map();
     for (const l of leads) {
-      const line = `${md(iso(l.receivedAt)!)} ${l.name} (${l.source})`;
+      const what =
+        l.status === 'NEW'
+          ? `문의 ${l.days}일째 연락 없음`
+          : `${LEAD_STATUS[l.status as keyof typeof LEAD_STATUS]} 뒤 ${l.days}일 기록 없음${l.viewed ? ` · 견적 봄 ${md(l.viewed)}` : ''}`;
+      const line = `${l.name} (${l.source}) ${what}`;
       this.add(to, l.managerId ? [l.managerId] : all, line);
     }
     const sent = await this.deliver(
       to,
       'lead.stale',
-      (n) => `연락 기록이 없는 신규 문의 ${n}건`,
-      '/lead',
+      (n) => `연락이 끊긴 문의 ${n}건`,
+      '/lead?view=sales',
     );
     return { items: leads.length, sent, text: `문의 ${leads.length}건` };
   }

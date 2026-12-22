@@ -149,6 +149,7 @@ import {
   UpdateTaskDto,
 } from './site.dto';
 import { LeadsService } from './leads.service';
+import { SalesService } from './sales.service';
 import { ProjectsService } from './projects.service';
 
 /** 문의 · 상담 (메뉴 lead). 손님 상담 창의 상담 기록 · 일정 · 계약 전환도 여기 */
@@ -1467,6 +1468,22 @@ export class PayController {
   @Menu('pay', 'WRITE')
   removeStub(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.pay.removeStub(u, id);
+  }
+}
+
+/** 영업 현황 (메뉴 lead): 담당자별 성과 · 걸린 날 · 놓친 단계 · 연락 끊긴 문의 */
+@Controller('api/v1/sales')
+export class SalesController {
+  constructor(private readonly sales: SalesService) {}
+
+  @Get()
+  @Menu('lead', 'READ')
+  overview(
+    @CurrentUser() u: AuthUser,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.sales.overview(u, from, to);
   }
 }
 
