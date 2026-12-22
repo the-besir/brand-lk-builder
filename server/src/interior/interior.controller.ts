@@ -11,7 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { CurrentUser, Menu, Public } from '../auth/auth.decorators';
+import { AdminOnly, CurrentUser, Menu, Public } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
 import {
   ConvertLeadDto,
@@ -65,6 +65,8 @@ import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
 import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
+import { CompanyService } from './company.service';
+import { UpdateCompanyDto } from './company.dto';
 import { UpdateRoutineDto } from './routines.dto';
 import { RoutinesService } from './routines.service';
 import {
@@ -913,6 +915,23 @@ export class InquiryController {
   @Menu('chan', 'READ')
   recent() {
     return this.inquiry.recent();
+  }
+}
+
+/** 회사 정보 · 견적 문구: 보기는 콘솔 누구나(인쇄에 씀), 고치기는 대표 · 운영자 */
+@Controller('api/v1/company')
+export class CompanyController {
+  constructor(private readonly company: CompanyService) {}
+
+  @Get()
+  get() {
+    return this.company.get();
+  }
+
+  @Put()
+  @AdminOnly()
+  update(@CurrentUser() u: AuthUser, @Body() d: UpdateCompanyDto) {
+    return this.company.update(u, d);
   }
 }
 

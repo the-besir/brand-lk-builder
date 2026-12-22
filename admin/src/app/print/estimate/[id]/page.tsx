@@ -1,20 +1,20 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { ESTIMATE_VALID_DAYS, TRADES, estimateTotals, lineAmount } from '@the-besir/shared';
+import { TRADES, companyAccountLine, estimateTotals, lineAmount } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
+import { CompanyLines, useCompany } from '@/components/company';
 import { full, type Estimate } from '@/components/interior';
 
 /**
  * 견적서 인쇄 · PDF 저장 화면 (손님에게 주는 문서). 원가 · 이익은 어떤 권한이어도 찍지 않는다.
  * 브라우저 인쇄 창에서 'PDF로 저장'을 고르면 PDF 가 된다. 서버 PDF · 견적 링크 발송(승인함 경유)은 다음 단계.
  */
-const COMPANY = { name: '(주)엘케이빌더', sub: '인테리어 · 리모델링' };
-
 export default function EstimatePrint({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [e, setE] = useState<Estimate | null>(null);
   const [err, setErr] = useState('');
+  const co = useCompany();
 
   useEffect(() => {
     api<Estimate>(`estimates/${id}`)
@@ -27,7 +27,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   }, [e]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!e) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!e || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
 
   // 손님 문서라 원가는 계산에 넣지 않는다
   const t = estimateTotals(e.items.map((i) => ({ qty: i.qty, price: i.price })), e.discountPct);
@@ -36,7 +36,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   const trades = [...TRADES, ...new Set(e.items.map((i) => i.trade).filter((x) => !(TRADES as readonly string[]).includes(x)))]
     .map((tr) => ({ tr, sum: e.items.filter((i) => i.trade === tr).reduce((a, i) => a + lineAmount(i), 0) }))
     .filter((x) => x.sum > 0);
-  const valid = new Date(new Date(e.date).getTime() + ESTIMATE_VALID_DAYS * 86_400_000);
+  const valid = new Date(new Date(e.date).getTime() + co.validDays * 86_400_000);
   const ymd = (d: string | Date) => {
     const x = new Date(d);
     return `${x.getFullYear()}년 ${x.getMonth() + 1}월 ${x.getDate()}일`;
@@ -86,8 +86,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
             </tbody>
           </table>
           <div className="ep-co">
-            <div className="ep-co-name">{COMPANY.name}</div>
-            <div>{COMPANY.sub}</div>
+            <CompanyLines c={co} nameClass="ep-co-name" />
             {e.byName && <div>담당 {e.byName}</div>}
           </div>
         </div>
@@ -170,12 +169,17 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
             ?.split('\n')
             .filter((l) => l.trim())
             .map((l, k) => <li key={k}>{l}</li>)}
-          <li>견적 유효 기간은 견적일로부터 {ESTIMATE_VALID_DAYS}일입니다.</li>
-          <li>하자 보증: 준공일로부터 1년 (설비 · 방수 2년).</li>
-          <li>현장 여건 · 자재 변경에 따라 금액이 달라질 수 있습니다.</li>
+          <li>견적 유효 기간은 견적일로부터 {co.validDays}일입니다.</li>
+          {co.estimateNotes
+            .split('\n')
+            .filter((l) => l.trim())
+            .map((l, k) => (
+              <li key={`n${k}`}>{l}</li>
+            ))}
+          {companyAccountLine(co) && <li>입금 계좌: {companyAccountLine(co)}</li>}
         </ul>
         <div className="foot">
-          {COMPANY.name}
+          {co.name}
           {` · ${e.no}`}
         </div>
       </div>

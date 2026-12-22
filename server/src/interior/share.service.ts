@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SHARE_SECTIONS } from '@the-besir/shared';
+import { SHARE_SECTIONS, companyAccountLine } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import {
@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AsService } from './as.service';
 import type { ShareAsDto } from './as.dto';
 import { BillingService } from './billing.service';
+import { CompanyService } from './company.service';
 import type { UploadDto } from '../files/files.dto';
 import type { UpdateShareDto } from './share.dto';
 
@@ -36,6 +37,7 @@ export class ShareService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly billing: BillingService,
+    private readonly company: CompanyService,
     private readonly as: AsService,
   ) {}
 
@@ -217,8 +219,12 @@ export class ShareService {
 
     let pay: unknown = null;
     if (has('pay')) {
-      const b = await this.billing.detail(p.id);
+      const [b, co] = await Promise.all([
+        this.billing.detail(p.id),
+        this.company.get(),
+      ]);
       pay = {
+        account: companyAccountLine(co),
         contract: b.totals.contract,
         paid: b.totals.paid,
         outstanding: b.totals.outstanding,

@@ -65,7 +65,7 @@ export interface ShareData {
   tasks: ShareTask[] | null;
   photos: SharePhoto[] | null;
   finishes: ShareFinish[] | null;
-  pay: { contract: number; paid: number; outstanding: number; milestones: ShareMilestone[] } | null;
+  pay: { account?: string; contract: number; paid: number; outstanding: number; milestones: ShareMilestone[] } | null;
   as: ShareAs[] | null;
 }
 

@@ -4,19 +4,19 @@ import { use, useEffect, useState } from 'react';
 import { ESTIMATE_SPACES, FINISH_STATUS } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
 import type { Finish, Project } from '@/components/interior';
+import { CompanyLines, useCompany } from '@/components/company';
 
 /**
  * 마감재 확인서 인쇄 · PDF 저장 (손님 서명용). 금액 · 원가는 찍지 않는다.
  * 확정한 것만 찍는 게 기본이고, 후보까지 찍어 손님과 고를 때 써도 된다.
  */
-const COMPANY = { name: '(주)엘케이빌더', sub: '인테리어 · 리모델링' };
-
 export default function FinishPrint({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [p, setP] = useState<Project | null>(null);
   const [rows, setRows] = useState<Finish[] | null>(null);
   const [all, setAll] = useState(false);
   const [err, setErr] = useState('');
+  const co = useCompany();
 
   useEffect(() => {
     Promise.all([api<Project>(`projects/${id}`), api<Finish[]>(`projects/${id}/finishes`)])
@@ -33,7 +33,7 @@ export default function FinishPrint({ params }: { params: Promise<{ id: string }
   }, [p]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !rows) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !rows || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
 
   const list = rows.filter((r) => all || r.status !== 'CANDIDATE');
   const spaces: string[] = [];
@@ -77,8 +77,7 @@ export default function FinishPrint({ params }: { params: Promise<{ id: string }
             </tbody>
           </table>
           <div className="fp-co">
-            <div className="fp-co-name">{COMPANY.name}</div>
-            <div>{COMPANY.sub}</div>
+            <CompanyLines c={co} nameClass="fp-co-name" />
             {p.manager && <div>담당 {p.manager.name}</div>}
           </div>
         </div>
@@ -136,7 +135,7 @@ export default function FinishPrint({ params }: { params: Promise<{ id: string }
             고객 확인 <span className="line" /> (서명)
           </div>
           <div>
-            {COMPANY.name} <span className="line" /> (인)
+            {co.name} <span className="line" /> (인)
           </div>
         </div>
       </div>

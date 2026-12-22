@@ -313,6 +313,12 @@ function Pay({ pay }: { pay: NonNullable<ShareData['pay']> }) {
           </div>
         ))}
       </div>
+      {pay.account && (
+        <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--soft, #f5f5f4)', fontSize: 14 }}>
+          <span className="mut" style={{ fontSize: 12, display: 'block' }}>입금 계좌</span>
+          <b>{pay.account}</b>
+        </div>
+      )}
       <p className="mut" style={{ margin: '8px 0 0', fontSize: 12 }}>입금하시면 담당자가 확인한 뒤 여기에 표시돼요.</p>
     </Section>
   );

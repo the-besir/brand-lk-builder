@@ -2,7 +2,15 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ADMIN_MENU_GROUPS, ADMIN_MENUS, USER_KINDS, isCostMenu, type AdminMenuKey } from '@the-besir/shared';
+import {
+  ADMIN_MENU_GROUPS,
+  ADMIN_MENUS,
+  USER_KINDS,
+  companyAccountLine,
+  isCostMenu,
+  type AdminMenuKey,
+  type CompanyProfile,
+} from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 
@@ -24,6 +32,7 @@ interface UserRow {
 
 const TABS = [
   { key: 'users', label: '계정 · 권한', admin: true },
+  { key: 'company', label: '회사 정보 · 견적 문구', admin: true },
   { key: 'me', label: '내 비밀번호', admin: false },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
@@ -60,6 +69,7 @@ function Settings() {
         ))}
       </div>
       {current === 'users' && <Users selfId={me.user.id} selfIsOperator={me.user.kind === 'OPERATOR'} />}
+      {current === 'company' && <Company />}
       {current === 'me' && <MyPassword />}
     </div>
   );
@@ -293,6 +303,108 @@ function UserEditor({ user, self, onSaved }: { user: UserRow; self: boolean; onS
         </div>
       )}
     </Card>
+  );
+}
+
+/* ───────────── 회사 정보 · 견적 문구 ───────────── */
+
+type TextKey = Exclude<keyof CompanyProfile, 'validDays'>;
+const COMPANY_FIELDS: { k: TextKey; label: string; ph?: string; wide?: boolean; mode?: 'tel' | 'numeric' | 'email' }[] = [
+  { k: 'name', label: '회사 이름' },
+  { k: 'sub', label: '한 줄 소개', ph: '인테리어 · 리모델링' },
+  { k: 'ceo', label: '대표자' },
+  { k: 'bizNo', label: '사업자등록번호', ph: '000-00-00000', mode: 'numeric' },
+  { k: 'phone', label: '대표 전화', ph: '063-000-0000', mode: 'tel' },
+  { k: 'email', label: '이메일', mode: 'email' },
+  { k: 'address', label: '주소', wide: true },
+  { k: 'bank', label: '입금 은행', ph: '전북은행' },
+  { k: 'account', label: '계좌번호', ph: '000-00-000000', mode: 'numeric' },
+  { k: 'holder', label: '예금주', ph: '(주)엘케이빌더' },
+];
+
+/** 견적서 · 마감재 확인서 인쇄와 고객 페이지 결제 일정에 나가는 회사 정보. 대표 · 운영자만 고친다 */
+function Company() {
+  const [saved, setSaved] = useState<CompanyProfile | null>(null);
+  const [f, setF] = useState<CompanyProfile | null>(null);
+  useEffect(() => {
+    api<CompanyProfile>('company')
+      .then((c) => {
+        setSaved(c);
+        setF(c);
+      })
+      .catch((e: Error) => toast(e.message));
+  }, []);
+  if (!f || !saved) return <Card title="회사 정보">{null}</Card>;
+  const dirty = (Object.keys(f) as (keyof CompanyProfile)[]).some((k) => f[k] !== saved[k]);
+  const save = async () => {
+    try {
+      const c = await api<CompanyProfile>('company', { method: 'PUT', body: f });
+      setSaved(c);
+      setF(c);
+      toast('저장했어요. 다음 인쇄부터 바뀐 내용이 나가요.');
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const acc = companyAccountLine(f);
+  return (
+    <>
+      <Card title="회사 정보" right={<span className="sm">견적서 · 마감재 확인서 머리와 고객 페이지에 나가요</span>}>
+        <div className="fg fg2" style={{ maxWidth: 720 }}>
+          {COMPANY_FIELDS.map((x) => (
+            <div key={x.k} style={x.wide ? { gridColumn: '1 / -1' } : undefined}>
+              <label>{x.label}</label>
+              <input
+                value={f[x.k]}
+                placeholder={x.ph}
+                inputMode={x.mode}
+                onChange={(e) => setF({ ...f, [x.k]: e.target.value })}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="note sm" style={{ marginTop: 10 }}>
+          {acc ? (
+            <>
+              고객 페이지 결제 일정에 <b>입금 계좌 {acc}</b> 로 보여요.
+            </>
+          ) : (
+            '은행 · 계좌번호를 넣으면 고객 페이지 결제 일정에 입금 계좌가 보여요.'
+          )}
+        </div>
+      </Card>
+      <Card title="견적서 문구">
+        <div className="col" style={{ maxWidth: 720, gap: 8 }}>
+          <label>견적 유효 기간 (일)</label>
+          <input
+            type="number"
+            min={1}
+            max={180}
+            style={{ maxWidth: 120 }}
+            value={f.validDays}
+            onChange={(e) => setF({ ...f, validDays: Math.round(Number(e.target.value) || 0) })}
+          />
+          <label>비고 기본 문구 (한 줄에 하나)</label>
+          <textarea
+            rows={5}
+            value={f.estimateNotes}
+            onChange={(e) => setF({ ...f, estimateNotes: e.target.value })}
+            placeholder="하자 보증: 준공일로부터 1년"
+          />
+          <div className="sm">견적서마다 적은 메모 아래, &lsquo;견적 유효 기간은 견적일로부터 {f.validDays}일입니다.&rsquo; 다음에 붙어요.</div>
+        </div>
+      </Card>
+      <div className="row">
+        <button className="btn pri" onClick={save} disabled={!dirty || !f.name.trim()}>
+          저장
+        </button>
+        {dirty && (
+          <button className="btn ghost" onClick={() => setF(saved)}>
+            되돌리기
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 

@@ -124,6 +124,46 @@ export const ESTIMATE_UNITS = ['식', '㎡', '평', 'm', '개', '세트', 'EA', 
 export const ESTIMATE_VAT_RATE = 0.1;
 export const ESTIMATE_VALID_DAYS = 30;
 
+/**
+ * 회사 정보 · 견적 문구 (설정 > 회사 정보). 견적서 · 마감재 확인서 인쇄와 고객 페이지 결제 일정에 쓴다.
+ * Setting 'company.profile' 에 두고, 비어 있는 칸은 기본값으로 채운다. 계좌는 손님 입금용이라 비밀이 아니다.
+ */
+export interface CompanyProfile {
+  name: string;
+  sub: string;
+  ceo: string;
+  bizNo: string;
+  address: string;
+  phone: string;
+  email: string;
+  bank: string;
+  account: string;
+  holder: string;
+  /** 견적 유효 기간(일) */
+  validDays: number;
+  /** 견적서 비고 기본 문구, 한 줄에 하나 */
+  estimateNotes: string;
+}
+
+export const COMPANY_DEFAULT: CompanyProfile = {
+  name: '(주)엘케이빌더',
+  sub: '인테리어 · 리모델링',
+  ceo: '',
+  bizNo: '',
+  address: '',
+  phone: '',
+  email: '',
+  bank: '',
+  account: '',
+  holder: '',
+  validDays: ESTIMATE_VALID_DAYS,
+  estimateNotes: '하자 보증: 준공일로부터 1년 (설비 · 방수 2년).\n현장 여건 · 자재 변경에 따라 금액이 달라질 수 있습니다.',
+};
+
+/** 입금 계좌 한 줄. 은행 · 번호가 없으면 빈 문자열 */
+export const companyAccountLine = (c: Pick<CompanyProfile, 'bank' | 'account' | 'holder'>) =>
+  c.bank && c.account ? `${c.bank} ${c.account}${c.holder ? ` (${c.holder})` : ''}` : '';
+
 export interface EstimateLine {
   qty: number;
   price: number;
