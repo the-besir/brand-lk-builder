@@ -68,6 +68,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         <span className={`tag ${PROJECT_TONE[p.status]}`}>{PROJECT_STATUS[p.status]}</span>
         <h2 style={{ margin: 0, fontSize: 19 }}>{p.name}</h2>
         <span className="grow" />
+        <a className="btn sm" href={`/print/contract/${p.id}`} target="_blank" rel="noreferrer">
+          계약서
+        </a>
         <select
           value={p.status}
           disabled={!canWrite}

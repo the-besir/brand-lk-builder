@@ -143,6 +143,41 @@ export interface CompanyProfile {
   validDays: number;
   /** 견적서 비고 기본 문구, 한 줄에 하나 */
   estimateNotes: string;
+  /** 공사 계약서 조항, 한 줄에 한 조. '제목: 내용' 이면 제n조 (제목) 로 찍는다 */
+  contractTerms: string;
+}
+
+/** 계약 조항 기본값. 예시라 회사가 자기 조건으로 고쳐 쓴다(설정 > 회사 정보 · 견적 문구) */
+export const CONTRACT_TERMS_DEFAULT = [
+  '공사 범위: 공사 내용은 계약 견적서에 적힌 대로 하며, 견적서에 없는 공사는 추가 공사로 따로 정한다.',
+  '공사 대금: 발주자는 아래 지급 일정에 따라 공사 대금을 시공자가 정한 계좌로 입금한다.',
+  '공사 기간: 시공자는 정한 기간 안에 공사를 마친다. 천재지변이나 발주자 사정 등 시공자 책임이 아닌 이유로 늦어지면 그만큼 기간을 늘린다.',
+  '변경 · 추가 공사: 공사 내용이나 자재를 바꾸거나 더할 때는 서로 합의해 문서(문자 포함)로 남기고 금액과 기간을 다시 정한다.',
+  '자재: 마감재는 마감재 확인서로 정하며, 확정 뒤 바꾸면 반품 · 재주문 비용과 기간이 늘어날 수 있다.',
+  '하자 보증: 준공일로부터 1년(설비 · 방수 2년) 동안 시공 하자를 무상으로 고친다. 사용 잘못 · 자연 마모 · 발주자가 따로 들인 자재는 제외한다.',
+  '계약 해지: 한쪽이 계약을 지키지 않으면 상대방은 서면으로 바로잡기를 요구하고, 7일 안에 바로잡지 않으면 계약을 해지할 수 있다. 이미 시공한 부분과 들인 자재 대금은 정산한다.',
+  '분쟁: 이 계약에 없는 사항은 서로 협의해 정하고, 협의가 안 되면 민법과 관례에 따른다.',
+].join('\n');
+
+const KO_DIGIT = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+const KO_SMALL = ['', '십', '백', '천'];
+const KO_BIG = ['', '만', '억', '조'];
+/** 금액 한글: 11330000 → '일천일백삼십삼만' (계약서 '금 ○○원정') */
+export function wonInKorean(n: number): string {
+  n = Math.floor(Math.abs(n));
+  if (n === 0) return '영';
+  let out = '';
+  for (let g = 0; n > 0; g++, n = Math.floor(n / 10000)) {
+    const chunk = n % 10000;
+    if (!chunk) continue;
+    let s = '';
+    for (let i = 3; i >= 0; i--) {
+      const d = Math.floor(chunk / 10 ** i) % 10;
+      if (d) s += KO_DIGIT[d] + KO_SMALL[i];
+    }
+    out = s + KO_BIG[g] + out;
+  }
+  return out;
 }
 
 export const COMPANY_DEFAULT: CompanyProfile = {
@@ -158,6 +193,7 @@ export const COMPANY_DEFAULT: CompanyProfile = {
   holder: '',
   validDays: ESTIMATE_VALID_DAYS,
   estimateNotes: '하자 보증: 준공일로부터 1년 (설비 · 방수 2년).\n현장 여건 · 자재 변경에 따라 금액이 달라질 수 있습니다.',
+  contractTerms: CONTRACT_TERMS_DEFAULT,
 };
 
 /** 입금 계좌 한 줄. 은행 · 번호가 없으면 빈 문자열 */

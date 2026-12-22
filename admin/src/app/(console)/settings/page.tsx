@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import {
   ADMIN_MENU_GROUPS,
   ADMIN_MENUS,
+  CONTRACT_TERMS_DEFAULT,
   USER_KINDS,
   companyAccountLine,
   isCostMenu,
@@ -392,6 +393,19 @@ function Company() {
             placeholder="하자 보증: 준공일로부터 1년"
           />
           <div className="sm">견적서마다 적은 메모 아래, &lsquo;견적 유효 기간은 견적일로부터 {f.validDays}일입니다.&rsquo; 다음에 붙어요.</div>
+        </div>
+      </Card>
+      <Card title="공사 계약서 조항" right={<span className="sm">현장 관리 → 현장 → &lsquo;계약서&rsquo; 인쇄에 나가요</span>}>
+        <div className="col" style={{ maxWidth: 720, gap: 8 }}>
+          <div className="note sm">
+            기본 문구는 예시예요. 회사 계약 조건(지체상금 · 해지 · 보증 등)에 맞게 고쳐 주세요. 한 줄에 한 조, &lsquo;제목: 내용&rsquo;으로 적으면 &lsquo;제1조 (제목)&rsquo;처럼 찍혀요.
+          </div>
+          <textarea rows={12} value={f.contractTerms} onChange={(e) => setF({ ...f, contractTerms: e.target.value })} />
+          <div className="row">
+            <button className="btn sm ghost" onClick={() => setF({ ...f, contractTerms: CONTRACT_TERMS_DEFAULT })}>
+              기본 문구로
+            </button>
+          </div>
         </div>
       </Card>
       <div className="row">

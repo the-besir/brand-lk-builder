@@ -50,4 +50,8 @@ export class UpdateCompanyDto {
   @IsString()
   @Length(0, 1000, { message: '비고는 1,000자까지예요.' })
   estimateNotes?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000, { message: '계약 조항은 5,000자까지예요.' })
+  contractTerms?: string;
 }
