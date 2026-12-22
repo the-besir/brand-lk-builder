@@ -412,6 +412,48 @@ export const SHARE_SECTION_LABEL = {
 } as const;
 export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];
 
+/* ── 부가세 · 증빙 ── */
+/** 매출 증빙 (입금마다). 없으면 '발행 필요' */
+export const SALES_EVIDENCE = {
+  TAX_INVOICE: '세금계산서',
+  CASH_RECEIPT: '현금영수증',
+  CARD: '카드 결제',
+  NONE: '발행 안 함',
+} as const;
+export type SalesEvidence = keyof typeof SALES_EVIDENCE;
+export const SALES_EVIDENCE_KEYS = Object.keys(SALES_EVIDENCE) as SalesEvidence[];
+/** 매입 증빙 (지출마다). 없으면 '확인 필요' */
+export const PURCHASE_EVIDENCE = {
+  TAX_INVOICE: '세금계산서',
+  CARD: '사업용 카드',
+  CASH_RECEIPT: '현금영수증 (지출증빙)',
+  SIMPLE: '간이영수증 (공제 안 됨)',
+  NONE: '증빙 없음 (개인 · 면세 등)',
+} as const;
+export type PurchaseEvidence = keyof typeof PURCHASE_EVIDENCE;
+export const PURCHASE_EVIDENCE_KEYS = Object.keys(PURCHASE_EVIDENCE) as PurchaseEvidence[];
+/** 매입세액을 공제받는 증빙 */
+export const DEDUCTIBLE: readonly string[] = ['TAX_INVOICE', 'CARD', 'CASH_RECEIPT'];
+/** VAT 포함 금액 → 공급가 · 세액 (10%) */
+export function vatSplit(amount: number) {
+  const supply = Math.round(amount / 1.1);
+  return { supply, vat: amount - supply };
+}
+/** 매출 증빙 기본값: 카드로 받았으면 카드 결제 */
+export const salesEvidenceOf = (evidence: string | null | undefined, method: string | null | undefined) =>
+  evidence ?? (method === '카드' ? 'CARD' : null);
+/** 매입 증빙 기본값: 세금계산서 첨부가 있으면 세금계산서, 카드로 냈으면 사업용 카드 */
+export const purchaseEvidenceOf = (evidence: string | null | undefined, method: string | null | undefined, fileKinds: string[]) =>
+  evidence ?? (fileKinds.includes('세금계산서') ? 'TAX_INVOICE' : method === '카드' ? 'CARD' : null);
+/** 분기 (1~4) 날짜 범위와 신고 이름. 1 · 3분기는 예정, 2 · 4분기는 확정 신고 */
+export function vatQuarter(year: number, q: number) {
+  const from = `${year}-${String((q - 1) * 3 + 1).padStart(2, '0')}-01`;
+  const to = new Date(Date.UTC(year, q * 3, 0)).toISOString().slice(0, 10);
+  const due = q === 4 ? `${year + 1}-01-25` : `${year}-${String(q * 3 + 1).padStart(2, '0')}-25`;
+  const label = `${year}년 ${q <= 2 ? 1 : 2}기 ${q % 2 ? '예정' : '확정'} (${(q - 1) * 3 + 1}~${q * 3}월)`;
+  return { from, to, due, label };
+}
+
 /** 협력업체 결제 조건: 지출일(발주 · 지출 날짜)에서 지급 예정일을 정한다 */
 export const VENDOR_PAY_TERMS = {
   ON_ORDER: '바로 (발주 · 지출일)',
@@ -556,6 +598,7 @@ export const ROUTINES = [
   { key: 'lead.stale', label: '연락 안 한 문의 알림', desc: '하루 넘게 상담 기록 없이 신규로 남은 문의를 담당자에게', at: 'server', time: '10:00' },
   { key: 'as.unscheduled', label: 'A/S 일정 미정 알림', desc: '접수 뒤 이틀 넘게 방문 일정이 없는 A/S 를 담당에게', at: 'server', time: '10:00' },
   { key: 'vendor.pay', label: '협력업체 지급 알림', desc: '오늘 지급할 협력업체 대금과 밀린 지급을 원가 권한이 있는 지출 담당에게', at: 'server', time: '09:10' },
+  { key: 'vat.check', label: '부가세 증빙 점검', desc: '신고 달(1 · 4 · 7 · 10월) 10일 · 20일에 지난 분기 매출 증빙 빠짐 · 매입 확인 필요 건수를 수금 · 손익 담당에게', at: 'server', time: '09:20' },
   { key: 'care.due', label: '사후 관리 연락 알림', desc: '준공 한 달 안부 · 1년 점검 제안 · 2년 보증 만료 안내 때가 된 현장을 현장 담당 · A/S 담당에게', at: 'server', time: '09:30' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },

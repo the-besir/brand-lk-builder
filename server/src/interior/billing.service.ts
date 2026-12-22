@@ -340,6 +340,8 @@ export class BillingService {
         paidAt: day(d.paidAt),
         method: d.method ?? '계좌이체',
         memo: d.memo?.trim() || null,
+        evidence: d.evidence ?? null,
+        evidenceOn: d.evidence ? day(d.paidAt) : null,
         by: u.id,
       },
     });

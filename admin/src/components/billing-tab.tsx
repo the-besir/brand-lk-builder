@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { DUE_RULE, MILESTONE_STATE, PAYMENT_METHODS, type DueRuleKey } from '@the-besir/shared';
+import { DUE_RULE, MILESTONE_STATE, PAYMENT_METHODS, SALES_EVIDENCE, SALES_EVIDENCE_KEYS, salesEvidenceOf, type DueRuleKey, type SalesEvidence } from '@the-besir/shared';
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { MILESTONE_TONE, dateInput, full, md, num, today, type Billing, type Milestone } from './interior';
@@ -209,7 +209,13 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
                   <td style={{ textAlign: 'right' }} className="b">
                     {full(x.amount)}
                   </td>
-                  <td>{x.method}</td>
+                  <td>
+                    {x.method}{' '}
+                    {(() => {
+                      const ev = salesEvidenceOf(x.evidence, x.method);
+                      return ev ? <span className="tag w">{SALES_EVIDENCE[ev as SalesEvidence]}</span> : <span className="tag yel">증빙 발행 필요</span>;
+                    })()}
+                  </td>
                   <td style={{ whiteSpace: 'normal' }}>
                     {x.memo}
                     {x.byName && <span className="xs mut"> · {x.byName}</span>}
@@ -336,6 +342,7 @@ function PaymentForm({ b, onSubmit }: { b: Billing; onSubmit: (body: Record<stri
     amount: firstOpen ? full(remain(firstOpen.id)) : '',
     paidAt: today(),
     method: '계좌이체',
+    evidence: '',
     memo: '',
   });
   const [f, setF] = useState(init);
@@ -344,7 +351,7 @@ function PaymentForm({ b, onSubmit }: { b: Billing; onSubmit: (body: Record<stri
     const amount = num(f.amount);
     if (!amount) return toast('입금 금액을 넣어 주세요.');
     if (!f.paidAt) return toast('입금일을 골라 주세요.');
-    await onSubmit({ milestoneId: f.milestoneId || undefined, amount, paidAt: f.paidAt, method: f.method, memo: f.memo || undefined });
+    await onSubmit({ milestoneId: f.milestoneId || undefined, amount, paidAt: f.paidAt, method: f.method, memo: f.memo || undefined, evidence: f.evidence || undefined });
   };
   return (
     <div className="card col" style={{ gap: 8 }}>
@@ -377,6 +384,17 @@ function PaymentForm({ b, onSubmit }: { b: Billing; onSubmit: (body: Record<stri
           <select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
             {PAYMENT_METHODS.map((x) => (
               <option key={x}>{x}</option>
+            ))}
+          </select>
+        </div>
+        <div style={{ width: 140 }}>
+          <label title="인테리어는 현금영수증 의무 발행 업종: 10만 원 이상 현금 · 계좌이체 입금은 세금계산서나 현금영수증을 발행해요">증빙</label>
+          <select value={f.evidence} onChange={(e) => setF({ ...f, evidence: e.target.value })}>
+            <option value="">{f.method === '카드' ? '카드 결제' : '발행 필요'}</option>
+            {SALES_EVIDENCE_KEYS.map((k) => (
+              <option key={k} value={k}>
+                {SALES_EVIDENCE[k]}
+              </option>
             ))}
           </select>
         </div>

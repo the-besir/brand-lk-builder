@@ -21,6 +21,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CollectorService } from './collector.service';
 import { CareService } from './care.service';
 import { PayablesService } from './payables.service';
+import { VatService } from './vat.service';
 
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
@@ -78,6 +79,7 @@ export class RoutinesService
     private readonly collector: CollectorService,
     private readonly care: CareService,
     private readonly payables: PayablesService,
+    private readonly vat: VatService,
   ) {}
 
   onApplicationBootstrap() {
@@ -241,7 +243,7 @@ export class RoutinesService
     let summary: Outcome | undefined;
     let error: string | null = null;
     try {
-      summary = await this.exec(key);
+      summary = await this.exec(key, trigger);
       if (!summary.items) status = 'skipped';
     } catch (e) {
       status = 'failed';
@@ -266,7 +268,10 @@ export class RoutinesService
     ]);
   }
 
-  private exec(key: RoutineKey): Promise<Outcome> {
+  private exec(
+    key: RoutineKey,
+    trigger: 'cron' | 'manual' = 'manual',
+  ): Promise<Outcome> {
     const today = kstDate();
     switch (key) {
       case 'brief.morning':
@@ -285,6 +290,8 @@ export class RoutinesService
         return this.careDue(today);
       case 'vendor.pay':
         return this.vendorPay(today);
+      case 'vat.check':
+        return this.vatCheck(today, trigger === 'manual');
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -619,6 +626,45 @@ export class RoutinesService
       items: due.length + late.length,
       sent,
       text: `오늘 ${due.length}건 · 밀림 ${late.length}건`,
+    };
+  }
+
+  /**
+   * 부가세 신고 달(1 · 4 · 7 · 10월) 10일 · 20일에 지난 분기 증빙 빠짐을 알린다 (신고 마감 25일).
+   * 직접 실행하면 날짜와 상관없이 지난 분기를 본다.
+   */
+  private async vatCheck(today: string, force: boolean): Promise<Outcome> {
+    const y = Number(today.slice(0, 4));
+    const m = Number(today.slice(5, 7));
+    const d = Number(today.slice(8, 10));
+    if (!force && !([1, 4, 7, 10].includes(m) && (d === 10 || d === 20)))
+      return { items: 0, sent: 0, text: '신고 점검일 아님' };
+    const [qy, qq] = m <= 3 ? [y - 1, 4] : [y, Math.floor((m - 1) / 3)];
+    const v = await this.vat.quarter(qy, qq);
+    const t = v.totals;
+    const items = t.salesMissing + t.purchaseMissing;
+    if (!items) return { items: 0, sent: 0, text: `${v.label} 빠진 증빙 없음` };
+    const n = (x: number) => x.toLocaleString('ko-KR');
+    const lines = [
+      `${v.label} · 신고 마감 ${md(v.due)}`,
+      ...(t.salesMissing ? [`매출 증빙 발행 필요 ${t.salesMissing}건`] : []),
+      ...(t.purchaseMissing
+        ? [`매입 증빙 확인 필요 ${t.purchaseMissing}건`]
+        : []),
+      `예상 납부 세액 ${n(t.payable)}원 (참고용)`,
+    ];
+    const to: Send = new Map();
+    for (const l of lines) this.add(to, await this.usersFor('fin', true), l);
+    const sent = await this.deliver(
+      to,
+      'vat.check',
+      () => `부가세 증빙 점검 · 빠진 것 ${items}건`,
+      `/fin?tab=vat&y=${qy}&q=${qq}`,
+    );
+    return {
+      items,
+      sent,
+      text: `${v.label} 매출 ${t.salesMissing} · 매입 ${t.purchaseMissing}`,
     };
   }
 }

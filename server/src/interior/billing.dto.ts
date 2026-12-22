@@ -10,7 +10,11 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
-import { DUE_RULE, PAYMENT_METHODS } from '@the-besir/shared';
+import {
+  DUE_RULE,
+  PAYMENT_METHODS,
+  SALES_EVIDENCE_KEYS,
+} from '@the-besir/shared';
 
 const RULES = Object.keys(DUE_RULE);
 /** null 을 보내면 값을 지운다 */
@@ -49,4 +53,8 @@ export class CreatePaymentDto {
   @IsDateString() paidAt!: string;
   @IsOptional() @IsIn(PAYMENT_METHODS) method?: string;
   @IsOptional() @IsString() @Length(0, 200) memo?: string;
+  /** 매출 증빙 (세금계산서 · 현금영수증 · 카드 · 발행 안 함) */
+  @IsOptional()
+  @IsIn(SALES_EVIDENCE_KEYS, { message: '증빙 종류가 맞지 않아요.' })
+  evidence?: string;
 }

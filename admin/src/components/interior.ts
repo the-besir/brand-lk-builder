@@ -109,6 +109,8 @@ export interface PaymentRow {
   paidAt: string;
   method: string;
   memo: string | null;
+  /** 매출 증빙 SALES_EVIDENCE (없으면 발행 필요) */
+  evidence?: string | null;
   byName: string | null;
 }
 

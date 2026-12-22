@@ -48,6 +48,8 @@ import {
 } from './expense.dto';
 import { ExpensesService } from './expenses.service';
 import { PayablesService } from './payables.service';
+import { VatService } from './vat.service';
+import { PurchaseEvidenceDto, SalesEvidenceDto } from './vat.dto';
 import {
   CreateFinishDto,
   CreateMaterialDto,
@@ -848,6 +850,38 @@ export class VendorsController {
     @Body() d: UpdateVendorDto,
   ) {
     return this.vendors.update(u, id, d);
+  }
+}
+
+/** 세금계산서 · 부가세 정리: 수금 · 손익 메뉴 (원가 메뉴라 canSeeCost 도 필요) */
+@Controller('api/v1/vat')
+export class VatController {
+  constructor(private readonly vat: VatService) {}
+
+  @Get()
+  @Menu('fin', 'READ')
+  quarter(@Query('year') year: string, @Query('q') q: string) {
+    return this.vat.quarter(Number(year), Number(q));
+  }
+
+  @Patch('payments/:id')
+  @Menu('fin', 'WRITE')
+  sales(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: SalesEvidenceDto,
+  ) {
+    return this.vat.setSales(u, id, d);
+  }
+
+  @Patch('expenses/:id')
+  @Menu('fin', 'WRITE')
+  purchase(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: PurchaseEvidenceDto,
+  ) {
+    return this.vat.setPurchase(u, id, d.evidence);
   }
 }
 

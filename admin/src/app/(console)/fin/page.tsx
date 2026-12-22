@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { MILESTONE_STATE, PROJECT_STATUS, type MilestoneStateKey, type ProjectStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, useMe } from '@the-besir/web/client';
 import { CloseListPanel } from '@/components/close-panel';
+import { VatPanel } from '@/components/vat-panel';
 import { MILESTONE_TONE, PROJECT_TONE, full, md, won } from '@/components/interior';
 
 interface Overview {
@@ -61,13 +62,15 @@ interface Overview {
  * 입금 기록은 현장 상세의 수금 탭에서 한다. 손익(지출 · 원가)은 발주 · 지출이 붙으면 여기에 더한다.
  */
 export default function FinPage() {
-  const [tab, setTab] = useState<'fin' | 'close'>('fin');
+  const { me } = useMe();
+  const [tab, setTab] = useState<'fin' | 'close' | 'vat'>('fin');
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'close') setTab('close');
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t === 'close' || t === 'vat') setTab(t);
   }, []);
-  const go = (t: 'fin' | 'close') => {
+  const go = (t: 'fin' | 'close' | 'vat') => {
     setTab(t);
-    window.history.replaceState(null, '', t === 'close' ? '?tab=close' : window.location.pathname);
+    window.history.replaceState(null, '', t === 'fin' ? window.location.pathname : `?tab=${t}`);
   };
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -78,8 +81,11 @@ export default function FinPage() {
         <button className={`tab ${tab === 'close' ? 'on' : ''}`} onClick={() => go('close')}>
           마감 정산
         </button>
+        <button className={`tab ${tab === 'vat' ? 'on' : ''}`} onClick={() => go('vat')}>
+          부가세 · 증빙
+        </button>
       </div>
-      {tab === 'fin' ? <FinOverview /> : <CloseListPanel />}
+      {tab === 'fin' ? <FinOverview /> : tab === 'close' ? <CloseListPanel /> : <VatPanel canWrite={me?.access.fin === 'WRITE'} />}
     </div>
   );
 }
