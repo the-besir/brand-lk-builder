@@ -163,6 +163,12 @@ model Estimate {
   memo        String? // 견적서 아래 비고 (손님에게 보임)
   by          String? // 만든 사람 userId
   externalRef Json? // { suplexId }
+  /// 손님 견적 링크 (portal /e/:token). 토큰은 해시로 찾고, 콘솔에 다시 보여 주려고 암호화해 둔다
+  linkOn        Boolean   @default(false)
+  linkTokenHash String?   @unique
+  linkTokenEnc  String?
+  linkViews     Int       @default(0)
+  linkViewedAt  DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 

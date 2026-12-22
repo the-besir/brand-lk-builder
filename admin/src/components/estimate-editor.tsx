@@ -14,6 +14,7 @@ import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { MaterialPicker } from './material-picker';
 import { ESTIMATE_TONE, full, md, num, won, type Estimate, type EstimateItem, type EstimateSummary } from './interior';
+import { EstimateLinkButton } from './estimate-link';
 
 /**
  * 손님 상담 창 '견적서' 탭: 버전 목록 + 공간별 견적 편집.
@@ -323,6 +324,7 @@ export function EstimateEditor({
         <a className="btn sm" href={`/print/estimate/${est.id}`} target="_blank" rel="noreferrer">
           인쇄 · PDF
         </a>
+        <EstimateLinkButton estimateId={est.id} canWrite={canWrite} dirty={dirty} />
         {canWrite && est.status !== 'CONTRACTED' && (
           <button className="btn sm ghost dan" onClick={remove}>
             지우기

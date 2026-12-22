@@ -24,10 +24,12 @@ import {
 } from './interior.dto';
 import {
   CreateEstimateDto,
+  EstimateLinkDto,
   EstimateStatusDto,
   SaveEstimateDto,
 } from './estimate.dto';
 import { EstimatesService } from './estimates.service';
+import { EstimateLinkService } from './estimate-link.service';
 import {
   CreateMilestoneDto,
   CreatePaymentDto,
@@ -498,7 +500,10 @@ export class ProjectsController {
 /** 견적서 (메뉴 studio = 견적 · 상담 스튜디오). 손님 상담 창의 견적서 탭도 이 API. 원가는 canSeeCost 가 없으면 응답에서 빠진다 */
 @Controller('api/v1/estimates')
 export class EstimatesController {
-  constructor(private readonly estimates: EstimatesService) {}
+  constructor(
+    private readonly estimates: EstimatesService,
+    private readonly links: EstimateLinkService,
+  ) {}
 
   @Get()
   @Menu('studio', 'READ')
@@ -547,6 +552,35 @@ export class EstimatesController {
   @HttpCode(204)
   remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.estimates.remove(u, id);
+  }
+
+  /** 손님 견적 링크 상태 */
+  @Get(':id/link')
+  @Menu('studio', 'READ')
+  link(@Param('id') id: string) {
+    return this.links.status(id);
+  }
+
+  @Put(':id/link')
+  @Menu('studio', 'WRITE')
+  setLink(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: EstimateLinkDto,
+  ) {
+    return this.links.update(u, id, d);
+  }
+}
+
+/** 손님 견적 보기 (portal /e/:token, 로그인 없음) */
+@Controller('api/v1/estimate-view')
+export class EstimateViewController {
+  constructor(private readonly links: EstimateLinkService) {}
+
+  @Public()
+  @Get(':token')
+  view(@Param('token') token: string) {
+    return this.links.view(token);
   }
 }
 

@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -68,4 +69,10 @@ export class SaveEstimateDto {
 
 export class EstimateStatusDto {
   @IsIn(ESTIMATE_STATUS_KEYS) status!: EstimateStatusKey;
+}
+
+/** 손님 견적 링크 켜기 · 끄기 · 새로 만들기 */
+export class EstimateLinkDto {
+  @IsOptional() @IsBoolean() on?: boolean;
+  @IsOptional() @IsBoolean() regenerate?: boolean;
 }

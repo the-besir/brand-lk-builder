@@ -26,6 +26,8 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
+import { EstimateLinkService } from './estimate-link.service';
+import { EstimatesService } from './estimates.service';
 import type { SendMessageDto } from './messages.dto';
 import { sendSms, solapiReady } from './solapi.client';
 
@@ -85,6 +87,8 @@ export class MessagesService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly billing: BillingService,
     private readonly company: CompanyService,
+    private readonly links: EstimateLinkService,
+    private readonly estimates: EstimatesService,
   ) {}
 
   onModuleInit() {
@@ -148,6 +152,37 @@ export class MessagesService implements OnModuleInit {
         toName: name,
         phone: decryptField(m.project.lead?.phoneEnc),
         text: lines.filter((l, i) => l || i === 2).join('\n'),
+      };
+    }
+    if (kind === 'estimate.link') {
+      const e = await this.prisma.estimate.findUnique({
+        where: { id: ref },
+        select: {
+          title: true,
+          date: true,
+          lead: { select: { name: true, phoneEnc: true } },
+        },
+      });
+      if (!e) throw new NotFoundException('견적을 찾지 못했어요.');
+      const url = await this.links.liveUrl(ref);
+      if (!url)
+        throw new BadRequestException(
+          process.env.PORTAL_URL
+            ? '견적 링크가 꺼져 있어요. 먼저 켜 주세요.'
+            : '서버에 PORTAL_URL 이 없어 링크를 만들 수 없어요.',
+        );
+      const valid = new Date(e.date.getTime() + co.validDays * DAY);
+      return {
+        projectId: null,
+        toName: e.lead.name,
+        phone: decryptField(e.lead.phoneEnc),
+        text: [
+          `${head} ${e.lead.name}님, 안녕하세요.`,
+          `요청하신 ${e.title} 견적서를 보내드립니다.`,
+          url,
+          `견적 유효 기간: ${mdLong(valid)}까지`,
+          '궁금한 점은 이 번호로 편하게 연락 주세요.',
+        ].join('\n'),
       };
     }
     if (kind === 'share.link') {
@@ -375,6 +410,8 @@ export class MessagesService implements OnModuleInit {
         data: { approvalId: a.id },
       });
     }
+    if (d.manual && kind === 'estimate.link')
+      await this.estimates.markSent(d.ref, u.id);
     await this.audit.log({
       actor: u,
       action: d.manual ? 'message.manual' : 'message.request',
@@ -433,6 +470,8 @@ export class MessagesService implements OnModuleInit {
       where: { id: m.id },
       data: { status: 'SENT', sentAt: new Date(), providerId: r.id },
     });
+    if (m.kind === 'estimate.link')
+      await this.estimates.markSent(m.refId, m.by).catch(() => undefined);
     return { to: m.toMask, providerId: r.id };
   }
 

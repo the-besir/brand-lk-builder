@@ -520,6 +520,7 @@ export function snsCaptionDraft(d: { place?: string | null; pyeong?: number | nu
  * menu: 이 종류를 만들 수 있는 메뉴(WRITE). 알림톡은 카카오 템플릿 승인 뒤에 붙인다.
  */
 export const MSG_KINDS = {
+  'estimate.link': { label: '견적서 링크', menu: 'studio' },
   'pay.notice': { label: '입금 안내', menu: 'proj' },
   'share.link': { label: '고객 페이지 링크', menu: 'proj' },
   'vendor.schedule': { label: '2주 공정 안내', menu: 'sched' },

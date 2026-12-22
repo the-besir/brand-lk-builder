@@ -4,6 +4,7 @@ import { RoutinesService } from './routines.service';
 import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
 import { MessagesService } from './messages.service';
+import { EstimateLinkService } from './estimate-link.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
 import { Module } from '@nestjs/common';
@@ -17,6 +18,7 @@ import {
   ConnController,
   CompanyController,
   MessagesController,
+  EstimateViewController,
   RoutinesController,
   SnsController,
   CollectorController,
@@ -65,6 +67,7 @@ import { ProjectsService } from './projects.service';
     ConnController,
     CompanyController,
     MessagesController,
+    EstimateViewController,
     RoutinesController,
     SnsController,
     CollectorController,
@@ -90,6 +93,7 @@ import { ProjectsService } from './projects.service';
     ConnService,
     CompanyService,
     MessagesService,
+    EstimateLinkService,
     RoutinesService,
     SnsService,
     CollectorService,

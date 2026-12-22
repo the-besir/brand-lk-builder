@@ -69,11 +69,13 @@ export class EstimatesService {
         : [{ date: 'desc' }, { createdAt: 'desc' }],
       take: 500,
     });
-    return rows.map(({ items: its, ...e }) => ({
-      ...e,
-      itemCount: its.length,
-      totals: totals(its, e.discountPct, u.canSeeCost),
-    }));
+    return rows.map(
+      ({ items: its, linkTokenHash: _h, linkTokenEnc: _t, ...e }) => ({
+        ...e,
+        itemCount: its.length,
+        totals: totals(its, e.discountPct, u.canSeeCost),
+      }),
+    );
   }
 
   async get(u: AuthUser, id: string) {
@@ -100,12 +102,43 @@ export class EstimatesService {
           select: { name: true },
         })
       : null;
+    // 손님 링크 토큰은 따로(estimates/:id/link) 준다
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { linkTokenHash, linkTokenEnc, ...rest } = e;
     return {
-      ...e,
+      ...rest,
       byName: author?.name ?? null,
       items: items(e.items, u.canSeeCost),
       totals: totals(e.items, e.discountPct, u.canSeeCost),
     };
+  }
+
+  /** 견적을 보내면 상담 초기 단계의 문의는 '견적 발송'으로 */
+  private async leadQuoted(leadId: string, from: string, by: string | null) {
+    if (!['NEW', 'APPOINTMENT', 'SURVEY'].includes(from)) return;
+    await this.prisma.$transaction([
+      this.prisma.lead.update({
+        where: { id: leadId },
+        data: { status: 'QUOTED' },
+      }),
+      this.prisma.leadEvent.create({
+        data: { leadId, kind: 'status', from, to: 'QUOTED', by },
+      }),
+    ]);
+  }
+
+  /** 견적 링크 문자를 보냈을 때: 작성중이면 발송으로 (계약 · 발송은 그대로) */
+  async markSent(id: string, by: string | null) {
+    const e = await this.prisma.estimate.findUnique({
+      where: { id },
+      include: { lead: { select: { status: true } } },
+    });
+    if (!e || e.status !== 'DRAFT') return;
+    const r = await this.prisma.estimate.updateMany({
+      where: { id, status: 'DRAFT' },
+      data: { status: 'SENT' },
+    });
+    if (r.count) await this.leadQuoted(e.leadId, e.lead.status, by);
   }
 
   /** 새 버전. copyFrom 이 있으면 그 버전의 줄 · 할인 · 비고를 그대로 복사(원가 포함). 새 버전은 늘 작성중 */
@@ -265,26 +298,7 @@ export class EstimatesService {
       );
     if (status === e.status) return this.get(u, id);
     await this.prisma.estimate.update({ where: { id }, data: { status } });
-    if (
-      status === 'SENT' &&
-      ['NEW', 'APPOINTMENT', 'SURVEY'].includes(e.lead.status)
-    ) {
-      await this.prisma.$transaction([
-        this.prisma.lead.update({
-          where: { id: e.leadId },
-          data: { status: 'QUOTED' },
-        }),
-        this.prisma.leadEvent.create({
-          data: {
-            leadId: e.leadId,
-            kind: 'status',
-            from: e.lead.status,
-            to: 'QUOTED',
-            by: u.id,
-          },
-        }),
-      ]);
-    }
+    if (status === 'SENT') await this.leadQuoted(e.leadId, e.lead.status, u.id);
     await this.audit.log({
       actor: u,
       action: 'estimate.status',
