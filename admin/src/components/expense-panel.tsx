@@ -26,6 +26,7 @@ import {
   type Project,
 } from './interior';
 import { OrderPlan } from './order-plan';
+import { BudgetCard, BudgetOverview } from './budget-card';
 import { ReceiveDialog, ResolveDialog, receiptSummary } from './receipt-dialogs';
 
 const NEXT: Partial<Record<ExpenseStatusKey, ExpenseStatusKey>> = {
@@ -123,6 +124,8 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
   const soonDay = new Date(Date.now() + 2 * 86_400_000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const soon = waiting.filter((r) => r.needBy && r.needBy.slice(0, 10) <= soonDay).length;
   const issueCount = rows.filter((r) => r.receiptIssue).length;
+  /** 지출이 바뀌면 예산 막대를 다시 불러온다 */
+  const budgetKey = rows.reduce((a, r) => a + (r.amount ?? 0) + r.trade.length, rows.length);
 
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -142,7 +145,10 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
         )}
       </div>
 
-      {byTrade.length > 0 && (
+      {canSeeCost && projectId && <BudgetCard projectId={projectId} version={budgetKey} />}
+      {canSeeCost && !projectId && <BudgetOverview />}
+
+      {!projectId && byTrade.length > 0 && (
         <div className="card col" style={{ gap: 6 }}>
           <span className="b sm">공종별 지출</span>
           {byTrade.map((x) => (

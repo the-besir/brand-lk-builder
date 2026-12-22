@@ -9,6 +9,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { decryptField, encryptField, normalizePhone } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { BudgetService } from './budget.service';
 import type {
   CreateWorkerDto,
   SetDayDto,
@@ -44,6 +45,7 @@ export class PayService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly budget: BudgetService,
   ) {}
 
   /* ── 사람 ── */
@@ -166,6 +168,10 @@ export class PayService {
       if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
     }
     const key = { workerId_date: { workerId: w.id, date } };
+    const before = await this.prisma.payDay.findUnique({
+      where: key,
+      select: { projectId: true },
+    });
     if (!d.units) {
       await this.prisma.payDay.deleteMany({ where: { workerId: w.id, date } });
     } else {
@@ -190,6 +196,12 @@ export class PayService {
         },
       });
     }
+    const after = await this.prisma.payDay.findUnique({
+      where: key,
+      select: { projectId: true },
+    });
+    for (const pid of new Set([before?.projectId, after?.projectId]))
+      if (pid) await this.budget.check(pid);
     return this.days(month);
   }
 

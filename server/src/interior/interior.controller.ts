@@ -85,6 +85,7 @@ import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
 import { OrderService } from './order.service';
 import { ReceiptService } from './receipt.service';
+import { BudgetService } from './budget.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
@@ -1710,5 +1711,23 @@ export class PlaceController {
   @Menu('naver', 'WRITE')
   collect(@CurrentUser() u: AuthUser) {
     return this.svc.collectNow(u);
+  }
+}
+
+/** 현장 원가 경고 (원가 열람 권한) */
+@Controller('api/v1/budget')
+export class BudgetController {
+  constructor(private readonly budget: BudgetService) {}
+
+  @Get()
+  @Menu('exp', 'READ')
+  overview(@CurrentUser() u: AuthUser) {
+    return this.budget.overview(u);
+  }
+
+  @Get(':projectId')
+  @Menu('exp', 'READ')
+  get(@CurrentUser() u: AuthUser, @Param('projectId') projectId: string) {
+    return this.budget.get(u, projectId);
   }
 }

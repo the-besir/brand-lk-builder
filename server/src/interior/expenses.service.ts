@@ -8,6 +8,7 @@ import type { ExpenseStatus, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { FilesService } from '../files/files.service';
+import { BudgetService } from './budget.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
   AddExpenseFilesDto,
@@ -44,6 +45,7 @@ export class ExpensesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly files: FilesService,
+    private readonly budget: BudgetService,
   ) {}
 
   private canSeeAmount(u: AuthUser, e: { requestedBy: string | null }) {
@@ -157,6 +159,7 @@ export class ExpensesService {
       targetId: e.id,
       diff: { projectId: d.projectId, item: e.item, amount: e.amount, status },
     });
+    await this.budget.check(d.projectId);
     return this.one(u, e.id);
   }
 
@@ -207,6 +210,8 @@ export class ExpensesService {
         ...(d.status ? { from: e.status } : {}),
       },
     });
+    if (d.amount !== undefined || d.trade !== undefined)
+      await this.budget.check(e.projectId);
     return this.one(u, id);
   }
 
@@ -236,6 +241,7 @@ export class ExpensesService {
         status: e.status,
       },
     });
+    await this.budget.check(e.projectId);
   }
 
   async addFiles(u: AuthUser, id: string, d: AddExpenseFilesDto) {

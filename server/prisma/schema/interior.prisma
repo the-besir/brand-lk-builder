@@ -149,6 +149,7 @@ model Project {
   manager       User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
   contractSigns ContractSign[]
   changeOrders  ChangeOrder[]
+  budgetAlerts  BudgetAlert[]
   completions   Completion[]
   careTasks     CareTask[]
   closes        ProjectClose[]
@@ -836,4 +837,22 @@ model EstimateTemplateItem {
   priceItem   PriceItem        @relation(fields: [priceItemId], references: [id], onDelete: Cascade)
 
   @@index([templateId, sort])
+}
+
+/// 현장 원가 경고 기록 (공종 · 전체가 견적 원가의 90% · 100% 를 넘거나 예산 없는 공종에 돈이 나갈 때). 같은 단계는 한 번만 알리고, 다시 내려가면 지워서 또 넘으면 다시 알린다
+model BudgetAlert {
+  id        String   @id @default(uuid(7))
+  projectId String
+  /// 공종 이름 또는 'total'
+  key       String
+  /// WARN(90%) · OVER(100%) · NOBUDGET(예산 없음)
+  level     String
+  pct       Int?
+  amount    Int
+  planned   Int
+  at        DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, key, level])
+  @@index([at])
 }

@@ -11,6 +11,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { decryptField } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateOrdersDto } from './expense.dto';
+import { BudgetService } from './budget.service';
 
 const day = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
 const ymd = (d: Date | null | undefined) =>
@@ -70,6 +71,7 @@ export class OrderService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly budget: BudgetService,
   ) {}
 
   private async load(projectId: string) {
@@ -331,6 +333,7 @@ export class OrderService {
         })),
       },
     });
+    await this.budget.check(projectId);
     return { ids: made.map((m) => m.id), count: made.length };
   }
 

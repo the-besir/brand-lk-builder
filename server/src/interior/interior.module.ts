@@ -16,6 +16,7 @@ import { VatService } from './vat.service';
 import { PriceService } from './price.service';
 import { OrderService } from './order.service';
 import { ReceiptService } from './receipt.service';
+import { BudgetService } from './budget.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -46,6 +47,7 @@ import {
   PayablesController,
   VatController,
   PriceController,
+  BudgetController,
   ScheduleController,
   ShareController,
   VendorsController,
@@ -74,6 +76,7 @@ import { ProjectsService } from './projects.service';
     PayablesController,
     VatController,
     PriceController,
+    BudgetController,
     EstimatesController,
     BillingController,
     ScheduleController,
@@ -127,6 +130,7 @@ import { ProjectsService } from './projects.service';
     PriceService,
     OrderService,
     ReceiptService,
+    BudgetService,
     ThrottleService,
     RoutinesService,
     SnsService,
