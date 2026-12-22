@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TRADES } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { ReviewCard } from './vendor-review';
 import { addDay, dateInput, dayDiff, md, today, useVendorOptions, type Task } from './interior';
 
 /** 공종별 막대 색 (14개를 4가지 톤으로 돌려 쓴다) */
@@ -259,6 +260,7 @@ export function ScheduleTab({
           <div className="xs mut">빨간 막대 · 빨간 날짜는 끝날 날이 지났는데 완료 표시가 없는 공정이에요. 세로 빨간 선은 오늘.</div>
         </div>
       )}
+      {tasks.length > 0 && <ReviewCard projectId={projectId} ver={tasks} />}
       {adding && canWrite && (
         <TaskForm
           defaultStart={tasks.length ? addDay(tasks[tasks.length - 1]!.endDate, 1) : autoStart}

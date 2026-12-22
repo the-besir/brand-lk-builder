@@ -5,6 +5,7 @@ import { TRADES, VENDOR_PAY_TERMS, VENDOR_PAY_TERM_KEYS, type VendorPayTerm } fr
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { tel, type Vendor } from '@/components/interior';
+import { ReviewCard, ScoreCell, VendorHistory } from '@/components/vendor-review';
 
 /**
  * 협력업체: 공종 · 담당 · 연락처 · 평가(별 5) · 진행 현장 수 · 계좌.
@@ -20,6 +21,8 @@ export default function VendorsPage() {
   const [q, setQ] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const [hist, setHist] = useState<Vendor | null>(null);
+  const [sort, setSort] = useState<'trade' | 'score'>('trade');
 
   const reload = useCallback(() => {
     api<Vendor[]>(`vendors${showAll ? '?all=1' : ''}`)
@@ -30,10 +33,11 @@ export default function VendorsPage() {
 
   const shown = useMemo(() => {
     const s = q.trim();
-    return (rows ?? []).filter(
+    const list = (rows ?? []).filter(
       (v) => (!trade || v.trade === trade) && (!s || [v.name, v.contactName ?? '', v.memo ?? '', v.phone ?? ''].some((x) => x.includes(s))),
     );
-  }, [rows, trade, q]);
+    return sort === 'score' ? [...list].sort((a, b) => Number(b.active) - Number(a.active) || (b.score?.score ?? 0) - (a.score?.score ?? 0)) : list;
+  }, [rows, trade, q, sort]);
   const trades = useMemo(() => TRADES.filter((t) => rows?.some((v) => v.trade === t)), [rows]);
 
   const save = async (id: string | 'new', body: Record<string, unknown>) => {
@@ -61,6 +65,14 @@ export default function VendorsPage() {
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} style={{ width: 'auto' }} />
           거래 중지 업체도 보기
         </label>
+        <div className="seg">
+          <button className={sort === 'trade' ? 'on' : ''} onClick={() => setSort('trade')}>
+            공종순
+          </button>
+          <button className={sort === 'score' ? 'on' : ''} onClick={() => setSort('score')}>
+            점수순
+          </button>
+        </div>
         <span className="grow" />
         {canWrite && (
           <button className="btn sm acc" onClick={() => setEditing(editing === 'new' ? null : 'new')}>
@@ -68,6 +80,7 @@ export default function VendorsPage() {
           </button>
         )}
       </div>
+      <ReviewCard onChanged={reload} />
       {editing === 'new' && <VendorForm canSeeCost={canSeeCost} onCancel={() => setEditing(null)} onSave={(b) => save('new', b)} />}
 
       <Card>
@@ -83,7 +96,8 @@ export default function VendorsPage() {
                   <th>업체</th>
                   <th>공종</th>
                   <th>담당 · 연락처</th>
-                  <th>평가</th>
+                  <th>점수</th>
+                  <th>기본 별점</th>
                   <th style={{ textAlign: 'right' }}>진행 현장</th>
                   <th>계좌</th>
                   {canWrite && <th />}
@@ -93,14 +107,16 @@ export default function VendorsPage() {
                 {shown.map((v) =>
                   editing === v.id ? (
                     <tr key={v.id}>
-                      <td colSpan={canWrite ? 7 : 6}>
+                      <td colSpan={canWrite ? 8 : 7}>
                         <VendorForm v={v} canSeeCost={canSeeCost} onCancel={() => setEditing(null)} onSave={(b) => save(v.id, b)} />
                       </td>
                     </tr>
                   ) : (
                     <tr key={v.id} style={{ opacity: v.active ? 1 : 0.5 }}>
                       <td>
-                        <span className="b">{v.name}</span>
+                        <button className="b" onClick={() => setHist(v)} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', color: 'inherit', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                          {v.name}
+                        </button>
                         {!v.active && <span className="tag" style={{ marginLeft: 6 }}>거래 중지</span>}
                         {v.memo && <div className="xs mut">{v.memo}</div>}
                       </td>
@@ -114,6 +130,9 @@ export default function VendorsPage() {
                             </a>
                           </div>
                         )}
+                      </td>
+                      <td>
+                        <ScoreCell s={v.score} />
                       </td>
                       <td>
                         <Stars n={v.rating} onPick={canWrite ? (n) => save(v.id, { rating: n }) : undefined} />
@@ -138,6 +157,8 @@ export default function VendorsPage() {
           </div>
         )}
       </Card>
+      {hist && <VendorHistory id={hist.id} name={hist.name} score={hist.score} onClose={() => setHist(null)} />}
+      <div className="xs mut">점수 = 현장 평가 평균(없으면 기본 별점) − 입고 문제 비율 × 2(최대 1) − 최근 2년 A/S 건당 0.25(최대 1). 발주 업체 추천은 점수 높은 순이에요. 업체 이름을 누르면 평가 기록이 보여요.</div>
       <div className="xs mut">공정표의 업체 칸에 여기 업체 이름을 그대로 쓰면 이 업체와 이어져 진행 현장 수에 잡혀요. 계좌는 원가 열람 권한이 있는 사람만 봐요.</div>
     </div>
   );

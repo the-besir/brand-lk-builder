@@ -639,6 +639,15 @@ export type AccountStatusKey = keyof typeof ACCOUNT_STATUS;
  * 루틴 (메뉴 routines). at 'server' 는 서버가 매일 time(KST)에 돌리고, at 'macmini' 는 맥미니 수집기가 생기면(6단계) 돈다.
  * 알림은 앱 안 알림함으로 간다(알림톡 · 문자 발송은 승인함을 거치는 다음 단계).
  */
+/** 협력업체 평가 항목 (1~5) */
+export const VENDOR_REVIEW_ITEMS = { schedule: '일정 지킴', quality: '마감 품질', manner: '소통 · 뒷정리' } as const;
+export type VendorReviewItem = keyof typeof VENDOR_REVIEW_ITEMS;
+export const VENDOR_REVIEW_ITEM_KEYS = Object.keys(VENDOR_REVIEW_ITEMS) as VendorReviewItem[];
+/** 이 점수 미만이면 '주의' 업체 */
+export const VENDOR_SCORE_WARN = 3;
+/** 공정이 끝난 뒤 이 날수 안의 것만 '평가 기다림'에 올린다 */
+export const VENDOR_REVIEW_WINDOW_DAYS = 60;
+
 /** 영업 현황: 이 날수만큼 아무 기록(상담 · 상태 · 견적)이 없으면 '연락 끊김' */
 export const SALES_STALE_DAYS = { NEW: 1, APPOINTMENT: 7, SURVEY: 7, QUOTED: 5 } as const;
 /** 영업 현황 평수대 */

@@ -137,6 +137,8 @@ import {
 } from './share.dto';
 import { ShareService } from './share.service';
 import { VendorsService } from './vendors.service';
+import { VendorReviewService } from './vendor-review.service';
+import { SaveVendorReviewDto } from './vendor-review.dto';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
 import {
@@ -870,6 +872,38 @@ export class VendorsController {
     @Body() d: UpdateVendorDto,
   ) {
     return this.vendors.update(u, id, d);
+  }
+}
+
+/** 협력업체 평가 (현장 proj 또는 협력업체 vend 권한, 서비스에서 확인) */
+@Controller('api/v1/vendor-reviews')
+export class VendorReviewController {
+  constructor(private readonly reviews: VendorReviewService) {}
+
+  @Get()
+  list(
+    @CurrentUser() u: AuthUser,
+    @Query('projectId') projectId?: string,
+    @Query('vendorId') vendorId?: string,
+  ) {
+    return this.reviews.list(u, { projectId, vendorId });
+  }
+
+  /** 평가 기다림 (공정 끝난 지 60일 안) */
+  @Get('pending')
+  pending(@CurrentUser() u: AuthUser, @Query('projectId') projectId?: string) {
+    return this.reviews.pending(u, projectId);
+  }
+
+  @Post()
+  @HttpCode(200)
+  save(@CurrentUser() u: AuthUser, @Body() d: SaveVendorReviewDto) {
+    return this.reviews.save(u, d);
+  }
+
+  @Delete(':id')
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.reviews.remove(u, id);
   }
 }
 

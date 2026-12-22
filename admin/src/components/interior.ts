@@ -394,6 +394,8 @@ export interface Vendor extends VendorOption {
   /** 결제 조건 VENDOR_PAY_TERMS (없으면 바로) */
   payTerm: string | null;
   activeProjects: number;
+  /** 평가 · 입고 문제 · A/S 를 합친 점수 (vendor-review.tsx) */
+  score: import('./vendor-review').VendorScore | null;
 }
 
 export interface ExpenseFile {

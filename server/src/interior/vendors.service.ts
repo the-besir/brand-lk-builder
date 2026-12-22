@@ -5,6 +5,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { decryptField, encryptField, normalizePhone } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateVendorDto, UpdateVendorDto } from './expense.dto';
+import { VendorReviewService, type VendorScore } from './vendor-review.service';
 
 /** 진행 현장으로 세는 상태 */
 const ACTIVE = ['CONTRACTED', 'STARTED', 'IN_PROGRESS'] as const;
@@ -18,9 +19,15 @@ export class VendorsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly reviews: VendorReviewService,
   ) {}
 
-  private view(u: AuthUser, v: Vendor, activeProjects = 0) {
+  private view(
+    u: AuthUser,
+    v: Vendor,
+    activeProjects = 0,
+    score: VendorScore | null = null,
+  ) {
     const { phoneEnc, bankAccountEnc, ...rest } = v;
     return {
       ...rest,
@@ -28,6 +35,7 @@ export class VendorsService {
       hasBankAccount: !!bankAccountEnc,
       ...(u.canSeeCost ? { bankAccount: decryptField(bankAccountEnc) } : {}),
       activeProjects,
+      score,
     };
   }
 
@@ -40,8 +48,14 @@ export class VendorsService {
       },
       orderBy: [{ active: 'desc' }, { trade: 'asc' }, { name: 'asc' }],
     });
-    const counts = await this.activeProjectCounts(rows.map((r) => r.id));
-    return rows.map((v) => this.view(u, v, counts[v.id] ?? 0));
+    const ids = rows.map((r) => r.id);
+    const [counts, scores] = await Promise.all([
+      this.activeProjectCounts(ids),
+      this.reviews.scores(ids),
+    ]);
+    return rows.map((v) =>
+      this.view(u, v, counts[v.id] ?? 0, scores.get(v.id) ?? null),
+    );
   }
 
   /** 공정표 · 지출 화면의 업체 고르기용 (이름 · 공종만) */
@@ -120,8 +134,11 @@ export class VendorsService {
           : {}),
       },
     });
-    const counts = await this.activeProjectCounts([id]);
-    return this.view(u, v, counts[id] ?? 0);
+    const [counts, scores] = await Promise.all([
+      this.activeProjectCounts([id]),
+      this.reviews.scores([id]),
+    ]);
+    return this.view(u, v, counts[id] ?? 0, scores.get(id) ?? null);
   }
 
   private async activeProjectCounts(ids: string[]) {

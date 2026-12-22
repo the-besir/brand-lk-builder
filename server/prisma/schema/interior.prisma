@@ -152,6 +152,7 @@ model Project {
   budgetAlerts  BudgetAlert[]
   weekReports   WeekReport[]
   survey        Survey?
+  vendorReviews VendorReview[]
   completions   Completion[]
   careTasks     CareTask[]
   closes        ProjectClose[]
@@ -336,6 +337,7 @@ model Vendor {
   expenses  Expense[]
   materials Material[]
   asTickets AsTicket[]
+  reviews   VendorReview[]
 
   @@index([trade, active])
 }
@@ -910,4 +912,25 @@ model Survey {
 
   @@index([status])
   @@index([followNeeded])
+}
+
+/// 협력업체 평가: 현장 · 공종마다 한 번(고칠 수 있다). 공정이 끝나면 현장 담당이 매긴다. 점수표 · 발주 추천에 쓴다
+model VendorReview {
+  id        String   @id @default(uuid(7))
+  vendorId  String
+  projectId String
+  trade     String // TRADES
+  /// 일정 지킴 · 마감 품질 · 소통 · 뒷정리 (1~5)
+  schedule  Int
+  quality   Int
+  manner    Int
+  note      String?
+  by        String? // userId
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  vendor    Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, projectId, trade])
+  @@index([projectId])
 }

@@ -11,6 +11,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { decryptField } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateOrdersDto } from './expense.dto';
+import { VendorReviewService } from './vendor-review.service';
 import { BudgetService } from './budget.service';
 
 const day = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
@@ -63,7 +64,7 @@ const tradeOrder = (t: string) => {
  * 고른 줄을 공종 · 업체 하나당 발주 요청(Expense, REQUESTED) 하나로 만든다.
  * - 금액은 견적 원가 × 수량 × 1.1. 원가를 못 보는 직원에게는 금액을 숨기고, 만들 때 서버가 채운다
  * - 한 번 발주에 들어간 줄은 다시 고를 수 없다(그 지출을 지우면 다시 고를 수 있다)
- * - 업체 추천: 공정표의 그 공종 업체 → 이 현장에서 그 공종에 쓴 업체 → 그 공종 평점 높은 업체
+ * - 업체 추천: 공정표의 그 공종 업체 → 이 현장에서 그 공종에 쓴 업체 → 그 공종 점수(평가 · 입고 문제 · A/S) 높은 업체
  * - 필요한 날: 공정표에서 그 공종이 처음 시작하는 날(끝나지 않은 일정)
  */
 @Injectable()
@@ -72,6 +73,7 @@ export class OrderService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly budget: BudgetService,
+    private readonly reviews: VendorReviewService,
   ) {}
 
   private async load(projectId: string) {
@@ -184,11 +186,15 @@ export class OrderService {
     const trades = [...new Set(lines.map((l) => l.trade))].sort(
       (a, b) => tradeOrder(a) - tradeOrder(b),
     );
-    const vendors = await this.prisma.vendor.findMany({
+    const found = await this.prisma.vendor.findMany({
       where: { active: true, trade: { in: trades } },
-      orderBy: [{ rating: 'desc' }, { name: 'asc' }],
+      orderBy: { name: 'asc' },
       select: { id: true, name: true, trade: true, active: true },
     });
+    // 업체 점수(평가 · 입고 문제 · A/S) 높은 순
+    const scores = await this.reviews.scores(found.map((v) => v.id));
+    const sc = (id: string) => scores.get(id)?.score ?? 0;
+    const vendors = [...found].sort((a, b) => sc(b.id) - sc(a.id));
     const vendorById = new Map(
       (
         await this.prisma.vendor.findMany({
@@ -239,7 +245,7 @@ export class OrderService {
             ? '공정표'
             : pick.id === fromExp
               ? '이 현장 지난 발주'
-              : '평점 높은 업체'
+              : `점수 높은 업체 (${sc(pick.id)}점)`
           : null,
         needBy: needBy && needBy >= today ? needBy : null,
       };
