@@ -87,6 +87,8 @@ import { OrderService } from './order.service';
 import { ReceiptService } from './receipt.service';
 import { BudgetService } from './budget.service';
 import { WeekReportService } from './week-report.service';
+import { SurveyService } from './survey.service';
+import { FollowSurveyDto, OpenSurveyDto, SurveyAnswerDto } from './survey.dto';
 import {
   CreateWeekReportDto,
   PublishWeekReportDto,
@@ -1236,6 +1238,24 @@ export class ShareController {
   }
 
   @Public()
+  @Post(':token/survey')
+  @HttpCode(200)
+  survey(
+    @Param('token') token: string,
+    @Body() d: SurveyAnswerDto,
+    @Req() req: Request,
+  ) {
+    return this.share.surveyAnswer(token, d, req.ip ?? null);
+  }
+
+  @Public()
+  @Post(':token/survey/review')
+  @HttpCode(200)
+  surveyReview(@Param('token') token: string) {
+    return this.share.surveyReview(token);
+  }
+
+  @Public()
   @Post(':token/finishes/:fid/confirm')
   @HttpCode(200)
   confirm(@Param('token') token: string, @Param('fid') fid: string) {
@@ -1800,5 +1820,47 @@ export class WeekReportController {
     @Param('id') id: string,
   ) {
     return this.weeks.remove(u, pid, id);
+  }
+}
+
+/** 손님 만족도 조사 (메뉴 as) */
+@Controller('api/v1/surveys')
+export class SurveyController {
+  constructor(private readonly surveys: SurveyService) {}
+
+  @Get()
+  @Menu('as', 'READ')
+  list() {
+    return this.surveys.list();
+  }
+
+  @Get('missing')
+  @Menu('as', 'READ')
+  missing() {
+    return this.surveys.missing();
+  }
+
+  @Post()
+  @Menu('as', 'WRITE')
+  open(@CurrentUser() u: AuthUser, @Body() d: OpenSurveyDto) {
+    return this.surveys.open(u, d.projectId);
+  }
+
+  @Post(':id/follow')
+  @Menu('as', 'WRITE')
+  @HttpCode(200)
+  follow(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: FollowSurveyDto,
+  ) {
+    return this.surveys.follow(u, id, d.note);
+  }
+
+  @Delete(':id')
+  @Menu('as', 'WRITE')
+  @HttpCode(204)
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.surveys.remove(u, id);
   }
 }

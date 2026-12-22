@@ -15,6 +15,7 @@ import { ThrottleService } from '../auth/throttle.service';
 import { decryptField } from '../common/crypto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SurveyService } from './survey.service';
 import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
 import { stableHash } from './contract.service';
@@ -64,6 +65,7 @@ export class CompletionService {
     private readonly notifications: NotificationsService,
     private readonly throttle: ThrottleService,
     private readonly care: CareService,
+    private readonly surveys: SurveyService,
   ) {}
 
   async snapshot(
@@ -357,6 +359,8 @@ export class CompletionService {
     });
     // 사후 관리 연락 일정을 준공일에 맞춘다
     await this.care.ensure(projectId).catch(() => undefined);
+    // 만족도 조사를 열어 둔다 (문자는 담당이 사후 관리에서 보낸다)
+    await this.surveys.open(null, projectId).catch(() => undefined);
   }
 
   /* ── 고객 페이지 ── */

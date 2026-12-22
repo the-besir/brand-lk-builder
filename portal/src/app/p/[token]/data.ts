@@ -142,7 +142,18 @@ export interface ShareWeek {
   photos: { id: string; caption: string | null; trade: string | null; url: string | null }[];
 }
 
+/** 만족도 조사 */
+export interface ShareSurvey {
+  status: 'OPEN' | 'DONE';
+  trades: string[];
+  score: number | null;
+  low: boolean;
+  review: boolean;
+  reviewed: boolean;
+}
+
 export interface ShareData {
+  survey?: ShareSurvey | null;
   docs?: ShareDoc[];
   weeks?: ShareWeek[];
   completion: ShareCompletion | null;

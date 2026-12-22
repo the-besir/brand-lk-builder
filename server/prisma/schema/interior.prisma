@@ -151,6 +151,7 @@ model Project {
   changeOrders  ChangeOrder[]
   budgetAlerts  BudgetAlert[]
   weekReports   WeekReport[]
+  survey        Survey?
   completions   Completion[]
   careTasks     CareTask[]
   closes        ProjectClose[]
@@ -880,4 +881,33 @@ model WeekReport {
 
   @@unique([projectId, weekStart])
   @@index([status])
+}
+
+/// 손님 만족도 조사 (현장 하나에 하나). 준공하면 열리고, 손님이 고객 페이지에서 답한다.
+/// 낮은 점수(SURVEY_LOW 이하)는 후속 연락이 끝날 때까지 사후 관리에 남는다
+model Survey {
+  id           String    @id @default(uuid(7))
+  projectId    String    @unique
+  /// OPEN · DONE
+  status       String    @default("OPEN")
+  score        Int?
+  /// 공종별 점수 [{ trade, score }]
+  trades       Json?
+  good         String?
+  improve      String?
+  answeredAt   DateTime?
+  /// 손님이 리뷰 쓰기를 누른 때
+  reviewAt     DateTime?
+  /// 낮은 점수 후속 연락
+  followNeeded Boolean   @default(false)
+  followAt     DateTime?
+  followBy     String?
+  followNote   String?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([followNeeded])
 }

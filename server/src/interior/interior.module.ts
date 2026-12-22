@@ -18,6 +18,7 @@ import { OrderService } from './order.service';
 import { ReceiptService } from './receipt.service';
 import { BudgetService } from './budget.service';
 import { WeekReportService } from './week-report.service';
+import { SurveyService } from './survey.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -50,6 +51,7 @@ import {
   PriceController,
   BudgetController,
   WeekReportController,
+  SurveyController,
   ScheduleController,
   ShareController,
   VendorsController,
@@ -80,6 +82,7 @@ import { ProjectsService } from './projects.service';
     PriceController,
     BudgetController,
     WeekReportController,
+    SurveyController,
     EstimatesController,
     BillingController,
     ScheduleController,
@@ -135,6 +138,7 @@ import { ProjectsService } from './projects.service';
     ReceiptService,
     BudgetService,
     WeekReportService,
+    SurveyService,
     ThrottleService,
     RoutinesService,
     SnsService,

@@ -4,7 +4,8 @@ import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
-import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareTask, type ShareWeek } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
+import { ReviewButton, SurveyForm } from './survey';
 
 /**
  * 고객 페이지 (손님용, 로그인 없음). 담당자가 콘솔 현장 상세 '고객 페이지' 탭에서 링크를 켜서 보낸다.
@@ -42,6 +43,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   const today = kstToday();
   const nav = [
     d.completion && ['completion', d.completion.status === 'REQUESTED' ? '준공 확인 · 확인 필요' : '준공 · 하자 보증'],
+    d.survey && ['survey', d.survey.status === 'OPEN' ? '만족도 조사 · 1분' : '만족도 조사'],
     d.contract && ['contract', '계약서'],
     d.changes && ['changes', d.changes.orders.some((o) => o.status === 'REQUESTED') ? '변경 공사 · 동의 필요' : '변경 공사'],
     !!d.weeks?.length && ['weeks', '주간 보고'],
@@ -66,6 +68,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         </nav>
       )}
       {d.completion && <CompletionSection token={token} c={d.completion} customerName={d.project.customerName} />}
+      {d.survey && <SurveySection token={token} s={d.survey} customerName={d.project.customerName} />}
       {d.contract && <ContractSection token={token} c={d.contract} customerName={d.project.customerName} />}
       {d.changes && <ChangesSection token={token} c={d.changes} customerName={d.project.customerName} />}
       {!!d.weeks?.length && <Weeks weeks={d.weeks} />}
@@ -80,6 +83,37 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         {d.project.managerName && <div>담당 {d.project.managerName}</div>}
       </footer>
     </Shell>
+  );
+}
+
+/** 만족도 조사: 답하기 전에는 설문, 답한 뒤에는 고마움 + (4점 이상) 리뷰 안내 · (3점 이하) 담당 연락 안내 */
+function SurveySection({ token, s, customerName }: { token: string; s: ShareSurvey; customerName: string | null }) {
+  return (
+    <Section id="survey" title="만족도 조사" sub={s.status === 'OPEN' ? '1분이면 끝나요' : '감사합니다'}>
+      {s.status === 'OPEN' ? (
+        <>
+          <p className="mut" style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.6 }}>
+            {customerName ? `${customerName}님, ` : ''}공사를 맡겨 주셔서 감사합니다. 솔직하게 남겨 주시면 다음 시공에 꼭 반영할게요.
+          </p>
+          <SurveyForm token={token} trades={s.trades} />
+        </>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6 }}>
+            <span style={{ color: '#e7a520', letterSpacing: 1 }}>{'★'.repeat(s.score ?? 0)}</span> 소중한 의견 감사합니다.
+            {s.low ? ' 불편을 드려 죄송해요. 담당자가 곧 연락드릴게요.' : ''}
+          </p>
+          {s.review && (
+            <>
+              <p className="mut" style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>
+                만족하셨다면 네이버 리뷰 한 줄이 저희처럼 작은 회사에 큰 힘이 돼요. 사진을 함께 올려 주시면 더 감사해요.
+              </p>
+              <ReviewButton token={token} reviewed={s.reviewed} />
+            </>
+          )}
+        </div>
+      )}
+    </Section>
   );
 }
 

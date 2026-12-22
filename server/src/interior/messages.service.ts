@@ -216,6 +216,43 @@ export class MessagesService implements OnModuleInit {
         ].join('\n'),
       };
     }
+    if (kind === 'survey.link') {
+      const sv = await this.prisma.survey.findUnique({
+        where: { id: ref },
+        select: {
+          status: true,
+          projectId: true,
+          project: {
+            select: {
+              name: true,
+              lead: { select: { name: true, phoneEnc: true } },
+            },
+          },
+        },
+      });
+      if (!sv) throw new NotFoundException('만족도 조사를 찾지 못했어요.');
+      if (sv.status !== 'OPEN')
+        throw new BadRequestException('손님이 이미 답한 조사예요.');
+      const url = await this.shareUrl(sv.projectId);
+      if (!url)
+        throw new BadRequestException(
+          process.env.PORTAL_URL
+            ? '고객 페이지 링크가 꺼져 있어요. 먼저 켜 주세요.'
+            : '서버에 PORTAL_URL 이 없어 링크를 만들 수 없어요.',
+        );
+      const name = sv.project.lead?.name ?? '고객';
+      return {
+        projectId: sv.projectId,
+        toName: name,
+        phone: decryptField(sv.project.lead?.phoneEnc),
+        text: [
+          `${head} ${name}님, 안녕하세요.`,
+          `${sv.project.name} 공사를 맡겨 주셔서 감사합니다.`,
+          '공사는 만족스러우셨나요? 1분이면 끝나는 짧은 설문으로 알려 주시면 더 나은 시공에 꼭 반영할게요.',
+          `${url}#survey`,
+        ].join('\n'),
+      };
+    }
     if (kind === 'week.report') {
       const r = await this.prisma.weekReport.findUnique({
         where: { id: ref },

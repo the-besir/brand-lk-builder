@@ -54,4 +54,10 @@ export class UpdateCompanyDto {
   @IsString()
   @Length(0, 5000, { message: '계약 조항은 5,000자까지예요.' })
   contractTerms?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^(|https:\/\/\S{6,300})$/, {
+    message: '리뷰 주소는 https:// 로 시작하는 주소예요.',
+  })
+  reviewUrl?: string;
 }

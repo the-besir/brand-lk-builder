@@ -145,6 +145,8 @@ export interface CompanyProfile {
   estimateNotes: string;
   /** 공사 계약서 조항, 한 줄에 한 조. '제목: 내용' 이면 제n조 (제목) 로 찍는다 */
   contractTerms: string;
+  /** 네이버 플레이스 리뷰 쓰기 주소. 만족도 4점 이상 손님에게 안내 */
+  reviewUrl: string;
 }
 
 /** 계약 조항 기본값. 예시라 회사가 자기 조건으로 고쳐 쓴다(설정 > 회사 정보 · 견적 문구) */
@@ -194,6 +196,7 @@ export const COMPANY_DEFAULT: CompanyProfile = {
   validDays: ESTIMATE_VALID_DAYS,
   estimateNotes: '하자 보증: 준공일로부터 1년 (설비 · 방수 2년).\n현장 여건 · 자재 변경에 따라 금액이 달라질 수 있습니다.',
   contractTerms: CONTRACT_TERMS_DEFAULT,
+  reviewUrl: '',
 };
 
 /** 입금 계좌 한 줄. 은행 · 번호가 없으면 빈 문자열 */
@@ -713,6 +716,7 @@ export const MSG_KINDS = {
   'as.visit': { label: 'A/S 방문 안내', menu: 'as' },
   'care.notice': { label: '사후 관리 안내', menu: 'as' },
   'week.report': { label: '주간 공사 보고', menu: 'proj' },
+  'survey.link': { label: '만족도 조사', menu: 'as' },
 } as const;
 export type MsgKind = keyof typeof MSG_KINDS;
 export const MSG_KIND_KEYS = Object.keys(MSG_KINDS) as MsgKind[];
@@ -848,3 +852,12 @@ export function weekReportText(d: WeekReportData, x: { company: string; customer
   ];
   return lines.filter((l) => l !== null).join('\n');
 }
+
+/* ── 만족도 조사 ── */
+export const SURVEY_STATUS = { OPEN: '응답 기다림', DONE: '응답함' } as const;
+export type SurveyStatusKey = keyof typeof SURVEY_STATUS;
+/** 이 점수 이하면 대표 · 담당에게 바로 알리고 후속 연락 할 일로 남긴다 */
+export const SURVEY_LOW = 3;
+/** 이 점수 이상이면 리뷰 쓰기를 안내한다 */
+export const SURVEY_REVIEW_MIN = 4;
+export const SURVEY_SCORE_LABEL: Record<number, string> = { 1: '많이 아쉬워요', 2: '아쉬워요', 3: '보통이에요', 4: '좋아요', 5: '아주 좋아요' };

@@ -23,6 +23,7 @@ import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
 import { DocsService } from './docs.service';
 import { WeekReportService } from './week-report.service';
+import { SurveyService, type SurveyAnswer } from './survey.service';
 import type { ChangeSignDto } from './change.dto';
 import type { UploadDto } from '../files/files.dto';
 import type { ContractSignDto, UpdateShareDto } from './share.dto';
@@ -50,6 +51,7 @@ export class ShareService {
     private readonly as: AsService,
     private readonly docs: DocsService,
     private readonly weeks: WeekReportService,
+    private readonly surveys: SurveyService,
   ) {}
 
   /* ── 콘솔 ── */
@@ -259,11 +261,13 @@ export class ShareService {
     // 주간 보고: 담당이 올린 것만, 사진 묶음을 쓸 때만
     const weeks =
       has('photos') || has('sched') ? await this.weeks.forShare(p.id) : [];
+    const survey = await this.surveys.forShare(p.id);
 
     return {
       as,
       docs,
       weeks,
+      survey,
       contract,
       changes,
       completion,
@@ -283,6 +287,17 @@ export class ShareService {
       finishes,
       pay,
     };
+  }
+
+  /** 손님 만족도 답 */
+  async surveyAnswer(token: string, d: SurveyAnswer, ip: string | null) {
+    const p = await this.byToken(token);
+    return this.surveys.answer(p.id, d, { ip });
+  }
+
+  async surveyReview(token: string) {
+    const p = await this.byToken(token);
+    return this.surveys.review(p.id);
   }
 
   /** 손님 A/S 사진 올릴 자리 */
