@@ -578,3 +578,30 @@ export const MSG_SMS_BYTES = 90;
 export const MSG_MAX_BYTES = 2000;
 /** 문자 바이트 수 (솔라피 기준: 한글 등 2바이트, 영문 · 숫자 1바이트) */
 export const msgBytes = (s: string) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 2 : 1), 0);
+
+/* ── 변경 · 추가 공사 ── */
+export const CHANGE_STATUS = {
+  DRAFT: '작성 중',
+  REQUESTED: '동의 대기',
+  APPROVED: '합의 · 반영',
+  CANCELED: '취소',
+} as const;
+export type ChangeStatusKey = keyof typeof CHANGE_STATUS;
+export const CHANGE_PAY_MODE = { SEPARATE: '따로 회차로 받기', LAST: '마지막 회차에 더하기' } as const;
+export type ChangePayMode = keyof typeof CHANGE_PAY_MODE;
+/** 변경 공사 한 줄. 단가 · 원가는 VAT 별도, 감액은 단가를 음수로 */
+export interface ChangeLine {
+  name: string;
+  spec?: string;
+  qty: number;
+  unit: string;
+  price: number;
+  cost?: number;
+}
+/** 변경 공사 합계: 공급가 = Σ(수량×단가), VAT 10%(감액이면 음수), 합계 VAT 포함 */
+export function changeTotals(items: ChangeLine[]) {
+  const supply = items.reduce((a, l) => a + Math.round(l.qty * l.price), 0);
+  const vat = Math.round(supply * ESTIMATE_VAT_RATE);
+  const cost = items.reduce((a, l) => a + Math.round(l.qty * (l.cost ?? 0)), 0);
+  return { supply, vat, total: supply + vat, cost };
+}

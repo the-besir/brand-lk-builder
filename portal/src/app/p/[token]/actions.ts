@@ -62,4 +62,21 @@ export async function signContract(token: string, d: { name: string; phone4?: st
   return { ok: true as const };
 }
 
+/** 변경 · 추가 공사 동의 서명 */
+export async function signChange(token: string, cid: string, d: { name: string; phone4?: string; agree: boolean; signature: string }) {
+  const h = await headers();
+  const clientIp = (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || undefined;
+  const clientUa = h.get('user-agent')?.slice(0, 300) || undefined;
+  const r = await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}/changes/${encodeURIComponent(cid)}/sign`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...d, clientIp, clientUa }),
+    cache: 'no-store',
+  });
+  const j = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string | string[] };
+  if (!r.ok || !j.ok) return { ok: false as const, message: msg(j.message, '동의하지 못했어요. 잠시 뒤 다시 해 주세요.') };
+  revalidatePath(`/p/${token}`);
+  return { ok: true as const };
+}
+
 const msg = (m: string | string[] | undefined, fallback: string) => (Array.isArray(m) ? m[0] : m) || fallback;

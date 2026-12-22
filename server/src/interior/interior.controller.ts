@@ -72,6 +72,8 @@ import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
 import { ContractService } from './contract.service';
+import { ChangeService } from './change.service';
+import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
 import { DraftQueryDto, SendMessageDto } from './messages.dto';
 import { MessagesService } from './messages.service';
 import { UpdateCompanyDto } from './company.dto';
@@ -214,6 +216,7 @@ export class ProjectsController {
     private readonly finishes: FinishesService,
     private readonly share: ShareService,
     private readonly contracts: ContractService,
+    private readonly changes: ChangeService,
   ) {}
 
   /* ── 고객 페이지 링크 ── */
@@ -434,6 +437,79 @@ export class ProjectsController {
   @HttpCode(200)
   cancelContract(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.contracts.cancel(u, id);
+  }
+
+  /* ── 변경 · 추가 공사 ── */
+
+  @Get(':id/changes')
+  @Menu('proj', 'READ')
+  changeList(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.changes.list(u, id);
+  }
+
+  @Post(':id/changes')
+  @Menu('proj', 'WRITE')
+  createChange(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: SaveChangeDto,
+  ) {
+    return this.changes.create(u, id, d);
+  }
+
+  @Put(':id/changes/:cid')
+  @Menu('proj', 'WRITE')
+  updateChange(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('cid') cid: string,
+    @Body() d: SaveChangeDto,
+  ) {
+    return this.changes.update(u, id, cid, d);
+  }
+
+  @Delete(':id/changes/:cid')
+  @Menu('proj', 'WRITE')
+  removeChange(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('cid') cid: string,
+  ) {
+    return this.changes.remove(u, id, cid);
+  }
+
+  @Post(':id/changes/:cid/request')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  requestChange(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('cid') cid: string,
+  ) {
+    return this.changes.request(u, id, cid);
+  }
+
+  @Post(':id/changes/:cid/withdraw')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  withdrawChange(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('cid') cid: string,
+  ) {
+    return this.changes.withdraw(u, id, cid);
+  }
+
+  @Post(':id/changes/:cid/approve')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  approveChange(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('cid') cid: string,
+    @Body() d: ChangeApproveDto,
+  ) {
+    return this.changes.approve(u, id, cid, d.note);
   }
 
   @Get(':id/billing')
@@ -812,6 +888,24 @@ export class ShareController {
   ) {
     return this.share.signContract(
       token,
+      d,
+      req.ip ?? null,
+      req.headers['user-agent'] ?? null,
+    );
+  }
+
+  @Public()
+  @Post(':token/changes/:cid/sign')
+  @HttpCode(200)
+  signChange(
+    @Param('token') token: string,
+    @Param('cid') cid: string,
+    @Body() d: ChangeSignDto,
+    @Req() req: Request,
+  ) {
+    return this.share.signChange(
+      token,
+      cid,
       d,
       req.ip ?? null,
       req.headers['user-agent'] ?? null,

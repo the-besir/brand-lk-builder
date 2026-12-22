@@ -78,8 +78,27 @@ export interface ShareContract {
   needsPhone: boolean;
 }
 
+export interface ShareChange {
+  id: string;
+  seq: number;
+  title: string;
+  reason: string;
+  items: { name: string; spec: string; qty: number; unit: string; price: number }[];
+  supply: number;
+  vat: number;
+  total: number;
+  status: 'REQUESTED' | 'APPROVED';
+  hash: string | null;
+  requestedAt: string | null;
+  approvedVia: 'CUSTOMER' | 'STAFF' | null;
+  approvedAt: string | null;
+  signerName: string | null;
+  signImage: string | null;
+}
+
 export interface ShareData {
   contract: ShareContract | null;
+  changes: { needsPhone: boolean; orders: ShareChange[] } | null;
   project: {
     name: string;
     address: string;

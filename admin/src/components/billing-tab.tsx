@@ -5,6 +5,7 @@ import { DUE_RULE, MILESTONE_STATE, PAYMENT_METHODS, type DueRuleKey } from '@th
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { MILESTONE_TONE, dateInput, full, md, num, today, type Billing, type Milestone } from './interior';
+import { ChangeOrders } from './change-orders';
 import { MessageButton } from './message';
 
 const RULES = Object.keys(DUE_RULE) as DueRuleKey[];
@@ -50,6 +51,15 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
         <Kpi label="미수" value={`${full(t.outstanding)}원`} />
         <Kpi label="연체" value={`${full(t.overdue)}원`} sub={t.overdue ? '예정일이 지난 미입금' : '없음'} />
       </div>
+
+      <ChangeOrders
+        projectId={projectId}
+        canWrite={canWrite}
+        onApplied={() => {
+          reload();
+          onChanged();
+        }}
+      />
 
       {b.milestones.length === 0 ? (
         <div className="card col" style={{ gap: 10 }}>

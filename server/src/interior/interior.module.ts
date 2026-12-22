@@ -6,6 +6,7 @@ import { CompanyService } from './company.service';
 import { MessagesService } from './messages.service';
 import { EstimateLinkService } from './estimate-link.service';
 import { ContractService } from './contract.service';
+import { ChangeService } from './change.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -97,6 +98,7 @@ import { ProjectsService } from './projects.service';
     MessagesService,
     EstimateLinkService,
     ContractService,
+    ChangeService,
     ThrottleService,
     RoutinesService,
     SnsService,

@@ -146,6 +146,7 @@ model Project {
   payDays       PayDay[]
   manager       User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
   contractSigns ContractSign[]
+  changeOrders  ChangeOrder[]
 
   @@index([status])
   @@index([leadId])
@@ -636,4 +637,48 @@ model ContractSign {
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId, requestedAt])
+}
+
+/// 변경 · 추가 공사. 공사 중 생긴 추가 · 감액 공사를 항목으로 적고, 손님 동의(고객 페이지 서명 또는 담당자가 받은 동의 기록)를 받으면
+/// 계약 금액에 더하고 수금 회차에 반영한다. 서명 요청 때 내용을 굳히고 hash 를 남긴다.
+/// status: DRAFT(작성 중) · REQUESTED(동의 대기) · APPROVED(합의 · 반영됨) · CANCELED(취소)
+model ChangeOrder {
+  id          String    @id @default(uuid(7))
+  projectId   String
+  seq         Int // 현장 안 번호 (변경 1, 2 …)
+  title       String
+  reason      String? // 손님에게 보이는 사유
+  /// [{ name, spec, qty, unit, price, cost }] 단가 · 원가는 VAT 별도, 감액은 단가를 음수로
+  items       Json
+  supply      Int       @default(0)
+  vat         Int       @default(0)
+  total       Int       @default(0) // VAT 포함, 감액이면 음수
+  cost        Int       @default(0) // 원가 합계 (내부)
+  /// 추가 금액을 받을 회차: SEPARATE(따로 회차) · LAST(마지막 미수 회차에 더함)
+  payMode     String    @default("SEPARATE")
+  dueRule     String?   @default("END_PLUS_3")
+  status      String    @default("DRAFT")
+  hash        String?
+  by          String?
+  requestedAt DateTime?
+  requestedBy String?
+  /// CUSTOMER(고객 페이지 서명) · STAFF(담당자가 받은 동의 기록)
+  approvedVia String?
+  approvedAt  DateTime?
+  approvedBy  String? // STAFF 일 때 기록한 사람
+  approveNote String? // STAFF 일 때 어떻게 동의받았는지
+  signerName  String?
+  signImage   String?
+  signIp      String?
+  signUa      String?
+  /// 반영 기록: 계약 금액 전 · 후, 바뀐 회차
+  prevAmount  Int?
+  nextAmount  Int?
+  applied     Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, seq])
+  @@index([projectId, status])
 }

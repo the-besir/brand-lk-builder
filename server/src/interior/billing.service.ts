@@ -34,9 +34,10 @@ const day = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const kstToday = () =>
   new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-const isRule = (r: string | null): r is DueRuleKey => !!r && r in DUE_RULE;
+export const isRule = (r: string | null): r is DueRuleKey =>
+  !!r && r in DUE_RULE;
 
-function dueFor(rule: DueRuleKey, p: DatesOf) {
+export function dueFor(rule: DueRuleKey, p: DatesOf) {
   const d = dueByRule(rule, {
     contractDate: iso(p.contractDate),
     startDate: iso(p.startDate),
@@ -404,6 +405,10 @@ export class BillingService {
         expenses: { select: { amount: true, status: true } },
         payDays: { select: { units: true, rate: true } },
         estimate: { select: { items: { select: { qty: true, cost: true } } } },
+        changeOrders: {
+          where: { status: 'APPROVED' },
+          select: { cost: true },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -444,9 +449,14 @@ export class BillingService {
         }
       }
       // 손익: 예정 원가 = 계약 견적의 원가 합계, 실지출 = 발주 완료 이후 지출(요청만 된 건 뺌), 예상 이익 = 계약 − 더 큰 쪽
+      // 합의된 변경 · 추가 공사의 원가도 예정 원가에 더한다
+      const changeCost = p.changeOrders.reduce((a, o) => a + o.cost, 0);
       const planned = p.estimate
-        ? p.estimate.items.reduce((a, i) => a + Math.round(i.qty * i.cost), 0)
-        : null;
+        ? p.estimate.items.reduce((a, i) => a + Math.round(i.qty * i.cost), 0) +
+          changeCost
+        : p.changeOrders.length
+          ? changeCost
+          : null;
       // 인건비 = 이 현장에 붙은 출역(일당 × 일수). 실지출에 더한다
       const labor = p.payDays.reduce(
         (a, x) => a + Math.round(x.units * x.rate),

@@ -81,7 +81,7 @@ export function ContractBody({ s }: { s: ContractSnapshot }) {
 }
 
 /** 손가락 · 마우스 서명 칸 */
-function SignPad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
+export function SignPad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const strokes = useRef(0);
