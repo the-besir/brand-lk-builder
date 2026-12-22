@@ -5,6 +5,7 @@ import { SHARE_SECTION_LABEL } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { PORTAL_URL, mdt, type ShareStatus } from './interior';
+import { MessageButton } from './message';
 
 const KEYS = Object.keys(SHARE_SECTION_LABEL) as (keyof typeof SHARE_SECTION_LABEL)[];
 
@@ -86,6 +87,7 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
               <a className="btn sm ghost" href={url ?? '#'} target="_blank" rel="noreferrer">
                 열어 보기
               </a>
+              {canWrite && <MessageButton kind="share.link" refId={projectId} label="문자로 보내기" />}
             </div>
             {canWrite && (
               <div>

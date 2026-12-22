@@ -46,6 +46,12 @@ const AT = { macmini: '맥미니', server: '서버' } as const;
  * 연결: 서버 설정(DB · 저장소 · 작업 처리기 · 주소)과 외부 계정 연결 상태.
  * 비밀번호 · 토큰은 여기서 받지 않는다. 로그인 계정은 맥미니에만, 공식 API 키는 서버 환경변수에만 둔다.
  */
+/** 서버 환경변수로 켜는 계정: 넣을 이름 (값은 Cloudtype 콘솔 + GitHub 시크릿 yaml) */
+const ENV_HINT: Record<string, string> = {
+  meta: 'META_IG_USER_ID · META_IG_TOKEN, THREADS_USER_ID · THREADS_TOKEN',
+  solapi: 'SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER(솔라피에 등록한 발신번호)',
+};
+
 export default function ConnPage() {
   const { me } = useMe();
   const canWrite = me?.access.conn === 'WRITE';
@@ -151,7 +157,10 @@ export default function ConnPage() {
                       </div>
                     )}
                   </td>
-                  <td className="sm">{a.use}</td>
+                  <td className="sm">
+                    {a.use}
+                    {a.status !== 'connected' && ENV_HINT[a.kind] && <div className="xs mut">서버 환경변수 {ENV_HINT[a.kind]}</div>}
+                  </td>
                   <td className="sm">{AT[a.at]}</td>
                   <td>
                     <span className={`tag ${TONE[a.status]}`}>

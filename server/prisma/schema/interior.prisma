@@ -586,3 +586,26 @@ model PlaceStat {
   rating         Float?
   updatedAt      DateTime @updatedAt
 }
+
+/// 보낸 · 보낼 문자 (MSG_KINDS). 승인함 message.send 로 솔라피에 보내거나, 직접 보내고 표시만(manual).
+/// 받는 번호는 암호화, 화면에는 toMask 만. 승인 대기 · 실패 · 반려는 승인함 상태로 본다
+model Message {
+  id         String    @id @default(uuid(7))
+  kind       String // MSG_KINDS
+  refId      String // 회차 · 현장 · 업체 · A/S id
+  projectId  String?
+  toName     String
+  toEnc      String?
+  toMask     String
+  text       String
+  status     String    @default("REQUESTED") // REQUESTED, SENT
+  manual     Boolean   @default(false)
+  approvalId String?
+  providerId String? // 솔라피 messageId
+  sentAt     DateTime?
+  by         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([kind, refId, createdAt])
+  @@index([createdAt])
+}

@@ -514,3 +514,30 @@ export function snsCaptionDraft(d: { place?: string | null; pyeong?: number | nu
   ];
   return lines.join('\n');
 }
+
+/**
+ * 문자 (솔라피 SMS · LMS). 외부로 나가는 일이라 전부 승인함(message.send)을 거친다.
+ * menu: 이 종류를 만들 수 있는 메뉴(WRITE). 알림톡은 카카오 템플릿 승인 뒤에 붙인다.
+ */
+export const MSG_KINDS = {
+  'pay.notice': { label: '입금 안내', menu: 'proj' },
+  'share.link': { label: '고객 페이지 링크', menu: 'proj' },
+  'vendor.schedule': { label: '2주 공정 안내', menu: 'sched' },
+  'as.visit': { label: 'A/S 방문 안내', menu: 'as' },
+} as const;
+export type MsgKind = keyof typeof MSG_KINDS;
+export const MSG_KIND_KEYS = Object.keys(MSG_KINDS) as MsgKind[];
+/** 화면 상태: 승인 대기 · 승인됨(보내는 중) · 보냄 · 실패 · 반려(거둠 포함) */
+export const MSG_STATUS = {
+  PENDING: '승인 대기',
+  APPROVED: '보내는 중',
+  SENT: '보냄',
+  FAILED: '실패',
+  REJECTED: '반려',
+} as const;
+export type MsgStatusKey = keyof typeof MSG_STATUS;
+/** LMS 한도(바이트, 한글 2바이트). 90바이트를 넘으면 LMS 로 간다 */
+export const MSG_SMS_BYTES = 90;
+export const MSG_MAX_BYTES = 2000;
+/** 문자 바이트 수 (솔라피 기준: 한글 등 2바이트, 영문 · 숫자 1바이트) */
+export const msgBytes = (s: string) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 2 : 1), 0);

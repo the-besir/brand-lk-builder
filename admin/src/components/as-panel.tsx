@@ -20,6 +20,7 @@ import {
   type AsTicket,
   type Project,
 } from './interior';
+import { MessageButton } from './message';
 
 /**
  * A/S 목록 · 접수 · 처리. projectId 가 있으면 그 현장만(현장 상세 탭), 없으면 전체(A/S 메뉴).
@@ -518,6 +519,9 @@ function AsDialog({
             </button>
           )}
           <span className="grow" />
+          {canWrite && t?.visitAt && (t.status === 'RECEIVED' || t.status === 'SCHEDULED') && (
+            <MessageButton kind="as.visit" refId={t.id} label="방문 안내 문자" className="btn ghost" />
+          )}
           <button className="btn ghost" onClick={onClose}>
             닫기
           </button>

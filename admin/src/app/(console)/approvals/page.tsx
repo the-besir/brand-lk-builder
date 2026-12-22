@@ -172,7 +172,22 @@ function ApprovalCard({
         {a.executeAt ? ` · 실행 예정 ${dt(a.executeAt)}` : ''}
         {a.decidedAt ? ` · 처리 ${dt(a.decidedAt)}` : ''}
       </div>
-      {a.kind === 'sns.post' ? (
+      {a.kind === 'message.send' ? (
+        <div>
+          <div className="sm" style={{ marginBottom: 6 }}>
+            받는 사람 <b>{(a.payload as { toName?: string }).toName}</b> <span className="mut">{(a.payload as { to?: string }).to}</span>
+          </div>
+          <pre
+            className="sm"
+            style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0, padding: 12, borderRadius: 10, border: '1px solid var(--line)' }}
+          >
+            {(a.payload as { text?: string }).text ?? ''}
+          </pre>
+          <div className="xs mut" style={{ marginTop: 6 }}>
+            승인하면 이 내용 그대로 솔라피로 보내요. 고치려면 요청한 화면에서 거두고 다시 올려요.
+          </div>
+        </div>
+      ) : a.kind === 'sns.post' ? (
         <div>
           <pre
             className="sm"
@@ -217,7 +232,7 @@ function ApprovalCard({
       )}
       {pending && (
         <div className="row wrap" style={{ marginTop: 10, gap: 8 }}>
-          {canWrite && a.kind !== 'sns.post' && (
+          {canWrite && a.kind !== 'sns.post' && a.kind !== 'message.send' && (
             <button className="btn sm ghost" onClick={save}>
               고친 내용 저장
             </button>
