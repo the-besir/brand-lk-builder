@@ -21,6 +21,7 @@ import { CompanyService } from './company.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
+import { DocsService } from './docs.service';
 import type { ChangeSignDto } from './change.dto';
 import type { UploadDto } from '../files/files.dto';
 import type { ContractSignDto, UpdateShareDto } from './share.dto';
@@ -46,6 +47,7 @@ export class ShareService {
     private readonly changes: ChangeService,
     private readonly completions: CompletionService,
     private readonly as: AsService,
+    private readonly docs: DocsService,
   ) {}
 
   /* ── 콘솔 ── */
@@ -250,9 +252,12 @@ export class ShareService {
     const contract = await this.contracts.forShare(p.id);
     const changes = await this.changes.forShare(p.id);
     const completion = await this.completions.forShare(p.id);
+    // 문서: 담당자가 '고객 페이지에 보이기'로 둔 것만 (도면 · 허가 등)
+    const docs = await this.docs.forShare(p.id);
 
     return {
       as,
+      docs,
       contract,
       changes,
       completion,

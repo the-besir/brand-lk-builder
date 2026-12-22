@@ -325,8 +325,13 @@ export async function uploadDoc(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/expense');
 }
 
-async function uploadFile(file: File, path: string): Promise<string> {
-  if (file.type === 'application/pdf') {
+/** 현장 문서함 (도면 · 허가 등): 글씨가 뭉개지지 않게 사진도 줄이지 않고 원본 그대로 */
+export async function uploadProjectDoc(file: File): Promise<string> {
+  return uploadFile(file, 'files/upload/doc', true);
+}
+
+async function uploadFile(file: File, path: string, raw = false): Promise<string> {
+  if (file.type === 'application/pdf' || raw) {
     const r = await api<{ id: string; uploadUrl: string }>(path, { body: { name: file.name, mime: file.type, size: file.size } });
     const fd = new FormData();
     fd.append('cacheControl', '3600');

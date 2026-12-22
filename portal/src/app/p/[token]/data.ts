@@ -120,7 +120,20 @@ export interface ShareCompletion {
   needsPhone: boolean;
 }
 
+/** 담당자가 고객 페이지에 공개한 문서 (도면 · 허가 등) */
+export interface ShareDoc {
+  id: string;
+  kind: string;
+  title: string;
+  note: string | null;
+  date: string | null;
+  mime: string;
+  size: number;
+  url: string | null;
+}
+
 export interface ShareData {
+  docs?: ShareDoc[];
   completion: ShareCompletion | null;
   contract: ShareContract | null;
   changes: { needsPhone: boolean; orders: ShareChange[] } | null;

@@ -4,7 +4,7 @@ import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
-import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareFinish, type SharePhoto, type ShareTask } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareTask } from './data';
 
 /**
  * 고객 페이지 (손님용, 로그인 없음). 담당자가 콘솔 현장 상세 '고객 페이지' 탭에서 링크를 켜서 보낸다.
@@ -48,6 +48,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
     d.photos && ['photos', '현장 사진'],
     d.finishes && ['finish', '마감재'],
     d.pay && ['pay', '결제 일정'],
+    !!d.docs?.length && ['docs', '문서'],
     d.as && ['as', 'A/S'],
   ].filter(Boolean) as [string, string][];
 
@@ -70,12 +71,47 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
       {d.photos && <Photos photos={d.photos} />}
       {d.finishes && <Finishes token={token} list={d.finishes} />}
       {d.pay && <Pay pay={d.pay} />}
+      {!!d.docs?.length && <DocsList docs={d.docs} />}
       {d.as && <AfterService token={token} list={d.as} customerName={d.project.customerName} />}
       <footer className="mut" style={{ textAlign: 'center', fontSize: 12, padding: '24px 0 40px' }}>
         (주)엘케이빌더 · 인테리어 · 리모델링
         {d.project.managerName && <div>담당 {d.project.managerName}</div>}
       </footer>
     </Shell>
+  );
+}
+
+/** 담당자가 공개한 문서: 누르면 새 창에서 열린다 (주소는 7일 동안 유효, 페이지를 다시 열면 새로 받는다) */
+function DocsList({ docs }: { docs: ShareDoc[] }) {
+  return (
+    <Section id="docs" title="문서" sub="도면 · 서류">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {docs.map((x) => (
+          <a
+            key={x.id}
+            href={x.url ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10, color: 'inherit', textDecoration: 'none', opacity: x.url ? 1 : 0.5 }}
+          >
+            <span className="tag" style={{ flexShrink: 0 }}>
+              {x.kind}
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b style={{ fontSize: 15, overflowWrap: 'anywhere' }}>{x.title}</b>
+              {x.note && (
+                <span className="mut" style={{ display: 'block', fontSize: 13 }}>
+                  {x.note}
+                </span>
+              )}
+            </span>
+            <span className="mut" style={{ fontSize: 12, flexShrink: 0 }}>
+              {x.mime === 'application/pdf' ? 'PDF' : '사진'} 열기 ›
+            </span>
+          </a>
+        ))}
+      </div>
+    </Section>
   );
 }
 

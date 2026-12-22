@@ -77,6 +77,8 @@ import { CompletionService } from './completion.service';
 import { CareService } from './care.service';
 import { CareStatusDto } from './care.dto';
 import { CloseService } from './close.service';
+import { DocsService } from './docs.service';
+import { AddDocDto, UpdateDocDto } from './docs.dto';
 import { CloseDto, ReopenDto } from './close.dto';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
 import { DraftQueryDto, SendMessageDto } from './messages.dto';
@@ -225,7 +227,47 @@ export class ProjectsController {
     private readonly contracts: ContractService,
     private readonly changes: ChangeService,
     private readonly completions: CompletionService,
+    private readonly docs: DocsService,
   ) {}
+
+  /* ── 현장 문서함 ── */
+
+  @Get(':id/docs')
+  @Menu('proj', 'READ')
+  docList(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.docs.list(u, id);
+  }
+
+  @Post(':id/docs')
+  @Menu('proj', 'WRITE')
+  docAdd(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: AddDocDto,
+  ) {
+    return this.docs.add(u, id, d);
+  }
+
+  @Patch(':id/docs/:did')
+  @Menu('proj', 'WRITE')
+  docUpdate(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('did') did: string,
+    @Body() d: UpdateDocDto,
+  ) {
+    return this.docs.update(u, id, did, d);
+  }
+
+  @Delete(':id/docs/:did')
+  @Menu('proj', 'WRITE')
+  docRemove(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('did') did: string,
+  ) {
+    return this.docs.remove(u, id, did);
+  }
 
   /* ── 고객 페이지 링크 ── */
 

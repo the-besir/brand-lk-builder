@@ -12,6 +12,7 @@ import { FinishTab } from '@/components/finish-tab';
 import { ShareTab } from '@/components/share-tab';
 import { ScheduleTab } from '@/components/schedule-tab';
 import { SiteTab } from '@/components/site-tab';
+import { DocsTab } from '@/components/docs-tab';
 import { PROJECT_TONE, dateInput, full, elapsed, md, num, tel, useManagers, won, type Project } from '@/components/interior';
 import { ContractButton } from '@/components/contract';
 import { CompletionButton } from '@/components/completion';
@@ -25,6 +26,7 @@ const TABS = [
   { key: 'finish', label: '마감재' },
   { key: 'log', label: '현장일지 · 사진' },
   { key: 'as', label: 'A/S' },
+  { key: 'docs', label: '문서함' },
   { key: 'page', label: '고객 페이지' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
@@ -145,6 +147,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         ) : (
           <AsPanel projectId={p.id} />
         )
+      ) : tab === 'docs' ? (
+        <DocsTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'page' ? (
         <ShareTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'finish' ? (

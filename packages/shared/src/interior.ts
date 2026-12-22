@@ -412,6 +412,10 @@ export const SHARE_SECTION_LABEL = {
 } as const;
 export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];
 
+/** 현장 문서함에 올리는 문서 종류 */
+export const PROJECT_DOC_KINDS = ['도면', '허가 · 신고', '계약 원본', '견적 원본', '시공 자료', '기타'] as const;
+export type ProjectDocKind = (typeof PROJECT_DOC_KINDS)[number];
+
 /** A/S 상태. 접수 → 방문 예정 → 처리 완료 (또는 취소) */
 export const AS_STATUS = {
   RECEIVED: '접수',

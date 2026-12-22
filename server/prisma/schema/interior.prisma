@@ -152,6 +152,7 @@ model Project {
   completions   Completion[]
   careTasks     CareTask[]
   closes        ProjectClose[]
+  docs          ProjectDoc[]
 
   @@index([status])
   @@index([leadId])
@@ -753,4 +754,22 @@ model ProjectClose {
 
   @@unique([projectId, version])
   @@index([status, closedOn])
+}
+
+/// 현장 문서함에 직접 올린 문서 (도면 · 허가 · 계약 원본 등). shared 면 고객 페이지 '문서'에 보인다
+model ProjectDoc {
+  id         String     @id @default(uuid(7))
+  projectId  String
+  fileId     String     @unique
+  kind       String // PROJECT_DOC_KINDS
+  title      String
+  note       String?
+  shared     Boolean    @default(false)
+  uploadedBy String?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  file       FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
 }

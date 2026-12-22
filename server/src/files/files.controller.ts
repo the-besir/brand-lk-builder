@@ -28,6 +28,13 @@ export class FilesController {
     return this.files.upload(actor, d, 'expense');
   }
 
+  /** 현장 문서함 (도면 · 허가 · 계약 원본 등, 사진 · PDF) */
+  @Post('upload/doc')
+  @Menu('proj', 'WRITE')
+  uploadDocFile(@CurrentUser() actor: AuthUser, @Body() d: DocUploadDto) {
+    return this.files.upload(actor, d, 'doc');
+  }
+
   /** A/S 사진 (접수 · 처리 전 · 처리 후) */
   @Post('upload/as')
   @Menu('as', 'WRITE')

@@ -141,6 +141,7 @@ model FileObject {
   expenseFile ExpenseFile?
   material    Material?
   asPhoto     AsPhoto?
+  projectDoc  ProjectDoc?
 }
 
 /// 키-값 설정. 키 목록은 명세 "설정 키"

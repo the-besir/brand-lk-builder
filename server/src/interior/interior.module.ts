@@ -10,6 +10,7 @@ import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
 import { CareService } from './care.service';
 import { CloseService } from './close.service';
+import { DocsService } from './docs.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -109,6 +110,7 @@ import { ProjectsService } from './projects.service';
     CompletionService,
     CareService,
     CloseService,
+    DocsService,
     ThrottleService,
     RoutinesService,
     SnsService,
