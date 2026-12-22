@@ -639,6 +639,15 @@ export type AccountStatusKey = keyof typeof ACCOUNT_STATUS;
  * 루틴 (메뉴 routines). at 'server' 는 서버가 매일 time(KST)에 돌리고, at 'macmini' 는 맥미니 수집기가 생기면(6단계) 돈다.
  * 알림은 앱 안 알림함으로 간다(알림톡 · 문자 발송은 승인함을 거치는 다음 단계).
  */
+/** 손볼 곳 (펀치리스트) */
+export const PUNCH_STATUS = { OPEN: '남음', DONE: '처리함' } as const;
+export type PunchStatusKey = keyof typeof PUNCH_STATUS;
+export const PUNCH_SOURCE = { staff: '점검', customer: '손님' } as const;
+/** 위치 고르기 (직접 적어도 된다) */
+export const PUNCH_LOCATIONS = ['현관', '거실', '주방', '안방', '작은방', '드레스룸', '욕실', '베란다', '복도', '전체'] as const;
+/** 손님이 고객 페이지에서 남길 수 있는 남은 손볼 곳 수 */
+export const PUNCH_CUSTOMER_MAX = 30;
+
 /** 협력업체 평가 항목 (1~5) */
 export const VENDOR_REVIEW_ITEMS = { schedule: '일정 지킴', quality: '마감 품질', manner: '소통 · 뒷정리' } as const;
 export type VendorReviewItem = keyof typeof VENDOR_REVIEW_ITEMS;
@@ -736,6 +745,7 @@ export const MSG_KINDS = {
   'care.notice': { label: '사후 관리 안내', menu: 'as' },
   'week.report': { label: '주간 공사 보고', menu: 'proj' },
   'survey.link': { label: '만족도 조사', menu: 'as' },
+  'punch.vendor': { label: '손볼 곳 업체 안내', menu: 'proj' },
 } as const;
 export type MsgKind = keyof typeof MSG_KINDS;
 export const MSG_KIND_KEYS = Object.keys(MSG_KINDS) as MsgKind[];

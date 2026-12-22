@@ -142,6 +142,24 @@ export interface ShareWeek {
   photos: { id: string; caption: string | null; trade: string | null; url: string | null }[];
 }
 
+/** 손볼 곳 (펀치리스트). 업체 이름은 오지 않는다 */
+export interface SharePunch {
+  canAdd: boolean;
+  items: {
+    id: string;
+    no: number;
+    location: string;
+    content: string;
+    status: 'OPEN' | 'DONE';
+    source: string;
+    dueDate: string | null;
+    doneAt: string | null;
+    doneNote: string | null;
+    photos: { id: string; kind: string; url: string | null }[];
+  }[];
+  summary: { total: number; open: number; done: number; late: number };
+}
+
 /** 만족도 조사 */
 export interface ShareSurvey {
   status: 'OPEN' | 'DONE';
@@ -154,6 +172,7 @@ export interface ShareSurvey {
 
 export interface ShareData {
   survey?: ShareSurvey | null;
+  punch?: SharePunch | null;
   docs?: ShareDoc[];
   weeks?: ShareWeek[];
   completion: ShareCompletion | null;

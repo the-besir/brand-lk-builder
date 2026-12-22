@@ -14,6 +14,7 @@ import { ScheduleTab } from '@/components/schedule-tab';
 import { SiteTab } from '@/components/site-tab';
 import { DocsTab } from '@/components/docs-tab';
 import { WeekTab } from '@/components/week-tab';
+import { PunchTab } from '@/components/punch-tab';
 import { PROJECT_TONE, dateInput, full, elapsed, md, num, tel, useManagers, won, type Project } from '@/components/interior';
 import { ContractButton } from '@/components/contract';
 import { CompletionButton } from '@/components/completion';
@@ -27,6 +28,7 @@ const TABS = [
   { key: 'finish', label: '마감재' },
   { key: 'log', label: '현장일지 · 사진' },
   { key: 'week', label: '주간 보고' },
+  { key: 'punch', label: '손볼 곳' },
   { key: 'as', label: 'A/S' },
   { key: 'docs', label: '문서함' },
   { key: 'page', label: '고객 페이지' },
@@ -151,6 +153,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         )
       ) : tab === 'week' ? (
         <WeekTab projectId={p.id} canWrite={canWrite} />
+      ) : tab === 'punch' ? (
+        <PunchTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'docs' ? (
         <DocsTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'page' ? (

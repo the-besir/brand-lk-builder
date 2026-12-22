@@ -153,6 +153,7 @@ model Project {
   weekReports   WeekReport[]
   survey        Survey?
   vendorReviews VendorReview[]
+  punchItems    PunchItem[]
   completions   Completion[]
   careTasks     CareTask[]
   closes        ProjectClose[]
@@ -333,11 +334,12 @@ model Vendor {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  tasks     ScheduleTask[]
-  expenses  Expense[]
-  materials Material[]
-  asTickets AsTicket[]
-  reviews   VendorReview[]
+  tasks      ScheduleTask[]
+  expenses   Expense[]
+  materials  Material[]
+  asTickets  AsTicket[]
+  reviews    VendorReview[]
+  punchItems PunchItem[]
 
   @@index([trade, active])
 }
@@ -933,4 +935,45 @@ model VendorReview {
 
   @@unique([vendorId, projectId, trade])
   @@index([projectId])
+}
+
+/// 손볼 곳 (펀치리스트): 준공 전 점검에서 찾은 하자 · 마무리 거리. 현장마다 번호 1, 2, 3 …
+/// 업체를 정해 처리하고 처리 후 사진을 남긴다. 손님도 고객 페이지에서 (준공 전까지) 적을 수 있다
+model PunchItem {
+  id        String       @id @default(uuid(7))
+  projectId String
+  no        Int
+  location  String       @default("") // 현관 · 거실 · 욕실 …
+  trade     String? // TRADES
+  vendorId  String?
+  content   String
+  dueDate   DateTime?    @db.Date
+  status    String       @default("OPEN") // PUNCH_STATUS
+  source    String       @default("staff") // staff · customer
+  doneAt    DateTime?
+  doneBy    String? // userId
+  doneNote  String?
+  createdBy String? // userId, 손님이면 null
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendor    Vendor?      @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  photos    PunchPhoto[]
+
+  @@unique([projectId, no])
+  @@index([projectId, status])
+  @@index([vendorId, status])
+}
+
+/// 손볼 곳 사진: 전(찾았을 때) · 후(처리한 뒤)
+model PunchPhoto {
+  id        String     @id @default(uuid(7))
+  itemId    String
+  fileId    String     @unique
+  kind      String     @default("전")
+  createdAt DateTime   @default(now())
+  item      PunchItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
 }

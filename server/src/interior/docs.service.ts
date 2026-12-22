@@ -266,6 +266,7 @@ export class DocsService {
         material: { select: { id: true } },
         asPhoto: { select: { id: true } },
         projectDoc: { select: { id: true } },
+        punchPhoto: { select: { id: true } },
       },
     });
     if (!f)
@@ -279,7 +280,8 @@ export class DocsService {
       f.expenseFile ||
       f.material ||
       f.asPhoto ||
-      f.projectDoc
+      f.projectDoc ||
+      f.punchPhoto
     )
       throw new BadRequestException('이 파일은 붙일 수 없어요.');
     const doc = await this.prisma.projectDoc.create({

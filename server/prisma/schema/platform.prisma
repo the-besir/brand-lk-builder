@@ -142,6 +142,7 @@ model FileObject {
   material    Material?
   asPhoto     AsPhoto?
   projectDoc  ProjectDoc?
+  punchPhoto  PunchPhoto?
 }
 
 /// 키-값 설정. 키 목록은 명세 "설정 키"

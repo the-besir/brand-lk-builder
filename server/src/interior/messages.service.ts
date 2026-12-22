@@ -28,6 +28,7 @@ import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
 import { EstimateLinkService } from './estimate-link.service';
 import { EstimatesService } from './estimates.service';
+import { PunchService, punchLine } from './punch.service';
 import { CareService } from './care.service';
 import type { SendMessageDto } from './messages.dto';
 import { sendSms, solapiReady } from './solapi.client';
@@ -91,6 +92,7 @@ export class MessagesService implements OnModuleInit {
     private readonly links: EstimateLinkService,
     private readonly estimates: EstimatesService,
     private readonly care: CareService,
+    private readonly punch: PunchService,
   ) {}
 
   onModuleInit() {
@@ -309,6 +311,26 @@ export class MessagesService implements OnModuleInit {
           ...lines,
           '',
           '일정이 어려우시면 미리 연락 부탁드려요.',
+        ].join('\n'),
+      };
+    }
+    if (kind === 'punch.vendor') {
+      const x = await this.punch.vendorItems(ref);
+      const where = x.project.address || x.project.name;
+      return {
+        projectId: x.projectId,
+        toName: x.vendor.contactName || x.vendor.name,
+        phone: decryptField(x.vendor.phoneEnc),
+        text: [
+          `${head} ${x.vendor.name} 손볼 곳 안내드립니다.`,
+          `현장: ${where}`,
+          '',
+          ...x.items.map(
+            (i) =>
+              `${punchLine(i)}${i.dueDate ? ` (${Number(i.dueDate.slice(5, 7))}.${Number(i.dueDate.slice(8, 10))}까지)` : ''}`,
+          ),
+          '',
+          '처리하시면 사진과 함께 알려 주세요.',
         ].join('\n'),
       };
     }

@@ -6,6 +6,7 @@ import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
 import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
 import { ReviewButton, SurveyForm } from './survey';
+import { PunchList } from './punch';
 
 /**
  * 고객 페이지 (손님용, 로그인 없음). 담당자가 콘솔 현장 상세 '고객 페이지' 탭에서 링크를 켜서 보낸다.
@@ -43,6 +44,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   const today = kstToday();
   const nav = [
     d.completion && ['completion', d.completion.status === 'REQUESTED' ? '준공 확인 · 확인 필요' : '준공 · 하자 보증'],
+    d.punch && ['punch', d.punch.summary.open ? `손볼 곳 · ${d.punch.summary.open}건 남음` : '손볼 곳'],
     d.survey && ['survey', d.survey.status === 'OPEN' ? '만족도 조사 · 1분' : '만족도 조사'],
     d.contract && ['contract', '계약서'],
     d.changes && ['changes', d.changes.orders.some((o) => o.status === 'REQUESTED') ? '변경 공사 · 동의 필요' : '변경 공사'],
@@ -68,6 +70,15 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         </nav>
       )}
       {d.completion && <CompletionSection token={token} c={d.completion} customerName={d.project.customerName} />}
+      {d.punch && (
+        <Section
+          id="punch"
+          title="손볼 곳"
+          sub={d.punch.summary.total ? `남음 ${d.punch.summary.open} · 처리 ${d.punch.summary.done}` : '공사 중 · 준공 전에 처리해요'}
+        >
+          <PunchList token={token} p={d.punch} />
+        </Section>
+      )}
       {d.survey && <SurveySection token={token} s={d.survey} customerName={d.project.customerName} />}
       {d.contract && <ContractSection token={token} c={d.contract} customerName={d.project.customerName} />}
       {d.changes && <ChangesSection token={token} c={d.changes} customerName={d.project.customerName} />}

@@ -138,6 +138,14 @@ import {
 import { ShareService } from './share.service';
 import { VendorsService } from './vendors.service';
 import { VendorReviewService } from './vendor-review.service';
+import { PunchService } from './punch.service';
+import {
+  AddPunchPhotosDto,
+  CreatePunchDto,
+  DonePunchDto,
+  SharePunchDto,
+  UpdatePunchDto,
+} from './punch.dto';
 import { SaveVendorReviewDto } from './vendor-review.dto';
 import { ScheduleService } from './schedule.service';
 import { SiteLogService } from './site-log.service';
@@ -875,6 +883,94 @@ export class VendorsController {
   }
 }
 
+/** 손볼 곳 · 펀치리스트 (메뉴 proj) */
+@Controller('api/v1/projects/:pid/punch')
+export class PunchController {
+  constructor(private readonly punch: PunchService) {}
+
+  @Get()
+  @Menu('proj', 'READ')
+  list(@Param('pid') pid: string) {
+    return this.punch.list(pid);
+  }
+
+  @Post()
+  @Menu('proj', 'WRITE')
+  create(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Body() d: CreatePunchDto,
+  ) {
+    return this.punch.create(u, pid, d);
+  }
+
+  @Patch(':id')
+  @Menu('proj', 'WRITE')
+  update(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+    @Body() d: UpdatePunchDto,
+  ) {
+    return this.punch.update(u, pid, id, d);
+  }
+
+  @Post(':id/done')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  done(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+    @Body() d: DonePunchDto,
+  ) {
+    return this.punch.done(u, pid, id, d);
+  }
+
+  @Post(':id/reopen')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  reopen(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+  ) {
+    return this.punch.reopen(u, pid, id);
+  }
+
+  @Post(':id/photos')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  addPhotos(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+    @Body() d: AddPunchPhotosDto,
+  ) {
+    return this.punch.addPhotos(u, pid, id, d);
+  }
+
+  @Delete(':id/photos/:photoId')
+  @Menu('proj', 'WRITE')
+  removePhoto(
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+    @Param('photoId') photoId: string,
+  ) {
+    return this.punch.removePhoto(pid, id, photoId);
+  }
+
+  @Delete(':id')
+  @Menu('proj', 'WRITE')
+  remove(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+  ) {
+    return this.punch.remove(u, pid, id);
+  }
+}
+
 /** 협력업체 평가 (현장 proj 또는 협력업체 vend 권한, 서비스에서 확인) */
 @Controller('api/v1/vendor-reviews')
 export class VendorReviewController {
@@ -1214,6 +1310,13 @@ export class ShareController {
   @Post(':token/upload')
   upload(@Param('token') token: string, @Body() d: UploadDto) {
     return this.share.asUpload(token, d);
+  }
+
+  /** 손님이 적는 손볼 곳 (준공 전, 사진은 :token/upload 로) */
+  @Public()
+  @Post(':token/punch')
+  createPunch(@Param('token') token: string, @Body() d: SharePunchDto) {
+    return this.share.punchCreate(token, d);
   }
 
   @Public()

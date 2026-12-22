@@ -24,6 +24,8 @@ import { CompletionService } from './completion.service';
 import { DocsService } from './docs.service';
 import { WeekReportService } from './week-report.service';
 import { SurveyService, type SurveyAnswer } from './survey.service';
+import { PunchService } from './punch.service';
+import type { SharePunchDto } from './punch.dto';
 import type { ChangeSignDto } from './change.dto';
 import type { UploadDto } from '../files/files.dto';
 import type { ContractSignDto, UpdateShareDto } from './share.dto';
@@ -52,6 +54,7 @@ export class ShareService {
     private readonly docs: DocsService,
     private readonly weeks: WeekReportService,
     private readonly surveys: SurveyService,
+    private readonly punch: PunchService,
   ) {}
 
   /* ── 콘솔 ── */
@@ -262,12 +265,15 @@ export class ShareService {
     const weeks =
       has('photos') || has('sched') ? await this.weeks.forShare(p.id) : [];
     const survey = await this.surveys.forShare(p.id);
+    // 손볼 곳: 있거나 준공 전이면 (손님도 적을 수 있다)
+    const punch = await this.punch.forShare(p.id);
 
     return {
       as,
       docs,
       weeks,
       survey,
+      punch,
       contract,
       changes,
       completion,
@@ -303,9 +309,19 @@ export class ShareService {
   /** 손님 A/S 사진 올릴 자리 */
   async asUpload(token: string, d: UploadDto) {
     const p = await this.byToken(token);
-    if (!p.shareSections.includes('as'))
+    // A/S 접수 또는 준공 전 손볼 곳 사진
+    if (
+      !p.shareSections.includes('as') &&
+      !['CONTRACTED', 'STARTED', 'IN_PROGRESS'].includes(p.status)
+    )
       throw new NotFoundException('A/S 접수를 찾지 못했어요.');
     return this.as.shareUpload(p.id, d);
+  }
+
+  /** 손님이 적는 손볼 곳 (준공 전) */
+  async punchCreate(token: string, d: SharePunchDto) {
+    const p = await this.byToken(token);
+    return this.punch.shareCreate(p.id, d);
   }
 
   /** 손님 A/S 접수 */

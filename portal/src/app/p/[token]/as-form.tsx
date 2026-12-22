@@ -21,7 +21,7 @@ const PARTS: [string, string][] = [
 ];
 
 /** 긴 변 2000px JPEG 로 줄여 올린다(실패하면 원본) */
-async function shrink(file: File) {
+export async function shrink(file: File) {
   try {
     const bmp = await createImageBitmap(file);
     const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));

@@ -253,6 +253,7 @@ export class SiteLogService {
         material: { select: { id: true } },
         asPhoto: { select: { id: true } },
         projectDoc: { select: { id: true } },
+        punchPhoto: { select: { id: true } },
       },
     });
     if (fs.length !== ids.length)
@@ -267,7 +268,8 @@ export class SiteLogService {
           f.expenseFile ||
           f.material ||
           f.asPhoto ||
-          f.projectDoc,
+          f.projectDoc ||
+          f.punchPhoto,
       )
     )
       throw new BadRequestException('이 사진은 붙일 수 없어요.');

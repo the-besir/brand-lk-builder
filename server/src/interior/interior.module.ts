@@ -24,6 +24,7 @@ import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
 import { SalesService } from './sales.service';
 import { VendorReviewService } from './vendor-review.service';
+import { PunchService } from './punch.service';
 import { Module } from '@nestjs/common';
 import { BillingService } from './billing.service';
 import {
@@ -33,6 +34,7 @@ import {
   MarketingController,
   SalesController,
   VendorReviewController,
+  PunchController,
   InquiryController,
   ConnController,
   CompanyController,
@@ -100,6 +102,7 @@ import { ProjectsService } from './projects.service';
     MarketingController,
     SalesController,
     VendorReviewController,
+    PunchController,
     InquiryController,
     ConnController,
     CompanyController,
@@ -128,6 +131,7 @@ import { ProjectsService } from './projects.service';
     MarketingService,
     SalesService,
     VendorReviewService,
+    PunchService,
     InquiryService,
     ConnService,
     CompanyService,

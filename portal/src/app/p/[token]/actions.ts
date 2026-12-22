@@ -118,3 +118,17 @@ export async function reviewSurvey(token: string) {
   const j = (await r.json().catch(() => ({}))) as { url?: string };
   return j.url && /^https:\/\//.test(j.url) ? j.url : null;
 }
+
+/** 손님이 손볼 곳 적기 (공사 중) */
+export async function punchCreate(token: string, d: { location?: string; content: string; photoIds?: string[] }) {
+  const r = await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}/punch`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(d),
+    cache: 'no-store',
+  });
+  const j = (await r.json().catch(() => ({}))) as { no?: number; message?: string | string[] };
+  if (!r.ok || !j.no) return { ok: false as const, message: msg(j.message, '적지 못했어요. 잠시 뒤 다시 해 주세요.') };
+  revalidatePath(`/p/${token}`);
+  return { ok: true as const, no: j.no };
+}

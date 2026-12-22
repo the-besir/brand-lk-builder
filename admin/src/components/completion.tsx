@@ -43,6 +43,8 @@ export interface CompletionView {
 }
 export interface CompletionState {
   live: CompletionSnapshot;
+  /** 손볼 곳 탭의 남은 항목 줄 */
+  openPunch: string[];
   current: CompletionView | null;
   shareOn: boolean;
   projectStatus: string;
@@ -104,7 +106,7 @@ function CompletionModal({
   const c = s.current;
   const done = c && c.status !== 'REQUESTED';
   const [on, setOn] = useState(c?.completedOn ?? kstToday());
-  const [punch, setPunch] = useState((c?.snapshot.punch ?? []).join('\n'));
+  const [punch, setPunch] = useState((c?.snapshot.punch ?? s.openPunch ?? []).join('\n'));
   const [note, setNote] = useState('');
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -175,7 +177,20 @@ function CompletionModal({
               <input type="date" value={on} max={kstToday()} onChange={(e) => setOn(e.target.value)} style={{ maxWidth: 200 }} />
             </div>
             <div>
-              <label>남은 손볼 곳 (한 줄에 하나, 없으면 비워요 · 손님에게 보여요)</label>
+              <label className="row" style={{ display: 'flex', flexDirection: 'row', gap: 8 }}>
+                남은 손볼 곳 (한 줄에 하나, 없으면 비워요 · 손님에게 보여요)
+                <span className="grow" />
+                {(s.openPunch?.length ?? 0) > 0 && (
+                  <button type="button" className="btn sm ghost" onClick={() => setPunch(s.openPunch.join('\n'))}>
+                    손볼 곳 탭에서 가져오기 ({s.openPunch.length})
+                  </button>
+                )}
+              </label>
+              {(s.openPunch?.length ?? 0) > 0 && (
+                <div className="xs" style={{ color: '#b7791f' }}>
+                  손볼 곳 탭에 아직 처리 안 한 항목이 {s.openPunch.length}건 있어요. 처리하고 받거나, 남은 손볼 곳으로 적어 손님 확인을 받아요.
+                </div>
+              )}
               <textarea rows={3} value={punch} onChange={(e) => setPunch(e.target.value)} placeholder={'예: 거실 걸레받이 들뜸 보수 (12/27)\n안방 콘센트 커버 교체'} />
             </div>
           </div>
