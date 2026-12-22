@@ -73,6 +73,7 @@ import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
+import { CompletionService } from './completion.service';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
 import { DraftQueryDto, SendMessageDto } from './messages.dto';
 import { MessagesService } from './messages.service';
@@ -99,6 +100,8 @@ import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
 import {
+  CompletionRecordDto,
+  CompletionRequestDto,
   ContractRequestDto,
   ContractSignDto,
   UpdateShareDto,
@@ -217,6 +220,7 @@ export class ProjectsController {
     private readonly share: ShareService,
     private readonly contracts: ContractService,
     private readonly changes: ChangeService,
+    private readonly completions: CompletionService,
   ) {}
 
   /* ── 고객 페이지 링크 ── */
@@ -437,6 +441,52 @@ export class ProjectsController {
   @HttpCode(200)
   cancelContract(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.contracts.cancel(u, id);
+  }
+
+  /* ── 준공 확인 · 하자 보증 ── */
+
+  @Get(':id/completion')
+  @Menu('proj', 'READ')
+  completion(@Param('id') id: string) {
+    return this.completions.get(id);
+  }
+
+  @Post(':id/completion/request')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  requestCompletion(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CompletionRequestDto,
+  ) {
+    return this.completions.request(u, id, {
+      completedOn: d.completedOn.slice(0, 10),
+      punch: d.punch ?? [],
+      replace: d.replace,
+    });
+  }
+
+  @Post(':id/completion/record')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  recordCompletion(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: CompletionRecordDto,
+  ) {
+    return this.completions.record(u, id, {
+      completedOn: d.completedOn.slice(0, 10),
+      punch: d.punch ?? [],
+      note: d.note,
+      replace: d.replace,
+    });
+  }
+
+  @Post(':id/completion/cancel')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  cancelCompletion(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.completions.cancel(u, id);
   }
 
   /* ── 변경 · 추가 공사 ── */
@@ -887,6 +937,22 @@ export class ShareController {
     @Req() req: Request,
   ) {
     return this.share.signContract(
+      token,
+      d,
+      req.ip ?? null,
+      req.headers['user-agent'] ?? null,
+    );
+  }
+
+  @Public()
+  @Post(':token/completion/sign')
+  @HttpCode(200)
+  signCompletion(
+    @Param('token') token: string,
+    @Body() d: ContractSignDto,
+    @Req() req: Request,
+  ) {
+    return this.share.signCompletion(
       token,
       d,
       req.ip ?? null,

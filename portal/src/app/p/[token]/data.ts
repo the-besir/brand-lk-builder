@@ -96,7 +96,32 @@ export interface ShareChange {
   signImage: string | null;
 }
 
+export interface ShareCompletion {
+  status: 'REQUESTED' | 'SIGNED' | 'RECORDED';
+  snapshot: {
+    projectName: string;
+    completedOn: string;
+    startDate: string | null;
+    contractAmount: number;
+    changes: number;
+    paid: number;
+    outstanding: number;
+    unpaid: { label: string; amount: number; dueDate: string | null }[];
+    punch: string[];
+    warranty: { years: number; trades: string[]; until: string }[];
+    warrantyNote: string;
+    company: { name: string; phone: string };
+    account: string;
+  };
+  hash: string;
+  signerName: string | null;
+  signImage: string | null;
+  signedAt: string | null;
+  needsPhone: boolean;
+}
+
 export interface ShareData {
+  completion: ShareCompletion | null;
   contract: ShareContract | null;
   changes: { needsPhone: boolean; orders: ShareChange[] } | null;
   project: {

@@ -20,6 +20,7 @@ import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
+import { CompletionService } from './completion.service';
 import type { ChangeSignDto } from './change.dto';
 import type { UploadDto } from '../files/files.dto';
 import type { ContractSignDto, UpdateShareDto } from './share.dto';
@@ -43,6 +44,7 @@ export class ShareService {
     private readonly company: CompanyService,
     private readonly contracts: ContractService,
     private readonly changes: ChangeService,
+    private readonly completions: CompletionService,
     private readonly as: AsService,
   ) {}
 
@@ -247,11 +249,13 @@ export class ShareService {
     const as = has('as') ? await this.as.shareList(p.id) : null;
     const contract = await this.contracts.forShare(p.id);
     const changes = await this.changes.forShare(p.id);
+    const completion = await this.completions.forShare(p.id);
 
     return {
       as,
       contract,
       changes,
+      completion,
       project: {
         name: p.name,
         address: p.address,
@@ -335,6 +339,20 @@ export class ShareService {
   ) {
     const p = await this.byToken(token);
     return this.changes.sign(p.id, cid, d, {
+      ip: d.clientIp || ip,
+      ua: d.clientUa || ua,
+    });
+  }
+
+  /** 손님 준공 확인 서명 (고객 페이지) */
+  async signCompletion(
+    token: string,
+    d: ContractSignDto,
+    ip: string | null,
+    ua: string | null,
+  ) {
+    const p = await this.byToken(token);
+    return this.completions.sign(p.id, d, {
       ip: d.clientIp || ip,
       ua: d.clientUa || ua,
     });

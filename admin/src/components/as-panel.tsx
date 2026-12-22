@@ -163,7 +163,7 @@ export function AsPanel({ projectId }: { projectId?: string }) {
           </div>
         )}
       </Card>
-      <div className="xs mut">하자 보증: {WARRANTY_NOTE}. 준공일은 현장의 공사 종료일이에요. 처리 내용과 사진은 고객 페이지에도 보여요.</div>
+      <div className="xs mut">하자 보증: {WARRANTY_NOTE}. 준공일은 준공 확인한 날(없으면 공사 종료일)이에요. 처리 내용과 사진은 고객 페이지에도 보여요.</div>
 
       {open && (
         <AsDialog

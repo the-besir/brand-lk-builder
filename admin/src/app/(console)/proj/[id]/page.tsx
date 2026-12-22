@@ -14,6 +14,7 @@ import { ScheduleTab } from '@/components/schedule-tab';
 import { SiteTab } from '@/components/site-tab';
 import { PROJECT_TONE, dateInput, full, elapsed, md, num, tel, useManagers, won, type Project } from '@/components/interior';
 import { ContractButton } from '@/components/contract';
+import { CompletionButton } from '@/components/completion';
 
 /** 현장 상세 탭. 개요 · 공정표 · 수금 · 발주 · 지출 · 마감재 · 현장일지 · 사진 · A/S · 고객 페이지가 지금 있고, 나머지는 시공 · 재무 단계에서 붙인다(수플렉스 프로젝트 탭 구성 참고) */
 const TABS = [
@@ -70,6 +71,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         <h2 style={{ margin: 0, fontSize: 19 }}>{p.name}</h2>
         <span className="grow" />
         <ContractButton projectId={p.id} canWrite={canWrite} />
+        <CompletionButton projectId={p.id} canWrite={canWrite} onChanged={reload} />
         <select
           value={p.status}
           disabled={!canWrite}

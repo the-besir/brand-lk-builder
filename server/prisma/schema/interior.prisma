@@ -116,6 +116,8 @@ model Project {
   contractDate   DateTime?     @db.Date
   startDate      DateTime?     @db.Date
   endDate        DateTime?     @db.Date
+  /// 실제 준공일 (준공 확인 서명 · 기록 때). 하자 보증은 이 날부터, 없으면 endDate
+  completedOn    DateTime?     @db.Date
   status         ProjectStatus @default(CONTRACTED)
   managerId      String?
   memo           String?
@@ -147,6 +149,7 @@ model Project {
   manager       User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
   contractSigns ContractSign[]
   changeOrders  ChangeOrder[]
+  completions   Completion[]
 
   @@index([status])
   @@index([leadId])
@@ -681,4 +684,29 @@ model ChangeOrder {
 
   @@unique([projectId, seq])
   @@index([projectId, status])
+}
+
+/// 준공 확인 · 하자 보증. 준공 확인을 요청할 때 준공일 · 남은 손볼 곳 · 보증 기간 · 정산을 snapshot 으로 굳히고 hash 를 남긴다.
+/// 손님이 고객 페이지에서 서명(SIGNED)하거나 담당자가 받은 확인을 기록(RECORDED)하면 현장이 준공(COMPLETED) · completedOn 이 된다.
+/// status: REQUESTED · SIGNED · RECORDED · CANCELED(요청 거둠) · SUPERSEDED(다시 받음)
+model Completion {
+  id          String    @id @default(uuid(7))
+  projectId   String
+  status      String    @default("REQUESTED")
+  completedOn DateTime  @db.Date
+  snapshot    Json
+  hash        String
+  requestedBy String?
+  requestedAt DateTime  @default(now())
+  signerName  String?
+  signImage   String?
+  signedAt    DateTime?
+  signIp      String?
+  signUa      String?
+  recordNote  String?
+  recordedBy  String?
+  closedAt    DateTime?
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, requestedAt])
 }

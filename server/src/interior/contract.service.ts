@@ -76,7 +76,8 @@ const stable = (v: unknown): string =>
           )
           .join(',')}}`
       : JSON.stringify(v);
-export const contractHash = (s: ContractSnapshot) => sha256(stable(s));
+export const stableHash = (v: unknown) => sha256(stable(v));
+export const contractHash = (s: ContractSnapshot) => stableHash(s);
 
 /**
  * 공사 계약서 · 온라인 서명. 콘솔(메뉴 proj)에서 서명을 요청하면 그때 계약서를 굳히고,

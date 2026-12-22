@@ -3,6 +3,7 @@ import { AsForm } from './as-form';
 import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
+import { CompletionSection } from './completion';
 import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareFinish, type SharePhoto, type ShareTask } from './data';
 
 /**
@@ -40,6 +41,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   }
   const today = kstToday();
   const nav = [
+    d.completion && ['completion', d.completion.status === 'REQUESTED' ? '준공 확인 · 확인 필요' : '준공 · 하자 보증'],
     d.contract && ['contract', '계약서'],
     d.changes && ['changes', d.changes.orders.some((o) => o.status === 'REQUESTED') ? '변경 공사 · 동의 필요' : '변경 공사'],
     d.tasks && ['sched', '공정'],
@@ -61,6 +63,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           ))}
         </nav>
       )}
+      {d.completion && <CompletionSection token={token} c={d.completion} customerName={d.project.customerName} />}
       {d.contract && <ContractSection token={token} c={d.contract} customerName={d.project.customerName} />}
       {d.changes && <ChangesSection token={token} c={d.changes} customerName={d.project.customerName} />}
       {d.tasks && <Schedule tasks={d.tasks} today={today} />}

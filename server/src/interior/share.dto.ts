@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsOptional,
   IsString,
   Length,
@@ -38,4 +39,26 @@ export class ContractSignDto {
 
 export class ContractRequestDto {
   @IsOptional() @IsBoolean() replace?: boolean;
+}
+
+/** 준공 확인 요청 · 기록 */
+export class CompletionRequestDto {
+  @IsDateString({}, { message: '준공일을 골라 주세요.' }) completedOn!: string;
+  /** 남은 손볼 곳 (한 줄에 하나) */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @Length(1, 200, { each: true })
+  punch?: string[];
+  @IsOptional() @IsBoolean() replace?: boolean;
+}
+
+export class CompletionRecordDto extends CompletionRequestDto {
+  @IsString()
+  @Length(2, 200, {
+    message:
+      '어떻게 확인받았는지 적어 주세요 (예: 12/22 현장에서 종이 확인서에 서명).',
+  })
+  note!: string;
 }

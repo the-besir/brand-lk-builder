@@ -434,8 +434,34 @@ export const warrantyYears = (trade: string | null | undefined) => (trade === '�
 export function warrantyEnd(completedOn: string | null | undefined, trade: string | null | undefined) {
   if (!completedOn) return null;
   const y = Number(completedOn.slice(0, 4)) + warrantyYears(trade);
-  return `${y}${completedOn.slice(4, 10)}`;
+  const md = completedOn.slice(4, 10);
+  // 2월 29일 준공은 평년이면 2월 28일까지
+  return md === '-02-29' && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? `${y}-02-28` : `${y}${md}`;
 }
+
+/** 하자 보증서 표: 보증 기간별로 공종을 묶는다 (긴 기간 먼저). 공종이 없으면 일반 · 설비 두 줄 */
+export function warrantyRows(trades: string[], completedOn: string) {
+  const uniq = [...new Set(trades.filter(Boolean))];
+  const list = uniq.length ? uniq : ['일반 공종', '설비'];
+  const by = new Map<number, string[]>();
+  for (const t of list) {
+    const y = warrantyYears(t);
+    by.set(y, [...(by.get(y) ?? []), t]);
+  }
+  return [...by.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([years, ts]) => ({ years, trades: ts, until: warrantyEnd(completedOn, ts[0])! }));
+}
+
+/** 준공 확인 상태 */
+export const COMPLETION_STATUS = {
+  REQUESTED: '확인 대기',
+  SIGNED: '손님 서명',
+  RECORDED: '확인 기록',
+  CANCELED: '거둠',
+  SUPERSEDED: '다시 받음',
+} as const;
+export type CompletionStatusKey = keyof typeof COMPLETION_STATUS;
 
 /** 급여: 월급(직원) · 일당(현장 인력) */
 export const PAY_KIND = { MONTHLY: '월급', DAILY: '일당' } as const;

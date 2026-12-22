@@ -34,6 +34,7 @@ const include = {
       name: true,
       status: true,
       endDate: true,
+      completedOn: true,
       address: true,
     },
   },
@@ -47,7 +48,7 @@ type Row = Prisma.AsTicketGetPayload<{ include: typeof include }>;
 
 /**
  * A/S (메뉴 as). 접수 → 방문 예정(방문 일시) → 처리 완료 / 취소.
- * - 보증: 준공일(현장 종료일)부터 1년, 설비 · 욕실(방수) 2년. 접수일이 보증 안인지 같이 준다
+ * - 보증: 준공일(준공 확인한 날, 없으면 현장 종료일)부터 1년, 설비 · 욕실(방수) 2년. 접수일이 보증 안인지 같이 준다
  * - 처리 비용은 원가 열람 권한(canSeeCost)이 있을 때만 보이고 바뀐다. 연락처는 암호화
  * - 손님은 고객 페이지에서 사진과 함께 접수할 수 있다(접수 경로 '고객 페이지', by 없음)
  */
@@ -60,7 +61,10 @@ export class AsService {
   ) {}
 
   private warranty(r: Row) {
-    const end = warrantyEnd(iso(r.project.endDate), r.trade);
+    const end = warrantyEnd(
+      iso(r.project.completedOn ?? r.project.endDate),
+      r.trade,
+    );
     const on = iso(r.createdAt)!;
     return { end, inWarranty: end ? on <= end : null };
   }
