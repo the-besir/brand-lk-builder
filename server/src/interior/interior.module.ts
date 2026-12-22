@@ -5,6 +5,8 @@ import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
 import { MessagesService } from './messages.service';
 import { EstimateLinkService } from './estimate-link.service';
+import { ContractService } from './contract.service';
+import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
 import { Module } from '@nestjs/common';
@@ -94,6 +96,8 @@ import { ProjectsService } from './projects.service';
     CompanyService,
     MessagesService,
     EstimateLinkService,
+    ContractService,
+    ThrottleService,
     RoutinesService,
     SnsService,
     CollectorService,

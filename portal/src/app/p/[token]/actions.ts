@@ -1,5 +1,6 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { apiBase } from './data';
 
@@ -42,6 +43,23 @@ export async function asCreate(
   if (!r.ok || !j.no) return { ok: false as const, message: msg(j.message, '접수하지 못했어요. 잠시 뒤 다시 해 주세요.') };
   revalidatePath(`/p/${token}`);
   return { ok: true as const, no: j.no };
+}
+
+/** 계약서 서명. 손님 접속 IP · 브라우저를 같이 넘겨 기록한다 */
+export async function signContract(token: string, d: { name: string; phone4?: string; agree: boolean; signature: string }) {
+  const h = await headers();
+  const clientIp = (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || undefined;
+  const clientUa = h.get('user-agent')?.slice(0, 300) || undefined;
+  const r = await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}/contract/sign`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...d, clientIp, clientUa }),
+    cache: 'no-store',
+  });
+  const j = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string | string[] };
+  if (!r.ok || !j.ok) return { ok: false as const, message: msg(j.message, '서명하지 못했어요. 잠시 뒤 다시 해 주세요.') };
+  revalidatePath(`/p/${token}`);
+  return { ok: true as const };
 }
 
 const msg = (m: string | string[] | undefined, fallback: string) => (Array.isArray(m) ? m[0] : m) || fallback;

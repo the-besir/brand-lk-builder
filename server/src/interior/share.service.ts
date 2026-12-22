@@ -18,8 +18,9 @@ import { AsService } from './as.service';
 import type { ShareAsDto } from './as.dto';
 import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
+import { ContractService } from './contract.service';
 import type { UploadDto } from '../files/files.dto';
-import type { UpdateShareDto } from './share.dto';
+import type { ContractSignDto, UpdateShareDto } from './share.dto';
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -38,6 +39,7 @@ export class ShareService {
     private readonly files: FilesService,
     private readonly billing: BillingService,
     private readonly company: CompanyService,
+    private readonly contracts: ContractService,
     private readonly as: AsService,
   ) {}
 
@@ -240,9 +242,11 @@ export class ShareService {
     }
 
     const as = has('as') ? await this.as.shareList(p.id) : null;
+    const contract = await this.contracts.forShare(p.id);
 
     return {
       as,
+      contract,
       project: {
         name: p.name,
         address: p.address,
@@ -300,5 +304,19 @@ export class ShareService {
       });
     }
     return { ok: true };
+  }
+
+  /** 손님 계약 서명 (고객 페이지) */
+  async signContract(
+    token: string,
+    d: ContractSignDto,
+    ip: string | null,
+    ua: string | null,
+  ) {
+    const p = await this.byToken(token);
+    return this.contracts.sign(p.id, d, {
+      ip: d.clientIp || ip,
+      ua: d.clientUa || ua,
+    });
   }
 }

@@ -50,7 +50,36 @@ export interface ShareAs {
   warranty: { end: string | null; inWarranty: boolean | null };
   photos: { id: string; kind: string; url: string | null }[];
 }
+export interface ContractSnapshot {
+  projectName: string;
+  address: string;
+  areaPyeong: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  contractDate: string | null;
+  amount: number;
+  amountKo: string;
+  supply: number;
+  vat: number;
+  estimate: string | null;
+  customer: string;
+  milestones: { label: string; ratio: number | null; amount: number; dueDate: string | null; memo: string | null }[];
+  company: { name: string; ceo: string; bizNo: string; address: string; phone: string };
+  account: string;
+  terms: { title: string; body: string }[];
+}
+export interface ShareContract {
+  status: 'REQUESTED' | 'SIGNED';
+  snapshot: ContractSnapshot;
+  hash: string;
+  signerName: string | null;
+  signImage: string | null;
+  signedAt: string | null;
+  needsPhone: boolean;
+}
+
 export interface ShareData {
+  contract: ShareContract | null;
   project: {
     name: string;
     address: string;

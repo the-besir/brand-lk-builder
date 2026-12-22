@@ -9,8 +9,10 @@ import {
   Post,
   Put,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import type { MsgKind } from '@the-besir/shared';
 import { AdminOnly, CurrentUser, Menu, Public } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
@@ -69,6 +71,7 @@ import { InquiryService } from './inquiry.service';
 import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
+import { ContractService } from './contract.service';
 import { DraftQueryDto, SendMessageDto } from './messages.dto';
 import { MessagesService } from './messages.service';
 import { UpdateCompanyDto } from './company.dto';
@@ -93,7 +96,11 @@ import { CollectorService } from './collector.service';
 import { AsService } from './as.service';
 import { AddAsPhotosDto, CreateAsDto, ShareAsDto, UpdateAsDto } from './as.dto';
 import { UploadDto } from '../files/files.dto';
-import { UpdateShareDto } from './share.dto';
+import {
+  ContractRequestDto,
+  ContractSignDto,
+  UpdateShareDto,
+} from './share.dto';
 import { ShareService } from './share.service';
 import { VendorsService } from './vendors.service';
 import { ScheduleService } from './schedule.service';
@@ -206,6 +213,7 @@ export class ProjectsController {
     private readonly siteLogs: SiteLogService,
     private readonly finishes: FinishesService,
     private readonly share: ShareService,
+    private readonly contracts: ContractService,
   ) {}
 
   /* ── 고객 페이지 링크 ── */
@@ -404,6 +412,29 @@ export class ProjectsController {
   }
 
   /* ── 수금 ── */
+
+  @Get(':id/contract')
+  @Menu('proj', 'READ')
+  contract(@Param('id') id: string) {
+    return this.contracts.get(id);
+  }
+
+  @Post(':id/contract/request')
+  @Menu('proj', 'WRITE')
+  requestContract(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: ContractRequestDto,
+  ) {
+    return this.contracts.request(u, id, !!d.replace);
+  }
+
+  @Post(':id/contract/cancel')
+  @Menu('proj', 'WRITE')
+  @HttpCode(200)
+  cancelContract(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.contracts.cancel(u, id);
+  }
 
   @Get(':id/billing')
   @Menu('proj', 'READ')
@@ -769,6 +800,22 @@ export class ShareController {
   @Post(':token/as')
   createAs(@Param('token') token: string, @Body() d: ShareAsDto) {
     return this.share.asCreate(token, d);
+  }
+
+  @Public()
+  @Post(':token/contract/sign')
+  @HttpCode(200)
+  signContract(
+    @Param('token') token: string,
+    @Body() d: ContractSignDto,
+    @Req() req: Request,
+  ) {
+    return this.share.signContract(
+      token,
+      d,
+      req.ip ?? null,
+      req.headers['user-agent'] ?? null,
+    );
   }
 
   @Public()

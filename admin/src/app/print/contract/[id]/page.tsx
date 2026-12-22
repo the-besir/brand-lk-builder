@@ -1,27 +1,25 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { companyAccountLine, wonInKorean } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
-import { useCompany } from '@/components/company';
-import { full, tel, type Billing, type Project } from '@/components/interior';
+import type { ContractState } from '@/components/contract';
+import { full, tel, type Project } from '@/components/interior';
 
 /**
- * 공사 계약서 인쇄 · PDF (손님과 한 부씩 서명). 현장 · 고객 · 계약 금액 · 공사 기간 · 수금 회차는 현장 정보에서,
- * 조항과 시공자 정보는 설정 > 회사 정보 · 견적 문구에서. 원가는 없다.
+ * 공사 계약서 인쇄 · PDF. 서버가 만든 계약서 내용(projects/:id/contract)으로 찍는다:
+ * 서명 요청 · 서명된 건이 있으면 그때 굳힌 내용(서명 이미지 · 기록 포함), 없으면 지금 현장 · 설정 내용. 원가는 없다.
  */
 export default function ContractPrint({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [p, setP] = useState<Project | null>(null);
-  const [b, setB] = useState<Billing | null>(null);
+  const [st, setSt] = useState<ContractState | null>(null);
   const [err, setErr] = useState('');
-  const co = useCompany();
 
   useEffect(() => {
-    Promise.all([api<Project>(`projects/${id}`), api<Billing>(`projects/${id}/billing`)])
-      .then(([p, b]) => {
+    Promise.all([api<Project>(`projects/${id}`), api<ContractState>(`projects/${id}/contract`)])
+      .then(([p, c]) => {
         setP(p);
-        setB(b);
+        setSt(c);
       })
       .catch((x: Error) => setErr(x.message));
   }, [id]);
@@ -30,74 +28,74 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
   }, [p]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !b || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !st) return <div style={{ padding: 40 }}>불러오는 중…</div>;
 
+  // 서명 요청 · 서명된 건이 있으면 그때 굳힌 내용, 없으면 지금 내용
+  const c = st.current;
+  const s = c?.snapshot ?? st.live;
+  const signed = c?.status === 'SIGNED' ? c : null;
   const ymd = (v: string | null) => (v ? `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월 ${Number(v.slice(8, 10))}일` : '        년     월     일');
-  const terms = co.contractTerms
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => {
-      const k = l.indexOf(':');
-      return k > 0 && k <= 20 ? { title: l.slice(0, k).trim(), body: l.slice(k + 1).trim() } : { title: '', body: l };
-    });
-  const acc = companyAccountLine(co);
-  const supply = Math.round(p.contractAmount / 1.1);
-  const missing = [!p.contractAmount && '계약 금액', !p.startDate && '착공일', !p.endDate && '준공일', !b.milestones.length && '수금 일정'].filter(Boolean);
+  const kst = (v: string) => new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 
   return (
     <div className="ct">
       <style>{CSS}</style>
       <div className="no-print bar">
-        <span>{missing.length ? `비어 있는 칸: ${missing.join(' · ')} (현장 정보 · 수금 탭에서 채우면 찍혀요)` : '두 부 인쇄해 한 부씩 나눠 가지세요'}</span>
+        <span>
+          {signed
+            ? `온라인 서명 완료 (${kst(signed.signedAt!)}) · 서명한 내용 그대로예요`
+            : c
+              ? '서명 요청한 내용이에요 · 손님 서명 전'
+              : st.missing.length
+                ? `비어 있는 칸: ${st.missing.join(' · ')} (현장 정보 · 수금 탭에서 채우면 찍혀요)`
+                : '두 부 인쇄해 한 부씩 나눠 가지세요'}
+        </span>
         <button onClick={() => window.print()}>인쇄 · PDF로 저장</button>
       </div>
       <div className="page">
         <h1>인테리어 공사 계약서</h1>
         <p className="lead">
-          발주자 <b>{p.lead?.name ?? '            '}</b>(이하 &lsquo;발주자&rsquo;)와 시공자 <b>{co.name}</b>(이하 &lsquo;시공자&rsquo;)는 아래 공사에 관하여 다음과 같이 계약한다.
+          발주자 <b>{s.customer || '            '}</b>(이하 &lsquo;발주자&rsquo;)와 시공자 <b>{s.company.name}</b>(이하 &lsquo;시공자&rsquo;)는 아래 공사에 관하여 다음과 같이 계약한다.
         </p>
 
         <table className="kv">
           <tbody>
             <tr>
               <th>공사명</th>
-              <td colSpan={3}>{p.name}</td>
+              <td>{s.projectName}</td>
             </tr>
             <tr>
               <th>공사 장소</th>
-              <td colSpan={3}>
-                {p.address || ' '}
-                {p.areaPyeong ? ` (${p.areaPyeong}평)` : ''}
+              <td>
+                {s.address || ' '}
+                {s.areaPyeong ? ` (${s.areaPyeong}평)` : ''}
               </td>
             </tr>
             <tr>
               <th>공사 기간</th>
-              <td colSpan={3}>
-                착공 {ymd(p.startDate)} ~ 준공 {ymd(p.endDate)}
+              <td>
+                착공 {ymd(s.startDate)} ~ 준공 {ymd(s.endDate)}
               </td>
             </tr>
             <tr>
               <th>계약 금액</th>
-              <td colSpan={3}>
-                {p.contractAmount ? (
+              <td>
+                {s.amount ? (
                   <>
                     <b>
-                      금 {wonInKorean(p.contractAmount)}원정 (₩{full(p.contractAmount)})
+                      금 {s.amountKo}원정 (₩{full(s.amount)})
                     </b>{' '}
-                    · 부가가치세 포함 (공급가 {full(supply)}원 · 부가세 {full(p.contractAmount - supply)}원)
+                    · 부가가치세 포함 (공급가 {full(s.supply)}원 · 부가세 {full(s.vat)}원)
                   </>
                 ) : (
                   '금                              원정 (부가가치세 포함)'
                 )}
               </td>
             </tr>
-            {p.estimate && (
+            {s.estimate && (
               <tr>
                 <th>공사 내용</th>
-                <td colSpan={3}>
-                  계약 견적서 {p.estimate.no} (v{p.estimate.version}) 및 마감재 확인서에 따름
-                </td>
+                <td>계약 견적서 {s.estimate} 및 마감재 확인서에 따름</td>
               </tr>
             )}
           </tbody>
@@ -114,9 +112,9 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
             </tr>
           </thead>
           <tbody>
-            {b.milestones.length ? (
-              b.milestones.map((m) => (
-                <tr key={m.id}>
+            {s.milestones.length ? (
+              s.milestones.map((m, k) => (
+                <tr key={k}>
                   <td>
                     {m.label}
                     {m.ratio ? ` (${m.ratio}%)` : ''}
@@ -133,11 +131,11 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
             )}
           </tbody>
         </table>
-        {acc && <div className="bank">입금 계좌: {acc}</div>}
+        {s.account && <div className="bank">입금 계좌: {s.account}</div>}
 
         <h2>계약 조항</h2>
         <ol className="terms">
-          {terms.map((t, k) => (
+          {s.terms.map((t, k) => (
             <li key={k}>
               <b>
                 제{k + 1}조{t.title ? ` (${t.title})` : ''}
@@ -146,8 +144,12 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
             </li>
           ))}
         </ol>
-        <p className="close">이 계약을 증명하기 위하여 계약서 2부를 작성하여 발주자와 시공자가 서명 · 날인하고 각 1부씩 보관한다.</p>
-        <p className="date">{ymd(p.contractDate)}</p>
+        <p className="close">
+          {signed
+            ? '이 계약은 발주자가 고객 페이지에서 내용을 확인하고 전자 서명하여 성립하였으며, 서명 기록과 함께 보관한다.'
+            : '이 계약을 증명하기 위하여 계약서 2부를 작성하여 발주자와 시공자가 서명 · 날인하고 각 1부씩 보관한다.'}
+        </p>
+        <p className="date">{ymd(signed ? signed.signedAt!.slice(0, 10) : s.contractDate)}</p>
 
         <div className="parties">
           <table className="kv party">
@@ -160,7 +162,13 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
               <tr>
                 <th>성명</th>
                 <td>
-                  {p.lead?.name ?? ''} <span className="seal">(서명)</span>
+                  {signed ? signed.signerName : s.customer}
+                  {signed?.signImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={signed.signImage} alt="서명" className="sigimg" />
+                  ) : (
+                    <span className="seal">(서명)</span>
+                  )}
                 </td>
               </tr>
               <tr>
@@ -169,7 +177,7 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
               </tr>
               <tr>
                 <th>주소</th>
-                <td>{p.address}</td>
+                <td>{s.address}</td>
               </tr>
             </tbody>
           </table>
@@ -182,29 +190,34 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
               </tr>
               <tr>
                 <th>상호</th>
-                <td>{co.name}</td>
+                <td>{s.company.name}</td>
               </tr>
               <tr>
                 <th>대표자</th>
                 <td>
-                  {co.ceo} <span className="seal">(인)</span>
+                  {s.company.ceo} <span className="seal">(인)</span>
                 </td>
               </tr>
               <tr>
                 <th>사업자번호</th>
-                <td>{co.bizNo}</td>
+                <td>{s.company.bizNo}</td>
               </tr>
               <tr>
                 <th>주소</th>
-                <td>{co.address}</td>
+                <td>{s.company.address}</td>
               </tr>
               <tr>
                 <th>연락처</th>
-                <td>{co.phone}</td>
+                <td>{s.company.phone}</td>
               </tr>
             </tbody>
           </table>
         </div>
+        {signed && (
+          <div className="esign">
+            전자 서명 기록 · 서명 {kst(signed.signedAt!)} · 서명자 {signed.signerName} · 접속 {signed.signIp ?? '–'} · 요청 {kst(signed.requestedAt)} · 문서 지문(SHA-256) {signed.hash}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -236,6 +249,8 @@ html,body{background:#e9e9ec!important;color:#111!important}
 .ct .parties .party{flex:1}
 .ct .party .ph{text-align:center;width:auto}
 .ct .seal{color:#888;margin-left:10px}
+.ct .sigimg{height:44px;width:auto;vertical-align:middle;margin-left:10px}
+.ct .esign{margin-top:14px;font-size:10px;color:#666;word-break:break-all;border-top:1px dashed #ccc;padding-top:6px}
 @page{size:A4;margin:12mm}
 @media print{
   html,body{background:#fff!important}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { AsForm } from './as-form';
 import { ConfirmButton } from './confirm-button';
+import { ContractSection } from './contract';
 import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareFinish, type SharePhoto, type ShareTask } from './data';
 
 /**
@@ -38,6 +39,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
   }
   const today = kstToday();
   const nav = [
+    d.contract && ['contract', '계약서'],
     d.tasks && ['sched', '공정'],
     d.photos && ['photos', '현장 사진'],
     d.finishes && ['finish', '마감재'],
@@ -57,6 +59,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           ))}
         </nav>
       )}
+      {d.contract && <ContractSection token={token} c={d.contract} customerName={d.project.customerName} />}
       {d.tasks && <Schedule tasks={d.tasks} today={today} />}
       {d.photos && <Photos photos={d.photos} />}
       {d.finishes && <Finishes token={token} list={d.finishes} />}

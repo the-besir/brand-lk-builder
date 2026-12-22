@@ -132,19 +132,20 @@ model Project {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  lead       Lead?              @relation(fields: [leadId], references: [id], onDelete: SetNull)
-  estimate   Estimate?          @relation(fields: [estimateId], references: [id], onDelete: SetNull)
-  milestones PaymentMilestone[]
-  payments   Payment[]
-  tasks      ScheduleTask[]
-  siteLogs   SiteLog[]
-  photos     SitePhoto[]
-  expenses   Expense[]
-  finishes   FinishSelection[]
-  snsPosts   SnsPost[]
-  asTickets  AsTicket[]
-  payDays    PayDay[]
-  manager    User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
+  lead          Lead?              @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  estimate      Estimate?          @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  milestones    PaymentMilestone[]
+  payments      Payment[]
+  tasks         ScheduleTask[]
+  siteLogs      SiteLog[]
+  photos        SitePhoto[]
+  expenses      Expense[]
+  finishes      FinishSelection[]
+  snsPosts      SnsPost[]
+  asTickets     AsTicket[]
+  payDays       PayDay[]
+  manager       User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
+  contractSigns ContractSign[]
 
   @@index([status])
   @@index([leadId])
@@ -152,25 +153,25 @@ model Project {
 
 /// 견적서. 문의 하나에 버전 여러 개(v1, v2 …). 번호 LK-YYMM-NNN 은 달마다 새로 센다
 model Estimate {
-  id          String         @id @default(uuid(7))
-  no          String         @unique
-  leadId      String
-  version     Int
-  title       String
-  date        DateTime       @db.Date
-  discountPct Float          @default(0)
-  status      EstimateStatus @default(DRAFT)
-  memo        String? // 견적서 아래 비고 (손님에게 보임)
-  by          String? // 만든 사람 userId
-  externalRef Json? // { suplexId }
+  id            String         @id @default(uuid(7))
+  no            String         @unique
+  leadId        String
+  version       Int
+  title         String
+  date          DateTime       @db.Date
+  discountPct   Float          @default(0)
+  status        EstimateStatus @default(DRAFT)
+  memo          String? // 견적서 아래 비고 (손님에게 보임)
+  by            String? // 만든 사람 userId
+  externalRef   Json? // { suplexId }
   /// 손님 견적 링크 (portal /e/:token). 토큰은 해시로 찾고, 콘솔에 다시 보여 주려고 암호화해 둔다
-  linkOn        Boolean   @default(false)
-  linkTokenHash String?   @unique
+  linkOn        Boolean        @default(false)
+  linkTokenHash String?        @unique
   linkTokenEnc  String?
-  linkViews     Int       @default(0)
+  linkViews     Int            @default(0)
   linkViewedAt  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   lead     Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
   items    EstimateItem[]
@@ -614,4 +615,25 @@ model Message {
 
   @@index([kind, refId, createdAt])
   @@index([createdAt])
+}
+
+/// 온라인 계약 서명. 요청할 때 계약서 내용을 snapshot 으로 굳히고 hash(sha256)를 남긴다. 손님은 고객 페이지에서 그 내용에 서명한다.
+/// status: REQUESTED(서명 대기) · SIGNED · CANCELED(요청 거둠) · SUPERSEDED(서명 뒤 새 계약서로 바꿈)
+model ContractSign {
+  id          String    @id @default(uuid(7))
+  projectId   String
+  status      String    @default("REQUESTED")
+  snapshot    Json
+  hash        String
+  requestedBy String?
+  requestedAt DateTime  @default(now())
+  signerName  String?
+  signImage   String? // data:image/png;base64 (90KB 까지)
+  signedAt    DateTime?
+  signIp      String?
+  signUa      String?
+  closedAt    DateTime?
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, requestedAt])
 }
