@@ -409,6 +409,7 @@ export class BillingService {
           where: { status: 'APPROVED' },
           select: { cost: true },
         },
+        closes: { where: { status: 'ACTIVE' }, select: { id: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -488,6 +489,7 @@ export class BillingService {
         paidOut,
         profit,
         margin: p.contractAmount ? profit / p.contractAmount : null,
+        closed: p.closes.length > 0,
       };
     });
     due.sort((a, b) =>

@@ -9,6 +9,7 @@ import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
 import { CareService } from './care.service';
+import { CloseService } from './close.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -35,6 +36,7 @@ import {
   MaterialsController,
   ProjectsController,
   CareController,
+  CloseController,
   ScheduleController,
   ShareController,
   VendorsController,
@@ -59,6 +61,7 @@ import { ProjectsService } from './projects.service';
     LeadsController,
     ProjectsController,
     CareController,
+    CloseController,
     EstimatesController,
     BillingController,
     ScheduleController,
@@ -105,6 +108,7 @@ import { ProjectsService } from './projects.service';
     ChangeService,
     CompletionService,
     CareService,
+    CloseService,
     ThrottleService,
     RoutinesService,
     SnsService,

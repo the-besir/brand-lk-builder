@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { MILESTONE_STATE, PROJECT_STATUS, type MilestoneStateKey, type ProjectStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { CloseListPanel } from '@/components/close-panel';
 import { MILESTONE_TONE, PROJECT_TONE, full, md, won } from '@/components/interior';
 
 interface Overview {
@@ -27,6 +28,8 @@ interface Overview {
     paidOut: number;
     profit: number;
     margin: number | null;
+    /** 마감 정산을 확정한 현장 */
+    closed?: boolean;
   }[];
   due: {
     projectId: string;
@@ -58,6 +61,30 @@ interface Overview {
  * 입금 기록은 현장 상세의 수금 탭에서 한다. 손익(지출 · 원가)은 발주 · 지출이 붙으면 여기에 더한다.
  */
 export default function FinPage() {
+  const [tab, setTab] = useState<'fin' | 'close'>('fin');
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'close') setTab('close');
+  }, []);
+  const go = (t: 'fin' | 'close') => {
+    setTab(t);
+    window.history.replaceState(null, '', t === 'close' ? '?tab=close' : window.location.pathname);
+  };
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <div className="tabs">
+        <button className={`tab ${tab === 'fin' ? 'on' : ''}`} onClick={() => go('fin')}>
+          수금 · 손익
+        </button>
+        <button className={`tab ${tab === 'close' ? 'on' : ''}`} onClick={() => go('close')}>
+          마감 정산
+        </button>
+      </div>
+      {tab === 'fin' ? <FinOverview /> : <CloseListPanel />}
+    </div>
+  );
+}
+
+function FinOverview() {
   const [o, setO] = useState<Overview | null>(null);
   useEffect(() => {
     api<Overview>('billing/overview')
@@ -148,6 +175,7 @@ export default function FinPage() {
                     <td>
                       <span className={`tag ${PROJECT_TONE[p.status]}`}>{PROJECT_STATUS[p.status]}</span>{' '}
                       <Link href={`/proj/${p.id}`}>{p.name}</Link>
+                      {p.closed && <span className="tag grn" style={{ marginLeft: 6 }}>마감</span>}
                     </td>
                     <td style={{ textAlign: 'right' }}>{won(p.contract) || '0'}</td>
                     <td style={{ textAlign: 'right' }} className={p.outstanding ? 'b' : 'mut'}>

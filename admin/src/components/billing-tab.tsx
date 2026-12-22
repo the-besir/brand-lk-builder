@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DUE_RULE, MILESTONE_STATE, PAYMENT_METHODS, type DueRuleKey } from '@the-besir/shared';
 import { Empty, Kpi, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, useMe } from '@the-besir/web/client';
 import { MILESTONE_TONE, dateInput, full, md, num, today, type Billing, type Milestone } from './interior';
 import { ChangeOrders } from './change-orders';
+import { ProjectClose } from './close-panel';
 import { MessageButton } from './message';
 
 const RULES = Object.keys(DUE_RULE) as DueRuleKey[];
@@ -18,6 +19,9 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
   const [b, setB] = useState<Billing | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const { me } = useMe();
+  // 마감 정산은 수금 · 손익 메뉴 + 원가 권한
+  const fin = me?.user.canSeeCost ? (me.access.fin ?? 'NONE') : 'NONE';
 
   const reload = useCallback(() => {
     api<Billing>(`projects/${projectId}/billing`)
@@ -51,6 +55,8 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
         <Kpi label="미수" value={`${full(t.outstanding)}원`} />
         <Kpi label="연체" value={`${full(t.overdue)}원`} sub={t.overdue ? '예정일이 지난 미입금' : '없음'} />
       </div>
+
+      {fin !== 'NONE' && <ProjectClose key={b.totals.paid} projectId={projectId} canWrite={fin === 'WRITE'} />}
 
       <ChangeOrders
         projectId={projectId}

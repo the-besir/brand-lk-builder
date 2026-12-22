@@ -35,6 +35,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const canWrite = me?.access.proj === 'WRITE';
   const [p, setP] = useState<Project | null>(null);
   const [tab, setTab] = useState<TabKey>('info');
+  // 다른 화면에서 ?tab=pay 처럼 탭을 골라 들어올 수 있다
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && TABS.some((x) => x.key === t)) setTab(t as TabKey);
+  }, []);
 
   const reload = useCallback(() => {
     api<Project>(`projects/${id}`)

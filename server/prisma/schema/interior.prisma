@@ -151,6 +151,7 @@ model Project {
   changeOrders  ChangeOrder[]
   completions   Completion[]
   careTasks     CareTask[]
+  closes        ProjectClose[]
 
   @@index([status])
   @@index([leadId])
@@ -731,4 +732,25 @@ model CareTask {
 
   @@unique([projectId, kind])
   @@index([status, dueOn])
+}
+
+/// 현장 마감 정산 (메뉴 fin). 준공한 현장의 최종 매출 · 공종별 원가 · 이익을 확정해 굳힌다.
+/// 현장마다 ACTIVE 는 하나. 다시 마감하면 이전 것은 REPLACED, 마감을 풀면 REOPENED (기록은 남긴다)
+model ProjectClose {
+  id         String    @id @default(uuid(7))
+  projectId  String
+  version    Int
+  status     String    @default("ACTIVE")
+  closedOn   DateTime  @db.Date
+  snapshot   Json
+  note       String?
+  closedBy   String?
+  closedAt   DateTime  @default(now())
+  reopenedAt DateTime?
+  reopenedBy String?
+  reopenNote String?
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, version])
+  @@index([status, closedOn])
 }

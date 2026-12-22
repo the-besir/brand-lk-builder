@@ -76,6 +76,8 @@ import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
 import { CareService } from './care.service';
 import { CareStatusDto } from './care.dto';
+import { CloseService } from './close.service';
+import { CloseDto, ReopenDto } from './close.dto';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
 import { DraftQueryDto, SendMessageDto } from './messages.dto';
 import { MessagesService } from './messages.service';
@@ -1013,6 +1015,46 @@ export class CareController {
       d.status as 'OPEN' | 'DONE' | 'SKIPPED',
       d.note,
     );
+  }
+}
+
+/** 현장 마감 정산: 수금 · 손익 메뉴 (원가 메뉴라 canSeeCost 도 필요) */
+@Controller('api/v1/close')
+export class CloseController {
+  constructor(private readonly closes: CloseService) {}
+
+  @Get()
+  @Menu('fin', 'READ')
+  list(@Query('year') year?: string) {
+    return this.closes.list(year);
+  }
+
+  @Get(':projectId')
+  @Menu('fin', 'READ')
+  get(@Param('projectId') id: string) {
+    return this.closes.get(id);
+  }
+
+  @Post(':projectId')
+  @Menu('fin', 'WRITE')
+  @HttpCode(200)
+  close(
+    @CurrentUser() u: AuthUser,
+    @Param('projectId') id: string,
+    @Body() d: CloseDto,
+  ) {
+    return this.closes.close(u, id, d);
+  }
+
+  @Post(':projectId/reopen')
+  @Menu('fin', 'WRITE')
+  @HttpCode(200)
+  reopen(
+    @CurrentUser() u: AuthUser,
+    @Param('projectId') id: string,
+    @Body() d: ReopenDto,
+  ) {
+    return this.closes.reopen(u, id, d.note);
   }
 }
 
