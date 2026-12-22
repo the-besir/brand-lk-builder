@@ -14,6 +14,7 @@ import { DocsService } from './docs.service';
 import { PayablesService } from './payables.service';
 import { VatService } from './vat.service';
 import { PriceService } from './price.service';
+import { OrderService } from './order.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
 import { MarketingService } from './marketing.service';
@@ -123,6 +124,7 @@ import { ProjectsService } from './projects.service';
     PayablesService,
     VatService,
     PriceService,
+    OrderService,
     ThrottleService,
     RoutinesService,
     SnsService,

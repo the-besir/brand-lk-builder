@@ -422,6 +422,8 @@ export interface Expense {
   memo: string | null;
   requestedBy: string | null;
   requestedByName: string | null;
+  /** 견적으로 만든 발주 줄 (cost 는 금액을 못 보면 null) */
+  lines: { ref: string; name: string; spec: string | null; unit: string; qty: number; cost: number | null }[] | null;
   files: ExpenseFile[];
 }
 

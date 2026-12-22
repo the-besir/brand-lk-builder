@@ -49,6 +49,7 @@ import {
   UpdateExpenseDto,
   UpdateVendorDto,
   PayExpensesDto,
+  CreateOrdersDto,
 } from './expense.dto';
 import { ExpensesService } from './expenses.service';
 import { PayablesService } from './payables.service';
@@ -80,6 +81,7 @@ import { InquiryService } from './inquiry.service';
 import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
 import { CompanyService } from './company.service';
+import { OrderService } from './order.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
 import { CompletionService } from './completion.service';
@@ -999,7 +1001,10 @@ export class PayablesController {
 /** 발주 · 지출 (메뉴 exp) */
 @Controller('api/v1/expenses')
 export class ExpensesController {
-  constructor(private readonly expenses: ExpensesService) {}
+  constructor(
+    private readonly expenses: ExpensesService,
+    private readonly orders: OrderService,
+  ) {}
 
   @Get()
   @Menu('exp', 'READ')
@@ -1035,6 +1040,28 @@ export class ExpensesController {
   @HttpCode(204)
   remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.expenses.remove(u, id);
+  }
+
+  @Get(':id/sheet')
+  @Menu('exp', 'READ')
+  sheet(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.orders.sheet(u, id);
+  }
+
+  @Get('plan/:projectId')
+  @Menu('exp', 'READ')
+  plan(@CurrentUser() u: AuthUser, @Param('projectId') projectId: string) {
+    return this.orders.plan(u, projectId);
+  }
+
+  @Post('plan/:projectId')
+  @Menu('exp', 'WRITE')
+  createOrders(
+    @CurrentUser() u: AuthUser,
+    @Param('projectId') projectId: string,
+    @Body() d: CreateOrdersDto,
+  ) {
+    return this.orders.create(u, projectId, d);
   }
 
   @Post(':id/files')

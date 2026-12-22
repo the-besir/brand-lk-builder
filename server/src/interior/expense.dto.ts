@@ -114,3 +114,25 @@ export class AddExpenseFilesDto {
   @Type(() => ExpenseFileInputDto)
   files!: ExpenseFileInputDto[];
 }
+
+/** 견적으로 발주 만들기: 공종 · 업체 하나당 발주 요청 하나 */
+export class OrderGroupDto {
+  @IsString() @Length(1, 30) trade!: string;
+  @IsArray()
+  @ArrayMaxSize(300)
+  @IsString({ each: true })
+  refs!: string[];
+  @IsOptional() @IsString() vendorId?: string;
+  @IsOptional() @IsDateString() needBy?: string;
+  @IsOptional() @IsString() @Length(0, 1000) memo?: string;
+  /** 금액을 직접 정할 때 (원가 열람 권한만, 없으면 견적 원가 × 1.1) */
+  @IsOptional() @IsInt() @Min(0) @Max(2_000_000_000) amount?: number;
+}
+
+export class CreateOrdersDto {
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => OrderGroupDto)
+  groups!: OrderGroupDto[];
+}

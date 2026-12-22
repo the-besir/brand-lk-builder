@@ -58,6 +58,12 @@ export class ExpensesService {
     return rows.map(({ files, ...e }) => ({
       ...e,
       amount: this.canSeeAmount(u, e) ? e.amount : null,
+      lines: Array.isArray(e.lines)
+        ? (e.lines as { cost?: number }[]).map((l) => ({
+            ...l,
+            cost: this.canSeeAmount(u, e) ? l.cost : null,
+          }))
+        : null,
       requestedByName: e.requestedBy ? (users[e.requestedBy] ?? null) : null,
       files: files.map((f) => ({
         id: f.id,

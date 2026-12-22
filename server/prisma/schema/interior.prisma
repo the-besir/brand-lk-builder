@@ -353,6 +353,8 @@ model Expense {
   evidence    String?
   /// 직접 정한 지급 예정일. 없으면 업체 결제 조건으로 계산(payDueOf)
   payDue      DateTime?     @db.Date
+  /// 견적에서 만든 발주 줄 [{ ref, name, spec, unit, qty, cost }] (ref: 견적 줄 id 또는 c:변경id:순번, cost 는 VAT 별도 원가 단가)
+  lines       Json?
   method      String? // 계좌이체 · 카드 · 현금 · 기타
   memo        String?
   requestedBy String? // userId

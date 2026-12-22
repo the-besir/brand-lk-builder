@@ -25,6 +25,7 @@ import {
   type Expense,
   type Project,
 } from './interior';
+import { OrderPlan } from './order-plan';
 
 const NEXT: Partial<Record<ExpenseStatusKey, ExpenseStatusKey>> = {
   REQUESTED: 'ORDERED',
@@ -48,6 +49,7 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [paying, setPaying] = useState<Expense | null>(null);
+  const [planning, setPlanning] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
 
   const reload = useCallback(() => {
@@ -155,6 +157,11 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="품목 · 업체 · 현장" style={{ maxWidth: 200 }} />
         <span className="grow" />
+        {canWrite && projectId && (
+          <button className="btn sm" onClick={() => setPlanning(true)}>
+            견적으로 발주 만들기
+          </button>
+        )}
         {canWrite && (
           <button className="btn sm acc" onClick={() => setAdding((x) => !x)}>
             {adding ? '닫기' : '+ 발주 요청'}
@@ -227,6 +234,17 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
                     <td>{e.trade}</td>
                     <td style={{ whiteSpace: 'normal' }}>
                       <span className="b">{e.item}</span>
+                      {e.lines && e.lines.length > 0 && (
+                        <div className="xs">
+                          <span className="mut">
+                            {e.lines.length}줄 · {e.lines.slice(0, 3).map((l) => l.name).join(', ')}
+                            {e.lines.length > 3 ? ' …' : ''}
+                          </span>{' '}
+                          <a href={`/print/order/${e.id}`} target="_blank" rel="noreferrer" className="acc">
+                            발주서
+                          </a>
+                        </div>
+                      )}
                       {e.memo && <div className="xs mut">{e.memo}</div>}
                       {e.requestedByName && <div className="xs mut">요청 {e.requestedByName}</div>}
                     </td>
@@ -271,6 +289,18 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
           </table>
         )}
       </div>
+
+      {planning && projectId && (
+        <OrderPlan
+          projectId={projectId}
+          canSeeCost={canSeeCost}
+          onClose={() => setPlanning(false)}
+          onMade={() => {
+            setPlanning(false);
+            reload();
+          }}
+        />
+      )}
 
       {paying && (
         <PayDialog
