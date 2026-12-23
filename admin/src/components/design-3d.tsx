@@ -7,7 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
-import { downlightSpots, renderHq, type HqOptions } from './design-hq';
+import { downlightSpots, LiveHq, renderHq, type HqOptions } from './design-hq';
 import { setViewPose } from './design-view';
 
 export interface Design3DHandle {
@@ -19,6 +19,10 @@ export interface Design3DHandle {
   walking: () => boolean;
   /** 고화질 렌더 (빛 계산): 지금 카메라 그대로 사진 같은 한 장 */
   hq: (o?: HqOptions) => Promise<Blob>;
+  /** 실사로 보기 켜기 · 끄기 (멈춰 있으면 그 자리에서 실사 계산이 점점 쌓인다) */
+  live: (on: boolean) => void;
+  /** 실사로 보기에서 지금까지 쌓인 계산 횟수 (꺼져 있거나 움직이는 중이면 0) */
+  liveSamples: () => number;
 }
 
 const M = (mm: number) => mm / 1000;
@@ -97,7 +101,9 @@ export const Design3D = forwardRef<
     label: THREE.Object3D | null;
     paused: boolean;
     walk: Walk | null;
+    live: LiveHq | null;
   } | null>(null);
+  const [liveN, setLiveN] = useState<number | null>(null);
   const [walking, setWalking] = useState(false);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
@@ -162,7 +168,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null };
     st.current = s;
     resize();
     // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
@@ -201,7 +207,8 @@ export const Design3D = forwardRef<
           camera.position.set(w.x, EYE, w.z);
           camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ');
         } else controls.update();
-        renderer.render(scene, camera);
+        if (s.live) s.live.frame(now);
+        else renderer.render(scene, camera);
         // 평면도 부채꼴: 카메라 자리 · 바라보는 쪽 · 가로 화각 (3D x · z = 평면 x · y)
         camera.getWorldDirection(look3);
         const hl = Math.hypot(look3.x, look3.z);
@@ -426,8 +433,14 @@ export const Design3D = forwardRef<
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
 
+    // 실사로 보기: 계산 횟수 표시 (0.4초마다)
+    const liveTick = setInterval(() => setLiveN(s.live ? Math.floor(s.live.samples) : null), 400);
+
     return () => {
       cancelAnimationFrame(s.raf);
+      clearInterval(liveTick);
+      s.live?.dispose();
+      s.live = null;
       setViewPose(null);
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onDown);
@@ -622,6 +635,8 @@ export const Design3D = forwardRef<
       s.fitted = true;
       fit(s, 'angle', data);
     }
+    // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
+    s.live?.update(data, !lowWalls);
     return () => {
       alive = false;
     };
@@ -643,6 +658,13 @@ export const Design3D = forwardRef<
       const s = st.current;
       if (!s) throw new Error('3D 화면이 아직 없어요.');
       if (s.paused) throw new Error('이미 그리는 중이에요.');
+      // 실사로 보기로 이미 충분히 쌓였으면 그걸 바로 저장
+      if (s.live && s.live.samples >= 8) return s.live.shot();
+      if (s.live) {
+        s.live.dispose();
+        s.live = null;
+        setLiveN(null);
+      }
       s.paused = true;
       s.controls.enabled = false;
       try {
@@ -653,6 +675,17 @@ export const Design3D = forwardRef<
       }
     },
     walking: () => !!st.current?.walk,
+    live: (on) => {
+      const s = st.current;
+      if (!s || s.paused) return;
+      if (on && !s.live) s.live = new LiveHq(s, dataRef.current, !lowWalls);
+      if (!on && s.live) {
+        s.live.dispose();
+        s.live = null;
+      }
+      setLiveN(s.live ? 0 : null);
+    },
+    liveSamples: () => (st.current?.live ? st.current.live.samples : 0),
     view: (mode, roomId) => {
       touched.current = mode !== 'angle';
       if (!st.current) return;
@@ -678,6 +711,11 @@ export const Design3D = forwardRef<
   return (
     <div style={{ position: 'relative' }}>
       <div ref={host} style={{ width: '100%', height, borderRadius: 12, overflow: 'hidden', background: '#eef0f2' }} />
+      {liveN !== null && (
+        <div className="xs" style={{ position: 'absolute', right: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none' }}>
+          {liveN > 0 ? `실사 계산 ${liveN}번${liveN >= 60 ? ' · 저장해도 좋아요' : ''}` : '멈추면 그 자리부터 실사로 그려요'}
+        </div>
+      )}
       {walking && (
         <div className="xs" style={{ position: 'absolute', left: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none', lineHeight: 1.5 }}>
           끌어서 둘러보기 · 바닥 누르면 그 자리로 · 휠 · W S 앞뒤 · A D 옆 · ← → 돌기

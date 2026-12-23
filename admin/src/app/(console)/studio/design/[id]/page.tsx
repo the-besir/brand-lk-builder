@@ -107,6 +107,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [sel, setSel] = useState<string | null>(null);
   const [mode, setMode] = useState<'both' | 'plan' | '3d'>('both');
   const [low, setLow] = useState(true);
+  /** 실사로 보기 (멈추면 그 자리부터 실사 계산이 쌓인다) */
+  const [real, setReal] = useState(false);
+  // 3D 화면을 닫으면 실사로 보기도 꺼진다
+  useEffect(() => {
+    if (mode === 'plan') setReal(false);
+  }, [mode]);
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
@@ -296,15 +302,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     hqEnough.current = false;
     setBusy('고화질 렌더 중…');
     setHq({ pct: 0, samples: 0 });
+    // 실사로 보기로 이미 쌓였으면 그 그림을 바로 저장한다 (고른 것을 풀면 장면이 바뀌어 처음부터라 그대로 둔다)
+    const ready = real && view3d.current.liveSamples() >= 8;
     try {
-      setSel(null);
-      // 실내(천장 · 매입등이 보이는 눈높이)에서 그린다. 아직 안 들어갔으면 고른 방으로 들어간다
-      if (!view3d.current.walking()) {
+      if (!ready) setSel(null);
+      // 아니면 실내(천장 · 매입등이 보이는 눈높이)에서 그린다. 아직 안 들어갔으면 고른 방으로 들어간다
+      if (!ready && !view3d.current.walking()) {
         setLow(false);
         view3d.current.view('walk', room?.id ?? null);
         toast('방 안으로 들어가서 그려요. 다른 구도는 들어가 보기에서 둘러본 뒤 다시 눌러요.');
         await new Promise((ok) => setTimeout(ok, 500));
-      } else await new Promise((ok) => setTimeout(ok, 150));
+      } else if (!ready) await new Promise((ok) => setTimeout(ok, 150));
       // 진행 표시는 1% 바뀔 때만 (매 프레임 화면 전체를 다시 그리면 버벅인다)
       let last = -1;
       const blob = await view3d.current.hq({
@@ -326,7 +334,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     } finally {
       hqStop.current = null;
       setHq(null);
-      setSel(keep);
+      if (!ready) setSel(keep);
       setBusy(null);
     }
   };
@@ -386,7 +394,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <button
               className="btn sm"
               disabled={!!busy || !show3d}
-              title="방 안에 서서 본 장면을 빛 계산으로 사진처럼 그려요 (1~2분). 들어가 보기 중이면 그 장면 그대로, 아니면 고른 방(없으면 거실)으로 들어가서 그려요"
+              title="방 안에 서서 본 장면을 빛 계산으로 사진처럼 그려요 (1분 안쪽). 실사로 보기로 쌓아 둔 그림이 있으면 바로 저장, 들어가 보기 중이면 그 장면 그대로, 아니면 고른 방(없으면 거실)으로 들어가서 그려요"
               onClick={renderHqShot}
             >
               고화질 렌더
@@ -449,6 +457,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     }}
                   >
                     들어가 보기 (걷기)
+                  </button>
+                  <button
+                    className={real ? 'btn xs acc' : 'btn xs'}
+                    title="움직이는 동안은 평소 3D, 멈추면 그 자리부터 빛 계산이 쌓여 점점 사진처럼 깨끗해져요. 마음에 들면 '고화질 렌더'로 바로 저장"
+                    onClick={() => {
+                      const on = !real;
+                      if (on) setLow(false);
+                      view3d.current?.live(on);
+                      setReal(on);
+                    }}
+                  >
+                    {real ? '실사로 보기 끄기' : '실사로 보기'}
                   </button>
                   <label className="row xs" style={{ gap: 4, width: 'auto', margin: 0 }}>
                     <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} style={{ width: 'auto' }} />

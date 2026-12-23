@@ -87,82 +87,103 @@ function fireflyMaterial(map: THREE.Texture) {
   });
 }
 
-export async function renderHq(
-  s: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera },
-  data: DesignData,
-  ceilings: boolean,
-  o: HqOptions = {},
-): Promise<Blob> {
-  const { renderer, scene, camera } = s;
-  const target = o.samples ?? 200;
-  const maxMs = o.maxMs ?? 60_000;
+type Ctx = { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera };
 
-  // 그리는 동안 바꿀 것들 (끝나면 되돌린다)
-  const prev = {
-    env: scene.environment,
-    envI: scene.environmentIntensity,
-    bg: scene.background,
-    ratio: renderer.getPixelRatio(),
-    size: renderer.getSize(new THREE.Vector2()),
-    exposure: renderer.toneMappingExposure,
-  };
-  const hidden: THREE.Object3D[] = [];
-  scene.traverse((x) => {
-    // 손잡이 · 치수 글자 · 반구광(경로 추적이 못 쓰는 빛)은 숨긴다
-    if (x.visible && (x.userData.handle || x instanceof THREE.Sprite || x instanceof THREE.HemisphereLight)) {
-      x.visible = false;
-      hidden.push(x);
-    }
-  });
-
-  const extra = new THREE.Group();
-  if (ceilings) {
-    // 등이 많으면 빛마다 계산이 나뉘어 자글자글해지고 느려진다 → 카메라에서 가까운 8개만 켠다 (먼 방은 어차피 거의 안 보인다)
-    // 카메라 앞쪽(보이는 쪽)을 먼저, 뒤쪽은 멀리 있는 셈 친다
-    const cp = camera.position;
-    const look = camera.getWorldDirection(new THREE.Vector3());
-    const score = (p: { x: number; z: number }) => {
-      const dx = p.x - cp.x;
-      const dz = p.z - cp.z;
-      const ahead = dx * look.x + dz * look.z > -0.5;
-      return Math.hypot(dx, dz) + (ahead ? 0 : 8);
-    };
-    // 천장보다 위에서 내려다보면(인형의 집 보기) 방마다 고르게 1~2개, 방 안이면 앞쪽 가까운 12개
-    const ceilingY = Math.max(0, ...data.rooms.map((r) => M(r.h)));
-    const above = cp.y > ceilingY;
-    const all = downlightSpots(data);
-    const spots = above ? evenly(all, data, 10) : all.sort((a, b) => score(a) - score(b)).slice(0, 8);
-    for (const p of spots) {
-      const l = new THREE.SpotLight('#fff2e0', 16, 0, Math.PI / 2.6, 1, 2);
-      l.position.set(p.x, p.y - 0.02, p.z);
-      l.target.position.set(p.x, 0, p.z);
-      extra.add(l, l.target);
-      // 등 원판은 3D 화면이 천장에 이미 그려 둔다 (아래를 보는 원판이라 위에서는 안 보인다)
-    }
+/** 카메라 가까이(앞쪽 먼저) 매입등을 골라 extra 에 SpotLight 로 넣는다. 위에서 내려다보면 방마다 고르게 */
+function placeLights(extra: THREE.Group, camera: THREE.PerspectiveCamera, data: DesignData, ceilings: boolean) {
+  for (const x of [...extra.children]) {
+    extra.remove(x);
+    if (x instanceof THREE.SpotLight) x.dispose();
   }
-  scene.add(extra);
+  if (!ceilings) return;
+  // 등이 많으면 빛마다 계산이 나뉘어 자글자글해지고 느려진다 → 8개만 (먼 방은 어차피 거의 안 보인다)
+  const cp = camera.position;
+  const look = camera.getWorldDirection(new THREE.Vector3());
+  const score = (p: { x: number; z: number }) => {
+    const dx = p.x - cp.x;
+    const dz = p.z - cp.z;
+    const ahead = dx * look.x + dz * look.z > -0.5;
+    return Math.hypot(dx, dz) + (ahead ? 0 : 8);
+  };
+  const ceilingY = Math.max(0, ...data.rooms.map((r) => M(r.h)));
+  const all = downlightSpots(data);
+  const spots = cp.y > ceilingY ? evenly(all, data, 10) : all.sort((a, b) => score(a) - score(b)).slice(0, 8);
+  for (const p of spots) {
+    const l = new THREE.SpotLight('#fff2e0', 16, 0, Math.PI / 2.6, 1, 2);
+    l.position.set(p.x, p.y - 0.02, p.z);
+    l.target.position.set(p.x, 0, p.z);
+    // 등 원판은 3D 화면이 천장에 이미 그려 둔다
+    extra.add(l, l.target);
+  }
+}
 
+/**
+ * 실사 계산용 무대: 손잡이 · 치수 글자 · 반구광 숨기기, 매입등 · 하늘빛 · 노출.
+ * on() / off() 로 켜고 끈다 (실사로 보기는 움직이는 동안 off 로 평소 3D 를 그린다)
+ */
+function makeStage(s: Ctx, data: DesignData, ceilings: boolean) {
+  const { renderer, scene, camera } = s;
+  const prev = { env: scene.environment, envI: scene.environmentIntensity, bg: scene.background, exposure: renderer.toneMappingExposure };
+  const extra = new THREE.Group();
+  extra.visible = false;
+  scene.add(extra);
   // 하늘빛: 위는 밝은 하늘, 아래는 따뜻한 땅. 창 · 열린 벽으로 들어온다
   const sky = new GradientEquirectTexture(128);
   sky.topColor.set('#dde8f4');
   sky.bottomColor.set('#b9ad9c');
   sky.exponent = 1.5;
   sky.update();
-  scene.environment = sky;
-  scene.environmentIntensity = ceilings ? 0.35 : 0.8;
-  scene.background = new THREE.Color('#eef0f2');
+  let hidden: THREE.Object3D[] = [];
+  let on = false;
+  const stage = {
+    data,
+    ceilings,
+    get isOn() {
+      return on;
+    },
+    relight: () => placeLights(extra, camera, stage.data, stage.ceilings),
+    on: () => {
+      if (on) return;
+      on = true;
+      hidden = [];
+      scene.traverse((x) => {
+        if (x.visible && (x.userData.handle || x instanceof THREE.Sprite || x instanceof THREE.HemisphereLight)) {
+          x.visible = false;
+          hidden.push(x);
+        }
+      });
+      extra.visible = true;
+      scene.environment = sky;
+      scene.environmentIntensity = stage.ceilings ? 0.35 : 0.8;
+      scene.background = new THREE.Color('#eef0f2');
+      renderer.toneMappingExposure = 0.78;
+    },
+    off: () => {
+      if (!on) return;
+      on = false;
+      for (const x of hidden) x.visible = true;
+      hidden = [];
+      extra.visible = false;
+      scene.environment = prev.env;
+      scene.environmentIntensity = prev.envI;
+      scene.background = prev.bg;
+      renderer.toneMappingExposure = prev.exposure;
+    },
+    dispose: () => {
+      stage.off();
+      placeLights(extra, camera, stage.data, false);
+      scene.remove(extra);
+      sky.dispose();
+    },
+  };
+  return stage;
+}
 
-  // 큰 해상도로 (화면 비율 그대로). 화면에는 줄여서 보인다
-  const W = o.width ?? 1280;
-  const H = Math.round(W / camera.aspect);
-  renderer.setPixelRatio(1);
-  renderer.setSize(W, H, false);
-  renderer.toneMappingExposure = 0.78;
-
+function newTracer(renderer: THREE.WebGLRenderer, tiles: number) {
   const pt = new WebGLPathTracer(renderer);
-  // 한 프레임에 화면 1/25 씩만 계산 → GPU 를 한 번에 오래 붙잡지 않아 브라우저가 덜 버벅인다
-  pt.tiles.set(5, 5);
-  // 실내 빛 튕김은 3번이면 거의 다 담긴다 (6번보다 샘플 하나가 훨씬 빠르다)
+  // 한 프레임에 화면 일부(tiles x tiles 조각 하나)씩만 계산 → GPU 를 한 번에 오래 붙잡지 않아 브라우저가 안 버벅인다
+  pt.tiles.set(tiles, tiles);
+  // 실내 빛 튕김은 3번이면 거의 다 담긴다
   pt.bounces = 3;
   pt.filterGlossyFactor = 0.5;
   pt.renderDelay = 0;
@@ -170,32 +191,144 @@ export async function renderHq(
   pt.minSamples = 1;
   pt.dynamicLowRes = false;
   pt.rasterizeScene = false;
+  return pt;
+}
 
-  const restore = () => {
-    scene.remove(extra);
-    extra.traverse((x) => {
-      if (x instanceof THREE.Mesh) {
-        x.geometry.dispose();
-        (x.material as THREE.Material).dispose();
-      }
-      if (x instanceof THREE.SpotLight) x.dispose();
-    });
-    for (const x of hidden) x.visible = true;
-    scene.environment = prev.env;
-    scene.environmentIntensity = prev.envI;
-    scene.background = prev.bg;
-    sky.dispose();
-    pt.dispose();
-    renderer.setPixelRatio(prev.ratio);
-    renderer.setSize(prev.size.x, prev.size.y, false);
-    renderer.toneMappingExposure = prev.exposure;
-  };
+/**
+ * 안내 그림(같은 시점의 평소 3D) 경계를 따라 펴기: 평소 3D 에서 색이 비슷한 이웃끼리만 섞어
+ * 가구 · 벽 모서리는 살리고 면 안의 자글자글함은 고르게 편다. step 이 클수록 넓게 (계산이 적을 때)
+ */
+function guidedMaterial(map: THREE.Texture, guide: THREE.Texture) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, guide: { value: guide }, px: { value: new THREE.Vector2() }, step: { value: 1 }, sig: { value: 3 } },
+    blending: THREE.NoBlending,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D map; uniform sampler2D guide; uniform vec2 px; uniform float step; uniform float sig; varying vec2 vUv;
+      void main() {
+        vec3 gp = texture2D(guide, vUv).rgb;
+        float gl = dot(gp, vec3(0.333)) + 0.03;
+        vec3 sum = vec3(0.0);
+        float wsum = 0.0;
+        for (int x = -6; x <= 6; x++) for (int y = -6; y <= 6; y++) {
+          vec2 o = vec2(float(x), float(y)) * step;
+          vec2 uv = vUv + o * px;
+          vec3 gq = texture2D(guide, uv).rgb;
+          float d = length(gq - gp) / gl;
+          float w = exp(-dot(o, o) / (2.0 * sig * sig)) * exp(-d * d / 0.02);
+          sum += texture2D(map, uv).rgb * w;
+          wsum += w;
+        }
+        gl_FragColor = vec4(sum / wsum, 1.0);
+      }`,
+  });
+}
 
+/** 계산한 그림 마무리: 튀는 흰 점 누르기 → 가장자리는 살리고 자글자글한 점 지우기 → 캔버스에 */
+class Finisher {
+  private rt: THREE.WebGLRenderTarget | null = null;
+  private rt2: THREE.WebGLRenderTarget | null = null;
+  private guideRt: THREE.WebGLRenderTarget | null = null;
+  private clamp: FullScreenQuad | null = null;
+  private guided: FullScreenQuad | null = null;
+  private quad: FullScreenQuad | null = null;
+  /** 안내 그림이 지금 시점 것인가 */
+  hasGuide = false;
+  constructor(private renderer: THREE.WebGLRenderer, private pt: WebGLPathTracer) {}
+  /** 계산이 적을수록 더 넓게 지운다 */
+  draw() {
+    const { renderer, pt } = this;
+    const w = pt.target.width;
+    const h = pt.target.height;
+    this.ensure(w, h);
+    const n = pt.samples;
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.rt);
+    this.clamp!.render(renderer);
+    const dm = this.quad!.material as DenoiseMaterial;
+    if (this.hasGuide) {
+      // 계산이 적을수록 넓게 편다 (1번 ≈ 반경 12칸, 100번 이상 ≈ 2칸)
+      const sig = Math.max(1.2, 7 / Math.sqrt(Math.max(1, n / 2)));
+      const gm = this.guided!.material as THREE.ShaderMaterial;
+      gm.uniforms.px.value.set(1 / w, 1 / h);
+      gm.uniforms.sig.value = sig;
+      gm.uniforms.step.value = sig > 3 ? 2 : 1;
+      renderer.setRenderTarget(this.rt2);
+      this.guided!.render(renderer);
+      dm.map = this.rt2!.texture;
+      dm.sigma = 2;
+      dm.threshold = 0.08;
+    } else {
+      dm.map = this.rt!.texture;
+      dm.sigma = 5;
+      dm.threshold = 0.1;
+    }
+    dm.kSigma = 1;
+    renderer.setRenderTarget(null);
+    this.quad!.render(renderer);
+    renderer.setRenderTarget(prev);
+  }
+  private ensure(w: number, h: number) {
+    if (this.rt && this.rt.width === w && this.rt.height === h) return;
+    this.dispose();
+    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+    this.rt2 = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+    this.guideRt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+    this.clamp = new FullScreenQuad(fireflyMaterial(this.pt.target.texture));
+    this.guided = new FullScreenQuad(guidedMaterial(this.rt.texture, this.guideRt.texture));
+    this.quad = new FullScreenQuad(new DenoiseMaterial({ map: this.rt.texture, blending: THREE.NoBlending, premultipliedAlpha: this.renderer.getContextAttributes().premultipliedAlpha }));
+  }
+  /** 지금 시점을 평소 3D 로 안내 그림에 그려 둔다 (경계 찾기용) */
+  makeGuide(scene: THREE.Scene, camera: THREE.Camera) {
+    this.ensure(this.pt.target.width, this.pt.target.height);
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.guideRt);
+    this.renderer.render(scene, camera);
+    this.renderer.setRenderTarget(prev);
+    this.hasGuide = true;
+  }
+  async blob(): Promise<Blob> {
+    this.draw();
+    return await new Promise<Blob>((ok, no) => this.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error('그림을 저장하지 못했어요.'))), 'image/jpeg', 0.92));
+  }
+  dispose() {
+    for (const t of [this.rt, this.rt2, this.guideRt]) t?.dispose();
+    for (const q of [this.clamp, this.guided, this.quad]) {
+      q?.dispose();
+      (q?.material as THREE.Material | undefined)?.dispose();
+    }
+    this.rt = this.rt2 = this.guideRt = null;
+    this.clamp = this.guided = this.quad = null;
+    this.hasGuide = false;
+  }
+}
+
+/** 고화질 렌더 한 장: 큰 해상도로 끝까지(또는 '여기까지 저장'까지) 계산해 저장 */
+export async function renderHq(s: Ctx, data: DesignData, ceilings: boolean, o: HqOptions = {}): Promise<Blob> {
+  const { renderer, scene, camera } = s;
+  const target = o.samples ?? 200;
+  const maxMs = o.maxMs ?? 60_000;
+  const prev = { ratio: renderer.getPixelRatio(), size: renderer.getSize(new THREE.Vector2()) };
+  const stage = makeStage(s, data, ceilings);
+  stage.relight();
+  stage.on();
+  // 큰 해상도로 (화면 비율 그대로). 화면에는 줄여서 보인다
+  const W = o.width ?? 1280;
+  renderer.setPixelRatio(1);
+  renderer.setSize(W, Math.round(W / camera.aspect), false);
+  const pt = newTracer(renderer, 5);
   try {
     // 장면 준비(BVH)는 한 번에 한다. 그 전에 한 프레임 쉬어 '준비 중' 표시가 먼저 보이게
     o.onProgress?.(0, 0);
     await new Promise((ok) => requestAnimationFrame(() => ok(null)));
     pt.setScene(scene, camera);
+    // 안내 그림 크기를 맞추려고 한 번 돌려 크기를 정한 뒤 그린다
+    pt.renderSample();
+    pt.reset();
+    const f = new Finisher(renderer, pt);
+    f.makeGuide(scene, camera);
     const t0 = performance.now();
     await new Promise<void>((ok, no) => {
       const step = () => {
@@ -208,26 +341,104 @@ export async function renderHq(
       };
       step();
     });
-    // 마무리 1: 튀는 흰 점(주변 8칸보다 훨씬 밝은 한 점)을 주변 밝기로 누른다
-    const rt = new THREE.WebGLRenderTarget(pt.target.width, pt.target.height, { type: THREE.HalfFloatType });
-    const clampQuad = new FullScreenQuad(fireflyMaterial(pt.target.texture));
-    renderer.setRenderTarget(rt);
-    clampQuad.render(renderer);
-    clampQuad.dispose();
-    (clampQuad.material as THREE.Material).dispose();
-    // 마무리 2: 남은 자글자글한 점을 가장자리는 살리고 지운다
-    const quad = new FullScreenQuad(new DenoiseMaterial({ map: rt.texture, blending: THREE.NoBlending, premultipliedAlpha: renderer.getContextAttributes().premultipliedAlpha }));
-    const dm = quad.material as DenoiseMaterial;
-    dm.sigma = 5;
-    dm.threshold = 0.1;
-    dm.kSigma = 1;
-    renderer.setRenderTarget(null);
-    quad.render(renderer);
-    quad.dispose();
-    dm.dispose();
-    rt.dispose();
-    return await new Promise<Blob>((ok, no) => renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error('그림을 저장하지 못했어요.'))), 'image/jpeg', 0.92));
+    try {
+      return await f.blob();
+    } finally {
+      f.dispose();
+    }
   } finally {
-    restore();
+    pt.dispose();
+    stage.dispose();
+    renderer.setPixelRatio(prev.ratio);
+    renderer.setSize(prev.size.x, prev.size.y, false);
+  }
+}
+
+/**
+ * 실사로 보기: 3D 화면에서 그대로. 움직이는 동안은 평소 3D, 멈추고 0.3초 뒤부터 그 자리에서 실사 계산이 쌓여
+ * 점점 깨끗해진다. 다시 움직이면 처음부터. 장면(가구 · 마감)이 바뀌면 다음에 멈출 때 다시 읽는다.
+ */
+export class LiveHq {
+  private stage: ReturnType<typeof makeStage>;
+  private pt: WebGLPathTracer;
+  private still = 0;
+  private dirty = true;
+  private lightAt = new THREE.Vector3(1e9, 0, 0);
+  private lastCam = new THREE.Matrix4();
+  private fin: Finisher;
+  private shown = 0;
+  constructor(private s: Ctx, data: DesignData, ceilings: boolean) {
+    this.stage = makeStage(s, data, ceilings);
+    this.pt = newTracer(s.renderer, 3);
+    // 레티나 화면이면 계산은 반 해상도로 (4배 빠르다)
+    this.pt.renderScale = 1 / s.renderer.getPixelRatio();
+    // 캔버스에는 0.25초마다 노이즈를 지운 그림만 그린다 (그 사이는 캔버스가 그대로 남아 있다)
+    this.pt.renderToCanvas = false;
+    this.fin = new Finisher(s.renderer, this.pt);
+  }
+  /** 실사 계산 횟수 (0 이면 아직 평소 3D) */
+  get samples() {
+    return this.stage.isOn ? this.pt.samples : 0;
+  }
+  /** 장면이 바뀜 (가구 · 마감 · 방) */
+  update(data: DesignData, ceilings: boolean) {
+    // 새로 지은 손잡이 · 글자도 다음에 켤 때 숨기도록 일단 끈다
+    this.stage.off();
+    this.stage.data = data;
+    this.stage.ceilings = ceilings;
+    this.dirty = true;
+    this.still = performance.now();
+    this.lightAt.set(1e9, 0, 0);
+  }
+  /** 한 프레임. 카메라를 이미 옮긴 뒤 부른다 */
+  frame(now: number) {
+    const { renderer, scene, camera } = this.s;
+    camera.updateMatrixWorld();
+    const moved = !this.lastCam.equals(camera.matrixWorld);
+    this.lastCam.copy(camera.matrixWorld);
+    if (moved) this.still = now;
+    // 움직이는 중 · 막 멈춤: 평소 3D
+    if (moved || now - this.still < 300) {
+      this.stage.off();
+      renderer.render(scene, camera);
+      this.shown = 0;
+      this.fin.hasGuide = false;
+      if (moved && !this.dirty) this.pt.reset();
+      return;
+    }
+    this.stage.on();
+    if (this.dirty) {
+      this.stage.relight();
+      this.lightAt.copy(camera.position);
+      this.pt.setScene(scene, camera);
+      this.dirty = false;
+      this.shown = 0;
+    } else if (this.lightAt.distanceTo(camera.position) > 0.8 || this.pt.samples === 0) {
+      if (this.lightAt.distanceTo(camera.position) > 0.8) {
+        this.stage.relight();
+        this.lightAt.copy(camera.position);
+        this.pt.updateLights();
+      }
+      if (this.pt.samples === 0) this.pt.updateCamera();
+    }
+    this.pt.renderSample();
+    if (!this.fin.hasGuide) this.fin.makeGuide(scene, camera);
+    // 첫 장(조각 다 돈 뒤)부터 보여 주고, 그 뒤로는 0.25초마다
+    if (this.pt.samples >= 1 && (this.shown < 1 || now - this.shownAt > 250)) {
+      this.fin.draw();
+      this.shown = this.pt.samples;
+      this.shownAt = now;
+    }
+  }
+  private shownAt = 0;
+  /** 지금까지 쌓인 실사를 바로 저장 */
+  async shot(): Promise<Blob> {
+    this.stage.on();
+    return this.fin.blob();
+  }
+  dispose() {
+    this.fin.dispose();
+    this.pt.dispose();
+    this.stage.dispose();
   }
 }
