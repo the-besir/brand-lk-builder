@@ -243,19 +243,29 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         : [],
     [data, panos],
   );
+  // 처음 다 구울 때까지는 3D 를 덮고 진행률만 보여 준다 (한 번 다 되면 뒤로는 고친 방만 뒤에서 다시 굽고 덮지 않는다)
+  const allBaked = !!data && freshPanos.length >= data.rooms.length;
+  const [readyOnce, setReadyOnce] = useState(false);
+  useEffect(() => {
+    if (allBaked) setReadyOnce(true);
+  }, [allBaked]);
+  const waitBake = canWrite && !!data && data.rooms.length > 0 && bakeOn && !allBaked && !readyOnce;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
   const has3d = show3d && !!data;
   useEffect(() => {
     if (!has3d) return;
     const t = setTimeout(() => {
       view3d.current?.view('walk', null);
-      view3d.current?.live(modeRef.current === '3d');
+      view3d.current?.live(modeRef.current === '3d' && !waitRef.current);
     }, 0);
     return () => clearTimeout(t);
   }, [has3d]);
+  // 굽기를 기다리는 동안은 실사 계산을 꺼서 그래픽카드를 굽기에만 쓴다
+  const waitRef = useRef(waitBake);
+  waitRef.current = waitBake;
   useEffect(() => {
-    view3d.current?.live(mode === '3d');
-  }, [mode]);
+    view3d.current?.live(mode === '3d' && !waitBake);
+  }, [mode, waitBake]);
   // 평면에서 방을 고르면 3D 도 그 방 360° 자리로
   const selRoom = data?.rooms.some((r) => r.id === sel) ? sel : null;
   useEffect(() => {
@@ -767,6 +777,34 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       </button>
                     </>
                   )}
+                </div>
+              )}
+              {mode === '3d' && waitBake && (
+                <div className="col" style={{ position: 'absolute', inset: 0, zIndex: 5, alignItems: 'center', justifyContent: 'center', gap: 14, background: 'rgba(17, 24, 39, 0.82)', color: '#fff', textAlign: 'center', padding: 24 }}>
+                  {(() => {
+                    const total = data.rooms.length;
+                    const pct = Math.min(1, (freshPanos.length + (baking?.pct ?? 0)) / total);
+                    return (
+                      <>
+                        <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(pct * 100)}%</div>
+                        <div style={{ width: 'min(420px, 80%)', height: 8, borderRadius: 4, background: 'rgba(255,255,255,0.2)' }}>
+                          <div style={{ width: `${Math.round(pct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
+                        </div>
+                        <div className="sm" style={{ opacity: 0.85 }}>
+                          {baking ? `${baking.room} 굽는 중 · ` : ''}
+                          {freshPanos.length}/{total}개 방 완료
+                        </div>
+                        <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
+                          방 하나에 2분 남짓 걸려요. 다 되면 바로 둘러볼 수 있어요.
+                          <br />
+                          그동안 평면도에서 계속 작업해도 렌더링은 이어져요.
+                        </div>
+                        <button className="btn sm" onClick={() => setMode('plan')}>
+                          평면도 보면서 기다리기
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
               {!hq && data.rooms.length > 0 && (
