@@ -139,6 +139,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [baking, setBaking] = useState<{ room: string; left: number; pct: number } | null>(null);
   /** '실사 렌더링 시작'을 눌렀나: 누른 뒤로는 평면도를 보는 동안에도 방마다 굽고, 고친 방은 다시 굽는다 */
   const [bakeOn, setBakeOn] = useState(false);
+  // '실사 렌더링 시작'을 안 눌렀어도 3D 로 넘어가면 자동으로 굽기 시작 (다 구운 방은 바로, 나머지는 굽히는 대로)
+  useEffect(() => {
+    if (mode === '3d') setBakeOn(true);
+  }, [mode]);
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
