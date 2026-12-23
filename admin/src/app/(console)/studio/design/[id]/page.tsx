@@ -662,9 +662,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         <button className="btn sm ghost" title={side ? '왼쪽 칸 접기' : '왼쪽 칸 펴기'} onClick={() => setSide((x) => !x)}>
           ☰
         </button>
-        <Link className="btn sm ghost" href={`/lead?open=${v.lead.id}&tab=3d`}>
-          ← {v.lead.name}님
-        </Link>
         <input value={name} disabled={!canWrite} onChange={(e) => (setName(e.target.value), setDirty(true))} style={{ maxWidth: 200, fontWeight: 700 }} aria-label="시안 이름" />
         <span className="sm mut studio-stat">
           집 {q.innerM2}㎡ ({q.innerPyeong}평) · 방 {data.rooms.length} · 가구 {data.items.length}
@@ -721,6 +718,15 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </button>
           </>
         )}
+        <Link
+          className="btn sm"
+          href={`/lead?open=${v.lead.id}&tab=3d`}
+          style={{ textDecoration: 'none' }}
+          title={`${v.lead.name}님 화면으로 나가요`}
+          onClick={(e) => dirty && !confirm('저장하지 않은 변경이 있어요. 저장하지 않고 나갈까요?') && e.preventDefault()}
+        >
+          나가기
+        </Link>
       </div>
       <div className="row" style={{ flex: 1, minHeight: 0, gap: 0, alignItems: 'stretch' }}>
         {side && (
