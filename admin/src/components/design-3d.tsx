@@ -845,7 +845,8 @@ export const Design3D = forwardRef<
   }));
 
   return (
-    <div style={{ position: 'relative' }}>
+    // height 가 '100%' 같은 글자면 바깥 틀도 그 높이를 받는다 (전체화면 스튜디오)
+    <div style={{ position: 'relative', height: typeof height === 'string' ? height : undefined }}>
       <div ref={host} style={{ width: '100%', height, borderRadius: 12, overflow: 'hidden', background: '#eef0f2' }} />
       {atPano && (
         <div className="xs" style={{ position: 'absolute', right: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none' }}>
