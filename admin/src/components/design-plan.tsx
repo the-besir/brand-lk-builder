@@ -400,12 +400,14 @@ function ItemSize({ it, k, readOnly, grab }: { it: DesignItem; k: number; readOn
   );
   const tick = 6 * k;
   const line = { stroke: '#3b82f6', strokeWidth: 1.4 * k, pointerEvents: 'none' as const };
+  // 손잡이는 가구 테두리 바깥에 둔다 (작은 가구도 몸통을 잡아 옮길 수 있게)
+  const o = 10 * k;
   const handles: { edges: ItemEdge[]; x: number; y: number; cursor: string }[] = [
-    { edges: ['l'], x: it.x, y: it.y + d / 2, cursor: 'ew-resize' },
-    { edges: ['r'], x: it.x + w, y: it.y + d / 2, cursor: 'ew-resize' },
-    { edges: ['t'], x: it.x + w / 2, y: it.y, cursor: 'ns-resize' },
-    { edges: ['b'], x: it.x + w / 2, y: it.y + d, cursor: 'ns-resize' },
-    { edges: ['r', 'b'], x: it.x + w, y: it.y + d, cursor: 'nwse-resize' },
+    { edges: ['l'], x: it.x - o, y: it.y + d / 2, cursor: 'ew-resize' },
+    { edges: ['r'], x: it.x + w + o, y: it.y + d / 2, cursor: 'ew-resize' },
+    { edges: ['t'], x: it.x + w / 2, y: it.y - o, cursor: 'ns-resize' },
+    { edges: ['b'], x: it.x + w / 2, y: it.y + d + o, cursor: 'ns-resize' },
+    { edges: ['r', 'b'], x: it.x + w + o, y: it.y + d + o, cursor: 'nwse-resize' },
   ];
   return (
     <g>
@@ -425,11 +427,11 @@ function ItemSize({ it, k, readOnly, grab }: { it: DesignItem; k: number; readOn
         handles.map((h) => (
           <rect
             key={h.edges.join('')}
-            x={h.x - 7 * k}
-            y={h.y - 7 * k}
-            width={14 * k}
-            height={14 * k}
-            rx={h.edges.length > 1 ? 3 * k : 7 * k}
+            x={h.x - 6 * k}
+            y={h.y - 6 * k}
+            width={12 * k}
+            height={12 * k}
+            rx={h.edges.length > 1 ? 3 * k : 6 * k}
             fill="#fff"
             stroke="#3b82f6"
             strokeWidth={2.5 * k}
