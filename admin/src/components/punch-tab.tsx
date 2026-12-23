@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PUNCH_LOCATIONS, PUNCH_SOURCE, TRADES } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { md, today, uploadPhoto, useVendorOptions } from './interior';
+import { md, noticeNote, today, uploadPhoto, useVendorOptions } from './interior';
 import { MessageButton } from './message';
 
 interface Photo {
@@ -106,8 +106,9 @@ export function PunchTab({ projectId, canWrite }: { projectId: string; canWrite:
 
   const run = async (path: string, body?: object, method = 'POST', msg = '저장했어요.') => {
     try {
-      setD(await api<Data>(`projects/${projectId}/punch${path}`, { method, body }));
-      toast(msg);
+      const r = await api<Data>(`projects/${projectId}/punch${path}`, { method, body });
+      setD(r);
+      toast(msg + noticeNote(r));
       return true;
     } catch (e) {
       toast((e as Error).message);

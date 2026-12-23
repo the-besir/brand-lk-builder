@@ -23,8 +23,10 @@ export interface ApprovalRequest {
   payload: Prisma.InputJsonValue;
   refType?: string;
   refId?: string;
-  requestedBy: string; // userId 또는 "routine:<key>"
+  requestedBy: string; // userId 또는 "routine:<key>" · "auto:<kind>"
   executeAt?: Date;
+  /** 대표 알림을 따로 보내지 않는다 (여러 건을 한 번에 올리고 묶어 알릴 때) */
+  quiet?: boolean;
 }
 
 /**
@@ -56,13 +58,14 @@ export class ApprovalsService implements OnModuleInit, OnModuleDestroy {
     this.handlers.set(kind, handler);
   }
 
-  async request(r: ApprovalRequest) {
+  async request({ quiet, ...r }: ApprovalRequest) {
     const a = await this.prisma.approval.create({ data: r });
-    await this.notifications.notifyAdmins({
-      kind: 'approval.request',
-      title: `승인 요청: ${r.title}`,
-      link: `/approvals?id=${a.id}`,
-    });
+    if (!quiet)
+      await this.notifications.notifyAdmins({
+        kind: 'approval.request',
+        title: `승인 요청: ${r.title}`,
+        link: `/approvals?id=${a.id}`,
+      });
     return a;
   }
 
@@ -110,6 +113,22 @@ export class ApprovalsService implements OnModuleInit, OnModuleDestroy {
     const a = await this.decide(actor, id, 'APPROVED');
     if (!a.executeAt || a.executeAt <= new Date()) void this.executeDue();
     return a;
+  }
+
+  /** 여러 건 한 번에 승인 (이미 처리된 건은 건너뛴다) */
+  async approveMany(actor: AuthUser, ids: string[]) {
+    let ok = 0;
+    const skipped: string[] = [];
+    for (const id of [...new Set(ids)]) {
+      try {
+        await this.decide(actor, id, 'APPROVED');
+        ok++;
+      } catch {
+        skipped.push(id);
+      }
+    }
+    if (ok) void this.executeDue();
+    return { approved: ok, skipped };
   }
 
   reject(actor: AuthUser, id: string, reason?: string) {

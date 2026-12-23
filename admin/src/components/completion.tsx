@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { COMPLETION_STATUS, warrantyRows } from '@the-besir/shared';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { full } from './interior';
+import { full, noticeNote } from './interior';
 import { MessageButton } from './message';
 
 export interface CompletionSnapshot {
@@ -120,7 +120,7 @@ function CompletionModal({
     try {
       const n = await api<CompletionState>(`projects/${projectId}/completion/${path}`, { method: 'POST', body });
       onChange(n);
-      toast(msg);
+      toast(msg + noticeNote(n));
       setRecording(false);
       setRedo(false);
     } catch (e) {

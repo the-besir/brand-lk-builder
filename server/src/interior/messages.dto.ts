@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsOptional,
@@ -7,7 +9,7 @@ import {
   Length,
   Matches,
 } from 'class-validator';
-import { MSG_KIND_KEYS } from '@the-besir/shared';
+import { CUSTOMER_NOTICE_KEYS, MSG_KIND_KEYS } from '@the-besir/shared';
 
 export class DraftQueryDto {
   @IsIn(MSG_KIND_KEYS, { message: '문자 종류가 맞지 않아요.' }) kind!: string;
@@ -28,4 +30,14 @@ export class SendMessageDto {
   @IsOptional() @Length(0, 30) toName?: string;
   /** 직접 보내고 기록만 */
   @IsOptional() @IsBoolean() manual?: boolean;
+}
+
+/** 현장 손님 자동 안내 설정 */
+export class NoticeSettingsDto {
+  @IsOptional() @IsBoolean() notifyOn?: boolean;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsIn(CUSTOMER_NOTICE_KEYS, { each: true })
+  notifyKinds?: string[];
 }

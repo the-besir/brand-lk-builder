@@ -113,7 +113,11 @@ import {
   ReopenDto,
 } from './close.dto';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
-import { DraftQueryDto, SendMessageDto } from './messages.dto';
+import {
+  DraftQueryDto,
+  NoticeSettingsDto,
+  SendMessageDto,
+} from './messages.dto';
 import { MessagesService } from './messages.service';
 import { UpdateCompanyDto } from './company.dto';
 import { UpdateRoutineDto } from './routines.dto';
@@ -271,7 +275,26 @@ export class ProjectsController {
     private readonly changes: ChangeService,
     private readonly completions: CompletionService,
     private readonly docs: DocsService,
+    private readonly messages: MessagesService,
   ) {}
+
+  /* ── 손님 자동 안내 ── */
+
+  @Get(':id/notice')
+  @Menu('proj', 'READ')
+  notice(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.messages.noticeSettings(u, id);
+  }
+
+  @Patch(':id/notice')
+  @Menu('proj', 'WRITE')
+  setNotice(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: NoticeSettingsDto,
+  ) {
+    return this.messages.setNotice(u, id, d);
+  }
 
   /* ── 현장 문서함 ── */
 
@@ -543,16 +566,21 @@ export class ProjectsController {
   @Post(':id/completion/request')
   @Menu('proj', 'WRITE')
   @HttpCode(200)
-  requestCompletion(
+  async requestCompletion(
     @CurrentUser() u: AuthUser,
     @Param('id') id: string,
     @Body() d: CompletionRequestDto,
   ) {
-    return this.completions.request(u, id, {
+    const r = await this.completions.request(u, id, {
       completedOn: d.completedOn.slice(0, 10),
       punch: d.punch ?? [],
       replace: d.replace,
     });
+    // 손님 자동 안내를 켠 현장이면 '준공 확인 요청' 문자 초안을 승인함에
+    const notice = r.current?.id
+      ? await this.messages.autoDraft('cust.completion', r.current.id, u.id)
+      : null;
+    return { ...r, notice };
   }
 
   @Post(':id/completion/record')
@@ -896,7 +924,10 @@ export class VendorsController {
 /** 품질 점검표 (메뉴 proj). 공정(taskId)마다 한 장 */
 @Controller('api/v1/projects/:pid/inspections')
 export class InspectionController {
-  constructor(private readonly ins: InspectionService) {}
+  constructor(
+    private readonly ins: InspectionService,
+    private readonly messages: MessagesService,
+  ) {}
 
   @Get()
   @Menu('proj', 'READ')
@@ -906,13 +937,20 @@ export class InspectionController {
 
   @Put(':taskId')
   @Menu('proj', 'WRITE')
-  save(
+  async save(
     @CurrentUser() u: AuthUser,
     @Param('pid') pid: string,
     @Param('taskId') taskId: string,
     @Body() d: SaveInspectionDto,
   ) {
-    return this.ins.save(u, pid, taskId, d);
+    const r = await this.ins.save(u, pid, taskId, d);
+    // 끝냈고 고객 페이지에 보이는 점검표면 '점검 마쳤어요' 문자 초안 (한 번만, 자동 안내를 켠 현장)
+    const sheet = r.tasks.find((t) => t.task.id === taskId)?.inspection;
+    const notice =
+      sheet?.status === 'DONE' && sheet.shared
+        ? await this.messages.autoDraft('cust.inspect', sheet.id, u.id)
+        : null;
+    return { ...r, notice };
   }
 
   @Post(':taskId/reopen')
@@ -950,7 +988,10 @@ export class InspectionController {
 
 @Controller('api/v1/projects/:pid/punch')
 export class PunchController {
-  constructor(private readonly punch: PunchService) {}
+  constructor(
+    private readonly punch: PunchService,
+    private readonly messages: MessagesService,
+  ) {}
 
   @Get()
   @Menu('proj', 'READ')
@@ -982,13 +1023,16 @@ export class PunchController {
   @Post(':id/done')
   @Menu('proj', 'WRITE')
   @HttpCode(200)
-  done(
+  async done(
     @CurrentUser() u: AuthUser,
     @Param('pid') pid: string,
     @Param('id') id: string,
     @Body() d: DonePunchDto,
   ) {
-    return this.punch.done(u, pid, id, d);
+    const r = await this.punch.done(u, pid, id, d);
+    // 손님이 남긴 것이면 '처리했어요' 문자 초안 (자동 안내를 켠 현장)
+    const notice = await this.messages.autoDraft('cust.punch', id, u.id);
+    return { ...r, notice };
   }
 
   @Post(':id/reopen')

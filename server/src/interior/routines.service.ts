@@ -25,6 +25,7 @@ import { PayablesService } from './payables.service';
 import { VatService } from './vat.service';
 import { WeekReportService } from './week-report.service';
 import { MonthReportService, prevMonth } from './month-report.service';
+import { MessagesService } from './messages.service';
 import { SalesService, staleLeads } from './sales.service';
 
 const DAY = 86_400_000;
@@ -87,6 +88,7 @@ export class RoutinesService
     private readonly weeks: WeekReportService,
     private readonly sales: SalesService,
     private readonly months: MonthReportService,
+    private readonly messages: MessagesService,
   ) {}
 
   onApplicationBootstrap() {
@@ -303,6 +305,8 @@ export class RoutinesService
         return this.weekReport(today, trigger === 'manual');
       case 'month.report':
         return this.monthReport(today, trigger === 'manual');
+      case 'customer.notice':
+        return this.customerNotice(today);
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -733,6 +737,63 @@ export class RoutinesService
       items: 1,
       sent,
       text: `${r.label} 입금 ${n(r.sales.total)} · 원가 ${n(r.cost.total)}`,
+    };
+  }
+
+  /** 손님 자동 안내를 켠 현장: 내일 시작하는 공정을 손님 문자 초안으로 (현장 · 시작일마다 한 건) → 승인함, 대표에게 한 번 알림 */
+  private async customerNotice(today: string): Promise<Outcome> {
+    const tomorrow = new Date(day(today).getTime() + DAY);
+    const tasks = await this.prisma.scheduleTask.findMany({
+      where: {
+        startDate: tomorrow,
+        done: false,
+        project: {
+          notifyOn: true,
+          notifyKinds: { has: 'cust.task' },
+          status: { in: ['CONTRACTED', 'STARTED', 'IN_PROGRESS'] },
+        },
+      },
+      orderBy: [{ projectId: 'asc' }, { sort: 'asc' }],
+      select: {
+        id: true,
+        projectId: true,
+        project: { select: { name: true } },
+      },
+    });
+    const first = new Map<string, (typeof tasks)[number]>();
+    for (const t of tasks)
+      if (!first.has(t.projectId)) first.set(t.projectId, t);
+    if (!first.size)
+      return { items: 0, sent: 0, text: '내일 시작하는 공정 없음' };
+    const made: string[] = [];
+    const skipped: string[] = [];
+    for (const t of first.values()) {
+      const r = await this.messages.autoDraft(
+        'cust.task',
+        t.id,
+        'routine:customer.notice',
+        { quiet: true },
+      );
+      if (r.made) made.push(t.project.name);
+      else if (r.reason !== '이미 만든 안내')
+        skipped.push(`${t.project.name}(${r.reason})`);
+    }
+    if (made.length)
+      await this.notifications.notifyAdmins({
+        kind: 'routine.customer.notice',
+        title: `손님 공정 시작 안내 ${made.length}건 · 승인하면 보내요`,
+        body: made.join(', ').slice(0, 300),
+        link: '/approvals',
+      });
+    return {
+      items: first.size,
+      sent: made.length,
+      text: [
+        made.length ? `초안 ${made.length}건` : '새 초안 없음',
+        ...(skipped.length ? [`건너뜀 ${skipped.join(', ')}`] : []),
+      ]
+        .join(' · ')
+        .slice(0, 300),
     };
   }
 }

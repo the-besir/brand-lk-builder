@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { PROJECT_STATUS, WEATHER, type ProjectStatusKey } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
-import { PROJECT_TONE, md, mdt, type Expense } from '@/components/interior';
+import { PROJECT_TONE, md, mdt, noticeNote, type Expense } from '@/components/interior';
 import { DoneDialog, usePhotoPicker, type PunchItem } from '@/components/punch-tab';
 import { ReceiveDialog } from '@/components/receipt-dialogs';
 import { ReviewDialog, useCanReview, type PendingReview } from '@/components/vendor-review';
@@ -110,8 +110,8 @@ export default function TodayPage() {
   };
   const punchDone = async (p: TCard, item: PunchItem, b: object) => {
     try {
-      await api(`projects/${p.id}/punch/${item.id}/done`, { method: 'POST', body: b });
-      toast(`#${item.no} 처리했어요.`);
+      const r = await api(`projects/${p.id}/punch/${item.id}/done`, { method: 'POST', body: b });
+      toast(`#${item.no} 처리했어요.${noticeNote(r)}`);
       done();
     } catch (e) {
       toast((e as Error).message);

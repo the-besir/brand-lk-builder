@@ -131,6 +131,9 @@ model Project {
   shareSections  String[]      @default(["sched", "photos", "finish", "pay", "as"])
   shareViewedAt  DateTime?
   shareViews     Int           @default(0)
+  /// 손님 자동 안내 (CUSTOMER_NOTICES): 켜면 그 일이 생길 때 손님 문자 초안을 승인함에 올린다
+  notifyOn       Boolean       @default(false)
+  notifyKinds    String[]      @default(["cust.task", "cust.inspect", "cust.punch", "cust.completion"])
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 

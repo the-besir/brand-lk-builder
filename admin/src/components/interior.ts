@@ -553,3 +553,7 @@ export const AS_TONE: Record<AsStatusKey, string> = {
   DONE: 'grn',
   CANCELED: '',
 };
+
+/** 손님 자동 안내 초안이 생겼으면 토스트 뒤에 붙일 말 (punch 처리 · 점검 끝 · 준공 확인 요청 응답의 notice) */
+export const noticeNote = (r: unknown) =>
+  (r as { notice?: { made?: boolean } | null } | null)?.notice?.made ? ' 손님 안내 문자 초안을 승인함에 올렸어요.' : '';

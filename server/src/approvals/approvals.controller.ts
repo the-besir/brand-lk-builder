@@ -9,6 +9,9 @@ import {
 } from '@nestjs/common';
 import type { ApprovalStatus, Prisma } from '@prisma/client';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsDateString,
   IsObject,
   IsOptional,
@@ -23,6 +26,14 @@ class EditApprovalDto {
   @IsOptional() @IsString() @Length(1, 200) title?: string;
   @IsOptional() @IsObject() payload?: Record<string, unknown>;
   @IsOptional() @IsDateString() executeAt?: string;
+}
+
+class ApproveManyDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  ids!: string[];
 }
 
 class RejectDto {
@@ -57,6 +68,12 @@ export class ApprovalsController {
       payload: d.payload as Prisma.InputJsonValue | undefined,
       executeAt: d.executeAt ? new Date(d.executeAt) : undefined,
     });
+  }
+
+  @Post('approve-many')
+  @Approver()
+  approveMany(@CurrentUser() actor: AuthUser, @Body() d: ApproveManyDto) {
+    return this.approvals.approveMany(actor, d.ids);
   }
 
   @Post(':id/approve')

@@ -61,9 +61,12 @@ export default function ApprovalsPage() {
   const { me } = useMe();
   const [filter, setFilter] = useState<Status | ''>('PENDING');
   const [rows, setRows] = useState<ApprovalRow[] | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
 
   const reload = useCallback(() => {
     setRows(null);
+    setPicked([]);
     api<ApprovalRow[]>(`approvals${filter ? `?status=${filter}` : ''}`)
       .then(setRows)
       .catch((e: Error) => toast(e.message));
@@ -72,6 +75,22 @@ export default function ApprovalsPage() {
 
   const canWrite = me?.access.approvals === 'WRITE';
   const canApprove = !!me?.user.canApprove;
+  // 한 번에 승인은 문자 · 알림톡만(내용을 고칠 일이 없는 것). 다른 종류는 하나씩 본다
+  const bulk = canApprove ? (rows ?? []).filter((a) => a.status === 'PENDING' && a.kind === 'message.send') : [];
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const approveMany = async () => {
+    if (!picked.length || !confirm(`문자 ${picked.length}건을 승인하고 바로 보낼까요?`)) return;
+    setBusy(true);
+    try {
+      const r = await api<{ approved: number; skipped: { id: string; reason: string }[] }>('approvals/approve-many', { body: { ids: picked } });
+      toast(r.skipped.length ? `${r.approved}건 승인 · ${r.skipped.length}건은 못 했어요 (${r.skipped[0].reason})` : `${r.approved}건 승인했어요. 차례로 보내요.`);
+      reload();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -86,6 +105,22 @@ export default function ApprovalsPage() {
           </button>
         ))}
       </div>
+      {bulk.length > 1 && (
+        <div className="row wrap" style={{ gap: 10 }}>
+          <label className="row" style={{ gap: 6, width: 'auto', margin: 0 }}>
+            <input
+              type="checkbox"
+              style={{ width: 'auto' }}
+              checked={picked.length === bulk.length}
+              onChange={(e) => setPicked(e.target.checked ? bulk.map((a) => a.id) : [])}
+            />
+            <span className="sm">문자 {bulk.length}건 모두 선택</span>
+          </label>
+          <button className="btn sm acc" disabled={!picked.length || busy} onClick={approveMany}>
+            {busy ? '승인하는 중…' : `선택한 ${picked.length}건 승인`}
+          </button>
+        </div>
+      )}
       {!rows ? (
         <Card>
           <Empty>불러오는 중…</Empty>
@@ -106,6 +141,8 @@ export default function ApprovalsPage() {
             canWrite={canWrite}
             canApprove={canApprove}
             onChanged={reload}
+            picked={bulk.length > 1 && bulk.some((b) => b.id === a.id) ? picked.includes(a.id) : undefined}
+            onPick={() => toggle(a.id)}
           />
         ))
       )}
@@ -118,11 +155,16 @@ function ApprovalCard({
   canWrite,
   canApprove,
   onChanged,
+  picked,
+  onPick,
 }: {
   a: ApprovalRow;
   canWrite: boolean;
   canApprove: boolean;
   onChanged: () => void;
+  /** 한 번에 승인 대상이면 선택 여부, 아니면 undefined */
+  picked?: boolean;
+  onPick: () => void;
 }) {
   const [text, setText] = useState(JSON.stringify(a.payload, null, 2));
   const [reason, setReason] = useState('');
@@ -154,7 +196,11 @@ function ApprovalCard({
     <Card
       title={
         <>
+          {picked !== undefined && (
+            <input type="checkbox" checked={picked} onChange={onPick} style={{ width: 'auto', marginRight: 8, verticalAlign: 'middle' }} aria-label="한 번에 승인할 것 고르기" />
+          )}
           <span className="tag">{KIND_LABEL[a.kind] ?? a.kind}</span>
+          {(a.payload as { auto?: boolean }).auto && <span className="tag blu">자동</span>}
           {a.title}
         </>
       }
@@ -179,12 +225,15 @@ function ApprovalCard({
           </div>
           <pre
             className="sm"
-            style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0, padding: 12, borderRadius: 10, border: '1px solid var(--line)' }}
+            style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'inherit', margin: 0, padding: 12, borderRadius: 10, border: '1px solid var(--line)' }}
           >
             {(a.payload as { text?: string }).text ?? ''}
           </pre>
           <div className="xs mut" style={{ marginTop: 6 }}>
-            승인하면 이 내용 그대로 솔라피로 보내요. 고치려면 요청한 화면에서 거두고 다시 올려요.
+            승인하면 이 내용 그대로 솔라피로 보내요.{' '}
+            {(a.payload as { auto?: boolean }).auto
+              ? '현장의 손님 자동 안내로 만든 초안이에요. 보내지 않으려면 반려해요.'
+              : '고치려면 요청한 화면에서 거두고 다시 올려요.'}
           </div>
         </div>
       ) : a.kind === 'sns.post' ? (

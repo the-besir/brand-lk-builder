@@ -11,6 +11,7 @@ import {
   MSG_MAX_BYTES,
   companyAccountLine,
   msgBytes,
+  type CustomerNoticeKind,
   type MsgKind,
   type MsgStatusKey,
 } from '@the-besir/shared';
@@ -118,6 +119,7 @@ export class MessagesService implements OnModuleInit {
   private async target(kind: MsgKind, ref: string): Promise<Target> {
     const co = await this.company.get();
     const head = `[${co.name}]`;
+    if (kind.startsWith('cust.')) return this.customerTarget(kind, ref, head);
     if (kind === 'pay.notice') {
       const m = await this.prisma.paymentMilestone.findUnique({
         where: { id: ref },
@@ -421,6 +423,271 @@ export class MessagesService implements OnModuleInit {
         '시간 변경이 필요하시면 이 번호로 연락 주세요.',
       ].join('\n'),
     };
+  }
+
+  /** 손님 자동 안내 초안 (공정 시작 · 품질 점검 · 손볼 곳 처리 · 준공 확인 요청) */
+  private async customerTarget(
+    kind: MsgKind,
+    ref: string,
+    head: string,
+  ): Promise<Target> {
+    const proj = {
+      select: {
+        id: true,
+        name: true,
+        lead: { select: { name: true, phoneEnc: true } },
+      },
+    } as const;
+    let p: {
+      id: string;
+      name: string;
+      lead: { name: string; phoneEnc: string | null } | null;
+    } | null = null;
+    let body: string[] = [];
+    let link = '';
+    if (kind === 'cust.task') {
+      const t = await this.prisma.scheduleTask.findUnique({
+        where: { id: ref },
+        select: { projectId: true, startDate: true, project: proj },
+      });
+      if (!t) throw new NotFoundException('공정을 찾지 못했어요.');
+      p = t.project;
+      // 같은 날 시작하는 공정은 한 문자에
+      const same = await this.prisma.scheduleTask.findMany({
+        where: { projectId: t.projectId, startDate: t.startDate, done: false },
+        orderBy: { sort: 'asc' },
+        select: { name: true },
+      });
+      const names = [...new Set(same.map((x) => x.name))].join(' · ');
+      body = [
+        `${mdLong(t.startDate)}부터 ${names} 공사를 시작해요.`,
+        '작업 중 소음이나 자재 반입이 있을 수 있어요. 불편하신 점은 이 번호로 연락 주세요.',
+      ];
+      link = '전체 공정은 고객 페이지에서 보실 수 있어요.';
+    } else if (kind === 'cust.inspect') {
+      const ins = await this.prisma.inspection.findUnique({
+        where: { id: ref },
+        select: {
+          title: true,
+          status: true,
+          shared: true,
+          items: true,
+          project: proj,
+        },
+      });
+      if (!ins) throw new NotFoundException('점검표를 찾지 못했어요.');
+      if (ins.status !== 'DONE' || !ins.shared)
+        throw new BadRequestException(
+          '끝내고 고객 페이지에 보이기로 한 점검표만 안내해요.',
+        );
+      p = ins.project;
+      const items = ins.items as { result: string | null }[];
+      const fix = items.filter((i) => i.result === 'fix').length;
+      const ok = items.filter((i) => i.result === 'ok').length;
+      body = [
+        `${ins.title} 공사 품질 점검을 마쳤어요.`,
+        `확인 항목 ${items.length}개 중 이상 없음 ${ok}개${fix ? `, 고칠 것 ${fix}개는 손볼 곳으로 처리해 드려요` : ''}.`,
+      ];
+      link = '점검 항목과 사진은 고객 페이지에서 보실 수 있어요.';
+    } else if (kind === 'cust.punch') {
+      const it = await this.prisma.punchItem.findUnique({
+        where: { id: ref },
+        select: {
+          no: true,
+          location: true,
+          content: true,
+          status: true,
+          source: true,
+          project: proj,
+        },
+      });
+      if (!it) throw new NotFoundException('손볼 곳을 찾지 못했어요.');
+      if (it.status !== 'DONE')
+        throw new BadRequestException('처리한 손볼 곳만 안내해요.');
+      if (it.source !== 'customer')
+        throw new BadRequestException('손님이 남긴 손볼 곳만 안내해요.');
+      p = it.project;
+      const what = `${it.location ? `${it.location} · ` : ''}${it.content}`;
+      body = [
+        `남겨 주신 손볼 곳 #${it.no} 처리를 마쳤어요.`,
+        `(${what.length > 40 ? `${what.slice(0, 40)}…` : what})`,
+      ];
+      link = '처리 사진은 고객 페이지에서 보실 수 있어요.';
+    } else if (kind === 'cust.completion') {
+      const c = await this.prisma.completion.findUnique({
+        where: { id: ref },
+        select: { status: true, project: proj },
+      });
+      if (!c) throw new NotFoundException('준공 확인을 찾지 못했어요.');
+      if (c.status !== 'REQUESTED')
+        throw new BadRequestException('확인을 기다리는 준공 확인만 안내해요.');
+      p = c.project;
+      body = [
+        `${p.name} 공사를 마쳤어요. 그동안 감사했습니다.`,
+        "고객 페이지 '준공 확인'에서 정산 · 하자 보증 내용을 보시고 확인(서명) 부탁드려요.",
+      ];
+      link = '';
+    } else throw new BadRequestException('모르는 안내예요.');
+    const url = await this.shareUrl(p.id);
+    if (kind === 'cust.completion' && !url)
+      throw new BadRequestException(
+        '고객 페이지 링크가 꺼져 있어요. 먼저 켜 주세요.',
+      );
+    const name = p.lead?.name ?? '고객';
+    return {
+      projectId: p.id,
+      toName: name,
+      phone: decryptField(p.lead?.phoneEnc),
+      text: [
+        `${head} ${name}님, 안녕하세요.`,
+        ...(kind === 'cust.completion' ? [] : [`${p.name} 안내드려요.`]),
+        ...body,
+        ...(url ? [link ? `${link}\n${url}` : url] : []),
+      ].join('\n'),
+    };
+  }
+
+  /**
+   * 손님 자동 안내: 현장에서 켜 둔 안내면 초안을 만들어 승인함에 올린다(사람이 승인해야 나간다).
+   * 같은 일(kind · ref)로는 한 번만. 꺼져 있거나 번호 · 솔라피 키가 없으면 만들지 않고 까닭을 돌려준다.
+   */
+  async autoDraft(
+    kind: CustomerNoticeKind,
+    ref: string,
+    by: string,
+    opts: { quiet?: boolean } = {},
+  ): Promise<{ made: boolean; reason?: string; messageId?: string }> {
+    try {
+      const t = await this.target(kind, ref);
+      if (!t.projectId) return { made: false, reason: '현장 없음' };
+      const p = await this.prisma.project.findUnique({
+        where: { id: t.projectId },
+        select: { notifyOn: true, notifyKinds: true },
+      });
+      if (!p?.notifyOn) return { made: false, reason: '자동 안내 꺼짐' };
+      if (!p.notifyKinds.includes(kind))
+        return { made: false, reason: '이 안내 꺼짐' };
+      if (!t.phone || !/^0\d{8,10}$/.test(t.phone))
+        return { made: false, reason: '손님 번호 없음' };
+      if (!solapiReady()) return { made: false, reason: '솔라피 키 없음' };
+      const had = await this.prisma.message.count({
+        where: { kind, refId: ref },
+      });
+      if (had) return { made: false, reason: '이미 만든 안내' };
+      const m = await this.prisma.message.create({
+        data: {
+          kind,
+          refId: ref,
+          projectId: t.projectId,
+          toName: t.toName,
+          toEnc: encryptField(t.phone),
+          toMask: maskPhone(t.phone)!,
+          text: t.text,
+          by: by.startsWith('routine:') ? null : by,
+        },
+      });
+      const a = await this.approvals.request({
+        kind: 'message.send',
+        title: `${MSG_KINDS[kind].label} 문자: ${t.toName} (${m.toMask})`,
+        payload: {
+          messageId: m.id,
+          kind,
+          to: m.toMask,
+          toName: t.toName,
+          text: t.text,
+          auto: true,
+        },
+        refType: 'Message',
+        refId: m.id,
+        requestedBy: by,
+        quiet: opts.quiet,
+      });
+      await this.prisma.message.update({
+        where: { id: m.id },
+        data: { approvalId: a.id },
+      });
+      await this.audit.log({
+        actor: null,
+        action: 'message.auto',
+        target: 'Message',
+        targetId: m.id,
+        diff: { kind, ref, to: m.toMask, by },
+      });
+      return { made: true, messageId: m.id };
+    } catch (e) {
+      return { made: false, reason: (e as Error).message };
+    }
+  }
+
+  /** 현장 '손님 자동 안내' 설정 · 최근 자동 안내 */
+  async noticeSettings(u: AuthUser, projectId: string) {
+    const p = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        notifyOn: true,
+        notifyKinds: true,
+        shareOn: true,
+        lead: { select: { name: true, phoneEnc: true } },
+      },
+    });
+    if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
+    const phone = decryptField(p.lead?.phoneEnc);
+    const ms = await this.prisma.message.findMany({
+      where: { projectId, kind: { startsWith: 'cust.' } },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    const as = await this.prisma.approval.findMany({
+      where: {
+        id: { in: ms.flatMap((m) => (m.approvalId ? [m.approvalId] : [])) },
+      },
+    });
+    return {
+      notifyOn: p.notifyOn,
+      notifyKinds: p.notifyKinds,
+      shareOn: p.shareOn,
+      toName: p.lead?.name ?? null,
+      toMask: phone ? maskPhone(phone) : null,
+      ready: solapiReady(),
+      recent: ms.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        text: m.text,
+        status: this.state(
+          m,
+          as.find((a) => a.id === m.approvalId),
+        ),
+        createdAt: m.createdAt.toISOString(),
+        sentAt: m.sentAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  async setNotice(
+    u: AuthUser,
+    projectId: string,
+    d: { notifyOn?: boolean; notifyKinds?: string[] },
+  ) {
+    const p = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { id: true },
+    });
+    if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
+    await this.prisma.project.update({
+      where: { id: projectId },
+      data: {
+        ...(d.notifyOn !== undefined ? { notifyOn: d.notifyOn } : {}),
+        ...(d.notifyKinds ? { notifyKinds: [...new Set(d.notifyKinds)] } : {}),
+      },
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'project.notice',
+      target: 'Project',
+      targetId: projectId,
+      diff: d,
+    });
+    return this.noticeSettings(u, projectId);
   }
 
   /** 오늘부터 14일 안에 걸친, 아직 안 끝난 공정 (준공 · A/S 현장 제외) */
