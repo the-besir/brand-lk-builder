@@ -133,9 +133,6 @@ model Project {
   shareSections  String[]      @default(["sched", "photos", "finish", "pay", "as"])
   shareViewedAt  DateTime?
   shareViews     Int           @default(0)
-  /// 손님 자동 안내 (CUSTOMER_NOTICES): 켜면 그 일이 생길 때 손님 문자 초안을 승인함에 올린다
-  notifyOn       Boolean       @default(false)
-  notifyKinds    String[]      @default(["cust.task", "cust.inspect", "cust.punch", "cust.completion"])
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -604,24 +601,84 @@ model AdSpend {
   @@index([month])
 }
 
-/// 인스타 · 스레드 게시물. 올리기는 승인함(sns.post)을 거쳐 Meta 공식 API 로, 토큰이 없으면 직접 올리고 '올렸어요'로 표시
+/// 인스타 · 스레드 게시물 (더비서 라이트 Post 와 같은 모양). 채널마다 결과는 SnsTarget
 model SnsPost {
-  id         String    @id @default(uuid(7))
-  projectId  String?
-  platforms  String[] // SNS_PLATFORMS
-  caption    String
-  photoIds   String[] // SitePhoto id, 올릴 순서대로 (1~10장)
-  status     String    @default("DRAFT") // DRAFT, REQUESTED, POSTED (승인 대기 · 예약 · 실패 · 반려는 승인함 상태로 본다)
-  approvalId String?
-  manual     Boolean   @default(false) // 직접 올리고 표시만 했는지
-  links      Json? // { instagram: permalink, threads: permalink }
-  postedAt   DateTime?
-  by         String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  project    Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  id          String      @id @default(uuid(7))
+  projectId   String?
+  memo        String      @default("") // 무엇에 대한 글인지 (AI 캡션 입력)
+  caption     String
+  hashtags    String[]    @default([])
+  channels    String[] // SNS_CHANNELS: ig(피드) · reel · story · th
+  status      String      @default("draft") // SNS_STATUS: draft · scheduled · publishing · done · partial · failed · canceled
+  scheduledAt DateTime?
+  publishedAt DateTime?
+  by          String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  project     Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  media       SnsMedia[]
+  targets     SnsTarget[]
 
   @@index([createdAt])
+  @@index([status, scheduledAt])
+}
+
+/// 게시물 사진 · 영상 (올린 순서). 현장 사진에서 고른 것은 photoId 가 있고 파일은 현장 사진 것을 같이 쓴다
+model SnsMedia {
+  id      String     @id @default(uuid(7))
+  postId  String
+  fileId  String
+  kind    String // image · video
+  order   Int
+  photoId String? // SitePhoto id (현장 사진에서 고른 것)
+  post    SnsPost    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  file    FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([fileId])
+}
+
+/// 채널마다 올린 결과 (피드 · 릴스 · 스토리 · 스레드)
+model SnsTarget {
+  id         String    @id @default(uuid(7))
+  postId     String
+  channel    String
+  caption    String // 채널별 본문 (캡션 + 해시태그, 스레드 500자, 스토리는 빈 글)
+  status     String    @default("pending") // pending · done · failed · skipped(연결 안 됨)
+  url        String?
+  externalId String?
+  error      String?
+  doneAt     DateTime?
+  post       SnsPost   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, channel])
+}
+
+/// 인스타 · 스레드 댓글 (서버가 Meta API 로 모은다). 우리 계정이 단 답글은 넣지 않는다
+model SnsComment {
+  id              String    @id @default(uuid(7))
+  channel         String // ig · th
+  externalId      String    @unique
+  author          String?
+  body            String
+  writtenAt       DateTime
+  postExternalId  String
+  postCaption     String    @default("")
+  postThumb       String?
+  postUrl         String?
+  /// AI 답글 초안
+  draft           String?
+  replyStatus     String    @default("none") // none · posted · failed · skipped(답 안 하고 넘김)
+  replyBody       String?
+  replyAt         DateTime?
+  replyError      String?
+  replyExternalId String?
+  replyBy         String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([replyStatus, writtenAt])
+  @@index([writtenAt])
 }
 
 /// 네이버 플레이스 하루 기록 (맥미니 수집기 naver.place-stats). 못 읽은 칸은 null (0으로 바꾸지 않는다)
@@ -631,29 +688,6 @@ model PlaceStat {
   blogReviews    Int?
   rating         Float?
   updatedAt      DateTime @updatedAt
-}
-
-/// 보낸 · 보낼 문자 (MSG_KINDS). 승인함 message.send 로 솔라피에 보내거나, 직접 보내고 표시만(manual).
-/// 받는 번호는 암호화, 화면에는 toMask 만. 승인 대기 · 실패 · 반려는 승인함 상태로 본다
-model Message {
-  id         String    @id @default(uuid(7))
-  kind       String // MSG_KINDS
-  refId      String // 회차 · 현장 · 업체 · A/S id
-  projectId  String?
-  toName     String
-  toEnc      String?
-  toMask     String
-  text       String
-  status     String    @default("REQUESTED") // REQUESTED, SENT
-  manual     Boolean   @default(false)
-  approvalId String?
-  providerId String? // 솔라피 messageId
-  sentAt     DateTime?
-  by         String?
-  createdAt  DateTime  @default(now())
-
-  @@index([kind, refId, createdAt])
-  @@index([createdAt])
 }
 
 /// 온라인 계약 서명. 요청할 때 계약서 내용을 snapshot 으로 굳히고 hash(sha256)를 남긴다. 손님은 고객 페이지에서 그 내용에 서명한다.

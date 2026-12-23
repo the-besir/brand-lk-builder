@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PUNCH_LOCATIONS, PUNCH_SOURCE, TRADES } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { md, noticeNote, today, uploadPhoto, useVendorOptions } from './interior';
-import { MessageButton } from './message';
+import { md, today, uploadPhoto, useVendorOptions } from './interior';
 
 interface Photo {
   id: string;
@@ -108,7 +107,7 @@ export function PunchTab({ projectId, canWrite }: { projectId: string; canWrite:
     try {
       const r = await api<Data>(`projects/${projectId}/punch${path}`, { method, body });
       setD(r);
-      toast(msg + noticeNote(r));
+      toast(msg);
       return true;
     } catch (e) {
       toast((e as Error).message);
@@ -200,7 +199,6 @@ export function PunchTab({ projectId, canWrite }: { projectId: string; canWrite:
                   <span className="grow" />
                   {canWrite && i.status === 'OPEN' && (
                     <>
-                      {i.vendorId && <MessageButton kind="punch.vendor" refId={i.id} label="업체 문자" />}
                       <button className="btn sm ghost" onClick={() => setEditOf(i)}>
                         고치기
                       </button>

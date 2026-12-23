@@ -25,11 +25,18 @@ export type MetaCh = 'ig' | 'th';
 export const META_CHS: MetaCh[] = ['ig', 'th'];
 const LABEL: Record<MetaCh, string> = { ig: '인스타', th: '스레드' };
 
+/** 라이트와 같은 권한: 올리기 + 댓글 읽기 · 답글 (예전에 올리기만 허용하고 연결했으면 다시 연결해야 댓글이 된다) */
 const IG_SCOPES = [
   'instagram_business_basic',
   'instagram_business_content_publish',
+  'instagram_business_manage_comments',
 ];
-const TH_SCOPES = ['threads_basic', 'threads_content_publish'];
+const TH_SCOPES = [
+  'threads_basic',
+  'threads_content_publish',
+  'threads_read_replies',
+  'threads_manage_replies',
+];
 
 /** ExternalAccount(kind meta).oauth 모양: 채널마다 MetaOauth JSON 을 encryptField 로 */
 type Stored = Partial<Record<MetaCh, string>> & {
@@ -143,14 +150,17 @@ export class MetaOauthService {
         base: ch === 'th' ? TH_API : o.via === 'fb' ? FB_API : IG_API,
         userId: o.userId,
         token: o.accessToken,
+        username: o.username,
       };
     return this.envCred(ch);
   }
 
-  /** 자동 게시가 되는 곳 (sns 화면 · 승인 요청에서 본다) */
-  async ready() {
+  /** 올릴 수 있는 계정 (sns 화면에서 본다): 연결됐으면 계정 이름(환경변수 토큰이면 ''), 아니면 null */
+  async ready(): Promise<Record<MetaCh, string | null>> {
     const [ig, th] = await Promise.all([this.cred('ig'), this.cred('th')]);
-    return { instagram: !!ig, threads: !!th };
+    const name = (c: MetaCred | null) =>
+      c ? (c.username ? `@${c.username}` : '') : null;
+    return { ig: name(ig), th: name(th) };
   }
 
   async status(): Promise<Record<MetaCh, MetaChannelStatus>> {

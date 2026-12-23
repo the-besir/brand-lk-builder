@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { INSPECTION_MAX_ITEMS, INSPECTION_RESULTS, INSPECTION_RESULT_KEYS, type InspectionResult } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { md, noticeNote, uploadPhoto } from './interior';
+import { md, uploadPhoto } from './interior';
 import { tradeColor } from './schedule-tab';
 
 export interface InspItem {
@@ -241,7 +241,7 @@ export function InspectionDialog({
         },
       });
       onSaved(r);
-      toast(r.punchMade?.length ? `저장했어요. 고칠 것 ${r.punchMade.length}건을 손볼 곳(#${r.punchMade.join(', #')})으로 넘겼어요.${noticeNote(r)}` : finish ? '점검을 끝냈어요.' + noticeNote(r) : '저장했어요.');
+      toast(r.punchMade?.length ? `저장했어요. 고칠 것 ${r.punchMade.length}건을 손볼 곳(#${r.punchMade.join(', #')})으로 넘겼어요.` : finish ? '점검을 끝냈어요.' : '저장했어요.');
       onClose();
     } catch (e) {
       toast((e as Error).message);

@@ -58,10 +58,6 @@ const AT = { macmini: '맥미니', server: '서버' } as const;
  * 비밀번호 · 토큰은 여기서 받지 않는다. 로그인 계정은 맥미니에만, 공식 API 키는 서버 환경변수에만 둔다.
  * 인스타 · 스레드는 '연결' 버튼으로 Meta 로그인(OAuth)을 거쳐 서버가 토큰을 받아 암호화해 둔다.
  */
-/** 서버 환경변수로 켜는 계정: 넣을 이름 (값은 Cloudtype 콘솔 + GitHub 시크릿 yaml) */
-const ENV_HINT: Record<string, string> = {
-  solapi: 'SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER(솔라피에 등록한 발신번호)',
-};
 
 export default function ConnPage() {
   const { me } = useMe();
@@ -192,7 +188,6 @@ export default function ConnPage() {
                   </td>
                   <td className="sm">
                     {a.use}
-                    {a.status !== 'connected' && ENV_HINT[a.kind] && <div className="xs mut">서버 환경변수 {ENV_HINT[a.kind]}</div>}
                   </td>
                   <td className="sm">{AT[a.at]}</td>
                   <td>

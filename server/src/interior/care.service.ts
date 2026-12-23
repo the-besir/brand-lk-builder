@@ -184,13 +184,6 @@ export class CareService {
       },
       orderBy: { dueOn: 'asc' },
     });
-    const msgs = rows.length
-      ? await this.prisma.message.findMany({
-          where: { kind: 'care.notice', refId: { in: rows.map((r) => r.id) } },
-          select: { refId: true, status: true, createdAt: true },
-          orderBy: { createdAt: 'desc' },
-        })
-      : [];
     const users = await this.prisma.user.findMany({
       where: {
         id: {
@@ -217,7 +210,6 @@ export class CareService {
         note: r.note,
         doneAt: r.doneAt?.toISOString() ?? null,
         doneByName: users.find((x) => x.id === r.doneBy)?.name ?? null,
-        message: msgs.find((m) => m.refId === r.id)?.status ?? null,
         project: {
           id: r.project.id,
           name: r.project.name,
@@ -271,18 +263,5 @@ export class CareService {
       diff: { kind: t.kind, note: note?.trim() || null },
     });
     return this.list();
-  }
-
-  /** 사후 관리 문자를 보냈으면 그 할 일을 끝낸다 (이미 끝났으면 그대로) */
-  async markSentDone(id: string, by: string | null) {
-    await this.prisma.careTask.updateMany({
-      where: { id, status: 'OPEN' },
-      data: {
-        status: 'DONE',
-        doneAt: new Date(),
-        doneBy: by,
-        note: '안내 문자 보냄',
-      },
-    });
   }
 }

@@ -621,7 +621,6 @@ export const EXTERNAL_ACCOUNTS = [
   { kind: 'naver_talktalk', label: '네이버 톡톡', use: '톡톡 문의를 문의 · 상담에 자동으로', at: 'macmini' },
   { kind: 'kakao_channel', label: '카카오 채널', use: '카카오 문의를 문의 · 상담에 자동으로', at: 'macmini' },
   { kind: 'meta', label: '인스타그램 · 스레드', use: '현장 사진 게시물 올리기 (Meta 공식 API, 로그인으로 연결)', at: 'server' },
-  { kind: 'solapi', label: '알림톡 · 문자 (솔라피)', use: '견적 링크 · 결제 안내 · A/S 안내 발송', at: 'server' },
 ] as const;
 export type ExternalAccountKind = (typeof EXTERNAL_ACCOUNTS)[number]['kind'];
 export const EXTERNAL_KINDS = EXTERNAL_ACCOUNTS.map((a) => a.kind) as ExternalAccountKind[];
@@ -637,7 +636,7 @@ export type AccountStatusKey = keyof typeof ACCOUNT_STATUS;
 
 /**
  * 루틴 (메뉴 routines). at 'server' 는 서버가 매일 time(KST)에 돌리고, at 'macmini' 는 맥미니 수집기가 생기면(6단계) 돈다.
- * 알림은 앱 안 알림함으로 간다(알림톡 · 문자 발송은 승인함을 거치는 다음 단계).
+ * 알림은 앱 안 알림함으로 간다.
  */
 /** 손볼 곳 (펀치리스트) */
 export const PUNCH_STATUS = { OPEN: '남음', DONE: '처리함' } as const;
@@ -699,9 +698,8 @@ export const ROUTINES = [
   { key: 'vendor.pay', label: '협력업체 지급 알림', desc: '오늘 지급할 협력업체 대금과 밀린 지급을 원가 권한이 있는 지출 담당에게', at: 'server', time: '09:10' },
   { key: 'vat.check', label: '부가세 증빙 점검', desc: '신고 달(1 · 4 · 7 · 10월) 10일 · 20일에 지난 분기 매출 증빙 빠짐 · 매입 확인 필요 건수를 수금 · 손익 담당에게', at: 'server', time: '09:20' },
   { key: 'care.due', label: '사후 관리 연락 알림', desc: '준공 한 달 안부 · 1년 점검 제안 · 2년 보증 만료 안내 때가 된 현장을 현장 담당 · A/S 담당에게', at: 'server', time: '09:30' },
-  { key: 'week.report', label: '주간 공사 보고 초안', desc: '월요일 아침, 공사 중인 현장마다 지난주 공정률 · 마친 공정 · 이번 주 일정 · 사진 보고 초안을 만들어 현장 담당에게 (확인하고 고객 페이지에 올린 뒤 문자)', at: 'server', time: '08:30' },
+  { key: 'week.report', label: '주간 공사 보고 초안', desc: '월요일 아침, 공사 중인 현장마다 지난주 공정률 · 마친 공정 · 이번 주 일정 · 사진 보고 초안을 만들어 현장 담당에게 (확인하고 고객 페이지에 올림)', at: 'server', time: '08:30' },
   { key: 'month.report', label: '월마감 리포트', desc: '매달 1일, 지난달 입금 · 원가 · 현금 흐름 · 부가세 예상 · 남은 돈을 원가 권한이 있는 수금 · 손익 담당에게 (확인하고 마감)', at: 'server', time: '08:40' },
-  { key: 'customer.notice', label: '손님 공정 시작 안내', desc: '손님 자동 안내를 켠 현장에서 내일 시작하는 공정을 손님 문자 초안으로 만들어 승인함에 (승인하면 보냄)', at: 'server', time: '16:00' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'sns.token', label: '인스타 · 스레드 로그인 연장', desc: '연결 화면에서 로그인한 인스타 · 스레드 60일 토큰을 만료 전에 연장한다 (실패하면 연결 화면에 다시 연결 표시)', at: 'server', time: '04:30' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },
@@ -711,22 +709,42 @@ export const ROUTINES = [
 export type RoutineKey = (typeof ROUTINES)[number]['key'];
 export const ROUTINE_RUN_STATUS = { running: '도는 중', ok: '완료', skipped: '보낼 것 없음', failed: '실패' } as const;
 
-/** 게시할 곳 */
-export const SNS_PLATFORMS = { instagram: '인스타그램', threads: '스레드' } as const;
-export type SnsPlatform = keyof typeof SNS_PLATFORMS;
-export const SNS_PLATFORM_KEYS = Object.keys(SNS_PLATFORMS) as SnsPlatform[];
-/** 글자 수 한도 (인스타 캡션 2,200 · 스레드 500) */
-export const SNS_MAX_TEXT: Record<SnsPlatform, number> = { instagram: 2200, threads: 500 };
-/** 게시물 상태(화면). 승인함 상태를 합쳐 보여 준다 */
+/** 인스타 · 스레드 계정 */
+export const SNS_ACCOUNTS = { ig: '인스타그램', th: '스레드' } as const;
+export type SnsAccount = keyof typeof SNS_ACCOUNTS;
+/** 올리는 방식 (더비서 라이트 POST_CHANNEL 과 같다): 인스타 피드 · 릴스 · 스토리, 스레드 */
+export const SNS_CHANNELS = { ig: '인스타 피드', reel: '릴스', story: '스토리', th: '스레드' } as const;
+export type SnsChannel = keyof typeof SNS_CHANNELS;
+export const SNS_CHANNEL_KEYS = Object.keys(SNS_CHANNELS) as SnsChannel[];
+/** 방식마다 쓰는 계정 */
+export const SNS_CHANNEL_ACCOUNT: Record<SnsChannel, SnsAccount> = { ig: 'ig', reel: 'ig', story: 'ig', th: 'th' };
+/** 글자 수 한도 (인스타 캡션 2,200 · 스레드 500 · 스토리는 글 없음) */
+export const SNS_MAX_TEXT: Record<SnsChannel, number> = { ig: 2200, reel: 2200, story: 0, th: 500 };
+/** 게시물 상태 */
 export const SNS_STATUS = {
-  DRAFT: '작성 중',
-  PENDING: '승인 대기',
-  SCHEDULED: '예약됨',
-  POSTED: '올림',
-  FAILED: '실패',
-  REJECTED: '반려',
+  draft: '임시 저장',
+  scheduled: '예약됨',
+  publishing: '올리는 중',
+  done: '게시됨',
+  partial: '일부 실패',
+  failed: '실패',
+  canceled: '취소',
 } as const;
 export type SnsStatusKey = keyof typeof SNS_STATUS;
+/** 채널마다 올린 결과 */
+export const SNS_TARGET_STATUS = { pending: '올리는 중', done: '게시됨', failed: '실패', skipped: '건너뜀' } as const;
+export type SnsTargetStatus = keyof typeof SNS_TARGET_STATUS;
+/** 댓글 답글 상태 */
+export const SNS_REPLY_STATUS = { none: '답 안 함', posted: '답글 등록', failed: '등록 실패', skipped: '넘김' } as const;
+export type SnsReplyStatus = keyof typeof SNS_REPLY_STATUS;
+
+/** 채널별 본문: 캡션 + 해시태그 (스토리는 글 없음, 스레드는 500자). 라이트 captionFor 와 같다 */
+export function snsCaptionFor(ch: SnsChannel, caption: string, hashtags: string[]) {
+  if (ch === 'story') return '';
+  const tags = hashtags.map((h) => `#${h.replace(/^#+/, '')}`).join(' ');
+  const full = tags ? `${caption.trim()}\n\n${tags}` : caption.trim();
+  return full.slice(0, SNS_MAX_TEXT[ch]);
+}
 
 /**
  * 시공 사진 게시물 글 초안. 고객 이름이 들어가지 않게 단지명 · 지역 · 평수 · 공종만 쓴다.
@@ -758,52 +776,6 @@ export function snsCaptionDraft(d: { place?: string | null; pyeong?: number | nu
   ];
   return lines.join('\n');
 }
-
-/**
- * 문자 (솔라피 SMS · LMS). 외부로 나가는 일이라 전부 승인함(message.send)을 거친다.
- * menu: 이 종류를 만들 수 있는 메뉴(WRITE). 알림톡은 카카오 템플릿 승인 뒤에 붙인다.
- */
-export const MSG_KINDS = {
-  'estimate.link': { label: '견적서 링크', menu: 'studio' },
-  'pay.notice': { label: '입금 안내', menu: 'proj' },
-  'share.link': { label: '고객 페이지 링크', menu: 'proj' },
-  'vendor.schedule': { label: '2주 공정 안내', menu: 'sched' },
-  'as.visit': { label: 'A/S 방문 안내', menu: 'as' },
-  'care.notice': { label: '사후 관리 안내', menu: 'as' },
-  'week.report': { label: '주간 공사 보고', menu: 'proj' },
-  'survey.link': { label: '만족도 조사', menu: 'as' },
-  'punch.vendor': { label: '손볼 곳 업체 안내', menu: 'proj' },
-  'cust.task': { label: '공정 시작 안내', menu: 'proj' },
-  'cust.inspect': { label: '품질 점검 안내', menu: 'proj' },
-  'cust.punch': { label: '손볼 곳 처리 안내', menu: 'proj' },
-  'cust.completion': { label: '준공 확인 요청', menu: 'proj' },
-} as const;
-
-/** 손님 자동 안내: 이 일이 생기면 손님 문자 초안을 승인함에 올린다 (현장마다 켜고 끈다) */
-export const CUSTOMER_NOTICES = {
-  'cust.task': { label: '공정 시작 전날', desc: '내일 시작하는 공정 (오후 4시에 한 번)' },
-  'cust.inspect': { label: '품질 점검 끝', desc: '고객 페이지에 보이기로 한 점검표를 끝냈을 때' },
-  'cust.punch': { label: '손볼 곳 처리', desc: '손님이 고객 페이지에 남긴 손볼 곳을 처리했을 때' },
-  'cust.completion': { label: '준공 확인 요청', desc: '준공 확인을 요청했을 때 (고객 페이지에서 서명)' },
-} as const;
-export type CustomerNoticeKind = keyof typeof CUSTOMER_NOTICES;
-export const CUSTOMER_NOTICE_KEYS = Object.keys(CUSTOMER_NOTICES) as CustomerNoticeKind[];
-export type MsgKind = keyof typeof MSG_KINDS;
-export const MSG_KIND_KEYS = Object.keys(MSG_KINDS) as MsgKind[];
-/** 화면 상태: 승인 대기 · 승인됨(보내는 중) · 보냄 · 실패 · 반려(거둠 포함) */
-export const MSG_STATUS = {
-  PENDING: '승인 대기',
-  APPROVED: '보내는 중',
-  SENT: '보냄',
-  FAILED: '실패',
-  REJECTED: '반려',
-} as const;
-export type MsgStatusKey = keyof typeof MSG_STATUS;
-/** LMS 한도(바이트, 한글 2바이트). 90바이트를 넘으면 LMS 로 간다 */
-export const MSG_SMS_BYTES = 90;
-export const MSG_MAX_BYTES = 2000;
-/** 문자 바이트 수 (솔라피 기준: 한글 등 2바이트, 영문 · 숫자 1바이트) */
-export const msgBytes = (s: string) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 2 : 1), 0);
 
 /* ── 변경 · 추가 공사 ── */
 export const CHANGE_STATUS = {

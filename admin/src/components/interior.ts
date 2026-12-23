@@ -325,6 +325,18 @@ export async function uploadMaterialPhoto(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/material');
 }
 
+/**
+ * 인스타 · 스레드 게시물 사진 · 영상: 사진은 긴 변 2000px JPEG 로 줄이고, 영상은 원본(50MB 까지)을 올린다.
+ * 서버가 게시물을 만들 때 영상은 mp4 로, 큰 사진은 한 번 더 압축한다 (server/src/interior/sns-media.ts)
+ */
+export async function uploadSnsMedia(file: File): Promise<string> {
+  const video = file.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(file.name);
+  if (!video) return uploadFile(file, 'files/upload/sns');
+  const mime = file.type === 'video/mp4' || /\.(mp4|m4v)$/i.test(file.name) ? 'video/mp4' : 'video/quicktime';
+  if (file.size > 50 * 1024 * 1024) throw new Error('영상은 50MB 까지 올릴 수 있어요. 휴대폰에서 줄이거나 잘라서 올려 주세요.');
+  return uploadFile(file.type === mime ? file : new File([file], file.name, { type: mime }), 'files/upload/sns', true);
+}
+
 /** 3D 상담 스튜디오 캡처 (jpeg) */
 export async function uploadDesignShot(blob: Blob): Promise<string> {
   return uploadFile(new File([blob], '3d.jpg', { type: 'image/jpeg' }), 'files/upload/design');
@@ -564,6 +576,3 @@ export const AS_TONE: Record<AsStatusKey, string> = {
   CANCELED: '',
 };
 
-/** 손님 자동 안내 초안이 생겼으면 토스트 뒤에 붙일 말 (punch 처리 · 점검 끝 · 준공 확인 요청 응답의 notice) */
-export const noticeNote = (r: unknown) =>
-  (r as { notice?: { made?: boolean } | null } | null)?.notice?.made ? ' 손님 안내 문자 초안을 승인함에 올렸어요.' : '';

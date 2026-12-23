@@ -1,10 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { WEEK_REPORT_STATUS, msgBytes, type WeekReportData, type WeekReportStatusKey } from '@the-besir/shared';
+import { WEEK_REPORT_STATUS, type WeekReportData, type WeekReportStatusKey } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { MessageButton } from './message';
 import { md, today } from './interior';
 
 interface Report {
@@ -23,7 +22,7 @@ const range = (d: WeekReportData) => `${md(d.from)} ~ ${md(d.to)}`;
 
 /**
  * 현장 > 주간 보고. 월요일 아침 루틴이 지난주 초안을 만들고(공사 중 현장), 여기서 문구 · 사진을 고쳐
- * '고객 페이지에 올리기' → '손님께 문자'로 알린다. 문자는 승인함을 거친다.
+ * '고객 페이지에 올리기'로 손님께 보인다.
  */
 export function WeekTab({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
   const [list, setList] = useState<Report[] | null>(null);
@@ -63,7 +62,7 @@ export function WeekTab({ projectId, canWrite }: { projectId: string; canWrite: 
   return (
     <div className="col" style={{ gap: 12 }}>
       <div className="row wrap" style={{ gap: 8 }}>
-        <span className="sm mut grow">월요일 아침마다 공사 중인 현장의 지난주 보고 초안이 만들어지고 담당에게 알림이 가요. 확인하고 고객 페이지에 올린 뒤 문자로 알려 주세요.</span>
+        <span className="sm mut grow">월요일 아침마다 공사 중인 현장의 지난주 보고 초안이 만들어지고 담당에게 알림이 가요. 확인하고 고객 페이지에 올려 주세요.</span>
         {canWrite && (
           <>
             <input type="date" value={week} max={today()} onChange={(e) => setWeek(e.target.value)} style={{ width: 150 }} aria-label="보고할 주" />
@@ -124,7 +123,7 @@ function Editor({ r, projectId, canWrite, onChanged }: { r: Report; projectId: s
   const save = () => call(base, { text, photoIds: ids }, 'PATCH', '저장했어요.');
   const publish = async () => {
     if (dirty && !(await call(base, { text, photoIds: ids }, 'PATCH'))) return;
-    await call(`${base}/publish`, { on: true }, 'POST', '고객 페이지에 올렸어요. 이제 손님께 문자로 알려 주세요.');
+    await call(`${base}/publish`, { on: true }, 'POST', '고객 페이지에 올렸어요.');
   };
   const remove = async () => {
     if (!confirm(`${range(d)} 보고 초안을 지울까요?`)) return;
@@ -163,11 +162,8 @@ function Editor({ r, projectId, canWrite, onChanged }: { r: Report; projectId: s
         <span>그 주 사진 {r.photos.length}장</span>
       </div>
       <div className="col" style={{ gap: 4 }}>
-        <label className="xs mut">손님께 보낼 문구 (문자에는 고객 페이지 링크가 뒤에 붙어요)</label>
+        <label className="xs mut">고객 페이지에 보일 문구</label>
         <textarea value={text} rows={11} maxLength={900} disabled={locked} onChange={(e) => setText(e.target.value)} />
-        <span className="xs mut" style={{ textAlign: 'right' }}>
-          {msgBytes(text)}바이트 · 링크까지 장문 문자(LMS)로 가요
-        </span>
       </div>
       <div className="col" style={{ gap: 6 }}>
         <span className="xs mut">
@@ -234,12 +230,9 @@ function Editor({ r, projectId, canWrite, onChanged }: { r: Report; projectId: s
               고객 페이지에 올리기
             </button>
           ) : (
-            <>
-              <button className="btn sm ghost" disabled={busy} onClick={() => call(`${base}/publish`, { on: false }, 'POST', '고객 페이지에서 내렸어요.')}>
-                내리기
-              </button>
-              <MessageButton kind="week.report" refId={r.id} label="손님께 문자" className="btn sm acc" />
-            </>
+            <button className="btn sm ghost" disabled={busy} onClick={() => call(`${base}/publish`, { on: false }, 'POST', '고객 페이지에서 내렸어요.')}>
+              내리기
+            </button>
           )}
         </div>
       )}

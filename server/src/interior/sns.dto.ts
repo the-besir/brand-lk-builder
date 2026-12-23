@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -6,48 +7,83 @@ import {
   IsIn,
   IsOptional,
   IsString,
-  IsUrl,
   Length,
+  MaxLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
-import { SNS_PLATFORM_KEYS } from '@the-besir/shared';
+import { SNS_CHANNEL_KEYS } from '@the-besir/shared';
+
+/** 게시물 사진 · 영상 하나: 새로 올린 파일(fileId) 또는 현장 사진(photoId) */
+export class SnsMediaInputDto {
+  @IsOptional() @IsString() fileId?: string;
+  @IsOptional() @IsString() photoId?: string;
+}
 
 export class CreateSnsPostDto {
   @IsOptional() @IsString() projectId?: string;
+  @IsOptional() @IsString() @MaxLength(500) memo?: string;
+  /** 스토리만 올릴 때는 비어도 된다 */
+  @IsString() @MaxLength(2200) caption!: string;
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
-  @IsIn(SNS_PLATFORM_KEYS, { each: true })
-  platforms!: string[];
-  @IsString() @Length(1, 2200) caption!: string;
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(30)
   @IsString({ each: true })
-  photoIds!: string[];
+  hashtags?: string[];
+  @IsArray()
+  @ArrayMinSize(1, { message: '사진이나 영상을 한 개 이상 넣어 주세요.' })
+  @ArrayMaxSize(10, { message: '사진 · 영상은 10개까지예요.' })
+  @ValidateNested({ each: true })
+  @Type(() => SnsMediaInputDto)
+  media!: SnsMediaInputDto[];
+  @IsArray()
+  @ArrayMinSize(1, { message: '올릴 곳을 골라 주세요.' })
+  @IsIn(SNS_CHANNEL_KEYS, { each: true })
+  channels!: string[];
+  /** 예약 시각. 없으면 바로 올린다 */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsDateString() scheduledAt?:
+    string | null;
+  /** 올리지 않고 임시 저장 */
+  @IsOptional() draft?: boolean;
 }
 
 export class UpdateSnsPostDto {
+  @IsOptional() @IsString() @MaxLength(500) memo?: string;
+  @IsOptional() @IsString() @MaxLength(2200) caption?: string;
   @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
-  @IsIn(SNS_PLATFORM_KEYS, { each: true })
-  platforms?: string[];
-  @IsOptional() @IsString() @Length(1, 2200) caption?: string;
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  hashtags?: string[];
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => SnsMediaInputDto)
+  media?: SnsMediaInputDto[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsIn(SNS_CHANNEL_KEYS, { each: true })
+  channels?: string[];
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsDateString() scheduledAt?:
+    string | null;
+  @IsOptional() draft?: boolean;
+}
+
+/** AI 캡션 3안 */
+export class SnsCaptionsDto {
+  @IsString() @MaxLength(500) memo!: string;
+  @IsOptional() @IsString() projectId?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
   @IsString({ each: true })
   photoIds?: string[];
+  @IsArray() @IsIn(SNS_CHANNEL_KEYS, { each: true }) channels!: string[];
 }
 
-export class RequestSnsPostDto {
-  /** 예약 시각. 없으면 승인되는 대로 */
-  @IsOptional() @ValidateIf((_, v) => v !== null) @IsDateString() executeAt?:
-    string | null;
-}
-
-export class MarkPostedDto {
-  @IsOptional() @IsUrl({ require_protocol: true }) instagram?: string;
-  @IsOptional() @IsUrl({ require_protocol: true }) threads?: string;
+export class SnsReplyDto {
+  @IsString() @Length(1, 2000) body!: string;
 }

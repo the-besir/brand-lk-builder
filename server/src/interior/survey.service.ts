@@ -41,7 +41,7 @@ export function cleanAnswer(d: SurveyAnswer, allowed: string[]) {
 }
 
 /**
- * 손님 만족도 조사 (메뉴 as). 준공하면 현장마다 하나 열리고, 담당이 문자(survey.link)로 고객 페이지 링크를 보낸다.
+ * 손님 만족도 조사 (메뉴 as). 준공하면 현장마다 하나 열리고, 손님은 고객 페이지에서 답한다.
  * - 손님은 전체 별점 · 공종별 별점 · 좋았던 점 · 아쉬운 점을 남긴다 (한 번만)
  * - 4점 이상이면 회사 정보의 리뷰 주소로 리뷰 쓰기를 안내하고, 누르면 기록한다
  * - 3점 이하면 대표 · 현장 담당 · A/S 담당에게 바로 알리고, 후속 연락을 마칠 때까지 사후 관리에 남긴다
@@ -100,14 +100,6 @@ export class SurveyService {
         },
       },
     });
-    const sentIds = new Set(
-      (
-        await this.prisma.message.findMany({
-          where: { kind: 'survey.link', refId: { in: rows.map((r) => r.id) } },
-          select: { refId: true },
-        })
-      ).map((m) => m.refId),
-    );
     const done = rows.filter((r) => r.status === 'DONE');
     const avg = done.length
       ? Math.round(
@@ -149,7 +141,6 @@ export class SurveyService {
         followNeeded: r.followNeeded,
         followAt: r.followAt?.toISOString() ?? null,
         followNote: r.followNote,
-        sent: sentIds.has(r.id),
         createdAt: r.createdAt.toISOString(),
         project: {
           id: r.project.id,

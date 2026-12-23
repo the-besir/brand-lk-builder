@@ -2,11 +2,10 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { CARE_KINDS, MSG_STATUS, type CareKind, type MsgStatusKey } from '@the-besir/shared';
+import { CARE_KINDS, type CareKind } from '@the-besir/shared';
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { md } from './interior';
-import { MessageButton } from './message';
 
 interface CareItem {
   id: string;
@@ -19,7 +18,6 @@ interface CareItem {
   note: string | null;
   doneAt: string | null;
   doneByName: string | null;
-  message: MsgStatusKey | null;
   project: { id: string; name: string; address: string; customer: string | null; completedOn: string | null; managerName: string | null };
 }
 interface CareList {
@@ -34,7 +32,7 @@ const TONE: Record<CareKind, string> = { 'call.1m': 'blu', 'visit.1y': 'yel', 'e
 
 /**
  * A/S 메뉴 '사후 관리' 탭: 준공한 현장에 연락할 때(한 달 안부 · 1년 점검 제안 · 2년 보증 만료 안내).
- * 30일 안에 할 일과 지난 일을 위에, 나중 할 일을 아래에. 안내 문자를 보내면 저절로 완료된다.
+ * 30일 안에 할 일과 지난 일을 위에, 나중 할 일을 아래에.
  */
 export function CarePanel() {
   const { me } = useMe();
@@ -84,11 +82,7 @@ export function CarePanel() {
         </div>
       </td>
       <td>
-        {x.status === 'OPEN' ? (
-          x.message ? (
-            <span className="xs mut">문자 {MSG_STATUS[x.message]}</span>
-          ) : null
-        ) : (
+        {x.status === 'OPEN' ? null : (
           <span className="xs mut">
             {x.status === 'DONE' ? '완료' : '건너뜀'} {x.doneAt ? md(x.doneAt) : ''} {x.doneByName ?? ''}
             {x.note ? ` · ${x.note}` : ''}
@@ -98,7 +92,6 @@ export function CarePanel() {
       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
         {canWrite && x.status === 'OPEN' && noting?.id !== x.id && (
           <>
-            <MessageButton kind="care.notice" refId={x.id} label="안내 문자" className="btn sm" onClose={load} />{' '}
             <button
               className="btn sm ghost"
               onClick={() => {

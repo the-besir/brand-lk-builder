@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { MessageButton } from './message';
 
 export interface ContractSnapshot {
   projectName: string;
@@ -180,7 +179,6 @@ function ContractModal({
               </button>
             )}
             <span className="grow" />
-            {c?.status === 'REQUESTED' && <MessageButton kind="share.link" refId={projectId} label="고객 페이지 링크 문자" className="btn sm" />}
           </div>
         )}
         {canWrite && !c && !s.shareOn && <div className="xs mut">온라인 서명은 고객 페이지 링크가 열려 있어야 해요 (현장 → 고객 페이지 탭).</div>}

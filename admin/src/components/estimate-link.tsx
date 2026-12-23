@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { MessageModal } from './message';
 
 interface LinkState {
   on: boolean;
@@ -15,7 +14,7 @@ interface LinkState {
 const dt = (iso: string) =>
   new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-/** 견적서 머리의 '손님 링크' 버튼 + 창: 링크 켜기 · 복사 · 문자로 보내기 · 열람 횟수 */
+/** 견적서 머리의 '손님 링크' 버튼 + 창: 링크 켜기 · 복사 · 열람 횟수 */
 export function EstimateLinkButton({ estimateId, canWrite, dirty }: { estimateId: string; canWrite: boolean; dirty: boolean }) {
   const [open, setOpen] = useState(false);
   return (
@@ -30,7 +29,6 @@ export function EstimateLinkButton({ estimateId, canWrite, dirty }: { estimateId
 
 function EstimateLinkModal({ estimateId, canWrite, dirty, onClose }: { estimateId: string; canWrite: boolean; dirty: boolean; onClose: () => void }) {
   const [s, setS] = useState<LinkState | null>(null);
-  const [msg, setMsg] = useState(false);
   const load = useCallback(() => {
     api<LinkState>(`estimates/${estimateId}/link`)
       .then(setS)
@@ -95,28 +93,12 @@ function EstimateLinkModal({ estimateId, canWrite, dirty, onClose }: { estimateI
                     새 링크 만들기
                   </button>
                 )}
-                <span className="grow" />
-                {s.on && (
-                  <button className="btn sm acc" onClick={() => setMsg(true)}>
-                    문자로 보내기
-                  </button>
-                )}
               </div>
             )}
-            {s.on && <div className="xs mut">문자를 보내면 작성중인 견적은 &lsquo;발송&rsquo;이 되고 문의도 &lsquo;견적 발송&rsquo;으로 바뀌어요.</div>}
+            {s.on && <div className="xs mut">손님께 링크를 보냈으면 견적서의 &lsquo;발송함으로 표시&rsquo; 버튼을 눌러 주세요. 문의도 &lsquo;견적 발송&rsquo;으로 바뀌어요.</div>}
           </>
         )}
       </div>
-      {msg && (
-        <MessageModal
-          kind="estimate.link"
-          refId={estimateId}
-          onClose={() => {
-            setMsg(false);
-            load();
-          }}
-        />
-      )}
     </div>
   );
 }

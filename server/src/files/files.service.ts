@@ -11,6 +11,9 @@ const EXT: Record<string, string> = {
   'image/webp': 'webp',
   'image/heic': 'heic',
   'application/pdf': 'pdf',
+  // 영상은 형식과 상관없이 .mp4 키: 올린 뒤 서버가 같은 키에 mp4 로 압축해 덮어쓴다 (interior/sns-media.ts)
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mp4',
 };
 
 /** 파일 기록(FileObject) + 저장소 올릴 자리 */

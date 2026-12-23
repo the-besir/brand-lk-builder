@@ -140,10 +140,14 @@ export class StorageService {
   }
 
   /** 비공개 파일 내용 읽기 (없거나 못 읽으면 null) */
-  async get(key: string, bucket = this.bucket): Promise<Buffer | null> {
+  async get(
+    key: string,
+    bucket = this.bucket,
+    timeoutMs = 30_000,
+  ): Promise<Buffer | null> {
     const url = (await this.signDownloads([key], bucket, 600))[key];
     if (!url) return null;
-    const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) return null;
     return Buffer.from(await r.arrayBuffer());
   }

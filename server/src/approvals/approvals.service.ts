@@ -18,7 +18,7 @@ export type ApprovalHandler = (
 ) => Promise<Prisma.InputJsonValue | void>;
 
 export interface ApprovalRequest {
-  kind: string; // message.send, estimate.link, portal.invite …
+  kind: string; // estimate.link, portal.invite, sns.post …
   title: string;
   payload: Prisma.InputJsonValue;
   refType?: string;
@@ -30,7 +30,7 @@ export interface ApprovalRequest {
 }
 
 /**
- * 승인함. 밖으로 나가는 행동(알림톡·문자·견적 링크)은 여기 쌓였다가 승인 권한자가 승인하면 실행된다.
+ * 승인함. 밖으로 나가는 행동(견적 링크 · 인스타 · 스레드 게시)은 여기 쌓였다가 승인 권한자가 승인하면 실행된다.
  * 실행기는 30초마다 승인됐고 실행 시각이 된 항목을 처리한다.
  */
 @Injectable()
@@ -83,7 +83,7 @@ export class ApprovalsService implements OnModuleInit, OnModuleDestroy {
     return a;
   }
 
-  /** 승인 전에 내용을 고친다(예: 알림톡 문구) */
+  /** 승인 전에 내용을 고친다(예: 견적 링크 안내 문구) */
   async edit(
     actor: AuthUser,
     id: string,

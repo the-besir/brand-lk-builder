@@ -10,7 +10,9 @@ export type AiTask =
   | 'briefing.summary'
   | 'customer.reply-draft'
   | 'chat'
-  | 'design.plan';
+  | 'design.plan'
+  | 'sns.caption'
+  | 'sns.reply-draft';
 
 export interface AiRequest {
   task: AiTask;

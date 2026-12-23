@@ -1,10 +1,10 @@
 import { CollectorService } from './collector.service';
 import { SnsService } from './sns.service';
+import { SnsMediaService } from './sns-media';
 import { RoutinesService } from './routines.service';
 import { ConnService } from './conn.service';
 import { MetaOauthService } from './meta-oauth.service';
 import { CompanyService } from './company.service';
-import { MessagesService } from './messages.service';
 import { EstimateLinkService } from './estimate-link.service';
 import { ContractService } from './contract.service';
 import { ChangeService } from './change.service';
@@ -40,7 +40,6 @@ import {
   ConnController,
   MetaOauthController,
   CompanyController,
-  MessagesController,
   EstimateViewController,
   RoutinesController,
   SnsController,
@@ -124,7 +123,6 @@ import { AiModule } from '../ai/ai.module';
     ConnController,
     MetaOauthController,
     CompanyController,
-    MessagesController,
     EstimateViewController,
     RoutinesController,
     SnsController,
@@ -159,7 +157,6 @@ import { AiModule } from '../ai/ai.module';
     ConnService,
     MetaOauthService,
     CompanyService,
-    MessagesService,
     EstimateLinkService,
     ContractService,
     ChangeService,
@@ -178,6 +175,7 @@ import { AiModule } from '../ai/ai.module';
     ThrottleService,
     RoutinesService,
     SnsService,
+    SnsMediaService,
     CollectorService,
   ],
 })

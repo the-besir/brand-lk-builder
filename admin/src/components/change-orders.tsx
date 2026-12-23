@@ -5,7 +5,6 @@ import { CHANGE_PAY_MODE, CHANGE_STATUS, DUE_RULE, ESTIMATE_UNITS, changeTotals,
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { full, num } from './interior';
-import { MessageButton } from './message';
 
 export interface ChangeOrder {
   id: string;
@@ -214,7 +213,6 @@ export function ChangeOrders({ projectId, canWrite, onApplied }: { projectId: st
                 </>
               )}
               <span className="grow" />
-              {o.status === 'REQUESTED' && <MessageButton kind="share.link" refId={projectId} label="고객 페이지 링크 문자" className="btn sm" />}
             </div>
           )}
           {canWrite && o.status === 'DRAFT' && !l.shareOn && <div className="xs mut">손님 동의 요청은 고객 페이지 링크가 열려 있어야 해요. 통화 · 문자로 받았다면 &lsquo;동의받음 기록&rsquo;을 눌러요.</div>}

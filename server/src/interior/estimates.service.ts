@@ -127,20 +127,6 @@ export class EstimatesService {
     ]);
   }
 
-  /** 견적 링크 문자를 보냈을 때: 작성중이면 발송으로 (계약 · 발송은 그대로) */
-  async markSent(id: string, by: string | null) {
-    const e = await this.prisma.estimate.findUnique({
-      where: { id },
-      include: { lead: { select: { status: true } } },
-    });
-    if (!e || e.status !== 'DRAFT') return;
-    const r = await this.prisma.estimate.updateMany({
-      where: { id, status: 'DRAFT' },
-      data: { status: 'SENT' },
-    });
-    if (r.count) await this.leadQuoted(e.leadId, e.lead.status, by);
-  }
-
   /** 새 버전. copyFrom 이 있으면 그 버전의 줄 · 할인 · 비고를 그대로 복사(원가 포함). 새 버전은 늘 작성중 */
   async create(u: AuthUser, d: CreateEstimateDto) {
     const lead = await this.prisma.lead.findUnique({

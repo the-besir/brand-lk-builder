@@ -7,7 +7,6 @@ import { api, useMe } from '@the-besir/web/client';
 import { MILESTONE_TONE, dateInput, full, md, num, today, type Billing, type Milestone } from './interior';
 import { ChangeOrders } from './change-orders';
 import { ProjectClose } from './close-panel';
-import { MessageButton } from './message';
 
 const RULES = Object.keys(DUE_RULE) as DueRuleKey[];
 
@@ -157,7 +156,6 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
                       </td>
                       {canWrite && (
                         <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                          {m.state !== 'PAID' && <MessageButton kind="pay.notice" refId={m.id} label="안내 문자" />}
                           <button className="btn sm ghost" onClick={() => setEditing(m.id)}>
                             고치기
                           </button>

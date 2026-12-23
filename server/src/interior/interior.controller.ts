@@ -14,7 +14,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import type { MsgKind } from '@the-besir/shared';
 import { AdminOnly, CurrentUser, Menu, Public } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
 import {
@@ -115,19 +114,13 @@ import {
   ReopenDto,
 } from './close.dto';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
-import {
-  DraftQueryDto,
-  NoticeSettingsDto,
-  SendMessageDto,
-} from './messages.dto';
-import { MessagesService } from './messages.service';
 import { UpdateCompanyDto } from './company.dto';
 import { UpdateRoutineDto } from './routines.dto';
 import { RoutinesService } from './routines.service';
 import {
   CreateSnsPostDto,
-  MarkPostedDto,
-  RequestSnsPostDto,
+  SnsCaptionsDto,
+  SnsReplyDto,
   UpdateSnsPostDto,
 } from './sns.dto';
 import { SnsService } from './sns.service';
@@ -277,26 +270,7 @@ export class ProjectsController {
     private readonly changes: ChangeService,
     private readonly completions: CompletionService,
     private readonly docs: DocsService,
-    private readonly messages: MessagesService,
   ) {}
-
-  /* ── 손님 자동 안내 ── */
-
-  @Get(':id/notice')
-  @Menu('proj', 'READ')
-  notice(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.messages.noticeSettings(u, id);
-  }
-
-  @Patch(':id/notice')
-  @Menu('proj', 'WRITE')
-  setNotice(
-    @CurrentUser() u: AuthUser,
-    @Param('id') id: string,
-    @Body() d: NoticeSettingsDto,
-  ) {
-    return this.messages.setNotice(u, id, d);
-  }
 
   /* ── 현장 문서함 ── */
 
@@ -568,21 +542,16 @@ export class ProjectsController {
   @Post(':id/completion/request')
   @Menu('proj', 'WRITE')
   @HttpCode(200)
-  async requestCompletion(
+  requestCompletion(
     @CurrentUser() u: AuthUser,
     @Param('id') id: string,
     @Body() d: CompletionRequestDto,
   ) {
-    const r = await this.completions.request(u, id, {
+    return this.completions.request(u, id, {
       completedOn: d.completedOn.slice(0, 10),
       punch: d.punch ?? [],
       replace: d.replace,
     });
-    // 손님 자동 안내를 켠 현장이면 '준공 확인 요청' 문자 초안을 승인함에
-    const notice = r.current?.id
-      ? await this.messages.autoDraft('cust.completion', r.current.id, u.id)
-      : null;
-    return { ...r, notice };
   }
 
   @Post(':id/completion/record')
@@ -926,10 +895,7 @@ export class VendorsController {
 /** 품질 점검표 (메뉴 proj). 공정(taskId)마다 한 장 */
 @Controller('api/v1/projects/:pid/inspections')
 export class InspectionController {
-  constructor(
-    private readonly ins: InspectionService,
-    private readonly messages: MessagesService,
-  ) {}
+  constructor(private readonly ins: InspectionService) {}
 
   @Get()
   @Menu('proj', 'READ')
@@ -939,20 +905,13 @@ export class InspectionController {
 
   @Put(':taskId')
   @Menu('proj', 'WRITE')
-  async save(
+  save(
     @CurrentUser() u: AuthUser,
     @Param('pid') pid: string,
     @Param('taskId') taskId: string,
     @Body() d: SaveInspectionDto,
   ) {
-    const r = await this.ins.save(u, pid, taskId, d);
-    // 끝냈고 고객 페이지에 보이는 점검표면 '점검 마쳤어요' 문자 초안 (한 번만, 자동 안내를 켠 현장)
-    const sheet = r.tasks.find((t) => t.task.id === taskId)?.inspection;
-    const notice =
-      sheet?.status === 'DONE' && sheet.shared
-        ? await this.messages.autoDraft('cust.inspect', sheet.id, u.id)
-        : null;
-    return { ...r, notice };
+    return this.ins.save(u, pid, taskId, d);
   }
 
   @Post(':taskId/reopen')
@@ -990,10 +949,7 @@ export class InspectionController {
 
 @Controller('api/v1/projects/:pid/punch')
 export class PunchController {
-  constructor(
-    private readonly punch: PunchService,
-    private readonly messages: MessagesService,
-  ) {}
+  constructor(private readonly punch: PunchService) {}
 
   @Get()
   @Menu('proj', 'READ')
@@ -1025,16 +981,13 @@ export class PunchController {
   @Post(':id/done')
   @Menu('proj', 'WRITE')
   @HttpCode(200)
-  async done(
+  done(
     @CurrentUser() u: AuthUser,
     @Param('pid') pid: string,
     @Param('id') id: string,
     @Body() d: DonePunchDto,
   ) {
-    const r = await this.punch.done(u, pid, id, d);
-    // 손님이 남긴 것이면 '처리했어요' 문자 초안 (자동 안내를 켠 현장)
-    const notice = await this.messages.autoDraft('cust.punch', id, u.id);
-    return { ...r, notice };
+    return this.punch.done(u, pid, id, d);
   }
 
   @Post(':id/reopen')
@@ -1806,33 +1759,6 @@ export class InquiryController {
   }
 }
 
-/** 문자 (솔라피). 종류마다 필요한 메뉴 WRITE 는 서비스에서 본다 */
-@Controller('api/v1/messages')
-export class MessagesController {
-  constructor(private readonly messages: MessagesService) {}
-
-  @Get('draft')
-  draft(@CurrentUser() u: AuthUser, @Query() q: DraftQueryDto) {
-    return this.messages.draft(u, q.kind as MsgKind, q.ref);
-  }
-
-  @Get('vendors')
-  vendors(@CurrentUser() u: AuthUser) {
-    return this.messages.vendorsUpcoming(u);
-  }
-
-  @Post()
-  send(@CurrentUser() u: AuthUser, @Body() d: SendMessageDto) {
-    return this.messages.send(u, d);
-  }
-
-  @Post(':id/withdraw')
-  @HttpCode(200)
-  withdraw(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.messages.withdraw(u, id);
-  }
-}
-
 /** 회사 정보 · 견적 문구: 보기는 콘솔 누구나(인쇄에 씀), 고치기는 대표 · 운영자 */
 @Controller('api/v1/company')
 export class CompanyController {
@@ -1951,7 +1877,7 @@ export class RoutinesController {
   }
 }
 
-/** 인스타 · 스레드 (메뉴 insta): 현장 사진 게시물 */
+/** 인스타 · 스레드 (메뉴 insta): 게시물(피드 · 릴스 · 스토리 · 스레드) · 댓글 */
 @Controller('api/v1/sns')
 export class SnsController {
   constructor(private readonly sns: SnsService) {}
@@ -1974,6 +1900,65 @@ export class SnsController {
     return this.sns.photos(id);
   }
 
+  /** AI 캡션 3안 */
+  @Post('captions')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  captions(@Body() d: SnsCaptionsDto) {
+    return this.sns.captions(d);
+  }
+
+  @Get('comments')
+  @Menu('insta', 'READ')
+  comments(
+    @Query('status') status?: string,
+    @Query('channel') channel?: string,
+  ) {
+    return this.sns.comments({ status, channel });
+  }
+
+  /** 지금 댓글 가져오기 (+ AI 초안) */
+  @Post('comments/sync')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  async syncComments() {
+    const r = await this.sns.syncComments();
+    if (r.fresh) await this.sns.draftReplies();
+    return r;
+  }
+
+  @Post('comments/:id/reply')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  reply(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: SnsReplyDto,
+  ) {
+    return this.sns.reply(u, id, d.body.trim());
+  }
+
+  @Post('comments/:id/draft')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  redraft(@Param('id') id: string) {
+    return this.sns.redraft(id);
+  }
+
+  @Post('comments/:id/skip')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  skip(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.sns.skip(u, id, true);
+  }
+
+  @Post('comments/:id/unskip')
+  @HttpCode(200)
+  @Menu('insta', 'WRITE')
+  unskip(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.sns.skip(u, id, false);
+  }
+
   @Post()
   @Menu('insta', 'WRITE')
   create(@CurrentUser() u: AuthUser, @Body() d: CreateSnsPostDto) {
@@ -1990,39 +1975,19 @@ export class SnsController {
     return this.sns.update(u, id, d);
   }
 
+  /** 예약은 취소, 그 밖은 지우기 */
   @Delete(':id')
   @Menu('insta', 'WRITE')
   remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.sns.remove(u, id);
   }
 
-  @Post(':id/request')
+  /** 실패한 곳만 다시 올리기 */
+  @Post(':id/retry')
   @HttpCode(200)
   @Menu('insta', 'WRITE')
-  request(
-    @CurrentUser() u: AuthUser,
-    @Param('id') id: string,
-    @Body() d: RequestSnsPostDto,
-  ) {
-    return this.sns.request(u, id, d);
-  }
-
-  @Post(':id/withdraw')
-  @HttpCode(200)
-  @Menu('insta', 'WRITE')
-  withdraw(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.sns.withdraw(u, id);
-  }
-
-  @Post(':id/posted')
-  @HttpCode(200)
-  @Menu('insta', 'WRITE')
-  posted(
-    @CurrentUser() u: AuthUser,
-    @Param('id') id: string,
-    @Body() d: MarkPostedDto,
-  ) {
-    return this.sns.markPosted(u, id, d);
+  retry(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.sns.retry(u, id);
   }
 }
 

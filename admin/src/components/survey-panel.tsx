@@ -6,7 +6,6 @@ import { SURVEY_LOW, SURVEY_SCORE_LABEL, SURVEY_STATUS } from '@the-besir/shared
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { md } from './interior';
-import { MessageButton } from './message';
 
 interface Row {
   id: string;
@@ -20,7 +19,6 @@ interface Row {
   followNeeded: boolean;
   followAt: string | null;
   followNote: string | null;
-  sent: boolean;
   createdAt: string;
   project: { id: string; name: string; completedOn: string | null; manager: string | null };
 }
@@ -37,7 +35,7 @@ const Stars = ({ n }: { n: number }) => (
 );
 
 /**
- * A/S 메뉴 '만족도 조사' 탭. 준공하면 현장마다 조사가 열리고, 여기서 손님께 설문 문자를 보낸다.
+ * A/S 메뉴 '만족도 조사' 탭. 준공하면 현장마다 조사가 열리고, 손님은 고객 페이지에서 답한다.
  * 3점 이하는 맨 위 '후속 연락'에 남고, 연락한 내용을 적으면 닫힌다. 4점 이상은 손님에게 리뷰 쓰기가 안내된다.
  */
 export function SurveyPanel() {
@@ -61,7 +59,7 @@ export function SurveyPanel() {
   const open = async (projectId: string) => {
     try {
       await api('surveys', { method: 'POST', body: { projectId } });
-      toast('만족도 조사를 열었어요. 손님께 설문 문자를 보내 주세요.');
+      toast('만족도 조사를 열었어요. 손님은 고객 페이지에서 답할 수 있어요.');
       load();
     } catch (e) {
       toast((e as Error).message);
@@ -204,7 +202,7 @@ function Item({ r, canWrite, onFollow, onChanged }: { r: Row; canWrite: boolean;
           </>
         ) : (
           <span className="sm mut">
-            <span className="tag yel">{SURVEY_STATUS.OPEN}</span> {r.sent ? '설문 문자 보냄' : '아직 설문 문자를 안 보냈어요'}
+            <span className="tag yel">{SURVEY_STATUS.OPEN}</span> 아직 답이 없어요
           </span>
         )}
       </div>
@@ -212,7 +210,6 @@ function Item({ r, canWrite, onFollow, onChanged }: { r: Row; canWrite: boolean;
         <div className="row" style={{ gap: 6 }}>
           {r.status === 'OPEN' && (
             <>
-              <MessageButton kind="survey.link" refId={r.id} label={r.sent ? '다시 보내기' : '설문 문자'} className="btn sm acc" onClose={onChanged} />
               <button className="btn sm ghost dan" onClick={remove}>
                 지우기
               </button>

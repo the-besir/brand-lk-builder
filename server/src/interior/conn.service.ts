@@ -8,8 +8,6 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { StorageService } from '../files/storage.service';
 import { MetaOauthService } from './meta-oauth.service';
-import { solapiReady } from './solapi.client';
-import { maskPhone, normalizePhone } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UpdateAccountDto } from './conn.dto';
 
@@ -101,15 +99,6 @@ export class ConnService {
       meta,
       accounts: EXTERNAL_ACCOUNTS.map((a) => {
         const r = byKind.get(a.kind);
-        if (a.kind === 'solapi' && solapiReady())
-          return {
-            ...a,
-            status: 'connected',
-            username: r?.username ?? null,
-            note: r?.note ?? null,
-            message: `서버 키 있음 · 발신번호 ${maskPhone(normalizePhone(process.env.SOLAPI_SENDER!))}`,
-            checkedAt: null,
-          };
         if (a.kind === 'meta') {
           const on = (['ig', 'th'] as const)
             .filter((ch) => meta[ch].via)

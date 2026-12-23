@@ -74,7 +74,7 @@ describe('MetaOauthService', () => {
     expect(await svc.callback('th', 'code', 'bad')).toBe(
       'https://admin.example/conn?meta_error=state&ch=th',
     );
-    expect(await svc.ready()).toEqual({ instagram: false, threads: false });
+    expect(await svc.ready()).toEqual({ ig: null, th: null });
   });
 
   it('스레드: 코드 → 60일 토큰 저장, 게시는 그 토큰을 쓴다', async () => {
@@ -102,6 +102,7 @@ describe('MetaOauthService', () => {
       base: 'https://graph.threads.net/v1.0',
       userId: '42',
       token: 'long',
+      username: 'lkbuilder',
     });
     const st = await svc.status();
     expect(st.th).toMatchObject({ via: 'oauth', username: '@lkbuilder' });

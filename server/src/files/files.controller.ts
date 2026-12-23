@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { CurrentUser, Menu } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
-import { DocUploadDto, UploadDto } from './files.dto';
+import { DocUploadDto, SnsUploadDto, UploadDto } from './files.dto';
 import { FilesService } from './files.service';
 
 /** 파일 올리기: 현장 사진(현장 관리 권한) · 지출 첨부(발주 · 지출 권한) · 마감재 사진(마감재 권한) */
@@ -47,6 +47,13 @@ export class FilesController {
   @Menu('mat', 'WRITE')
   uploadMaterial(@CurrentUser() actor: AuthUser, @Body() d: UploadDto) {
     return this.files.upload(actor, d, 'material');
+  }
+
+  /** 인스타 · 스레드 게시물 사진 · 영상 (게시물을 만들 때 서버가 압축한다) */
+  @Post('upload/sns')
+  @Menu('insta', 'WRITE')
+  uploadSns(@CurrentUser() actor: AuthUser, @Body() d: SnsUploadDto) {
+    return this.files.upload(actor, d, 'sns');
   }
 
   /** 3D 상담 스튜디오 캡처 */

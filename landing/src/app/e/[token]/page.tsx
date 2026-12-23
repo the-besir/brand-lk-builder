@@ -3,7 +3,7 @@ import { TRADES, estimateTotals, lineAmount } from '@the-besir/shared';
 import { PrintButton } from './print-button';
 
 /**
- * 손님 견적서 (로그인 없음). 담당자가 콘솔 견적서에서 '손님 링크'를 켜고 문자로 보낸다.
+ * 손님 견적서 (로그인 없음). 담당자가 콘솔 견적서에서 '손님 링크'를 켜고 복사해 보낸다.
  * 서버가 원가 · 내부 필드를 아예 주지 않는다. 휴대폰에서 읽기 좋게 줄을 카드로 보여 주고, 인쇄하면 PDF 로 저장된다.
  */
 export const dynamic = 'force-dynamic';

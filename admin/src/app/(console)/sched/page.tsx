@@ -4,8 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { PROJECT_STATUS, type ProjectStatusKey } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
-import { MessageModal } from '@/components/message';
+import { api } from '@the-besir/web/client';
 import { tradeColor } from '@/components/schedule-tab';
 import { PROJECT_TONE, addDay, dayDiff, md, today, type Task } from '@/components/interior';
 
@@ -40,8 +39,6 @@ export default function SchedPage() {
   const to = addDay(from, WEEKS * 7 - 1);
   const [b, setB] = useState<Board | null>(null);
   const [vendor, setVendor] = useState('');
-  const { me } = useMe();
-  const canWrite = me?.access.sched === 'WRITE';
 
   useEffect(() => {
     setB(null);
@@ -183,80 +180,7 @@ export default function SchedPage() {
           </table>
         )}
       </Card>
-      {canWrite && <VendorShare />}
       <div className="xs mut">날짜를 고치거나 공정을 더하는 건 현장 관리 → 현장 → 공정표 탭에서 해요.</div>
     </div>
-  );
-}
-
-interface UpcomingVendor {
-  vendorId: string;
-  name: string;
-  trade: string;
-  hasPhone: boolean;
-  tasks: number;
-  first: string;
-  lastSentAt: string | null;
-}
-
-/** 앞으로 2주 안에 공정이 있는 협력업체(공정표 업체 칸이 협력업체와 이어진 것만)에 일정 문자 */
-function VendorShare() {
-  const [d, setD] = useState<{ ready: boolean; vendors: UpcomingVendor[] } | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  const load = () =>
-    api<{ ready: boolean; vendors: UpcomingVendor[] }>('messages/vendors')
-      .then(setD)
-      .catch((e: Error) => toast(e.message));
-  useEffect(() => {
-    void load();
-  }, []);
-  return (
-    <Card title="업체에 2주 공정 보내기" right={<span className="sm">{d && !d.ready ? '솔라피 연결 전 · 복사해서 직접 보내요' : '승인함을 거쳐 문자로'}</span>}>
-      {!d ? null : d.vendors.length === 0 ? (
-        <Empty>앞으로 2주 안에 공정이 있는 협력업체가 없어요. 공정표 업체 칸 이름이 협력업체 이름과 같아야 이어져요.</Empty>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>업체</th>
-              <th>공종</th>
-              <th className="r">공정</th>
-              <th>첫 공정</th>
-              <th>마지막 안내</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {d.vendors.map((v) => (
-              <tr key={v.vendorId}>
-                <td>
-                  {v.name}
-                  {!v.hasPhone && <span className="tag red" style={{ marginLeft: 6 }}>번호 없음</span>}
-                </td>
-                <td>{v.trade}</td>
-                <td className="r">{v.tasks}건</td>
-                <td>{md(v.first)}</td>
-                <td>{v.lastSentAt ? md(v.lastSentAt.slice(0, 10)) : <span className="mut">–</span>}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <button className="btn sm ghost" onClick={() => setOpen(v.vendorId)}>
-                    문자
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {open && (
-        <MessageModal
-          kind="vendor.schedule"
-          refId={open}
-          onClose={() => {
-            setOpen(null);
-            void load();
-          }}
-        />
-      )}
-    </Card>
   );
 }

@@ -4,8 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { COMPLETION_STATUS, warrantyRows } from '@the-besir/shared';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { full, noticeNote } from './interior';
-import { MessageButton } from './message';
+import { full } from './interior';
 
 export interface CompletionSnapshot {
   projectName: string;
@@ -120,7 +119,7 @@ function CompletionModal({
     try {
       const n = await api<CompletionState>(`projects/${projectId}/completion/${path}`, { method: 'POST', body });
       onChange(n);
-      toast(msg + noticeNote(n));
+      toast(msg);
       setRecording(false);
       setRedo(false);
     } catch (e) {
@@ -256,7 +255,6 @@ function CompletionModal({
               </button>
             )}
             <span className="grow" />
-            {c?.status === 'REQUESTED' && <MessageButton kind="share.link" refId={projectId} label="고객 페이지 링크 문자" className="btn sm" />}
           </div>
         )}
         {editable && !s.shareOn && <div className="xs mut">손님 확인 요청은 고객 페이지 링크가 열려 있어야 해요. 종이 · 통화로 받았다면 &lsquo;확인받음 기록&rsquo;을 눌러요.</div>}
