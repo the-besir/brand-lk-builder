@@ -137,6 +137,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [panos, setPanos] = useState<PanoRec[]>([]);
   /** 지금 굽는 중인 방 */
   const [baking, setBaking] = useState<{ room: string; left: number; pct: number } | null>(null);
+  /** '실사 렌더링 시작'을 눌렀나: 누른 뒤로는 평면도를 보는 동안에도 방마다 굽고, 고친 방은 다시 굽는다 */
+  const [bakeOn, setBakeOn] = useState(false);
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
@@ -255,10 +257,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   useEffect(() => {
     if (selRoom && show3d) view3d.current?.view('walk', selRoom);
   }, [selRoom, show3d]);
-  // 360° 굽기: 편집을 2.5초 쉬면 아직 없는(또는 바뀐) 방을 하나씩 굽고 올린다. 바꾸면 하던 것은 멈춘다
+  // 360° 굽기 ('실사 렌더링 시작' 뒤): 아직 없는(또는 바뀐) 방을 하나씩 굽고 올린다. 편집하면 하던 것은 멈추고 2.5초 쉰 뒤 다시
   const bakeBusy = !!hq;
+  const editedAt = useRef(0);
   useEffect(() => {
-    if (!canWrite || !data || !show3d || bakeBusy) return;
+    editedAt.current = Date.now();
+  }, [data]);
+  useEffect(() => {
+    if (!bakeOn || !canWrite || !data || !show3d || bakeBusy) {
+      setBaking(null);
+      return;
+    }
     const todo = data.rooms.filter((r) => !freshPanos.some((f) => f.roomId === r.id));
     if (!todo.length) {
       setBaking(null);
@@ -266,6 +275,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     }
     const first = todo.find((r) => r.id === selRoom) ?? todo.find((r) => r.kind === 'living') ?? todo[0]!;
     const ac = new AbortController();
+    const wait = Math.max(300, 2500 - (Date.now() - editedAt.current));
     const t = setTimeout(async () => {
       const hash = panoHash(data, first);
       let last = -1;
@@ -285,14 +295,15 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         if ((e as Error).name !== 'AbortError') {
           toast(`360° 실사를 굽지 못했어요: ${(e as Error).message}`);
           setBaking(null);
+          setBakeOn(false);
         }
       }
-    }, 2500);
+    }, wait);
     return () => {
       clearTimeout(t);
       ac.abort();
     };
-  }, [data, freshPanos, canWrite, show3d, bakeBusy, id, selRoom]);
+  }, [bakeOn, data, freshPanos, canWrite, show3d, bakeBusy, id, selRoom]);
   if (!v || !data) {
     return (
       <Card>
@@ -671,6 +682,23 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </button>
           ))}
         </div>
+        {canWrite && data.rooms.length > 0 && (
+          <button
+            className={`btn sm ${freshPanos.length >= data.rooms.length ? 'ghost' : bakeOn ? '' : 'acc'}`}
+            style={{ marginLeft: 8 }}
+            title="방마다 360° 실사를 미리 구워 저장해요(방 하나 2분 남짓). 평면도를 보는 동안에도 계속 굽고, 다 구운 방은 3D 에서 계산 없이 바로 보여요. 굽는 중에 누르면 멈춰요"
+            disabled={!bakeOn && freshPanos.length >= data.rooms.length}
+            onClick={() => setBakeOn(!bakeOn)}
+          >
+            {freshPanos.length >= data.rooms.length
+              ? `실사 렌더링 완료 ${freshPanos.length}/${data.rooms.length}`
+              : !bakeOn
+                ? `실사 렌더링 시작 (${data.rooms.length - freshPanos.length}개 방)`
+                : baking
+                  ? `렌더링 중 · ${baking.room} ${Math.round(baking.pct * 100)}%${baking.left > 1 ? ` · 남은 방 ${baking.left - 1}` : ''} ■`
+                  : '렌더링 잠깐 쉼 (고치는 중) ■'}
+          </button>
+        )}
         <span className="grow" />
         {canWrite && (
           <>
@@ -733,7 +761,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               )}
               {!hq && data.rooms.length > 0 && (
                 <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 멈추면 점점 실사로 그려져요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ position: 'absolute', right: 10, top: 10, padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
-                  {baking ? `360° 실사 굽는 중: ${baking.room} ${Math.round(baking.pct * 100)}%${baking.left > 1 ? ` · 남은 방 ${baking.left - 1}` : ''}` : `360° 실사 ${freshPanos.length}/${data.rooms.length}개 준비됨`}
+                  {baking ? `360° 실사 굽는 중: ${baking.room} ${Math.round(baking.pct * 100)}%${baking.left > 1 ? ` · 남은 방 ${baking.left - 1}` : ''}` : `360° 실사 ${freshPanos.length}/${data.rooms.length}개 준비됨${freshPanos.length < data.rooms.length && !bakeOn ? ' · 위 \'실사 렌더링 시작\'' : ''}`}
                 </div>
               )}
             </div>
