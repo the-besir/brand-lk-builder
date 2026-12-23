@@ -188,7 +188,9 @@ export class DesignAiService {
       );
     const design = await this.prisma.design.findUnique({
       where: { id: designId },
-      include: { _count: { select: { shots: true } } },
+      include: {
+        _count: { select: { shots: { where: { kind: { not: 'pano' } } } } },
+      },
     });
     if (!design) throw new NotFoundException('3D 시안을 찾지 못했어요.');
     if (design._count.shots >= DESIGN_MAX_SHOTS)
@@ -277,7 +279,9 @@ export class DesignAiService {
         `ai-render.${mime.split('/')[1]}`,
         'design',
       );
-      const n = await this.prisma.designShot.count({ where: { designId } });
+      const n = await this.prisma.designShot.count({
+        where: { designId, kind: { not: 'pano' } },
+      });
       if (n >= DESIGN_MAX_SHOTS) {
         await this.files.remove([f.id]);
         throw new Error(

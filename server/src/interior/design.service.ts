@@ -26,10 +26,30 @@ import type { EstimateItemDto } from './estimate.dto';
 import { EstimatesService } from './estimates.service';
 import type {
   CreateDesignDto,
+  DesignPanoDto,
   DesignShotDto,
   DesignToEstimateDto,
   SaveDesignDto,
 } from './design.dto';
+
+/** 방마다 미리 구운 360° 실사(kind 'pano')는 캡처 목록 · 개수 · 손님 링크에서 뺀다 */
+const NOT_PANO = { kind: { not: 'pano' } } as const;
+
+/** pano 캡션에 넣는 정보: 어느 방 · 눈 자리(mm) · 구울 때의 시안 지문 */
+interface PanoMeta {
+  room: string;
+  x: number;
+  y: number;
+  hash: string;
+}
+const panoMeta = (c: string | null): PanoMeta | null => {
+  try {
+    const m = JSON.parse(c ?? '') as PanoMeta;
+    return typeof m.room === 'string' && typeof m.hash === 'string' ? m : null;
+  } catch {
+    return null;
+  }
+};
 
 /** 마감재 분류 → 견적 공종 (없는 공종이면 기타·관리) */
 export const designTrade = (category: string) => {
@@ -69,11 +89,12 @@ export class DesignService {
       include: {
         lead: { select: { id: true, name: true, areaPyeong: true } },
         shots: {
+          where: NOT_PANO,
           orderBy: { sort: 'asc' },
           take: 1,
           include: { file: { select: { id: true, key: true } } },
         },
-        _count: { select: { shots: true } },
+        _count: { select: { shots: { where: NOT_PANO } } },
       },
     });
     const urls = await this.files.urls(
@@ -133,13 +154,22 @@ export class DesignService {
       qty: designQty(data),
       materials: mats.map((m) => this.matView(m, urls)),
       source: d.source ?? null,
-      shots: d.shots.map((s) => ({
-        id: s.id,
-        kind: s.kind,
-        caption: s.caption,
-        url: urls[s.file.id] ?? null,
-        createdAt: s.createdAt.toISOString(),
-      })),
+      shots: d.shots
+        .filter((s) => s.kind !== 'pano')
+        .map((s) => ({
+          id: s.id,
+          kind: s.kind,
+          caption: s.caption,
+          url: urls[s.file.id] ?? null,
+          createdAt: s.createdAt.toISOString(),
+        })),
+      panos: d.shots.flatMap((s) => {
+        const m = s.kind === 'pano' ? panoMeta(s.caption) : null;
+        const url = urls[s.file.id];
+        return m && url
+          ? [{ id: s.id, roomId: m.room, x: m.x, y: m.y, hash: m.hash, url }]
+          : [];
+      }),
       updatedAt: d.updatedAt.toISOString(),
     };
   }
@@ -240,7 +270,9 @@ export class DesignService {
   }
 
   async addShot(u: AuthUser, id: string, d: DesignShotDto) {
-    const n = await this.prisma.designShot.count({ where: { designId: id } });
+    const n = await this.prisma.designShot.count({
+      where: { designId: id, ...NOT_PANO },
+    });
     if (!(await this.prisma.design.count({ where: { id } })))
       throw new NotFoundException('3D 시안을 찾지 못했어요.');
     if (n >= DESIGN_MAX_SHOTS)
@@ -257,6 +289,50 @@ export class DesignService {
       },
     });
     return this.get(id);
+  }
+
+  /**
+   * 방 하나의 360° 실사를 저장 (그 방의 예전 것은 지운다). 3D 화면이 알아서 굽고 올린다.
+   * hash 는 구울 때의 시안 지문: 평면 · 가구 · 마감이 바뀌면 화면이 다시 굽는다.
+   */
+  async putPano(u: AuthUser, id: string, d: DesignPanoDto) {
+    if (!(await this.prisma.design.count({ where: { id } })))
+      throw new NotFoundException('3D 시안을 찾지 못했어요.');
+    await this.checkFile(u, d.fileId);
+    const old = await this.prisma.designShot.findMany({
+      where: { designId: id, kind: 'pano' },
+      select: { fileId: true, caption: true },
+    });
+    const drop = old.filter((o) => panoMeta(o.caption)?.room === d.roomId);
+    if (old.length - drop.length >= 40)
+      throw new BadRequestException('360° 실사는 시안마다 40장까지예요.');
+    const meta: PanoMeta = { room: d.roomId, x: d.x, y: d.y, hash: d.hash };
+    await this.prisma.designShot.create({
+      data: {
+        designId: id,
+        fileId: d.fileId,
+        sort: 1000,
+        kind: 'pano',
+        caption: JSON.stringify(meta),
+      },
+    });
+    if (drop.length) await this.files.remove(drop.map((o) => o.fileId));
+    const s = await this.prisma.designShot.findUniqueOrThrow({
+      where: { fileId: d.fileId },
+    });
+    const [f] = await this.prisma.fileObject.findMany({
+      where: { id: d.fileId },
+      select: { id: true, key: true },
+    });
+    const urls = await this.files.urls(f ? [f] : []);
+    return {
+      id: s.id,
+      roomId: d.roomId,
+      x: d.x,
+      y: d.y,
+      hash: d.hash,
+      url: urls[d.fileId] ?? null,
+    };
   }
 
   async removeShot(id: string, shotId: string) {
@@ -371,10 +447,11 @@ export class DesignService {
   /** 손님 견적 링크의 '3D 시안' (보이기로 한 시안의 캡처만) */
   async forLink(leadId: string) {
     const ds = await this.prisma.design.findMany({
-      where: { leadId, shared: true, shots: { some: {} } },
+      where: { leadId, shared: true, shots: { some: NOT_PANO } },
       orderBy: { createdAt: 'asc' },
       include: {
         shots: {
+          where: NOT_PANO,
           orderBy: { sort: 'asc' },
           include: { file: { select: { id: true, key: true } } },
         },

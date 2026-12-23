@@ -51,7 +51,8 @@ import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
 import { useDesignTasks, type DesignAiStatus } from '@/components/design-import';
-import { uploadDesignShot } from '@/components/interior';
+import { uploadDesignPano, uploadDesignShot } from '@/components/interior';
+import { panoHash, panoSpot } from '@/components/design-pano';
 
 export interface DesignMat {
   id: string;
@@ -72,7 +73,17 @@ interface DesignView {
   materials: DesignMat[];
   shots: { id: string; kind: 'capture' | 'render'; caption: string | null; url: string | null; createdAt: string }[];
   source: { planUrl?: string | null; label?: string | null; complex?: string | null; note?: string; scaled?: number } | null;
+  /** 방마다 미리 구운 360° 실사 */
+  panos?: PanoRec[];
   updatedAt: string;
+}
+interface PanoRec {
+  id: string;
+  roomId: string;
+  x: number;
+  y: number;
+  hash: string;
+  url: string | null;
 }
 
 const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -106,13 +117,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [busy, setBusy] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [mode, setMode] = useState<'both' | 'plan' | '3d'>('both');
-  const [low, setLow] = useState(true);
-  /** 실사로 보기 (멈추면 그 자리부터 실사 계산이 쌓인다) */
-  const [real, setReal] = useState(false);
-  // 3D 화면을 닫으면 실사로 보기도 꺼진다
-  useEffect(() => {
-    if (mode === 'plan') setReal(false);
-  }, [mode]);
+  /** 방마다 구운 360° 실사 (서버에 저장된 것) */
+  const [panos, setPanos] = useState<PanoRec[]>([]);
+  /** 지금 굽는 중인 방 */
+  const [baking, setBaking] = useState<{ room: string; left: number; pct: number } | null>(null);
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
@@ -130,6 +138,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         setV(r);
         setData(r.data);
         setName(r.name);
+        setPanos(r.panos ?? []);
         setMats((m) => merge(m, r.materials));
         setDirty(false);
       })
@@ -200,6 +209,73 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   }, [data, sel, canWrite]);
 
   const photos = useMemo(() => Object.fromEntries(mats.map((m) => [m.id, m.photoUrl])), [mats]);
+  const show3d = mode !== 'plan';
+  // 지금 시안과 맞는 360° 만 (방 · 그 방 가구 · 마감이 바뀐 방은 다시 굽는다)
+  const freshPanos = useMemo(
+    () =>
+      data
+        ? data.rooms.flatMap((r) => {
+            const h = panoHash(data, r);
+            const sp = panoSpot(data, r);
+            const p = panos.find((q) => q.roomId === r.id && q.hash === h && q.x === sp.x && q.y === sp.y);
+            return p?.url ? [{ roomId: r.id, x: p.x, y: p.y, url: p.url }] : [];
+          })
+        : [],
+    [data, panos],
+  );
+  // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
+  const has3d = show3d && !!data;
+  useEffect(() => {
+    if (!has3d) return;
+    const t = setTimeout(() => {
+      view3d.current?.view('walk', null);
+      view3d.current?.live(true);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [has3d]);
+  // 평면에서 방을 고르면 3D 도 그 방 360° 자리로
+  const selRoom = data?.rooms.some((r) => r.id === sel) ? sel : null;
+  useEffect(() => {
+    if (selRoom && show3d) view3d.current?.view('walk', selRoom);
+  }, [selRoom, show3d]);
+  // 360° 굽기: 편집을 2.5초 쉬면 아직 없는(또는 바뀐) 방을 하나씩 굽고 올린다. 바꾸면 하던 것은 멈춘다
+  const bakeBusy = !!hq;
+  useEffect(() => {
+    if (!canWrite || !data || !show3d || bakeBusy) return;
+    const todo = data.rooms.filter((r) => !freshPanos.some((f) => f.roomId === r.id));
+    if (!todo.length) {
+      setBaking(null);
+      return;
+    }
+    const first = todo.find((r) => r.id === selRoom) ?? todo.find((r) => r.kind === 'living') ?? todo[0]!;
+    const ac = new AbortController();
+    const t = setTimeout(async () => {
+      const hash = panoHash(data, first);
+      let last = -1;
+      setBaking({ room: first.name, left: todo.length, pct: 0 });
+      try {
+        const res = await view3d.current!.bake(first.id, {
+          signal: ac.signal,
+          onProgress: (pct) => {
+            const k = Math.floor(pct * 20);
+            if (k !== last) (last = k), setBaking({ room: first.name, left: todo.length, pct });
+          },
+        });
+        const fileId = await uploadDesignPano(res.blob);
+        const rec = await api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId: first.id, x: res.x, y: res.y, hash } });
+        setPanos((ps) => [...ps.filter((p) => p.roomId !== first.id), rec]);
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+          toast(`360° 실사를 굽지 못했어요: ${(e as Error).message}`);
+          setBaking(null);
+        }
+      }
+    }, 2500);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [data, freshPanos, canWrite, show3d, bakeBusy, id, selRoom]);
   if (!v || !data) {
     return (
       <Card>
@@ -271,27 +347,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     if (opening) change({ ...data, openings: data.openings.filter((o) => o.id !== opening.id) });
     setSel(null);
   };
-  const capture = async () => {
-    if (v.shots.length >= DESIGN_MAX_SHOTS) return toast(`캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지워 주세요.`);
-    if (!view3d.current) return toast('3D 화면에서 찍어요. 보기를 3D 로 바꿔 주세요.');
-    setBusy('캡처 올리는 중…');
-    const keep = sel;
-    try {
-      // 고른 표시(파란 빛)가 사진에 찍히지 않게 잠깐 풀고 찍는다
-      setSel(null);
-      await new Promise((ok) => setTimeout(ok, 150));
-      const blob = await view3d.current.capture();
-      const fileId = await uploadDesignShot(blob);
-      const r = await api<DesignView>(`designs/${id}/shots`, { body: { fileId, caption: room?.name ?? null } });
-      setV({ ...r, data, name: v.name });
-      toast('캡처를 저장했어요.');
-    } catch (e) {
-      toast((e as Error).message);
-    } finally {
-      setSel(keep);
-      setBusy(null);
-    }
-  };
   /** 고화질 렌더: 지금 3D 카메라 그대로 빛 계산 → 캡처 칸에 저장 */
   const renderHqShot = async () => {
     if (v.shots.length >= DESIGN_MAX_SHOTS) return toast(`캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지워 주세요.`);
@@ -302,17 +357,13 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     hqEnough.current = false;
     setBusy('고화질 렌더 중…');
     setHq({ pct: 0, samples: 0 });
-    // 실사로 보기로 이미 쌓였으면 그 그림을 바로 저장한다 (고른 것을 풀면 장면이 바뀌어 처음부터라 그대로 둔다)
-    const ready = real && view3d.current.liveSamples() >= 8;
+    // 360° 자리에 서 있거나 실사가 이미 쌓였으면 지금 보이는 그대로 바로 저장한다 (고른 것을 풀면 장면이 바뀌어 처음부터라 그대로 둔다)
+    const ready = view3d.current.atPano() || view3d.current.liveSamples() >= 8;
     try {
-      if (!ready) setSel(null);
-      // 아니면 실내(천장 · 매입등이 보이는 눈높이)에서 그린다. 아직 안 들어갔으면 고른 방으로 들어간다
-      if (!ready && !view3d.current.walking()) {
-        setLow(false);
-        view3d.current.view('walk', room?.id ?? null);
-        toast('방 안으로 들어가서 그려요. 다른 구도는 들어가 보기에서 둘러본 뒤 다시 눌러요.');
-        await new Promise((ok) => setTimeout(ok, 500));
-      } else if (!ready) await new Promise((ok) => setTimeout(ok, 150));
+      if (!ready) {
+        setSel(null);
+        await new Promise((ok) => setTimeout(ok, 150));
+      }
       // 진행 표시는 1% 바뀔 때만 (매 프레임 화면 전체를 다시 그리면 버벅인다)
       let last = -1;
       const blob = await view3d.current.hq({
@@ -335,6 +386,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       hqStop.current = null;
       setHq(null);
       if (!ready) setSel(keep);
+      // 한 장 그리느라 꺼진 실사로 보기를 다시 켠다
+      view3d.current?.live(true);
       setBusy(null);
     }
   };
@@ -358,7 +411,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   };
 
   const showPlan = mode !== '3d';
-  const show3d = mode !== 'plan';
   const vh = mode === 'both' ? 460 : 600;
   const rq = room ? roomQty(room, data.openings) : null;
 
@@ -388,13 +440,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         </div>
         {canWrite && (
           <>
-            <button className="btn sm" disabled={!!busy || !show3d} onClick={capture}>
-              3D 캡처
-            </button>
             <button
               className="btn sm"
               disabled={!!busy || !show3d}
-              title="방 안에 서서 본 장면을 빛 계산으로 사진처럼 그려요 (1분 안쪽). 실사로 보기로 쌓아 둔 그림이 있으면 바로 저장, 들어가 보기 중이면 그 장면 그대로, 아니면 고른 방(없으면 거실)으로 들어가서 그려요"
+              title="지금 3D 에 보이는 장면을 사진으로 캡처 칸에 저장해요. 360° 자리(파란 원)에 서 있거나 실사가 쌓였으면 바로, 아니면 1분 안쪽 빛 계산 뒤"
               onClick={renderHqShot}
             >
               고화질 렌더
@@ -416,7 +465,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             {show3d && (
               <div className="col" style={{ gap: 6 }}>
                 <div style={{ position: 'relative' }}>
-                  <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={low} onPick={setSel} onItemMove={canWrite && !hq ? moveItem : undefined} onItemResize={canWrite && !hq ? resizeItem3d : undefined} height={vh} />
+                  <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} panos={freshPanos} onPick={setSel} onItemMove={canWrite && !hq ? moveItem : undefined} onItemResize={canWrite && !hq ? resizeItem3d : undefined} height={vh} />
                   {hq && (
                     <div className="row" style={{ position: 'absolute', left: 10, right: 10, top: 10, gap: 10, padding: '8px 12px', borderRadius: 10, background: 'rgba(17, 24, 39, 0.78)', color: '#fff' }}>
                       <div className="col grow" style={{ gap: 4 }}>
@@ -442,39 +491,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   )}
                 </div>
                 <div className="row wrap" style={{ gap: 6 }}>
-                  <button className="btn xs ghost" onClick={() => view3d.current?.view('angle')}>
-                    비스듬히
-                  </button>
-                  <button className="btn xs ghost" onClick={() => view3d.current?.view('top')}>
-                    위에서
-                  </button>
-                  <button
-                    className="btn xs"
-                    title="고른 방(없으면 거실) 안에 서서 로드뷰처럼 둘러봐요. 끌어서 둘러보기, 바닥을 누르면 그 자리로 가요"
-                    onClick={() => {
-                      setLow(false);
-                      view3d.current?.view('walk', room?.id ?? null);
-                    }}
-                  >
-                    들어가 보기 (걷기)
-                  </button>
-                  <button
-                    className={real ? 'btn xs acc' : 'btn xs'}
-                    title="움직이는 동안은 평소 3D, 멈추면 그 자리부터 빛 계산이 쌓여 점점 사진처럼 깨끗해져요. 마음에 들면 '고화질 렌더'로 바로 저장"
-                    onClick={() => {
-                      const on = !real;
-                      if (on) setLow(false);
-                      view3d.current?.live(on);
-                      setReal(on);
-                    }}
-                  >
-                    {real ? '실사로 보기 끄기' : '실사로 보기'}
-                  </button>
-                  <label className="row xs" style={{ gap: 4, width: 'auto', margin: 0 }}>
-                    <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} style={{ width: 'auto' }} />
-                    벽 낮추기
-                  </label>
-                  <span className="xs mut">끌어서 돌리기 · 두 손가락/휠로 확대 · 누르면 골라져요 · 가구는 끌어서 옮겨요</span>
+                  <span className="xs mut">
+                    파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 멈추면 점점 실사로 그려져요. 평면에서 방을 고르면 그 방으로 들어가요
+                  </span>
+                  {baking ? (
+                    <span className="xs">
+                      360° 실사 굽는 중: {baking.room} {Math.round(baking.pct * 100)}%{baking.left > 1 ? ` · 남은 방 ${baking.left - 1}` : ''}
+                    </span>
+                  ) : (
+                    data.rooms.length > 0 && <span className="xs mut">360° 실사 {freshPanos.length}/{data.rooms.length}개 준비됨</span>
+                  )}
                 </div>
               </div>
             )}

@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsObject,
   IsOptional,
@@ -33,6 +34,16 @@ export class SaveDesignDto {
 export class DesignShotDto {
   @IsString() fileId!: string;
   @IsOptional() @IsString() @Length(0, 60) caption?: string;
+}
+
+export class DesignPanoDto {
+  @IsString() fileId!: string;
+  @IsString() @Length(1, 60) roomId!: string;
+  /** 눈 자리 (평면 mm) */
+  @IsInt() @Min(-100000) @Max(100000) x!: number;
+  @IsInt() @Min(-100000) @Max(100000) y!: number;
+  /** 구울 때의 시안 지문 */
+  @IsString() @Length(1, 40) hash!: string;
 }
 
 export class DesignToEstimateDto {

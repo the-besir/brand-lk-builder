@@ -16,6 +16,7 @@ import {
   DesignFromPlanDto,
   DesignLandDto,
   DesignRenderDto,
+  DesignPanoDto,
   DesignShotDto,
   DesignToEstimateDto,
   SaveDesignDto,
@@ -125,6 +126,17 @@ export class DesignController {
     @Body() d: DesignShotDto,
   ) {
     return this.designs.addShot(u, id, d);
+  }
+
+  /** 방 하나의 360° 실사 (3D 화면이 구워서 올린다) */
+  @Post(':id/panos')
+  @Menu('studio', 'WRITE')
+  putPano(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: DesignPanoDto,
+  ) {
+    return this.designs.putPano(u, id, d);
   }
 
   @Delete(':id/shots/:shotId')

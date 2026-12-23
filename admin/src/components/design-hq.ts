@@ -87,10 +87,10 @@ function fireflyMaterial(map: THREE.Texture) {
   });
 }
 
-type Ctx = { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera };
+type Ctx = { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera };
 
 /** 카메라 가까이(앞쪽 먼저) 매입등을 골라 extra 에 SpotLight 로 넣는다. 위에서 내려다보면 방마다 고르게 */
-function placeLights(extra: THREE.Group, camera: THREE.PerspectiveCamera, data: DesignData, ceilings: boolean) {
+function placeLights(extra: THREE.Group, camera: THREE.Camera, data: DesignData, ceilings: boolean, around = false) {
   for (const x of [...extra.children]) {
     extra.remove(x);
     if (x instanceof THREE.SpotLight) x.dispose();
@@ -102,7 +102,7 @@ function placeLights(extra: THREE.Group, camera: THREE.PerspectiveCamera, data: 
   const score = (p: { x: number; z: number }) => {
     const dx = p.x - cp.x;
     const dz = p.z - cp.z;
-    const ahead = dx * look.x + dz * look.z > -0.5;
+    const ahead = around || dx * look.x + dz * look.z > -0.5;
     return Math.hypot(dx, dz) + (ahead ? 0 : 8);
   };
   const ceilingY = Math.max(0, ...data.rooms.map((r) => M(r.h)));
@@ -121,10 +121,11 @@ function placeLights(extra: THREE.Group, camera: THREE.PerspectiveCamera, data: 
  * 실사 계산용 무대: 손잡이 · 치수 글자 · 반구광 숨기기, 매입등 · 하늘빛 · 노출.
  * on() / off() 로 켜고 끈다 (실사로 보기는 움직이는 동안 off 로 평소 3D 를 그린다)
  */
-function makeStage(s: Ctx, data: DesignData, ceilings: boolean) {
+export function makeStage(s: Ctx, data: DesignData, ceilings: boolean, around = false) {
   const { renderer, scene, camera } = s;
   const prev = { env: scene.environment, envI: scene.environmentIntensity, bg: scene.background, exposure: renderer.toneMappingExposure };
   const extra = new THREE.Group();
+  extra.userData.stageExtra = true;
   extra.visible = false;
   scene.add(extra);
   // 하늘빛: 위는 밝은 하늘, 아래는 따뜻한 땅. 창 · 열린 벽으로 들어온다
@@ -141,7 +142,7 @@ function makeStage(s: Ctx, data: DesignData, ceilings: boolean) {
     get isOn() {
       return on;
     },
-    relight: () => placeLights(extra, camera, stage.data, stage.ceilings),
+    relight: () => placeLights(extra, camera, stage.data, stage.ceilings, around),
     on: () => {
       if (on) return;
       on = true;
@@ -179,7 +180,7 @@ function makeStage(s: Ctx, data: DesignData, ceilings: boolean) {
   return stage;
 }
 
-function newTracer(renderer: THREE.WebGLRenderer, tiles: number) {
+export function newTracer(renderer: THREE.WebGLRenderer, tiles: number) {
   const pt = new WebGLPathTracer(renderer);
   // 한 프레임에 화면 일부(tiles x tiles 조각 하나)씩만 계산 → GPU 를 한 번에 오래 붙잡지 않아 브라우저가 안 버벅인다
   pt.tiles.set(tiles, tiles);
@@ -227,7 +228,7 @@ function guidedMaterial(map: THREE.Texture, guide: THREE.Texture) {
 }
 
 /** 계산한 그림 마무리: 튀는 흰 점 누르기 → 가장자리는 살리고 자글자글한 점 지우기 → 캔버스에 */
-class Finisher {
+export class Finisher {
   private rt: THREE.WebGLRenderTarget | null = null;
   private rt2: THREE.WebGLRenderTarget | null = null;
   private guideRt: THREE.WebGLRenderTarget | null = null;
@@ -280,6 +281,33 @@ class Finisher {
     this.guided = new FullScreenQuad(guidedMaterial(this.rt.texture, this.guideRt.texture));
     this.quad = new FullScreenQuad(new DenoiseMaterial({ map: this.rt.texture, blending: THREE.NoBlending, premultipliedAlpha: this.renderer.getContextAttributes().premultipliedAlpha }));
   }
+  /** 360° 안내 그림: 큐브 카메라로 찍은 평소 3D 를 경로 추적 360° 와 같은 펼침으로 */
+  setGuideCube(cube: THREE.Texture) {
+    this.ensure(this.pt.target.width, this.pt.target.height);
+    const q = new FullScreenQuad(
+      new THREE.ShaderMaterial({
+        uniforms: { cube: { value: cube } },
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: `
+          uniform samplerCube cube; varying vec2 vUv;
+          void main() {
+            float th = (vUv.x - 0.5) * 6.28318530718;
+            float ph = (1.0 - vUv.y) * 3.14159265359;
+            vec3 d = vec3(sin(ph) * cos(th), cos(ph), sin(ph) * sin(th));
+            gl_FragColor = vec4(textureCube(cube, d).rgb, 1.0);
+          }`,
+      }),
+    );
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.guideRt);
+    q.render(this.renderer);
+    this.renderer.setRenderTarget(prev);
+    q.dispose();
+    (q.material as THREE.Material).dispose();
+    this.hasGuide = true;
+  }
   /** 지금 시점을 평소 3D 로 안내 그림에 그려 둔다 (경계 찾기용) */
   makeGuide(scene: THREE.Scene, camera: THREE.Camera) {
     this.ensure(this.pt.target.width, this.pt.target.height);
@@ -306,7 +334,7 @@ class Finisher {
 }
 
 /** 고화질 렌더 한 장: 큰 해상도로 끝까지(또는 '여기까지 저장'까지) 계산해 저장 */
-export async function renderHq(s: Ctx, data: DesignData, ceilings: boolean, o: HqOptions = {}): Promise<Blob> {
+export async function renderHq(s: Ctx & { camera: THREE.PerspectiveCamera }, data: DesignData, ceilings: boolean, o: HqOptions = {}): Promise<Blob> {
   const { renderer, scene, camera } = s;
   const target = o.samples ?? 200;
   const maxMs = o.maxMs ?? 60_000;

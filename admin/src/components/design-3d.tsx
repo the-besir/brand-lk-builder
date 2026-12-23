@@ -8,6 +8,7 @@ import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, ITEM_H_MAX, ITEM_H_MIN, ITEM
 import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
 import { downlightSpots, LiveHq, renderHq, type HqOptions } from './design-hq';
+import { bakePano, panoSpot, type BakeOptions } from './design-pano';
 import { setViewPose } from './design-view';
 
 export interface Design3DHandle {
@@ -23,6 +24,18 @@ export interface Design3DHandle {
   live: (on: boolean) => void;
   /** 실사로 보기에서 지금까지 쌓인 계산 횟수 (꺼져 있거나 움직이는 중이면 0) */
   liveSamples: () => number;
+  /** 방 하나의 360° 실사 굽기 (보이지 않는 캔버스에서, 화면은 그대로 쓸 수 있다). 자리(mm)와 그림 */
+  bake: (roomId: string, o?: BakeOptions) => Promise<{ x: number; y: number; blob: Blob }>;
+  /** 지금 구운 360° 자리에 서서 그 그림을 보고 있나 */
+  atPano: () => boolean;
+}
+
+/** 미리 구운 360° 실사 (지금 시안과 지문이 같은 것만 넘긴다) */
+export interface DesignPanoView {
+  roomId: string;
+  x: number;
+  y: number;
+  url: string;
 }
 
 const M = (mm: number) => mm / 1000;
@@ -86,8 +99,10 @@ export const Design3D = forwardRef<
     /** 주면 고른 가구에 손잡이(폭 · 깊이 · 높이)가 생겨 3D 에서 바로 크기를 바꾼다 */
     onItemResize?: (it: DesignItem) => void;
     height?: number | string;
+    /** 방마다 미리 구운 360° 실사: 그 자리에 서면 계산 없이 바로 보인다 */
+    panos?: DesignPanoView[];
   }
->(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, onItemResize, height = 520 }, ref) {
+>(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, onItemResize, height = 520, panos = [] }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const st = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -102,7 +117,14 @@ export const Design3D = forwardRef<
     paused: boolean;
     walk: Walk | null;
     live: LiveHq | null;
+    /** 방마다 360° 자리 (m) */
+    spots: { roomId: string; x: number; z: number }[];
+    /** 지금 보여 주는 360° (없으면 null) */
+    pano: THREE.Texture | null;
   } | null>(null);
+  const panosRef = useRef(panos);
+  panosRef.current = panos;
+  const [atPano, setAtPano] = useState(false);
   const [liveN, setLiveN] = useState<number | null>(null);
   const [walking, setWalking] = useState(false);
   const pickRef = useRef(onPick);
@@ -168,7 +190,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null };
     st.current = s;
     resize();
     // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
@@ -177,6 +199,22 @@ export const Design3D = forwardRef<
     ring.visible = false;
     ring.userData.handle = 'ring';
     scene.add(ring);
+    // 360° 보기: 구운 그림을 배경으로만 그리는 장면
+    const panoScene = new THREE.Scene();
+    let lastAt = false;
+    /** 걷기 중 지금 서 있는 곳이 구운 360° 자리면 그 그림 (불러오는 중이면 null) */
+    const panoHere = (w: Walk | null) => {
+      if (!w || w.anim) return null;
+      const p = panosRef.current.find((q) => Math.hypot(w.x - M(q.x), w.z - M(q.y)) < 0.03);
+      if (!p) return null;
+      const t = photoCache.get(p.url);
+      if (t === undefined) void loadPhoto(p.url);
+      if (!t || t instanceof Promise) return null;
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.ClampToEdgeWrapping;
+      return t;
+    };
     const keys = new Set<string>();
     const look3 = new THREE.Vector3();
     let last = performance.now();
@@ -207,8 +245,18 @@ export const Design3D = forwardRef<
           camera.position.set(w.x, EYE, w.z);
           camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ');
         } else controls.update();
-        if (s.live) s.live.frame(now);
+        const pano = panoHere(w);
+        s.pano = pano;
+        if (pano) {
+          // 구운 360°: 계산 없이 그대로 (이미 색 보정된 그림이라 톤 매핑은 끈다)
+          panoScene.background = pano;
+          const tm = renderer.toneMapping;
+          renderer.toneMapping = THREE.NoToneMapping;
+          renderer.render(panoScene, camera);
+          renderer.toneMapping = tm;
+        } else if (s.live) s.live.frame(now);
         else renderer.render(scene, camera);
+        if (!!pano !== lastAt) setAtPano((lastAt = !!pano));
         // 평면도 부채꼴: 카메라 자리 · 바라보는 쪽 · 가로 화각 (3D x · z = 평면 x · y)
         camera.getWorldDirection(look3);
         const hl = Math.hypot(look3.x, look3.z);
@@ -374,7 +422,11 @@ export const Design3D = forwardRef<
         if (id && dataRef.current.items.some((i) => i.id === id)) return pickRef.current(id);
         const p = new THREE.Vector3();
         floor.constant = 0;
-        if (ray.ray.intersectPlane(floor, p) && (!hit || hit.distance >= p.distanceTo(ray.ray.origin) - 0.05) && passable(s.walk.x, s.walk.z, p.x, p.z, dataRef.current)) {
+        const onFloor = ray.ray.intersectPlane(floor, p) && (!hit || hit.distance >= p.distanceTo(ray.ray.origin) - 0.05);
+        // 360° 자리 가까이(80cm)를 누르면 그 자리로 딱 맞춰 간다
+        const near = onFloor ? s.spots.find((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.8) : undefined;
+        if (near) p.set(near.x, 0, near.z);
+        if (onFloor && passable(s.walk.x, s.walk.z, p.x, p.z, dataRef.current)) {
           const w = s.walk;
           const dist = Math.hypot(p.x - w.x, p.z - w.z);
           w.anim = { fx: w.x, fz: w.z, tx: p.x, tz: p.z, t0: performance.now(), ms: Math.min(1200, 250 + dist * 300) };
@@ -460,6 +512,11 @@ export const Design3D = forwardRef<
       st.current = null;
     };
   }, []);
+
+  // 구운 360° 는 미리 불러 둔다 (그 자리에 서자마자 보이게)
+  useEffect(() => {
+    for (const p of panos) void loadPhoto(p.url);
+  }, [panos]);
 
   // 평면이 바뀔 때마다 다시 짓기
   useEffect(() => {
@@ -635,6 +692,18 @@ export const Design3D = forwardRef<
       s.fitted = true;
       fit(s, 'angle', data);
     }
+    // 방마다 360° 자리 + 바닥 표시 (누르면 그 자리로, 실사 계산 때는 숨김)
+    s.spots = data.rooms.map((r) => {
+      const p = panoSpot(data, r);
+      return { roomId: r.id, x: M(p.x), z: M(p.y) };
+    });
+    for (const p of s.spots) {
+      const mk = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshBasicMaterial({ color: '#3b82f6', transparent: true, opacity: 0.35, depthWrite: false }));
+      mk.rotation.x = -Math.PI / 2;
+      mk.position.set(p.x, 0.012, p.z);
+      mk.userData.handle = 'spot';
+      s.group.add(mk);
+    }
     // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
     s.live?.update(data, !lowWalls);
     return () => {
@@ -658,6 +727,16 @@ export const Design3D = forwardRef<
       const s = st.current;
       if (!s) throw new Error('3D 화면이 아직 없어요.');
       if (s.paused) throw new Error('이미 그리는 중이에요.');
+      // 구운 360° 자리면 지금 보이는 그대로
+      if (s.pano) {
+        const scn = new THREE.Scene();
+        scn.background = s.pano;
+        const tm = s.renderer.toneMapping;
+        s.renderer.toneMapping = THREE.NoToneMapping;
+        s.renderer.render(scn, s.camera);
+        s.renderer.toneMapping = tm;
+        return await new Promise<Blob>((ok, no) => s.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error('그림을 저장하지 못했어요.'))), 'image/jpeg', 0.92));
+      }
       // 실사로 보기로 이미 충분히 쌓였으면 그걸 바로 저장
       if (s.live && s.live.samples >= 8) return s.live.shot();
       if (s.live) {
@@ -686,6 +765,17 @@ export const Design3D = forwardRef<
       setLiveN(s.live ? 0 : null);
     },
     liveSamples: () => (st.current?.live ? st.current.live.samples : 0),
+    atPano: () => !!st.current?.pano,
+    bake: async (roomId, o) => {
+      const s = st.current;
+      if (!s) throw new Error('3D 화면이 아직 없어요.');
+      const d = dataRef.current;
+      const r = d.rooms.find((x) => x.id === roomId);
+      if (!r) throw new Error('방을 찾지 못했어요.');
+      const spot = panoSpot(d, r);
+      const blob = await bakePano(s.scene, d, spot, s.renderer, o);
+      return { ...spot, blob };
+    },
     view: (mode, roomId) => {
       touched.current = mode !== 'angle';
       if (!st.current) return;
@@ -711,7 +801,12 @@ export const Design3D = forwardRef<
   return (
     <div style={{ position: 'relative' }}>
       <div ref={host} style={{ width: '100%', height, borderRadius: 12, overflow: 'hidden', background: '#eef0f2' }} />
-      {liveN !== null && (
+      {atPano && (
+        <div className="xs" style={{ position: 'absolute', right: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none' }}>
+          360° 실사 · 끌어서 둘러보기
+        </div>
+      )}
+      {!atPano && liveN !== null && (
         <div className="xs" style={{ position: 'absolute', right: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none' }}>
           {liveN > 0 ? `실사 계산 ${liveN}번${liveN >= 60 ? ' · 저장해도 좋아요' : ''}` : '멈추면 그 자리부터 실사로 그려요'}
         </div>
@@ -777,22 +872,12 @@ function step(w: Walk, fwd: number, side: number, data: DesignData) {
 function enterWalk(camera: THREE.PerspectiveCamera, data: DesignData, roomId?: string | null): Walk | null {
   const r = data.rooms.find((x) => x.id === roomId) ?? data.rooms.find((x) => x.kind === 'living') ?? data.rooms[0];
   if (!r) return null;
-  const [cx, cy] = labelPoint(r.pts);
-  // 방 꼭짓점 쪽 자리들 중 가구(둘레 40cm)에 걸리지 않고 가운데에서 먼 곳에 선다 (방이 넓게 보이게)
-  const clear = (x: number, y: number) =>
-    walkable(M(x), M(y), data) &&
-    !data.items.some((it) => {
-      const { fw, fd } = itemFoot(it);
-      return x > it.x - 400 && x < it.x + fw + 400 && y > it.y - 400 && y < it.y + fd + 400;
-    });
-  const cands = r.pts
-    .flatMap((p) => [0.75, 0.55, 0.35].map((k) => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k] as const))
-    .filter(([x, y]) => clear(x, y))
-    .sort((a, b) => Math.hypot(b[0] - cx, b[1] - cy) - Math.hypot(a[0] - cx, a[1] - cy));
-  const [px, py] = cands[0] ?? [cx, cy];
-  const x = M(px);
-  const z = M(py);
-  const yaw = Math.atan2(-(M(cx) - x), -(M(cy) - z));
+  // 그 방의 360° 자리(가운데 쪽, 가구에 안 걸리는 곳)에 서서 가장 먼 모서리 쪽을 본다 (방이 넓게 보이게)
+  const sp = panoSpot(data, r);
+  const far = r.pts.reduce((a, b) => (Math.hypot(b[0] - sp.x, b[1] - sp.y) > Math.hypot(a[0] - sp.x, a[1] - sp.y) ? b : a), r.pts[0]!);
+  const x = M(sp.x);
+  const z = M(sp.y);
+  const yaw = Math.atan2(-(M(far[0]) - x), -(M(far[1]) - z));
   camera.fov = 72;
   camera.updateProjectionMatrix();
   return { x, z, yaw, pitch: 0.02, anim: null };

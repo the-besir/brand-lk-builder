@@ -342,6 +342,11 @@ export async function uploadDesignShot(blob: Blob): Promise<string> {
   return uploadFile(new File([blob], '3d.jpg', { type: 'image/jpeg' }), 'files/upload/design');
 }
 
+/** 360° 실사: 줄이지 않고 그대로 (3072 × 1536) */
+export async function uploadDesignPano(blob: Blob): Promise<string> {
+  return uploadFile(new File([blob], 'pano.jpg', { type: 'image/jpeg' }), 'files/upload/design', true);
+}
+
 /** 평면도 사진: 글씨 · 치수가 뭉개지지 않게 원본 그대로 */
 export async function uploadPlanPhoto(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/design', true);
