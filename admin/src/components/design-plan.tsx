@@ -18,11 +18,11 @@ import {
   type DesignRoom,
   type Pt,
 } from '@the-besir/shared';
+import { useViewPose } from './design-view';
 
 const SNAP = 50;
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 type Drag =
-  | { kind: 'room'; id: string; sx: number; sy: number; pts: Pt[]; ops: DesignOpening[] }
   | { kind: 'vertex'; id: string; i: number; pts: Pt[] }
   | { kind: 'item'; id: string; mode: 'move'; sx: number; sy: number; ox: number; oy: number }
   | { kind: 'size'; id: string; edges: ItemEdge[]; sx: number; sy: number; orig: DesignItem }
@@ -54,7 +54,8 @@ export function longestEdgeMid(r: DesignRoom): Pt {
 }
 
 /**
- * 2D 평면: 방(다각형) · 문 · 창 · 가구를 끌어 옮긴다(5cm 단위).
+ * 2D 평면: 문 · 창 · 가구를 끌어 옮긴다. 방은 통째로 옮기지 않는다(누르면 고르기만 — 방끼리 떨어지지 않게).
+ * 3D 카메라가 있으면 그 자리 · 바라보는 쪽을 부채꼴로 그린다(ViewFan).
  * 고른 방은 꼭짓점(동그라미)을 끌어 모양을 바꾸고 — 가로 · 세로 벽은 직각을 지킨다 —, 변 가운데 '+'를 끌면 꼭짓점이 늘어난다.
  * 문 · 창은 끌면 가장 가까운 벽에 붙는다. 화면 좌표 → mm 는 SVG getScreenCTM 으로, 손가락으로도 된다(pointer 이벤트).
  */
@@ -75,7 +76,7 @@ export function DesignPlan({
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  // 끄는 동안에는 보기 범위를 고정한다(방을 옮길 때 화면이 따라 움직이지 않게)
+  // 끄는 동안에는 보기 범위를 고정한다(꼭짓점 · 가구를 끌 때 화면이 따라 움직이지 않게)
   const [frozen, setFrozen] = useState<[number, number, number, number] | null>(null);
   const [px, setPx] = useState<[number, number]>([600, 480]);
   useEffect(() => {
@@ -123,14 +124,7 @@ export function DesignPlan({
   const move = (e: React.PointerEvent) => {
     if (!drag) return;
     const [x, y] = pt(e);
-    if (drag.kind === 'room') {
-      const dx = snap(x - drag.sx);
-      const dy = snap(y - drag.sy);
-      const pts = drag.pts.map(([a, b]) => [a + dx, b + dy] as Pt);
-      // 이 방 벽에 붙어 있던 문 · 창도 같이
-      const moved = new Map(drag.ops.map((o) => [o.id, { ...o, x: o.x + dx, y: o.y + dy }]));
-      setRoom(drag.id, { pts }, data.openings.map((o) => moved.get(o.id) ?? o));
-    } else if (drag.kind === 'vertex') {
+    if (drag.kind === 'vertex') {
       const n = drag.pts.length;
       const P = drag.pts;
       const nx = snap(x);
@@ -206,11 +200,8 @@ export function DesignPlan({
             stroke={on ? '#3b82f6' : '#4b4740'}
             strokeWidth={(on ? 4 : 3) * k}
             strokeLinejoin="round"
-            style={{ cursor: readOnly ? 'pointer' : 'move' }}
-            onPointerDown={(e) => {
-              const [sx, sy] = pt(e);
-              begin(e, r.id, { kind: 'room', id: r.id, sx, sy, pts: r.pts, ops: data.openings.filter((o) => openingOnRoom(o, r)) });
-            }}
+            style={{ cursor: 'pointer' }}
+            onPointerDown={(e) => begin(e, r.id, null)}
           />
         );
       })}
@@ -357,7 +348,37 @@ export function DesignPlan({
         const [sx, sy] = pt(e);
         begin(e, selItem.id, { kind: 'size', id: selItem.id, edges, sx, sy, orig: selItem });
       }} />}
+      <ViewFan k={k} />
     </svg>
+  );
+}
+
+/**
+ * 3D 에서 지금 보고 있는 자리(점)와 방향 · 화각(부채꼴). 위에서 똑바로 내려다볼 때는 점만.
+ * 걷기 보기면 진하게, 바깥에서 둘러볼 때는 옅게. 3D 가 그릴 때마다 이것만 다시 그린다.
+ */
+function ViewFan({ k }: { k: number }) {
+  const v = useViewPose();
+  if (!v) return null;
+  const R = Math.max(1600, 80 * k);
+  const c = v.walking ? '#2563eb' : '#64748b';
+  const base = Math.atan2(v.dy, v.dx);
+  const half = Math.min(v.fov, Math.PI * 0.95) / 2;
+  const a = [v.x + R * Math.cos(base - half), v.y + R * Math.sin(base - half)];
+  const b = [v.x + R * Math.cos(base + half), v.y + R * Math.sin(base + half)];
+  const dir = v.dx || v.dy;
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <radialGradient id="view-fan" gradientUnits="userSpaceOnUse" cx={v.x} cy={v.y} r={R}>
+          <stop offset="0" stopColor={c} stopOpacity={v.walking ? 0.5 : 0.35} />
+          <stop offset="1" stopColor={c} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      {dir ? <path d={`M ${v.x} ${v.y} L ${a[0]} ${a[1]} A ${R} ${R} 0 0 1 ${b[0]} ${b[1]} Z`} fill="url(#view-fan)" /> : null}
+      <circle cx={v.x} cy={v.y} r={9 * k} fill={c} stroke="#fff" strokeWidth={3 * k} />
+      {dir ? <line x1={v.x} y1={v.y} x2={v.x + v.dx * 18 * k} y2={v.y + v.dy * 18 * k} stroke="#fff" strokeWidth={2.5 * k} strokeLinecap="round" /> : null}
+    </g>
   );
 }
 

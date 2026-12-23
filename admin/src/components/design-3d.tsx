@@ -8,6 +8,7 @@ import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, ITEM_H_MAX, ITEM_H_MIN, ITEM
 import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
 import { downlightSpots, renderHq, type HqOptions } from './design-hq';
+import { setViewPose } from './design-view';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
@@ -171,6 +172,7 @@ export const Design3D = forwardRef<
     ring.userData.handle = 'ring';
     scene.add(ring);
     const keys = new Set<string>();
+    const look3 = new THREE.Vector3();
     let last = performance.now();
     const loop = () => {
       const now = performance.now();
@@ -200,6 +202,17 @@ export const Design3D = forwardRef<
           camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ');
         } else controls.update();
         renderer.render(scene, camera);
+        // 평면도 부채꼴: 카메라 자리 · 바라보는 쪽 · 가로 화각 (3D x · z = 평면 x · y)
+        camera.getWorldDirection(look3);
+        const hl = Math.hypot(look3.x, look3.z);
+        setViewPose({
+          x: Math.round(camera.position.x * 1000),
+          y: Math.round(camera.position.z * 1000),
+          dx: hl > 0.12 ? look3.x / hl : 0,
+          dy: hl > 0.12 ? look3.z / hl : 0,
+          fov: 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect),
+          walking: !!w,
+        });
       }
       s.raf = requestAnimationFrame(loop);
     };
@@ -415,6 +428,7 @@ export const Design3D = forwardRef<
 
     return () => {
       cancelAnimationFrame(s.raf);
+      setViewPose(null);
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
