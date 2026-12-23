@@ -114,6 +114,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   /** 고화질 렌더 진행 (0~1, 계산 횟수). null 이면 안 하는 중 */
   const [hq, setHq] = useState<{ pct: number; samples: number } | null>(null);
   const hqStop = useRef<AbortController | null>(null);
+  /** '여기까지 저장' 눌림 */
+  const hqEnough = useRef(false);
   const view3d = useRef<Design3DHandle>(null);
 
   const load = useCallback(() => {
@@ -291,6 +293,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     const keep = sel;
     const ac = new AbortController();
     hqStop.current = ac;
+    hqEnough.current = false;
     setBusy('고화질 렌더 중…');
     setHq({ pct: 0, samples: 0 });
     try {
@@ -302,7 +305,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         toast('방 안으로 들어가서 그려요. 다른 구도는 들어가 보기에서 둘러본 뒤 다시 눌러요.');
         await new Promise((ok) => setTimeout(ok, 500));
       } else await new Promise((ok) => setTimeout(ok, 150));
-      const blob = await view3d.current.hq({ signal: ac.signal, onProgress: (pct, samples) => setHq({ pct, samples }) });
+      // 진행 표시는 1% 바뀔 때만 (매 프레임 화면 전체를 다시 그리면 버벅인다)
+      let last = -1;
+      const blob = await view3d.current.hq({
+        signal: ac.signal,
+        enough: () => hqEnough.current,
+        onProgress: (pct, samples) => {
+          const k = Math.floor(pct * 100);
+          if (k !== last) (last = k), setHq({ pct, samples: Math.floor(samples) });
+        },
+      });
       setHq({ pct: 1, samples: -1 });
       const fileId = await uploadDesignShot(blob);
       const caption = [room?.name, '고화질'].filter(Boolean).join(' ');
@@ -406,12 +418,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                         <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.25)' }}>
                           <div style={{ width: `${Math.round(hq.pct * 100)}%`, height: '100%', borderRadius: 2, background: '#60a5fa', transition: 'width .3s' }} />
                         </div>
-                        <span className="xs" style={{ opacity: 0.8 }}>점점 깨끗해져요. 다 되면 캡처 칸에 저장돼요. 그동안은 고치지 마세요.</span>
+                        <span className="xs" style={{ opacity: 0.8 }}>점점 깨끗해져요(1분 안쪽). 충분해 보이면 '여기까지 저장'. 그동안은 고치지 마세요.</span>
                       </div>
                       {hq.samples >= 0 && (
-                        <button className="btn xs" onClick={() => hqStop.current?.abort()}>
-                          멈추기
-                        </button>
+                        <>
+                          <button className="btn xs acc" disabled={hq.samples < 8} onClick={() => (hqEnough.current = true)}>
+                            여기까지 저장
+                          </button>
+                          <button className="btn xs" onClick={() => hqStop.current?.abort()}>
+                            멈추기
+                          </button>
+                        </>
                       )}
                     </div>
                   )}

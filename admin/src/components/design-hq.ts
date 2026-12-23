@@ -7,7 +7,7 @@ import { inPoly, type DesignData } from '@the-besir/shared';
 
 /**
  * 고화질 렌더: 지금 3D 장면을 그대로 빛 계산(경로 추적, three-gpu-pathtracer)으로 한 장 그린다.
- * 빛이 벽 · 천장에 튕겨 퍼지고 구석이 부드럽게 어두워져 사진처럼 보인다. 브라우저 GPU 로 수십 초 ~ 1, 2분.
+ * 빛이 벽 · 천장에 튕겨 퍼지고 구석이 부드럽게 어두워져 사진처럼 보인다. 브라우저 GPU 로 1분 안쪽 (중간에 '여기까지 저장' 가능).
  * 그리는 동안만: 천장 매입등(천장이 있을 때, 방마다 1.2~1.5m 간격) · 하늘빛(창으로 들어오는 빛) · 큰 해상도. 끝나면 원래대로.
  */
 export interface HqOptions {
@@ -18,6 +18,8 @@ export interface HqOptions {
   /** 가로 픽셀 */
   width?: number;
   onProgress?: (done: number, samples: number) => void;
+  /** true 를 돌려주면 지금까지 계산한 것으로 끝내고 저장한다 ('여기까지 저장') */
+  enough?: () => boolean;
   signal?: AbortSignal;
 }
 
@@ -59,6 +61,32 @@ function evenly(all: { x: number; y: number; z: number }[], data: DesignData, n:
   return out;
 }
 
+/** 주변 8칸 중 가장 밝은 값의 1.3배를 넘는 점은 그만큼으로 누른다 (빛 계산이 덜 된 반짝이 점 지우기) */
+function fireflyMaterial(map: THREE.Texture) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, px: { value: new THREE.Vector2(1 / map.image.width, 1 / map.image.height) } },
+    blending: THREE.NoBlending,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D map; uniform vec2 px; varying vec2 vUv;
+      float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+      void main() {
+        vec4 c = texture2D(map, vUv);
+        float m = 0.0;
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+          if (x == 0 && y == 0) continue;
+          m = max(m, lum(texture2D(map, vUv + vec2(float(x), float(y)) * px).rgb));
+        }
+        float l = lum(c.rgb);
+        float lim = m * 1.3 + 1e-4;
+        if (l > lim) c.rgb *= lim / l;
+        gl_FragColor = c;
+      }`,
+  });
+}
+
 export async function renderHq(
   s: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera },
   data: DesignData,
@@ -66,8 +94,8 @@ export async function renderHq(
   o: HqOptions = {},
 ): Promise<Blob> {
   const { renderer, scene, camera } = s;
-  const target = o.samples ?? 400;
-  const maxMs = o.maxMs ?? 120_000;
+  const target = o.samples ?? 200;
+  const maxMs = o.maxMs ?? 60_000;
 
   // 그리는 동안 바꿀 것들 (끝나면 되돌린다)
   const prev = {
@@ -89,7 +117,7 @@ export async function renderHq(
 
   const extra = new THREE.Group();
   if (ceilings) {
-    // 등이 많으면 빛마다 계산이 나뉘어 자글자글해진다 → 카메라에서 가까운 12개만 켠다 (먼 방은 어차피 거의 안 보인다)
+    // 등이 많으면 빛마다 계산이 나뉘어 자글자글해지고 느려진다 → 카메라에서 가까운 8개만 켠다 (먼 방은 어차피 거의 안 보인다)
     // 카메라 앞쪽(보이는 쪽)을 먼저, 뒤쪽은 멀리 있는 셈 친다
     const cp = camera.position;
     const look = camera.getWorldDirection(new THREE.Vector3());
@@ -103,7 +131,7 @@ export async function renderHq(
     const ceilingY = Math.max(0, ...data.rooms.map((r) => M(r.h)));
     const above = cp.y > ceilingY;
     const all = downlightSpots(data);
-    const spots = above ? evenly(all, data, 16) : all.sort((a, b) => score(a) - score(b)).slice(0, 12);
+    const spots = above ? evenly(all, data, 10) : all.sort((a, b) => score(a) - score(b)).slice(0, 8);
     for (const p of spots) {
       const l = new THREE.SpotLight('#fff2e0', 16, 0, Math.PI / 2.6, 1, 2);
       l.position.set(p.x, p.y - 0.02, p.z);
@@ -132,8 +160,10 @@ export async function renderHq(
   renderer.toneMappingExposure = 0.78;
 
   const pt = new WebGLPathTracer(renderer);
-  pt.tiles.set(1, 1);
-  pt.bounces = 6;
+  // 한 프레임에 화면 1/25 씩만 계산 → GPU 를 한 번에 오래 붙잡지 않아 브라우저가 덜 버벅인다
+  pt.tiles.set(5, 5);
+  // 실내 빛 튕김은 3번이면 거의 다 담긴다 (6번보다 샘플 하나가 훨씬 빠르다)
+  pt.bounces = 3;
   pt.filterGlossyFactor = 0.5;
   pt.renderDelay = 0;
   pt.fadeDuration = 0;
@@ -173,21 +203,29 @@ export async function renderHq(
         pt.renderSample();
         const done = Math.min(1, Math.max(pt.samples / target, (performance.now() - t0) / maxMs));
         o.onProgress?.(done, pt.samples);
-        if (done >= 1) return ok();
+        if (done >= 1 || (pt.samples >= 8 && o.enough?.())) return ok();
         requestAnimationFrame(step);
       };
       step();
     });
-    // 마무리: 남은 자글자글한 점을 가장자리는 살리고 지운다
-    const quad = new FullScreenQuad(new DenoiseMaterial({ map: pt.target.texture, blending: THREE.NoBlending, premultipliedAlpha: renderer.getContextAttributes().premultipliedAlpha }));
+    // 마무리 1: 튀는 흰 점(주변 8칸보다 훨씬 밝은 한 점)을 주변 밝기로 누른다
+    const rt = new THREE.WebGLRenderTarget(pt.target.width, pt.target.height, { type: THREE.HalfFloatType });
+    const clampQuad = new FullScreenQuad(fireflyMaterial(pt.target.texture));
+    renderer.setRenderTarget(rt);
+    clampQuad.render(renderer);
+    clampQuad.dispose();
+    (clampQuad.material as THREE.Material).dispose();
+    // 마무리 2: 남은 자글자글한 점을 가장자리는 살리고 지운다
+    const quad = new FullScreenQuad(new DenoiseMaterial({ map: rt.texture, blending: THREE.NoBlending, premultipliedAlpha: renderer.getContextAttributes().premultipliedAlpha }));
     const dm = quad.material as DenoiseMaterial;
-    dm.sigma = 6;
-    dm.threshold = 0.08;
+    dm.sigma = 5;
+    dm.threshold = 0.1;
     dm.kSigma = 1;
     renderer.setRenderTarget(null);
     quad.render(renderer);
     quad.dispose();
     dm.dispose();
+    rt.dispose();
     return await new Promise<Blob>((ok, no) => renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error('그림을 저장하지 못했어요.'))), 'image/jpeg', 0.92));
   } finally {
     restore();
