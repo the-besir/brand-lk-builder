@@ -6,15 +6,19 @@ import {
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiRequest, AiResult } from '@the-besir/shared';
+import { CliError, cliOn, runClaudeCli } from './claude-cli';
 
 /**
- * 이 서버에서 Claude API 를 직접 부른다.
+ * 이 서버에서 Claude 를 부른다.
+ *
+ * CLAUDE_CODE_OAUTH_TOKEN(엘케이빌더 구독 토큰)이 있으면 서버에 깔린 구독 Claude Code 로 처리한다
+ * (claude-cli.ts, 안성깍두기와 같은 방식). 없으면 아래 API 길로 간다.
  *
  * 인증은 브랜드 Claude Console 조직의 것을 쓴다. SDK 가 아래 순서로 찾는다.
  * - ANTHROPIC_API_KEY: Console 에서 발급한 API 키 (Cloudtype 환경변수)
  * - `ant auth login --no-browser` 로 서버에 남긴 로그인 프로필
  * 브랜드 구독(Max·Team)을 그 Console 조직에 연결하면 구독에 포함된 월 API 크레딧이 먼저 쓰인다.
- * 구독 로그인 토큰(claude setup-token)은 쓰지 않는다. 개발사가 만든 시스템에서는 허용되지 않는다.
+ * 구독 토큰은 엘케이빌더 회사 구독 계정 것만, 엘케이빌더 직원이 쓰는 기능에만 쓴다.
  */
 @Injectable()
 export class ClaudeClient {
@@ -27,6 +31,13 @@ export class ClaudeClient {
   }
 
   async run(req: AiRequest): Promise<AiResult> {
+    if (cliOn())
+      return (
+        await this.cli({
+          system: req.instructions,
+          prompt: req.input,
+        })
+      ).result;
     let res: Anthropic.Message;
     try {
       // 인증 정보가 없으면 생성자에서 바로 실패하므로 여기서 같이 잡는다.
@@ -70,6 +81,16 @@ export class ClaudeClient {
     prompt: string;
     schema: Record<string, unknown>;
   }): Promise<{ json: unknown; result: AiResult }> {
+    if (cliOn()) {
+      const r = await this.cli({
+        system: req.instructions,
+        prompt: req.prompt,
+        effort: 'high',
+        image: { data: req.image, mime: req.mime },
+        schema: req.schema,
+      });
+      return { json: r.json, result: r.result };
+    }
     let res: Anthropic.Beta.BetaMessage;
     try {
       this.client ??= new Anthropic();
@@ -132,5 +153,20 @@ export class ClaudeClient {
         },
       },
     };
+  }
+
+  /** 구독 Claude Code 길. 실패는 API 길과 같은 예외로 바꾼다 */
+  private async cli(t: Parameters<typeof runClaudeCli>[0]) {
+    try {
+      return await runClaudeCli(t);
+    } catch (e) {
+      if (e instanceof CliError && e.limited)
+        throw new ServiceUnavailableException(
+          '구독 Claude 사용 한도에 걸렸어요. 잠시 뒤 다시 해 주세요.',
+        );
+      throw new ServiceUnavailableException(
+        `Claude 호출 실패: ${(e as Error).message}`,
+      );
+    }
   }
 }

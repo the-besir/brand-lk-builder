@@ -151,7 +151,7 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
           단지 이름 · 주소로 네이버 부동산 평형별 평면도를 찾아 Claude 가 방 · 문 · 창을 읽어 시안을 만들어요{status ? ` (오늘 ${status.plan.left}번 남음)` : ''}
         </span>
       </div>
-      {!planReady && <div className="note xs">서버에 Claude 키(ANTHROPIC_API_KEY)가 없어 평면도를 읽을 수 없어요.</div>}
+      {!planReady && <div className="note xs">서버에 Claude 구독(CLAUDE_CODE_OAUTH_TOKEN)이 연결되지 않아 평면도를 읽을 수 없어요.</div>}
       {status && !status.collectorOnline && <div className="note xs">맥미니 수집기가 15분 넘게 연락이 없어요. 네이버 부동산 찾기는 수집기가 켜져야 돼요. 평면도 사진 올리기는 돼요.</div>}
       <div className="row wrap" style={{ gap: 6 }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && q.trim() && !busy && void search({ query: q.trim() })} placeholder="단지 이름 · 주소 (예: 삼례 이지움)" style={{ maxWidth: 280 }} />

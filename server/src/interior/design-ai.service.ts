@@ -15,6 +15,12 @@ import {
   type DesignRenderStyle,
 } from '@the-besir/shared';
 import { AiService } from '../ai/ai.service';
+import { cliOn } from '../ai/claude-cli';
+
+/** 구독 토큰(우선) 또는 API 키 */
+const claudeReady = () =>
+  cliOn() ||
+  !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { FilesService } from '../files/files.service';
@@ -91,9 +97,7 @@ export class DesignAiService {
         left: Math.max(0, limit('RENDER_DAILY', 30) - renders),
       },
       plan: {
-        ready: !!(
-          process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN
-        ),
+        ready: claudeReady(),
         left: Math.max(0, limit('PLAN_DAILY', 20) - plans),
       },
       collectorOnline: Date.now() - last < 15 * 60_000,
@@ -506,9 +510,9 @@ export class DesignAiService {
       address?: string;
     },
   ) {
-    if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN)
+    if (!claudeReady())
       throw new ServiceUnavailableException(
-        '평면도를 읽을 Claude 키(ANTHROPIC_API_KEY)가 서버에 없어요.',
+        '평면도를 읽을 Claude 가 서버에 연결되지 않았어요 (CLAUDE_CODE_OAUTH_TOKEN).',
       );
     if (!(await this.prisma.lead.count({ where: { id: d.leadId } })))
       throw new NotFoundException('문의를 찾지 못했어요.');
