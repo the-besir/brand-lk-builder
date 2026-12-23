@@ -58,4 +58,79 @@ export class ClaudeClient {
       },
     };
   }
+
+  /**
+   * 그림 한 장을 읽고 정해진 JSON 모양으로 답을 받는다 (평면도 → 방 배치 등).
+   * 거절(refusal)이면 서버 쪽 대체 모델(fallbacks: default)이 이어 받는다.
+   */
+  async readImage(req: {
+    image: Buffer;
+    mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+    instructions: string;
+    prompt: string;
+    schema: Record<string, unknown>;
+  }): Promise<{ json: unknown; result: AiResult }> {
+    let res: Anthropic.Beta.BetaMessage;
+    try {
+      this.client ??= new Anthropic();
+      res = await this.client.beta.messages.create({
+        model: this.model(),
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system: req.instructions,
+        output_config: {
+          effort: 'high',
+          format: { type: 'json_schema', schema: req.schema },
+        },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'image',
+                source: {
+                  type: 'base64',
+                  media_type: req.mime,
+                  data: req.image.toString('base64'),
+                },
+              },
+              { type: 'text', text: req.prompt },
+            ],
+          },
+        ],
+      });
+    } catch (e) {
+      throw new ServiceUnavailableException(
+        `Claude 호출 실패: ${(e as Error).message}`,
+      );
+    }
+    if (res.stop_reason === 'refusal')
+      throw new UnprocessableEntityException('Claude 가 응답을 거절했다.');
+    if (res.stop_reason === 'max_tokens')
+      throw new UnprocessableEntityException('답이 너무 길어 끊겼다.');
+    const text = res.content
+      .flatMap((b) => (b.type === 'text' ? [b.text] : []))
+      .join('');
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new UnprocessableEntityException(
+        'Claude 답을 JSON 으로 읽지 못했다.',
+      );
+    }
+    return {
+      json,
+      result: {
+        text,
+        model: res.model,
+        usage: {
+          inputTokens: res.usage.input_tokens,
+          outputTokens: res.usage.output_tokens,
+          cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+        },
+      },
+    };
+  }
 }

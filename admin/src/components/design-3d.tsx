@@ -4,14 +4,14 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { roomOpenings, type DesignData, type DesignFinish } from '@the-besir/shared';
+import { labelPoint, roomOpenings, type DesignData, type DesignFinish } from '@the-besir/shared';
 import { patternImage } from './design-tex';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
   capture: () => Promise<Blob>;
-  /** 카메라를 집 전체가 보이게 (위에서 / 비스듬히) */
-  view: (mode: 'top' | 'angle') => void;
+  /** 카메라를 집 전체가 보이게 (위에서 / 비스듬히), 또는 방 안 눈높이(eye: 고른 방, 없으면 거실) */
+  view: (mode: 'top' | 'angle' | 'eye', roomId?: string | null) => void;
 }
 
 const M = (mm: number) => mm / 1000;
@@ -327,17 +327,35 @@ export const Design3D = forwardRef<
           no(new Error('캡처하지 못했어요. 마감재 사진을 읽지 못하는 브라우저 설정일 수 있어요.'));
         }
       }),
-    view: (mode) => {
-      touched.current = mode === 'top';
-      if (st.current) fit(st.current, mode, data);
+    view: (mode, roomId) => {
+      touched.current = mode !== 'angle';
+      if (!st.current) return;
+      if (mode === 'eye') eye(st.current, data, roomId);
+      else fit(st.current, mode, data);
     },
   }));
 
   return <div ref={host} style={{ width: '100%', height, borderRadius: 12, overflow: 'hidden', background: '#eef0f2' }} />;
 });
 
+/** 방 안 눈높이(1.5m): 방 가운데에서 가장 먼 모서리 쪽에 서서 방 가운데를 본다 (AI 렌더링용 장면) */
+function eye(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, data: DesignData, roomId?: string | null) {
+  const r = data.rooms.find((x) => x.id === roomId) ?? data.rooms.find((x) => x.kind === 'living') ?? data.rooms[0];
+  if (!r) return;
+  const [cx, cy] = labelPoint(r.pts);
+  const far = r.pts.reduce((a, p) => (Math.hypot(p[0] - cx, p[1] - cy) > Math.hypot(a[0] - cx, a[1] - cy) ? p : a), r.pts[0]);
+  const px = cx + (far[0] - cx) * 0.78;
+  const py = cy + (far[1] - cy) * 0.78;
+  s.camera.fov = 68;
+  s.camera.position.set(M(px), 1.5, M(py));
+  s.controls.target.set(M(cx - (far[0] - cx) * 0.3), 1.15, M(cy - (far[1] - cy) * 0.3));
+  s.camera.updateProjectionMatrix();
+  s.controls.update();
+}
+
 function fit(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, mode: 'top' | 'angle', data: DesignData) {
   if (!data.rooms.length) return;
+  s.camera.fov = 45;
   const x0 = Math.min(...data.rooms.map((r) => r.x));
   const y0 = Math.min(...data.rooms.map((r) => r.y));
   const x1 = Math.max(...data.rooms.map((r) => r.x + r.w));

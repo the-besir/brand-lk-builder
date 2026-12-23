@@ -64,12 +64,13 @@ model Lead {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
-  manager   User?       @relation("LeadManager", fields: [managerId], references: [id], onDelete: SetNull)
-  events    LeadEvent[]
-  logs      LeadLog[]
-  projects  Project[]
-  estimates Estimate[]
-  designs   Design[]
+  manager     User?        @relation("LeadManager", fields: [managerId], references: [id], onDelete: SetNull)
+  events      LeadEvent[]
+  logs        LeadLog[]
+  projects    Project[]
+  estimates   Estimate[]
+  designs     Design[]
+  designTasks DesignTask[]
 
   @@index([status, receivedAt])
   @@index([phoneHash])
@@ -1047,6 +1048,9 @@ model Design {
   updatedAt DateTime     @updatedAt
   lead      Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
   shots     DesignShot[]
+  tasks     DesignTask[]
+  /// 네이버 부동산 등에서 가져온 원본 평면도 (주소 · 평형 · 그림 주소)
+  source    Json?
 
   @@index([leadId])
 }
@@ -1058,9 +1062,33 @@ model DesignShot {
   fileId    String     @unique
   sort      Int        @default(0)
   caption   String?
+  /// capture: 3D 캡처 · render: AI 렌더링(예시 이미지)
+  kind      String     @default("capture")
   createdAt DateTime   @default(now())
   design    Design     @relation(fields: [designId], references: [id], onDelete: Cascade)
   file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   @@index([designId, sort])
+}
+
+/// 3D 스튜디오의 오래 걸리는 AI 일: render(캡처 → 실사 이미지) · plan(평면도 그림 → 방 배치)
+model DesignTask {
+  id         String    @id @default(uuid(7))
+  leadId     String
+  /// render: 대상 시안 · plan: 다 되면 만든 시안
+  designId   String?
+  kind       String
+  /// running · done · failed
+  status     String    @default("running")
+  input      Json
+  error      String?
+  shotId     String?
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+  lead       Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  design     Design?   @relation(fields: [designId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+  @@index([kind, createdAt])
 }

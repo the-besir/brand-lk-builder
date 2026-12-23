@@ -247,7 +247,7 @@ export function LeadWindow({
               (estAccess === 'NONE' ? (
                 <Empty>3D 시안은 &lsquo;견적 · 상담 스튜디오&rsquo; 메뉴 권한이 있어야 볼 수 있어요.</Empty>
               ) : (
-                <DesignTab leadId={lead.id} areaPyeong={lead.areaPyeong} canWrite={estAccess === 'WRITE'} />
+                <DesignTab leadId={lead.id} areaPyeong={lead.areaPyeong} defaultQuery={lead.siteName || lead.address || ''} canWrite={estAccess === 'WRITE'} />
               ))}
             {TABS.find((t) => t.key === tab && 'soon' in t) && (
               <Empty>

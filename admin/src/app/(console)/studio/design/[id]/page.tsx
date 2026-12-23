@@ -40,6 +40,7 @@ import { api, useMe } from '@the-besir/web/client';
 import { Design3D, type Design3DHandle } from '@/components/design-3d';
 import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { patternThumb } from '@/components/design-tex';
+import { useDesignTasks, type DesignAiStatus } from '@/components/design-import';
 import { uploadDesignShot } from '@/components/interior';
 
 export interface DesignMat {
@@ -59,7 +60,8 @@ interface DesignView {
   lead: { id: string; name: string; areaPyeong: number | null; siteName: string | null };
   data: DesignData;
   materials: DesignMat[];
-  shots: { id: string; caption: string | null; url: string | null; createdAt: string }[];
+  shots: { id: string; kind: 'capture' | 'render'; caption: string | null; url: string | null; createdAt: string }[];
+  source: { planUrl?: string | null; label?: string | null; complex?: string | null; note?: string; scaled?: number } | null;
   updatedAt: string;
 }
 
@@ -87,6 +89,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
+  const [rendering, setRendering] = useState(false);
   const view3d = useRef<Design3DHandle>(null);
 
   const load = useCallback(() => {
@@ -104,6 +107,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   useEffect(() => {
     if (window.innerWidth < 1100) setMode('3d');
   }, []);
+  // AI 렌더링이 끝나면 캡처만 다시 받는다 (편집 중인 평면은 그대로)
+  const reloadShots = useCallback(() => {
+    api<DesignView>(`designs/${id}`)
+      .then((r) => setV((x) => (x ? { ...x, shots: r.shots } : r)))
+      .catch(() => undefined);
+  }, [id]);
+  const { tasks, reload: reloadTasks } = useDesignTasks(`designId=${id}`, reloadShots);
+  const renderingNow = tasks.filter((t) => t.kind === 'render' && t.status === 'running').length;
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -291,6 +302,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <button className="btn xs ghost" onClick={() => view3d.current?.view('top')}>
                     위에서
                   </button>
+                  <button
+                    className="btn xs ghost"
+                    title="고른 방(없으면 거실) 안에서 눈높이로. AI 렌더링에 쓰기 좋은 장면이에요"
+                    onClick={() => {
+                      setLow(false);
+                      view3d.current?.view('eye', room?.id ?? null);
+                    }}
+                  >
+                    방 안에서
+                  </button>
                   <label className="row xs" style={{ gap: 4, width: 'auto', margin: 0 }}>
                     <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} style={{ width: 'auto' }} />
                     벽 낮추기
@@ -306,6 +327,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </div>
           )}
 
+          {v.source && (
+            <div className="note xs">
+              {v.source.label ?? v.source.complex ?? '평면도'}에서 Claude 가 읽어 만든 시안이에요{v.source.scaled && v.source.scaled !== 1 ? ` (전용면적에 맞춰 ${v.source.scaled}배)` : ''}. 치수는 실측으로 확인해 주세요.
+              {v.source.note ? ` 읽은 메모: ${v.source.note}` : ''}{' '}
+              {v.source.planUrl && (
+                <a href={v.source.planUrl} target="_blank" rel="noreferrer">
+                  원본 평면도
+                </a>
+              )}
+            </div>
+          )}
           <Card title="물량 (벽은 문 · 창 면적을 뺀 값)">
             <div style={{ overflowX: 'auto' }}>
               <table className="tbl sm" style={{ width: '100%' }}>
@@ -359,16 +391,29 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           </Card>
 
           <Card
-            title={`캡처 ${v.shots.length}/${DESIGN_MAX_SHOTS}`}
+            title={`캡처 ${v.shots.length}/${DESIGN_MAX_SHOTS}${renderingNow ? ` · AI 렌더링 중 ${renderingNow}장…` : ''}`}
             right={
               canWrite ? (
-                <label className="row sm" style={{ gap: 6, width: 'auto', margin: 0 }}>
-                  <input type="checkbox" checked={v.shared} onChange={(e) => share(e.target.checked)} style={{ width: 'auto' }} />
-                  손님 견적 링크에 보이기
-                </label>
+                <div className="row" style={{ gap: 8 }}>
+                  <button className="btn xs" disabled={!v.shots.some((s) => s.kind !== 'render')} title={v.shots.some((s) => s.kind !== 'render') ? '' : '먼저 3D 캡처를 찍어 주세요'} onClick={() => setRendering(true)}>
+                    AI 렌더링
+                  </button>
+                  <label className="row sm" style={{ gap: 6, width: 'auto', margin: 0 }}>
+                    <input type="checkbox" checked={v.shared} onChange={(e) => share(e.target.checked)} style={{ width: 'auto' }} />
+                    손님 견적 링크에 보이기
+                  </label>
+                </div>
               ) : undefined
             }
           >
+            {tasks
+              .filter((t) => t.kind === 'render' && t.status === 'failed' && Date.now() - Date.parse(t.createdAt) < 3_600_000)
+              .slice(0, 2)
+              .map((t) => (
+                <div key={t.id} className="note xs" style={{ marginBottom: 8 }}>
+                  AI 렌더링 실패: {t.error}
+                </div>
+              ))}
             {v.shots.length === 0 ? (
               <div className="sm mut">3D 화면을 보기 좋게 돌린 뒤 &lsquo;3D 캡처&rsquo;를 누르면 여기에 모여요. 손님 견적 링크에 &lsquo;3D 시안&rsquo;으로 보여 줄 수 있어요.</div>
             ) : (
@@ -384,6 +429,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       <div className="xs mut">사진을 못 불러왔어요</div>
                     )}
                     <div className="row" style={{ gap: 4 }}>
+                      {s.kind === 'render' && <span className="tag">AI</span>}
                       <span className="xs mut grow">{s.caption ?? ''}</span>
                       {canWrite && (
                         <button className="btn xs ghost" onClick={() => delShot(s.id)}>
@@ -573,6 +619,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         />
       )}
       {toEst && <EstimateDialog designId={id} leadId={v.lead.id} onClose={() => setToEst(false)} />}
+      {rendering && (
+        <RenderDialog
+          designId={id}
+          shots={v.shots.filter((s) => s.kind !== 'render')}
+          onClose={() => setRendering(false)}
+          onStarted={() => {
+            setRendering(false);
+            reloadTasks();
+          }}
+        />
+      )}
       <style>{`@media (max-width: 1100px) { .design-grid { grid-template-columns: 1fr !important; } }`}</style>
     </div>
   );
@@ -846,6 +903,73 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
             </div>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** 3D 캡처 한 장 → AI 렌더링 (그림 모델이 실사처럼 다시 그림, 1~2분) */
+function RenderDialog({ designId, shots, onClose, onStarted }: { designId: string; shots: DesignView['shots']; onClose: () => void; onStarted: () => void }) {
+  const [st, setSt] = useState<DesignAiStatus | null>(null);
+  const [shot, setShot] = useState(shots[shots.length - 1]?.id ?? '');
+  const [style, setStyle] = useState('natural');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<DesignAiStatus>('designs/ai/status')
+      .then(setSt)
+      .catch((e: Error) => toast(e.message));
+  }, []);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await api(`designs/${designId}/render`, { body: { shotId: shot, style, note: note.trim() || undefined } });
+      toast('AI 렌더링을 시작했어요. 1~2분 뒤 캡처 칸에 생겨요.');
+      onStarted();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ready = !!st?.render.provider && st.render.left > 0;
+  return (
+    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, width: 'min(720px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
+        <div className="row" style={{ gap: 8 }}>
+          <h2 style={{ margin: 0 }}>AI 렌더링</h2>
+          <span className="grow" />
+          <button className="btn sm ghost" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+        <div className="xs mut">
+          3D 캡처 구도 · 방 배치 · 마감 색을 그대로 두고 실사처럼 다시 그려요. 손님에게는 &lsquo;AI 예시 이미지&rsquo;로 보여요. 방 안 장면은 3D 아래 &lsquo;방 안에서&rsquo;로 맞춘 뒤 캡처하면 좋아요.
+        </div>
+        {st && !st.render.provider && <div className="note xs">서버에 그림 모델 키가 없어요. Cloudtype 환경변수에 GEMINI_API_KEY (또는 OPENAI_API_KEY)를 넣으면 켜져요.</div>}
+        {st?.render.provider && <div className="xs mut">오늘 {st.render.left}장 남음 · {st.render.provider === 'gemini' ? 'Google Gemini' : 'OpenAI'}</div>}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
+          {shots.map((s) => (
+            <button key={s.id} onClick={() => setShot(s.id)} style={{ padding: 3, borderRadius: 10, border: shot === s.id ? '2px solid #3b82f6' : '1px solid var(--line)', background: 'none', cursor: 'pointer' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {s.url ? <img src={s.url} alt={s.caption ?? '캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 7 }} /> : <span className="xs mut">사진 없음</span>}
+            </button>
+          ))}
+        </div>
+        <div className="seg">
+          {(st?.styles ?? []).map((x) => (
+            <button key={x.key} className={style === x.key ? 'on' : ''} onClick={() => setStyle(x.key)}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="더 바라는 점 (예: 소파는 베이지 패브릭, 간접조명 넣기)" />
+        <div className="row" style={{ gap: 8 }}>
+          <span className="grow" />
+          <button className="btn sm acc" disabled={busy || !ready || !shot} onClick={go}>
+            {busy ? '보내는 중…' : '렌더링 시작'}
+          </button>
+        </div>
       </div>
     </div>
   );

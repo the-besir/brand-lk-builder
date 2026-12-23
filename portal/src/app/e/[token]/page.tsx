@@ -37,7 +37,7 @@ interface EstimateView {
   byName: string | null;
   items: Line[];
   /** 담당자가 '손님 견적 링크에 보이기'로 켠 3D 시안 캡처 */
-  designs?: { name: string; innerPyeong: number; rooms: { name: string; floorM2: number }[]; shots: { url: string; caption: string | null }[] }[];
+  designs?: { name: string; innerPyeong: number; rooms: { name: string; floorM2: number }[]; shots: { url: string; caption: string | null; kind?: string }[] }[];
   company: {
     name: string;
     sub: string;
@@ -189,7 +189,11 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={s.url} alt={s.caption ?? `${d.name} 3D 시안`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 10, border: '1px solid #e5e5e5' }} />
                     </a>
-                    {s.caption && <figcaption className="mut" style={{ fontSize: 12, marginTop: 2 }}>{s.caption}</figcaption>}
+                    {(s.caption || s.kind === 'render') && (
+                      <figcaption className="mut" style={{ fontSize: 12, marginTop: 2 }}>
+                        {s.kind === 'render' ? `AI 예시 이미지${s.caption ? ` · ${s.caption.replace(/^AI · /, '')}` : ''} (실제 시공과 다를 수 있어요)` : s.caption}
+                      </figcaption>
+                    )}
                   </figure>
                 ))}
               </div>

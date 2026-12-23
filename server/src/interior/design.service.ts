@@ -132,8 +132,10 @@ export class DesignService {
       data,
       qty: designQty(data),
       materials: mats.map((m) => this.matView(m, urls)),
+      source: d.source ?? null,
       shots: d.shots.map((s) => ({
         id: s.id,
+        kind: s.kind,
         caption: s.caption,
         url: urls[s.file.id] ?? null,
         createdAt: s.createdAt.toISOString(),
@@ -389,7 +391,7 @@ export class DesignService {
         rooms: q.rooms.map((r) => ({ name: r.name, floorM2: r.floorM2 })),
         shots: d.shots.flatMap((s) =>
           urls[s.file.id]
-            ? [{ url: urls[s.file.id]!, caption: s.caption }]
+            ? [{ url: urls[s.file.id]!, caption: s.caption, kind: s.kind }]
             : [],
         ),
       };

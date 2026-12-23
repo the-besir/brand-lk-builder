@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DESIGN_PRESETS, DESIGN_PRESET_KEYS, presetForPyeong, type DesignPreset } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { DesignImport, useDesignTasks, type DesignAiStatus } from './design-import';
 import { mdt } from './interior';
 
 export interface DesignRow {
@@ -61,7 +62,7 @@ export function DesignCards({ rows, showLead, onCopy, onRemove }: { rows: Design
 }
 
 /** 손님 상담 창 '3D 렌더링' 탭: 이 손님의 시안 목록 · 새 시안(평형 기본 배치) · 복사 · 지우기 */
-export function DesignTab({ leadId, areaPyeong, canWrite }: { leadId: string; areaPyeong: number | null; canWrite: boolean }) {
+export function DesignTab({ leadId, areaPyeong, defaultQuery = '', canWrite }: { leadId: string; areaPyeong: number | null; defaultQuery?: string; canWrite: boolean }) {
   const router = useRouter();
   const [rows, setRows] = useState<DesignRow[] | null>(null);
   const [preset, setPreset] = useState<DesignPreset>(presetForPyeong(areaPyeong));
@@ -72,6 +73,15 @@ export function DesignTab({ leadId, areaPyeong, canWrite }: { leadId: string; ar
       .catch((e: Error) => toast(e.message));
   }, [leadId]);
   useEffect(reload, [reload]);
+  const [status, setStatus] = useState<DesignAiStatus | null>(null);
+  useEffect(() => {
+    if (canWrite)
+      api<DesignAiStatus>('designs/ai/status')
+        .then(setStatus)
+        .catch(() => undefined);
+  }, [canWrite]);
+  const { tasks, reload: reloadTasks } = useDesignTasks(`leadId=${leadId}`, reload);
+  const plans = tasks.filter((t) => t.kind === 'plan' && (t.status === 'running' || Date.now() - Date.parse(t.createdAt) < 3_600_000) && t.status !== 'done').slice(0, 3);
 
   const create = async (body: object) => {
     setBusy(true);
@@ -110,6 +120,12 @@ export function DesignTab({ leadId, areaPyeong, canWrite }: { leadId: string; ar
           <span className="xs mut">평형 기본 배치에서 시작해 방 크기 · 마감재 · 가구를 고쳐요</span>
         </div>
       )}
+      {canWrite && <DesignImport leadId={leadId} defaultQuery={defaultQuery} status={status} onStarted={reloadTasks} />}
+      {plans.map((t) => (
+        <div key={t.id} className={t.status === 'failed' ? 'note xs' : 'xs mut'}>
+          {t.status === 'running' ? `평면도 읽는 중… (${String(t.input.label ?? '평면도')}) 1~2분 걸려요` : `평면도 읽기 실패 (${String(t.input.label ?? '')}): ${t.error ?? ''}`}
+        </div>
+      ))}
       {!rows ? (
         <Empty>불러오는 중…</Empty>
       ) : rows.length === 0 ? (

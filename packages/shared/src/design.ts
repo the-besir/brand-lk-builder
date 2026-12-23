@@ -591,3 +591,16 @@ export function lShape(r: Pick<DesignRoom, 'x' | 'y' | 'w' | 'd'>, corner: 'tl' 
   if (corner === 'br') return [[x, y], [X, y], [X, Y - cd], [X - cw, Y - cd], [X - cw, Y], [x, Y]];
   return [[x, y], [X, y], [X, Y], [x + cw, Y], [x + cw, Y - cd], [x, Y - cd]];
 }
+
+// ───────────────────────── AI 렌더링
+
+/** AI 렌더링 분위기 (그림 모델에 넘기는 영어 설명) */
+export const DESIGN_RENDER_STYLES = {
+  natural: { label: '내추럴 우드', prompt: 'warm natural style, light oak wood, linen fabrics, soft beige tones, plants, warm daylight' },
+  modern: { label: '모던 화이트', prompt: 'clean modern style, white and light grey surfaces, matte finishes, slim black accents, bright daylight' },
+  hotel: { label: '호텔식', prompt: 'luxury hotel style, warm indirect cove lighting, dark wood and marble accents, layered lighting, evening mood' },
+  minimal: { label: '미니멀 그레이', prompt: 'minimalist style, concrete-grey and greige palette, hidden storage, very few objects, soft diffused light' },
+  classic: { label: '클래식', prompt: 'modern classic style, wall moldings, brass details, cream tones, elegant pendant lights' },
+} as const;
+export type DesignRenderStyle = keyof typeof DESIGN_RENDER_STYLES;
+export const DESIGN_RENDER_STYLE_KEYS = Object.keys(DESIGN_RENDER_STYLES) as DesignRenderStyle[];

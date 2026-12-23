@@ -125,6 +125,29 @@ export class StorageService {
     return out;
   }
 
+  /** 서버가 만든 파일을 바로 올린다 (AI 렌더링 결과 등) */
+  async put(key: string, body: Buffer, mime: string, bucket = this.bucket) {
+    const url = await this.signUpload(key, bucket);
+    const r = await fetch(url, {
+      method: 'PUT',
+      headers: { 'content-type': mime },
+      body: new Uint8Array(body),
+    });
+    if (!r.ok)
+      throw new ServiceUnavailableException(
+        `저장소에 올리지 못했어요 (${r.status})`,
+      );
+  }
+
+  /** 비공개 파일 내용 읽기 (없거나 못 읽으면 null) */
+  async get(key: string, bucket = this.bucket): Promise<Buffer | null> {
+    const url = (await this.signDownloads([key], bucket, 600))[key];
+    if (!url) return null;
+    const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) return null;
+    return Buffer.from(await r.arrayBuffer());
+  }
+
   /** 파일 지우기. 돌려주는 값: 저장소가 받아들였는지 */
   async remove(keys: string[], bucket = this.bucket) {
     if (!this.enabled || !keys.length) return false;

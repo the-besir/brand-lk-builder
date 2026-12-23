@@ -85,9 +85,12 @@ import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
 import { DesignController } from './design.controller';
 import { DesignService } from './design.service';
+import { DesignAiService } from './design-ai.service';
+import { AiModule } from '../ai/ai.module';
 
 /** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재, 고객 페이지, A/S, 급여 */
 @Module({
+  imports: [AiModule],
   controllers: [
     LeadsController,
     ProjectsController,
@@ -130,6 +133,7 @@ import { DesignService } from './design.service';
   ],
   providers: [
     DesignService,
+    DesignAiService,
     LeadsService,
     ProjectsService,
     EstimatesService,

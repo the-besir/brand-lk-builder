@@ -15,6 +15,24 @@ export class AiService {
 
   async run(req: AiRequest): Promise<AiResult> {
     const result = await this.claude.run(req);
+    await this.usage(req, result);
+    return result;
+  }
+
+  /** 그림 읽기 (JSON 답). 사용량은 run 과 같이 AiUsage 에 */
+  async readImage(
+    req: Parameters<ClaudeClient['readImage']>[0] &
+      Pick<AiRequest, 'task' | 'refType' | 'refId'>,
+  ) {
+    const r = await this.claude.readImage(req);
+    await this.usage(req, r.result);
+    return r.json;
+  }
+
+  private async usage(
+    req: Pick<AiRequest, 'task' | 'refType' | 'refId'>,
+    result: AiResult,
+  ) {
     await this.prisma.aiUsage
       .create({
         data: {
@@ -30,6 +48,5 @@ export class AiService {
       .catch((e: Error) =>
         this.logger.warn(`AI 사용량 기록 실패: ${e.message}`),
       );
-    return result;
   }
 }

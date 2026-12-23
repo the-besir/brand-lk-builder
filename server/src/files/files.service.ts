@@ -57,6 +57,36 @@ export class FilesService {
     return this.upload({ id: uploadedBy } as AuthUser, d, folder);
   }
 
+  /** 서버가 만든 파일(바이트)을 저장소에 올리고 기록한다 */
+  async saveBuffer(
+    uploadedBy: string,
+    body: Buffer,
+    mime: string,
+    name: string,
+    folder: string,
+  ) {
+    const ym = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7);
+    const key = `${folder}/${ym}/${randomBytes(12).toString('hex')}.${EXT[mime] ?? 'bin'}`;
+    await this.storage.put(key, body, mime);
+    return this.prisma.fileObject.create({
+      data: {
+        key,
+        name: name.slice(0, 200),
+        mime,
+        size: body.length,
+        uploadedBy,
+      },
+    });
+  }
+
+  /** 파일 내용 (서버 안에서 쓸 때) */
+  async read(id: string) {
+    const f = await this.prisma.fileObject.findUnique({ where: { id } });
+    if (!f) return null;
+    const body = await this.storage.get(f.key);
+    return body ? { body, mime: f.mime, name: f.name } : null;
+  }
+
   /** 파일 id → 볼 수 있는 주소 (비공개라 서명된 주소, 7일) */
   async urls(files: { id: string; key: string }[]) {
     const signed = await this.storage.signDownloads(files.map((f) => f.key));

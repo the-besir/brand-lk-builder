@@ -1,12 +1,20 @@
 import {
   IsBoolean,
   IsIn,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
   Length,
+  Max,
+  Min,
 } from 'class-validator';
-import { DESIGN_PRESET_KEYS, type DesignPreset } from '@the-besir/shared';
+import {
+  DESIGN_PRESET_KEYS,
+  DESIGN_RENDER_STYLE_KEYS,
+  type DesignPreset,
+  type DesignRenderStyle,
+} from '@the-besir/shared';
 
 export class CreateDesignDto {
   @IsString() leadId!: string;
@@ -30,4 +38,29 @@ export class DesignShotDto {
 export class DesignToEstimateDto {
   /** 없으면 새 버전을 만든다 */
   @IsOptional() @IsString() estimateId?: string;
+}
+
+export class DesignRenderDto {
+  /** 다시 그릴 3D 캡처 */
+  @IsString() shotId!: string;
+  @IsIn(DESIGN_RENDER_STYLE_KEYS) style!: DesignRenderStyle;
+  @IsOptional() @IsString() @Length(0, 300) note?: string;
+}
+
+export class DesignLandDto {
+  @IsOptional() @IsString() @Length(1, 60) query?: string;
+  @IsOptional() @IsString() @Length(1, 12) complexNo?: string;
+}
+
+export class DesignFromPlanDto {
+  @IsString() leadId!: string;
+  /** 네이버 부동산 평면도 그림 주소 (pstatic.net) */
+  @IsOptional() @IsString() @Length(10, 500) planUrl?: string;
+  /** 또는 직접 올린 평면도 사진 (files/upload/design) */
+  @IsOptional() @IsString() fileId?: string;
+  /** 시안 이름에 붙일 말 (예: 래미안 84A) */
+  @IsOptional() @IsString() @Length(0, 30) label?: string;
+  @IsOptional() @IsNumber() @Min(10) @Max(400) exclusiveM2?: number;
+  @IsOptional() @IsString() @Length(0, 60) complex?: string;
+  @IsOptional() @IsString() @Length(0, 120) address?: string;
 }
