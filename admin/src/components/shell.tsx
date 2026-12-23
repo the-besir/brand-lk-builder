@@ -36,7 +36,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const canSee = (k: AdminMenuKey) =>
     !!me && (me.access[k] ?? 'NONE') !== 'NONE' && (!isCostMenu(k) || me.user.canSeeCost);
   const isDash = view === 'dash';
-  const menu = view === 'more' ? null : ADMIN_MENUS[view];
+  const menu =
+    pathname === '/proj/today'
+      ? { title: '오늘 현장', sub: '오늘 공정 · 일지 · 입고 기다림 · 기한 다가온 손볼 곳 · 업체 평가를 현장마다 모아 바로 처리' }
+      : view === 'more'
+        ? null
+        : ADMIN_MENUS[view];
   const bottom: { key: AdminMenuKey | 'more'; label: string; icon: IconName }[] = [
     { key: 'dash', label: '홈', icon: 'dash' },
     { key: 'lead', label: '문의', icon: 'lead' },

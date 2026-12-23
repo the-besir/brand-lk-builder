@@ -51,6 +51,10 @@ export default function ProjectsPage() {
           ))}
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="현장 · 주소 · 고객" style={{ maxWidth: 240 }} />
+        <span className="grow" />
+        <Link href="/proj/today" className="btn sm acc" style={{ textDecoration: 'none' }}>
+          오늘 현장
+        </Link>
       </div>
 
       {!shown ? (

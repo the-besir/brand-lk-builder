@@ -36,7 +36,7 @@ interface Data {
 }
 
 /** 사진 고르기 → 올리기 → fileId 목록 */
-function usePhotoPicker() {
+export function usePhotoPicker() {
   const [ids, setIds] = useState<{ id: string; preview: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -369,7 +369,7 @@ function ItemForm({
   );
 }
 
-function DoneDialog({ item, onSave, onClose }: { item: PunchItem; onSave: (b: object) => void; onClose: () => void }) {
+export function DoneDialog({ item, onSave, onClose }: { item: PunchItem; onSave: (b: object) => void; onClose: () => void }) {
   const [note, setNote] = useState('');
   const ph = usePhotoPicker();
   return (

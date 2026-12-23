@@ -83,6 +83,12 @@ export default function DashboardPage() {
       <div className="row" style={{ gap: 8 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>{me?.user.name ? `${me.user.name}님, ` : ''}오늘 할 일</h2>
         <span className="sm mut">{mdt(`${d.today}T00:00:00`).split(' ').slice(0, 2).join(' ')}</span>
+        <span className="grow" />
+        {me && (me.access.proj ?? 'NONE') !== 'NONE' && (
+          <Link href="/proj/today" className="btn sm acc" style={{ textDecoration: 'none' }}>
+            오늘 현장
+          </Link>
+        )}
       </div>
       {nothing && (
         <Card>

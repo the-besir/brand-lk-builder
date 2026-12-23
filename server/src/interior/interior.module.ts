@@ -45,6 +45,7 @@ import {
   CollectorController,
   PlaceController,
   DashboardController,
+  TodayController,
   EstimatesController,
   ExpensesController,
   LeadsController,
@@ -67,6 +68,7 @@ import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
 import { ShareService } from './share.service';
 import { DashboardService } from './dashboard.service';
+import { TodayService } from './today.service';
 import { AsService } from './as.service';
 import { PayService } from './pay.service';
 import { VendorsService } from './vendors.service';
@@ -97,6 +99,7 @@ import { ProjectsService } from './projects.service';
     MaterialsController,
     ShareController,
     DashboardController,
+    TodayController,
     AsController,
     PayController,
     MarketingController,
@@ -126,6 +129,7 @@ import { ProjectsService } from './projects.service';
     FinishesService,
     ShareService,
     DashboardService,
+    TodayService,
     AsService,
     PayService,
     MarketingService,

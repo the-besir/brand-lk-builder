@@ -68,6 +68,7 @@ import {
 import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
 import { DashboardService } from './dashboard.service';
+import { TodayService } from './today.service';
 import {
   CreateWorkerDto,
   GenerateStubsDto,
@@ -1477,6 +1478,17 @@ export class DashboardController {
   @Get()
   get(@CurrentUser() u: AuthUser) {
     return this.dash.get(u);
+  }
+}
+
+/** 오늘 현장 (현장 담당 하루 화면). 현장 메뉴 READ 는 서비스가 본다 */
+@Controller('api/v1/today')
+export class TodayController {
+  constructor(private readonly today: TodayService) {}
+
+  @Get()
+  get(@CurrentUser() u: AuthUser, @Query('scope') scope?: string) {
+    return this.today.get(u, scope);
   }
 }
 

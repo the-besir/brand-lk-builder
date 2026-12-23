@@ -27,7 +27,7 @@ const shareUploader = (projectId: string) => `share:${projectId}`;
 /** 공사 중(착공 ~ 준공 전): 손님이 손볼 곳을 적을 수 있다 */
 const BEFORE = ['STARTED', 'IN_PROGRESS'];
 
-const include = {
+export const include = {
   vendor: { select: { id: true, name: true } },
   photos: {
     include: { file: { select: { id: true, key: true } } },
@@ -73,7 +73,7 @@ export class PunchService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  private async views(rows: Row[]) {
+  async views(rows: Row[]) {
     const urls = await this.files.urls(
       rows.flatMap((r) => r.photos.map((p) => p.file)),
     );

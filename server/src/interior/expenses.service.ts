@@ -21,7 +21,7 @@ const day = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00Z`);
 const kstToday = () =>
   new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
-const include = {
+export const include = {
   project: { select: { id: true, name: true, status: true } },
   vendor: { select: { id: true, name: true } },
   files: {
@@ -52,7 +52,7 @@ export class ExpensesService {
     return u.canSeeCost || e.requestedBy === u.id;
   }
 
-  private async views(u: AuthUser, rows: Row[]) {
+  async views(u: AuthUser, rows: Row[]) {
     const urls = await this.files.urls(
       rows.flatMap((r) => r.files.map((f) => f.file)),
     );

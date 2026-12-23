@@ -110,6 +110,7 @@ export class ScheduleService {
         startDate: day(d.startDate),
         endDate: day(d.endDate),
         vendor: d.vendor?.trim() || null,
+        vendorId: await this.vendorIdOf(d.vendor),
         memo: d.memo?.trim() || null,
       },
     });
