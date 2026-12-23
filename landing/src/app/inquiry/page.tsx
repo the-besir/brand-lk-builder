@@ -35,13 +35,15 @@ export default async function InquiryPage({
       <div style={{ maxWidth: 520, width: '100%' }}>
         {!embed && (
           <div style={{ textAlign: 'center', marginBottom: 18 }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              className="blogo"
-              src="/logo.png"
-              alt="엘케이빌더"
-              style={{ height: 56, margin: '0 auto 12px' }}
-            />
+            <a href="/" aria-label="엘케이빌더 홈페이지" style={{ display: 'inline-block' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                className="blogo"
+                src="/logo.png"
+                alt="엘케이빌더"
+                style={{ height: 56, margin: '0 auto 12px' }}
+              />
+            </a>
             <h1 style={{ fontSize: 22, margin: '0 0 6px' }}>상담 문의</h1>
             <p className="mut sm" style={{ margin: 0 }}>
               남겨 주시면 담당자가 확인하고 연락드려요.
