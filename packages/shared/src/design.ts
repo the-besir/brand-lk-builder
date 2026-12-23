@@ -448,6 +448,38 @@ export function fitToWall<T extends ItemBox>(it: T, rooms: RoomBox[]): T {
   return { ...it, rot, y: slide(Math.round((c[1] - fd / 2) / 10) * 10, fd), x: w.side === 'left' ? w.at : w.at - fw };
 }
 
+/** 가구 크기 범위 mm (cleanDesign 과 같게) */
+export const ITEM_MIN = 100;
+export const ITEM_MAX = 10_000;
+export const ITEM_H_MIN = 50;
+export const ITEM_H_MAX = 4000;
+export type ItemEdge = 'l' | 'r' | 't' | 'b';
+/**
+ * 평면에서 본 한쪽 변(l 왼 · r 오른 · t 위 · b 아래)을 size 로 늘리거나 줄인다. 반대쪽 변은 그대로.
+ * 돌린 가구(90 · 270)는 평면 가로가 깊이(d)라서 w · d 를 알맞게 바꾼다. 10mm 단위.
+ */
+export function resizeItem<T extends ItemBox>(it: T, edge: ItemEdge, size: number): T {
+  const s = Math.min(ITEM_MAX, Math.max(ITEM_MIN, Math.round(size / 10) * 10));
+  const { fw, fd } = itemFoot(it);
+  const side = it.rot === 90 || it.rot === 270;
+  if (edge === 'l' || edge === 'r') return { ...it, x: edge === 'l' ? it.x + fw - s : it.x, ...(side ? { d: s } : { w: s }) };
+  return { ...it, y: edge === 't' ? it.y + fd - s : it.y, ...(side ? { w: s } : { d: s }) };
+}
+/** 앞면 쪽 변 (rot 0 = 아래 b, 90 = 왼쪽 l, 180 = 위 t, 270 = 오른쪽 r) */
+export const frontEdge = (rot: number): ItemEdge => (rot === 90 ? 'l' : rot === 180 ? 't' : rot === 270 ? 'r' : 'b');
+/**
+ * 입력 칸 · 버튼으로 폭 · 깊이 바꾸기: 폭은 가운데 기준으로 양옆, 깊이는 등(벽 쪽)을 그대로 두고 앞으로.
+ * 벽에 붙인 장 · 침대가 벽에서 떨어지지 않는다.
+ */
+export function setItemSize<T extends ItemBox>(it: T, key: 'w' | 'd', size: number): T {
+  const s = Math.min(ITEM_MAX, Math.max(ITEM_MIN, Math.round(size / 10) * 10));
+  if (key === 'd') return resizeItem(it, frontEdge(it.rot), s);
+  const [cx, cy] = itemCenter(it);
+  const next = { ...it, w: s };
+  const { fw, fd } = itemFoot(next);
+  return { ...next, x: Math.round(cx - fw / 2), y: Math.round(cy - fd / 2) };
+}
+
 /** 가운데를 그대로 두고 시계 방향으로 90° */
 export function rotateItem<T extends ItemBox>(it: T): T {
   const [cx, cy] = itemCenter(it);

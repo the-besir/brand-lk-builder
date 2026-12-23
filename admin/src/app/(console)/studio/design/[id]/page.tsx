@@ -28,6 +28,7 @@ import {
   itemFoot,
   lShape,
   rotateItem,
+  setItemSize,
   snapItem,
   rectPts,
   roomQty,
@@ -226,6 +227,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     change({ ...data, items: [...data.items, it] });
     setSel(it.id);
   };
+  const resizeItem3d = (next: DesignItem) => change({ ...data, items: data.items.map((i) => (i.id === next.id ? next : i)) });
+  const sizeItem = (k: 'w' | 'd' | 'h', v: number) => {
+    if (!item) return;
+    if (k === 'h') setItem({ h: Math.min(4000, Math.max(50, Math.round(v / 10) * 10)) });
+    else setItem(setItemSize(item, k, v));
+  };
   const moveItem = (iid: string, x: number, y: number) => change({ ...data, items: data.items.map((i) => (i.id === iid ? { ...i, x, y } : i)) });
   const copyItem = () => {
     if (!item) return;
@@ -343,7 +350,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             {showPlan && <DesignPlan data={data} selected={sel} onSelect={setSel} onChange={change} readOnly={!canWrite} height={vh} />}
             {show3d && (
               <div className="col" style={{ gap: 6 }}>
-                <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={low} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} height={vh} />
+                <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={low} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} onItemResize={canWrite ? resizeItem3d : undefined} height={vh} />
                 <div className="row wrap" style={{ gap: 6 }}>
                   <button className="btn xs ghost" onClick={() => view3d.current?.view('angle')}>
                     비스듬히
@@ -598,7 +605,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       ['h', '높이'],
                     ] as const
                   ).map(([k, l]) => (
-                    <MmInput key={k} label={l} value={item[k]} disabled={!canWrite} min={k === 'h' ? 50 : 100} max={k === 'h' ? 4000 : 10000} onChange={(x) => setItem({ [k]: x })} />
+                    <div key={k} className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
+                      <MmInput label={l} value={item[k]} live disabled={!canWrite} min={k === 'h' ? 50 : 100} max={k === 'h' ? 4000 : 10000} onChange={(x) => sizeItem(k, x)} />
+                      {canWrite && (
+                        <div className="row" style={{ gap: 2 }}>
+                          {[-100, -10, 10, 100].map((dv) => (
+                            <button key={dv} className="btn xs ghost" style={{ flex: 1, padding: '2px 0', minWidth: 0 }} title={`${dv > 0 ? '+' : '−'}${Math.abs(dv) / 10}cm`} onClick={() => sizeItem(k, item[k] + dv)}>
+                              {dv < 0 ? (dv === -100 ? '−−' : '−') : dv === 100 ? '++' : '+'}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
                 <div className="row wrap" style={{ gap: 6 }}>
@@ -634,7 +652,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <input type="color" value={item.color} disabled={!canWrite} title="다른 색" onChange={(e) => setItem({ color: e.target.value })} style={{ width: 34, height: 30, padding: 2 }} aria-label="색" />
                   </div>
                 </div>
-                <div className="xs mut">3D 나 평면에서 끌어 옮겨요. 벽 가까이 가면 붙어요. 평면의 굵은 선이 앞면이에요.</div>
+                <div className="xs mut">숫자는 치는 대로 바로 바뀌어요(− · + 1cm, −− · ++ 10cm). 평면의 흰 손잡이 · 3D 의 파란 점(폭 · 깊이) · 초록 점(높이)을 끌어도 돼요. 깊이는 벽 쪽을 그대로 두고 앞으로 늘어요. 굵은 선이 앞면이에요.</div>
               </div>
             </Card>
           ) : (
@@ -778,9 +796,11 @@ function FurnitureCatalog({ onAdd }: { onAdd: (k: DesignFurnitureKind) => void }
   );
 }
 
-function MmInput({ label, value, onChange, disabled, min, max }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean; min: number; max: number }) {
+/** cm 로 보이고 mm 로 넘기는 칸. live 면 범위 안 숫자를 치는 대로 바로 넘긴다 (범위 밖은 칸을 떠날 때 맞춘다) */
+function MmInput({ label, value, onChange, disabled, min, max, live }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean; min: number; max: number; live?: boolean }) {
   const [t, setT] = useState(String(value / 10));
-  useEffect(() => setT(String(value / 10)), [value]);
+  // 치는 중인 글자와 같은 값이면 그대로 둔다 (live 로 넘긴 값이 돌아와 커서가 튀지 않게)
+  useEffect(() => setT((cur) => (Math.round(Number(cur) * 10) === value && cur.trim() ? cur : String(value / 10))), [value]);
   const commit = () => {
     const x = Math.round(Number(t) * 10);
     if (!Number.isFinite(x) || !t.trim()) return setT(String(value / 10));
@@ -789,7 +809,19 @@ function MmInput({ label, value, onChange, disabled, min, max }: { label: string
   return (
     <label className="col xs" style={{ gap: 2, flex: 1, margin: 0 }}>
       <span className="mut">{label} cm</span>
-      <input value={t} disabled={disabled} inputMode="decimal" onChange={(e) => setT(e.target.value.replace(/[^\d.]/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+      <input
+        value={t}
+        disabled={disabled}
+        inputMode="decimal"
+        onChange={(e) => {
+          const v = e.target.value.replace(/[^\d.]/g, '');
+          setT(v);
+          const x = Math.round(Number(v) * 10);
+          if (live && v.trim() && Number.isFinite(x) && x >= min && x <= max && x !== value) onChange(x);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
     </label>
   );
 }

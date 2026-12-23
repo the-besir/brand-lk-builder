@@ -4,9 +4,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DESIGN_PATTERNS, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish } from '@the-besir/shared';
+import { DESIGN_FURNITURE, DESIGN_PATTERNS, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { patternImage } from './design-tex';
-import { furnitureObject } from './design-furniture';
+import { disposeObject, furnitureObject } from './design-furniture';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
@@ -73,9 +73,11 @@ export const Design3D = forwardRef<
     onPick: (id: string | null) => void;
     /** 주면 가구를 3D 에서 끌어 옮길 수 있다 (x · y 는 돌린 뒤 사각형의 왼쪽 위, mm) */
     onItemMove?: (id: string, x: number, y: number) => void;
+    /** 주면 고른 가구에 손잡이(폭 · 깊이 · 높이)가 생겨 3D 에서 바로 크기를 바꾼다 */
+    onItemResize?: (it: DesignItem) => void;
     height?: number | string;
   }
->(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, height = 520 }, ref) {
+>(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, onItemResize, height = 520 }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const st = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -85,12 +87,15 @@ export const Design3D = forwardRef<
     group: THREE.Group;
     raf: number;
     fitted: boolean;
-    items: Map<string, THREE.Object3D>;
+    items: Map<string, { obj: THREE.Object3D; body: THREE.Material }>;
+    label: THREE.Object3D | null;
   } | null>(null);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
   const moveRef = useRef(onItemMove);
   moveRef.current = onItemMove;
+  const resizeRef = useRef(onItemResize);
+  resizeRef.current = onItemResize;
   const dataRef = useRef(data);
   dataRef.current = data;
   // 사람이 카메라를 아직 안 움직였으면, 화면 크기가 바뀔 때 다시 맞춘다
@@ -148,7 +153,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, THREE.Object3D>() };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null };
     st.current = s;
     resize();
     const loop = () => {
@@ -161,6 +166,8 @@ export const Design3D = forwardRef<
     // 누르기(끌지 않은 짧은 누름)로 고르기. 가구를 누른 채 끌면 바닥 위로 옮긴다 (벽 가까이면 붙는다)
     let down: { x: number; y: number } | null = null;
     let drag: { id: string; obj: THREE.Object3D; off: THREE.Vector3; fw: number; fd: number; x: number; y: number; moved: boolean } | null = null;
+    // 손잡이로 크기 바꾸기: 반대쪽 변(fixed)은 그대로, 끄는 동안 그 가구만 다시 짓는다
+    let size: { axis: 'w' | 'd' | 'h'; orig: DesignItem; cur: DesignItem; fixed: THREE.Vector3; dir: THREE.Vector3; plane: THREE.Plane; lift: number; moved: boolean } | null = null;
     const ray = new THREE.Raycaster();
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const aim = (e: PointerEvent) => {
@@ -169,12 +176,43 @@ export const Design3D = forwardRef<
     };
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY };
-      if (!moveRef.current || e.button !== 0) return;
+      if (e.button !== 0) return;
       aim(e);
-      const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
+      const hits = ray.intersectObjects(group.children, true);
+      // 손잡이가 가구 뒤에 있어도 먼저 잡힌다
+      const hh = resizeRef.current ? hits.find((h) => h.object.userData.handle) : undefined;
+      if (hh) {
+        const axis = hh.object.userData.handle as 'w' | 'd' | 'h';
+        const it = dataRef.current.items.find((i) => i.id === hh.object.userData.item);
+        const ent = it ? s.items.get(it.id) : undefined;
+        if (!it || !ent) return;
+        const { ex, ez } = itemAxes(it.rot);
+        const c = ent.obj.position.clone();
+        const lift = DESIGN_FURNITURE[it.kind].lift / 1000;
+        const hy = hh.object.getWorldPosition(new THREE.Vector3()).y;
+        let plane: THREE.Plane;
+        let dir = ex;
+        let fixed = c.clone();
+        if (axis === 'h') {
+          const n = new THREE.Vector3(camera.position.x - c.x, 0, camera.position.z - c.z).normalize();
+          plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, c);
+        } else {
+          dir = axis === 'w' ? ex : ez;
+          fixed = c.clone().addScaledVector(dir, -M(axis === 'w' ? it.w : it.d) / 2);
+          fixed.y = hy;
+          plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hy);
+        }
+        size = { axis, orig: it, cur: it, fixed, dir, plane, lift, moved: false };
+        for (const o of group.children) if (o.userData.handle) o.visible = false;
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (!moveRef.current) return;
+      const hit = hits.find((h) => h.object.userData.pick);
       const id = hit?.object.userData.pick as string | undefined;
       const it = id ? dataRef.current.items.find((i) => i.id === id) : undefined;
-      const obj = id ? s.items.get(id) : undefined;
+      const obj = id ? s.items.get(id)?.obj : undefined;
       const p = new THREE.Vector3();
       // 잡은 높이의 수평면 위로 움직인다 (높은 곳을 잡아도 커서를 따라오게)
       floor.constant = -(hit?.point.y ?? 0);
@@ -186,6 +224,34 @@ export const Design3D = forwardRef<
       renderer.domElement.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
+      if (size && down) {
+        aim(e);
+        const p = new THREE.Vector3();
+        if (!ray.ray.intersectPlane(size.plane, p)) return;
+        size.moved = true;
+        const o = size.orig;
+        let next: DesignItem;
+        if (size.axis === 'h') next = { ...o, h: Math.min(ITEM_H_MAX, Math.max(ITEM_H_MIN, Math.round(((p.y - size.lift) * 1000) / 10) * 10)) };
+        else {
+          const mm = Math.min(ITEM_MAX, Math.max(ITEM_MIN, Math.round((p.clone().sub(size.fixed).dot(size.dir) * 1000) / 10) * 10));
+          const c = size.fixed.clone().addScaledVector(size.dir, M(mm) / 2);
+          const n = { ...o, [size.axis]: mm };
+          const { fw, fd } = itemFoot(n);
+          next = { ...n, x: Math.round(c.x * 1000 - fw / 2), y: Math.round(c.z * 1000 - fd / 2) };
+        }
+        if (next.w === size.cur.w && next.d === size.cur.d && next.h === size.cur.h) return;
+        size.cur = next;
+        const ent = s.items.get(o.id);
+        if (ent) {
+          group.remove(ent.obj);
+          disposeObject(ent.obj, new Set([ent.body]));
+          ent.obj = furnitureObject(next, ent.body, true);
+          group.add(ent.obj);
+        }
+        setLabel(s, next);
+        renderer.domElement.style.cursor = size.axis === 'h' ? 'ns-resize' : 'ew-resize';
+        return;
+      }
       if (!drag || !down) return;
       if (!drag.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5) return;
       drag.moved = true;
@@ -201,9 +267,21 @@ export const Design3D = forwardRef<
       drag.y = q.y;
       drag.obj.position.x = M(q.x + drag.fw / 2);
       drag.obj.position.z = M(q.y + drag.fd / 2);
+      // 치수 글자는 따라오고, 손잡이는 놓을 때 다시 그린다
+      if (s.label?.userData.item === drag.id) s.label.position.set(drag.obj.position.x, s.label.position.y, drag.obj.position.z);
+      for (const o of group.children) if (o.userData.handle) o.visible = false;
       renderer.domElement.style.cursor = 'grabbing';
     };
     const onUp = (e: PointerEvent) => {
+      if (size) {
+        const z = size;
+        size = null;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = '';
+        for (const o of group.children) if (o.userData.handle) o.visible = true;
+        if (z.moved) resizeRef.current?.(z.cur);
+        return;
+      }
       const d = drag;
       drag = null;
       controls.enabled = true;
@@ -359,7 +437,39 @@ export const Design3D = forwardRef<
       body.roughness = Math.min(body.roughness, 0.7);
       const obj = furnitureObject(it, body, selected === it.id);
       s.group.add(obj);
-      s.items.set(it.id, obj);
+      s.items.set(it.id, { obj, body });
+    }
+    // 고른 가구: 위에 치수 글자, 고칠 수 있으면 손잡이 (폭: 오른쪽 변 · 깊이: 앞면 · 높이: 위)
+    s.label = null;
+    const si = data.items.find((i) => i.id === selected);
+    if (si) {
+      setLabel(s, si);
+      if (onItemResize) {
+        const { ex, ez } = itemAxes(si.rot);
+        const c = s.items.get(si.id)!.obj.position;
+        const y = c.y + M(si.h) / 2;
+        const spots: ['w' | 'd' | 'h', THREE.Vector3][] = [
+          ['w', new THREE.Vector3(c.x, y, c.z).addScaledVector(ex, M(si.w) / 2)],
+          ['d', new THREE.Vector3(c.x, y, c.z).addScaledVector(ez, M(si.d) / 2)],
+          ['h', new THREE.Vector3(c.x, c.y + M(si.h) + 0.03, c.z)],
+        ];
+        for (const [axis, at] of spots) {
+          const hm = new THREE.Mesh(
+            new THREE.SphereGeometry(0.09, 20, 14),
+            new THREE.MeshBasicMaterial({ color: axis === 'h' ? '#10b981' : '#3b82f6', depthTest: false, transparent: true, opacity: 0.95 }),
+          );
+          hm.position.copy(at);
+          hm.renderOrder = 1000;
+          hm.userData.handle = axis;
+          hm.userData.item = si.id;
+          // 손가락 · 마우스로 잡기 쉽게 보이지 않는 큰 공을 겹친다
+          const grab = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+          grab.userData.handle = axis;
+          grab.userData.item = si.id;
+          hm.add(grab);
+          s.group.add(hm);
+        }
+      }
     }
     if (!s.fitted && data.rooms.length) {
       s.fitted = true;
@@ -368,7 +478,7 @@ export const Design3D = forwardRef<
     return () => {
       alive = false;
     };
-  }, [data, photos, selected, lowWalls]);
+  }, [data, photos, selected, lowWalls, !!onItemResize]);
 
   useImperativeHandle(ref, () => ({
     capture: () =>
@@ -392,6 +502,48 @@ export const Design3D = forwardRef<
 
   return <div ref={host} style={{ width: '100%', height, borderRadius: 12, overflow: 'hidden', background: '#eef0f2' }} />;
 });
+
+/** 돌린 가구의 폭 방향(ex) · 앞 방향(ez) (평면 x → X, y → Z, 그룹 rotation.y = -rot) */
+function itemAxes(rot: number) {
+  const r = (rot * Math.PI) / 180;
+  return { ex: new THREE.Vector3(Math.cos(r), 0, Math.sin(r)), ez: new THREE.Vector3(-Math.sin(r), 0, Math.cos(r)) };
+}
+
+/** 고른 가구 위 치수 글자 (폭 × 깊이 × 높이 cm). 늘 앞에 보이게 */
+function setLabel(s: { group: THREE.Group; label: THREE.Object3D | null; items: Map<string, { obj: THREE.Object3D }> }, it: DesignItem) {
+  if (s.label) {
+    s.group.remove(s.label);
+    const m = (s.label as THREE.Sprite).material;
+    m.map?.dispose();
+    m.dispose();
+    s.label = null;
+  }
+  const pos = s.items.get(it.id)?.obj.position;
+  if (!pos || typeof document === 'undefined') return;
+  const text = `${Math.round(it.w / 10)} × ${Math.round(it.d / 10)} × ${Math.round(it.h / 10)} cm`;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 112;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(37, 99, 235, 0.95)';
+  g.beginPath();
+  g.roundRect(4, 8, 504, 96, 30);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.font = '700 52px Pretendard, system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 256, 58);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  sp.scale.set(1.25, 0.27, 1);
+  sp.position.set(pos.x, pos.y + M(it.h) + 0.35, pos.z);
+  sp.renderOrder = 1001;
+  sp.userData.item = it.id;
+  s.group.add(sp);
+  s.label = sp;
+}
 
 /** 방 안 눈높이(1.5m): 방 가운데에서 가장 먼 모서리 쪽에 서서 방 가운데를 본다 (AI 렌더링용 장면) */
 function eye(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, data: DesignData, roomId?: string | null) {
@@ -437,6 +589,11 @@ function disposeGroup(g: THREE.Group) {
   for (const o of [...g.children]) {
     g.remove(o);
     o.traverse((x) => {
+      if (x instanceof THREE.Sprite) {
+        x.material.map?.dispose();
+        x.material.dispose();
+        return;
+      }
       if (!(x instanceof THREE.Mesh)) return;
       x.geometry.dispose();
       for (const m of Array.isArray(x.material) ? x.material : [x.material]) {

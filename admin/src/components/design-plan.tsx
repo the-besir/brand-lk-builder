@@ -5,7 +5,10 @@ import {
   DESIGN_FURNITURE,
   bbox,
   itemFoot,
+  resizeItem,
   snapItem,
+  type DesignItem,
+  type ItemEdge,
   labelPoint,
   openingOnRoom,
   roomQty,
@@ -21,7 +24,8 @@ const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 type Drag =
   | { kind: 'room'; id: string; sx: number; sy: number; pts: Pt[]; ops: DesignOpening[] }
   | { kind: 'vertex'; id: string; i: number; pts: Pt[] }
-  | { kind: 'item'; id: string; mode: 'move' | 'size'; sx: number; sy: number; ox: number; oy: number; ow: number; od: number }
+  | { kind: 'item'; id: string; mode: 'move'; sx: number; sy: number; ox: number; oy: number }
+  | { kind: 'size'; id: string; edges: ItemEdge[]; sx: number; sy: number; orig: DesignItem }
   | { kind: 'opening'; id: string };
 
 /** 문 · 창이 붙은 벽의 방향 (단위 벡터) */
@@ -146,16 +150,16 @@ export function DesignPlan({
       setRoom(drag.id, { pts });
     } else if (drag.kind === 'item') {
       const it = data.items.find((i) => i.id === drag.id)!;
+      const next = snapItem({ ...it, x: Math.round((drag.ox + x - drag.sx) / 10) * 10, y: Math.round((drag.oy + y - drag.sy) / 10) * 10 }, data.rooms);
+      onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? next : i)) });
+    } else if (drag.kind === 'size') {
+      // 잡은 변만 움직이고 반대쪽 변은 그대로 (10mm 단위)
       const dx = x - drag.sx;
       const dy = y - drag.sy;
-      const side = it.rot === 90 || it.rot === 270;
-      const next =
-        drag.mode === 'move'
-          ? snapItem({ ...it, x: Math.round((drag.ox + dx) / 10) * 10, y: Math.round((drag.oy + dy) / 10) * 10 }, data.rooms)
-          : side
-            ? { ...it, d: Math.max(100, snap(drag.od + dx)), w: Math.max(100, snap(drag.ow + dy)) }
-            : { ...it, w: Math.max(100, snap(drag.ow + dx)), d: Math.max(100, snap(drag.od + dy)) };
-      onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? next : i)) });
+      const { fw, fd } = itemFoot(drag.orig);
+      let next = drag.orig;
+      for (const e of drag.edges) next = resizeItem(next, e, e === 'r' ? fw + dx : e === 'l' ? fw - dx : e === 'b' ? fd + dy : fd - dy);
+      onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? { ...next, id: i.id } : i)) });
     } else {
       const q = snapToWall([x, y], data.rooms);
       if (q) onChange({ ...data, openings: data.openings.map((o) => (o.id === drag.id ? { ...o, x: q[0], y: q[1] } : o)) });
@@ -172,6 +176,7 @@ export function DesignPlan({
   for (let v = Math.floor(vb[0] / grid) * grid; v < vb[0] + vb[2]; v += grid) gx.push(v);
   for (let v = Math.floor(vb[1] / grid) * grid; v < vb[1] + vb[3]; v += grid) gy.push(v);
   const sel = data.rooms.find((r) => r.id === selected);
+  const selItem = data.items.find((i) => i.id === selected) ?? null;
   const m = (v: number) => `${(v / 1000).toFixed(2)}m`;
 
   return (
@@ -251,7 +256,7 @@ export function DesignPlan({
               style={{ cursor: readOnly ? 'pointer' : 'move' }}
               onPointerDown={(e) => {
                 const [sx, sy] = pt(e);
-                begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y, ow: it.w, od: it.d });
+                begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y });
               }}
             />
             <line x1={front[0]} y1={front[1]} x2={front[2]} y2={front[3]} stroke={on ? '#3b82f6' : '#3b3833'} strokeWidth={4 * k} strokeLinecap="round" pointerEvents="none" />
@@ -259,23 +264,6 @@ export function DesignPlan({
               <text x={it.x + w / 2} y={it.y + d / 2 + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#3b3833" pointerEvents="none">
                 {DESIGN_FURNITURE[it.kind].label}
               </text>
-            )}
-            {on && !readOnly && (
-              <rect
-                x={it.x + w - 8 * k}
-                y={it.y + d - 8 * k}
-                width={16 * k}
-                height={16 * k}
-                rx={3 * k}
-                fill="#3b82f6"
-                stroke="#fff"
-                strokeWidth={2 * k}
-                style={{ cursor: 'nwse-resize' }}
-                onPointerDown={(e) => {
-                  const [sx, sy] = pt(e);
-                  begin(e, it.id, { kind: 'item', id: it.id, mode: 'size', sx, sy, ox: it.x, oy: it.y, ow: it.w, od: it.d });
-                }}
-              />
             )}
           </g>
         );
@@ -365,6 +353,69 @@ export function DesignPlan({
             })}
         </g>
       )}
+      {selItem && <ItemSize it={selItem} k={k} readOnly={readOnly} grab={(e, edges) => {
+        const [sx, sy] = pt(e);
+        begin(e, selItem.id, { kind: 'size', id: selItem.id, edges, sx, sy, orig: selItem });
+      }} />}
     </svg>
+  );
+}
+
+/**
+ * 고른 가구: 바깥에 치수선(폭 · 깊이 cm, 높이는 아래 글자)과 손잡이(네 변 가운데 · 오른쪽 아래 모서리).
+ * 손잡이를 끌면 그 변만 움직이고 반대쪽은 그대로. 다른 가구에 가리지 않게 맨 위에 그린다.
+ */
+function ItemSize({ it, k, readOnly, grab }: { it: DesignItem; k: number; readOnly?: boolean; grab: (e: React.PointerEvent, edges: ItemEdge[]) => void }) {
+  const { fw: w, fd: d } = itemFoot(it);
+  const off = 36 * k;
+  const cm = (v: number) => `${Math.round(v / 10)}`;
+  const tag = (x: number, y: number, t: string, rot = 0) => (
+    <g transform={`translate(${x} ${y}) rotate(${rot})`} pointerEvents="none">
+      <rect x={-(t.length * 3.6 + 6) * k} y={-8 * k} width={(t.length * 7.2 + 12) * k} height={16 * k} rx={4 * k} fill="#3b82f6" />
+      <text x={0} y={4 * k} textAnchor="middle" fontSize={11 * k} fontWeight={700} fill="#fff">
+        {t}
+      </text>
+    </g>
+  );
+  const tick = 6 * k;
+  const line = { stroke: '#3b82f6', strokeWidth: 1.4 * k, pointerEvents: 'none' as const };
+  const handles: { edges: ItemEdge[]; x: number; y: number; cursor: string }[] = [
+    { edges: ['l'], x: it.x, y: it.y + d / 2, cursor: 'ew-resize' },
+    { edges: ['r'], x: it.x + w, y: it.y + d / 2, cursor: 'ew-resize' },
+    { edges: ['t'], x: it.x + w / 2, y: it.y, cursor: 'ns-resize' },
+    { edges: ['b'], x: it.x + w / 2, y: it.y + d, cursor: 'ns-resize' },
+    { edges: ['r', 'b'], x: it.x + w, y: it.y + d, cursor: 'nwse-resize' },
+  ];
+  return (
+    <g>
+      {/* 폭: 위쪽 */}
+      <line x1={it.x} y1={it.y - off} x2={it.x + w} y2={it.y - off} {...line} />
+      <line x1={it.x} y1={it.y - off - tick} x2={it.x} y2={it.y - off + tick} {...line} />
+      <line x1={it.x + w} y1={it.y - off - tick} x2={it.x + w} y2={it.y - off + tick} {...line} />
+      {tag(it.x + w / 2, it.y - off, `${cm(w)}cm`)}
+      {/* 깊이: 왼쪽 */}
+      <line x1={it.x - off} y1={it.y} x2={it.x - off} y2={it.y + d} {...line} />
+      <line x1={it.x - off - tick} y1={it.y} x2={it.x - off + tick} y2={it.y} {...line} />
+      <line x1={it.x - off - tick} y1={it.y + d} x2={it.x - off + tick} y2={it.y + d} {...line} />
+      {tag(it.x - off, it.y + d / 2, `${cm(d)}cm`, -90)}
+      {/* 높이 */}
+      {tag(it.x + w / 2, it.y + d + off, `높이 ${cm(it.h)}cm`)}
+      {!readOnly &&
+        handles.map((h) => (
+          <rect
+            key={h.edges.join('')}
+            x={h.x - 7 * k}
+            y={h.y - 7 * k}
+            width={14 * k}
+            height={14 * k}
+            rx={h.edges.length > 1 ? 3 * k : 7 * k}
+            fill="#fff"
+            stroke="#3b82f6"
+            strokeWidth={2.5 * k}
+            style={{ cursor: h.cursor }}
+            onPointerDown={(e) => grab(e, h.edges)}
+          />
+        ))}
+    </g>
   );
 }
