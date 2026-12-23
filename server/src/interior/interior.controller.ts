@@ -69,6 +69,7 @@ import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
 import { DashboardService } from './dashboard.service';
 import { TodayService } from './today.service';
+import { MonthReportService } from './month-report.service';
 import {
   CreateWorkerDto,
   GenerateStubsDto,
@@ -103,7 +104,12 @@ import { CareStatusDto } from './care.dto';
 import { CloseService } from './close.service';
 import { DocsService } from './docs.service';
 import { AddDocDto, UpdateDocDto } from './docs.dto';
-import { CloseDto, ReopenDto } from './close.dto';
+import {
+  CloseDto,
+  MonthCloseDto,
+  MonthReopenDto,
+  ReopenDto,
+} from './close.dto';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
 import { DraftQueryDto, SendMessageDto } from './messages.dto';
 import { MessagesService } from './messages.service';
@@ -1478,6 +1484,30 @@ export class DashboardController {
   @Get()
   get(@CurrentUser() u: AuthUser) {
     return this.dash.get(u);
+  }
+}
+
+/** 월마감 리포트 (메뉴 fin, 원가 권한은 서비스가 본다) */
+@Controller('api/v1/month-report')
+export class MonthReportController {
+  constructor(private readonly months: MonthReportService) {}
+
+  @Get()
+  @Menu('fin', 'READ')
+  get(@CurrentUser() u: AuthUser, @Query('month') month?: string) {
+    return this.months.get(u, month);
+  }
+
+  @Post('close')
+  @Menu('fin', 'WRITE')
+  close(@CurrentUser() u: AuthUser, @Body() d: MonthCloseDto) {
+    return this.months.close(u, d.month, d.note);
+  }
+
+  @Post('reopen')
+  @Menu('fin', 'WRITE')
+  reopen(@CurrentUser() u: AuthUser, @Body() d: MonthReopenDto) {
+    return this.months.reopen(u, d.month, d.note);
   }
 }
 

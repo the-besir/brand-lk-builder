@@ -676,6 +676,7 @@ export const ROUTINES = [
   { key: 'vat.check', label: '부가세 증빙 점검', desc: '신고 달(1 · 4 · 7 · 10월) 10일 · 20일에 지난 분기 매출 증빙 빠짐 · 매입 확인 필요 건수를 수금 · 손익 담당에게', at: 'server', time: '09:20' },
   { key: 'care.due', label: '사후 관리 연락 알림', desc: '준공 한 달 안부 · 1년 점검 제안 · 2년 보증 만료 안내 때가 된 현장을 현장 담당 · A/S 담당에게', at: 'server', time: '09:30' },
   { key: 'week.report', label: '주간 공사 보고 초안', desc: '월요일 아침, 공사 중인 현장마다 지난주 공정률 · 마친 공정 · 이번 주 일정 · 사진 보고 초안을 만들어 현장 담당에게 (확인하고 고객 페이지에 올린 뒤 문자)', at: 'server', time: '08:30' },
+  { key: 'month.report', label: '월마감 리포트', desc: '매달 1일, 지난달 입금 · 원가 · 현금 흐름 · 부가세 예상 · 남은 돈을 원가 권한이 있는 수금 · 손익 담당에게 (확인하고 마감)', at: 'server', time: '08:40' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },
   { key: 'place.stats', label: '플레이스 리뷰 수 · 별점 모으기', desc: '맥미니 수집기에 맡겨 네이버 플레이스 방문자 · 블로그 리뷰 수와 별점을 하루 한 번 쌓는다', at: 'server', time: '08:00' },

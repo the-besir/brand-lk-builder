@@ -24,6 +24,7 @@ import { CareService } from './care.service';
 import { PayablesService } from './payables.service';
 import { VatService } from './vat.service';
 import { WeekReportService } from './week-report.service';
+import { MonthReportService, prevMonth } from './month-report.service';
 import { SalesService, staleLeads } from './sales.service';
 
 const DAY = 86_400_000;
@@ -85,6 +86,7 @@ export class RoutinesService
     private readonly vat: VatService,
     private readonly weeks: WeekReportService,
     private readonly sales: SalesService,
+    private readonly months: MonthReportService,
   ) {}
 
   onApplicationBootstrap() {
@@ -299,6 +301,8 @@ export class RoutinesService
         return this.vatCheck(today, trigger === 'manual');
       case 'week.report':
         return this.weekReport(today, trigger === 'manual');
+      case 'month.report':
+        return this.monthReport(today, trigger === 'manual');
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -697,6 +701,38 @@ export class RoutinesService
       items: r.made.length,
       sent,
       text: `${r.week} 주 초안 ${r.made.length}건`,
+    };
+  }
+
+  /** 매달 1일(손으로 돌리면 아무 날): 지난달 월마감 숫자 → 원가 권한이 있는 수금 · 손익 담당 */
+  private async monthReport(today: string, force: boolean): Promise<Outcome> {
+    if (!force && today.slice(8, 10) !== '01')
+      return { items: 0, sent: 0, text: '1일 아님' };
+    const month = prevMonth(today.slice(0, 7));
+    const r = await this.months.live(month, today);
+    const n = (x: number) => `${x.toLocaleString('ko-KR')}원`;
+    const b = r.balances;
+    const lines = [
+      `입금 ${n(r.sales.total)} (${r.sales.count}건)`,
+      `원가 ${n(r.cost.total)} (지출 ${n(r.cost.expenses)} · 인건비 ${n(r.cost.labor)})`,
+      `현금 흐름 ${r.cash.net < 0 ? '−' : '+'}${n(Math.abs(r.cash.net))} (업체 지급 ${n(r.cash.vendorPaid)} · 급여 ${n(r.cash.payrollPaid)})`,
+      `부가세 예상 ${n(r.vat.payable)} (참고용)`,
+      `받을 돈 ${n(b.receivable)}${b.receivableOverdue ? ` · 연체 ${n(b.receivableOverdue)}` : ''}`,
+      `업체에 줄 돈 ${n(b.owed)}${b.owedOverdue ? ` · 밀림 ${n(b.owedOverdue)}` : ''}`,
+      ...r.warnings.slice(0, 5).map((w) => `확인: ${w}`),
+    ];
+    const to: Send = new Map();
+    for (const l of lines) this.add(to, await this.usersFor('fin', true), l);
+    const sent = await this.deliver(
+      to,
+      'month.report',
+      () => `${r.label} 월마감 리포트 · 확인하고 마감해 주세요`,
+      `/fin?tab=month&m=${month}`,
+    );
+    return {
+      items: 1,
+      sent,
+      text: `${r.label} 입금 ${n(r.sales.total)} · 원가 ${n(r.cost.total)}`,
     };
   }
 }

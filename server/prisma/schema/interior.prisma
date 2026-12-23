@@ -977,3 +977,13 @@ model PunchPhoto {
 
   @@index([itemId])
 }
+
+/// 월마감: 그 달 숫자(입금 · 원가 · 현금 흐름 · 부가세 예상 · 남은 돈)를 굳혀 둔다. 다시 열면 지우고 감사 기록에 남긴다
+model MonthClose {
+  id       String   @id @default(uuid(7))
+  month    String   @unique // YYYY-MM
+  snapshot Json
+  note     String?
+  closedBy String?
+  closedAt DateTime @default(now())
+}

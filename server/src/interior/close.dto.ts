@@ -1,4 +1,10 @@
-import { IsBoolean, IsOptional, IsString, Length } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+} from 'class-validator';
 
 export class CloseDto {
   /** 메모 (예: 타일 추가 자재로 원가 넘음) */
@@ -15,4 +21,14 @@ export class ReopenDto {
     message: '마감을 푸는 이유를 적어 주세요 (예: 타일 업체 지출 빠짐).',
   })
   note!: string;
+}
+
+export class MonthCloseDto {
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month!: string;
+  @IsOptional() @IsString() @Length(0, 500) note?: string;
+}
+
+export class MonthReopenDto {
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) month!: string;
+  @IsString() @Length(1, 500) note!: string;
 }

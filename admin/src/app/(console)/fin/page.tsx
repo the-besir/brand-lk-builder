@@ -7,6 +7,7 @@ import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { CloseListPanel } from '@/components/close-panel';
 import { VatPanel } from '@/components/vat-panel';
+import { MonthPanel } from '@/components/month-panel';
 import { MILESTONE_TONE, PROJECT_TONE, full, md, won } from '@/components/interior';
 
 interface Overview {
@@ -63,12 +64,12 @@ interface Overview {
  */
 export default function FinPage() {
   const { me } = useMe();
-  const [tab, setTab] = useState<'fin' | 'close' | 'vat'>('fin');
+  const [tab, setTab] = useState<'fin' | 'month' | 'close' | 'vat'>('fin');
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
-    if (t === 'close' || t === 'vat') setTab(t);
+    if (t === 'close' || t === 'vat' || t === 'month') setTab(t);
   }, []);
-  const go = (t: 'fin' | 'close' | 'vat') => {
+  const go = (t: 'fin' | 'month' | 'close' | 'vat') => {
     setTab(t);
     window.history.replaceState(null, '', t === 'fin' ? window.location.pathname : `?tab=${t}`);
   };
@@ -78,6 +79,9 @@ export default function FinPage() {
         <button className={`tab ${tab === 'fin' ? 'on' : ''}`} onClick={() => go('fin')}>
           수금 · 손익
         </button>
+        <button className={`tab ${tab === 'month' ? 'on' : ''}`} onClick={() => go('month')}>
+          월마감
+        </button>
         <button className={`tab ${tab === 'close' ? 'on' : ''}`} onClick={() => go('close')}>
           마감 정산
         </button>
@@ -85,7 +89,7 @@ export default function FinPage() {
           부가세 · 증빙
         </button>
       </div>
-      {tab === 'fin' ? <FinOverview /> : tab === 'close' ? <CloseListPanel /> : <VatPanel canWrite={me?.access.fin === 'WRITE'} />}
+      {tab === 'fin' ? <FinOverview /> : tab === 'month' ? <MonthPanel canWrite={me?.access.fin === 'WRITE'} /> : tab === 'close' ? <CloseListPanel /> : <VatPanel canWrite={me?.access.fin === 'WRITE'} />}
     </div>
   );
 }
