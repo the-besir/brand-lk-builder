@@ -21,7 +21,18 @@ interface Account {
   message: string | null;
   checkedAt: string | null;
 }
+interface MetaStatus {
+  configured: boolean;
+  via: 'oauth' | 'env' | null;
+  username: string | null;
+  connectedAt: string | null;
+  expiresAt: string | null;
+  error: string | null;
+}
+type MetaCh = 'ig' | 'th';
+const META_LABEL: Record<MetaCh, string> = { ig: '인스타그램', th: '스레드' };
 interface Overview {
+  meta: Record<MetaCh, MetaStatus>;
   server: { key: string; label: string; ok: boolean; message: string }[];
   agentSeenAt: string | null;
   agent: {
@@ -45,10 +56,10 @@ const AT = { macmini: '맥미니', server: '서버' } as const;
 /**
  * 연결: 서버 설정(DB · 저장소 · 작업 처리기 · 주소)과 외부 계정 연결 상태.
  * 비밀번호 · 토큰은 여기서 받지 않는다. 로그인 계정은 맥미니에만, 공식 API 키는 서버 환경변수에만 둔다.
+ * 인스타 · 스레드는 '연결' 버튼으로 Meta 로그인(OAuth)을 거쳐 서버가 토큰을 받아 암호화해 둔다.
  */
 /** 서버 환경변수로 켜는 계정: 넣을 이름 (값은 Cloudtype 콘솔 + GitHub 시크릿 yaml) */
 const ENV_HINT: Record<string, string> = {
-  meta: 'META_IG_USER_ID · META_IG_TOKEN, THREADS_USER_ID · THREADS_TOKEN',
   solapi: 'SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER(솔라피에 등록한 발신번호)',
 };
 
@@ -64,6 +75,26 @@ export default function ConnPage() {
       .catch((e: Error) => toast(e.message));
   }, []);
   useEffect(reload, [reload]);
+
+  // Meta 로그인에서 돌아왔을 때 (?meta_ok=ig · ?meta_error=…&ch=th)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const ok = q.get('meta_ok') as MetaCh | null;
+    const err = q.get('meta_error');
+    if (!ok && !err) return;
+    const ch = (ok ?? q.get('ch')) as MetaCh | null;
+    const name = ch && META_LABEL[ch] ? META_LABEL[ch] : '인스타 · 스레드';
+    if (ok) toast(`${name} 연결했어요.`);
+    else
+      toast(
+        err === 'denied' || err === 'access_denied'
+          ? `${name} 연결을 취소했어요.`
+          : err === 'state'
+            ? '연결 시간이 지났어요. 다시 눌러 주세요.'
+            : `${name} 연결에 실패했어요. ${err}`,
+      );
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   if (!o)
     return (
@@ -126,6 +157,8 @@ export default function ConnPage() {
           </tbody>
         </table>
       </Card>
+
+      <MetaCard meta={o.meta} canWrite={canWrite} onChange={setO} />
 
       <Card title="외부 계정">
         <div className="note" style={{ marginBottom: 12 }}>
@@ -199,6 +232,135 @@ export default function ConnPage() {
         />
       )}
     </div>
+  );
+}
+
+const ymd = (v: string) => v.slice(0, 10).replaceAll('-', '.');
+const daysLeft = (v: string) => Math.ceil((Date.parse(v) - Date.now()) / 86_400_000);
+
+/** 인스타 · 스레드: Meta 로그인으로 연결 · 다시 연결 · 끊기 */
+function MetaCard({
+  meta,
+  canWrite,
+  onChange,
+}: {
+  meta: Record<MetaCh, MetaStatus>;
+  canWrite: boolean;
+  onChange: (o: Overview) => void;
+}) {
+  const [busy, setBusy] = useState<MetaCh | null>(null);
+  const connect = async (ch: MetaCh) => {
+    setBusy(ch);
+    try {
+      const { url } = await api<{ url: string }>(`meta-oauth/${ch}/start`, {
+        method: 'POST',
+        body: {},
+      });
+      window.location.href = url;
+    } catch (e) {
+      toast((e as Error).message);
+      setBusy(null);
+    }
+  };
+  const disconnect = async (ch: MetaCh) => {
+    if (
+      !confirm(
+        `${META_LABEL[ch]} 연결을 끊을까요? 끊으면 자동 게시가 멈추고, 직접 올리기만 돼요.`,
+      )
+    )
+      return;
+    setBusy(ch);
+    try {
+      onChange(await api<Overview>(`meta-oauth/${ch}`, { method: 'DELETE' }));
+      toast('연결을 끊었어요.');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Card title="인스타그램 · 스레드">
+      <div className="note" style={{ marginBottom: 12 }}>
+        <b>연결</b>을 누르면 Meta 로그인 창으로 넘어가요. 회사 계정으로
+        로그인해 허용하면 서버가 토큰을 받아 암호화해 두고, 인스타 · 스레드
+        화면에서 승인된 게시물을 자동으로 올려요. 비밀번호는 Meta 에만 넣고
+        여기엔 남지 않아요. 토큰은 60일짜리라 매일 새벽 루틴이 만료 전에
+        연장해요.
+      </div>
+      <table>
+        <tbody>
+          {(['ig', 'th'] as const).map((ch) => {
+            const m = meta[ch];
+            const left = m.expiresAt ? daysLeft(m.expiresAt) : null;
+            return (
+              <tr key={ch}>
+                <td style={{ width: 28 }}>
+                  <span
+                    className={`tag ${m.error ? 'red' : m.via ? 'grn' : ''}`}
+                  >
+                    {m.error ? '다시 연결' : m.via ? '연결됨' : '연결 전'}
+                  </span>
+                </td>
+                <td className="b" style={{ whiteSpace: 'nowrap' }}>
+                  {META_LABEL[ch]}
+                </td>
+                <td className="sm">
+                  {m.via === 'oauth' ? (
+                    <>
+                      {m.username}
+                      <span className="mut">
+                        {m.connectedAt && ` · ${ymd(m.connectedAt)} 연결`}
+                        {m.expiresAt
+                          ? ` · ${ymd(m.expiresAt)}까지${left != null && left <= 14 ? ` (${left}일 남음)` : ''}`
+                          : ' · 만료 없음'}
+                      </span>
+                    </>
+                  ) : m.via === 'env' ? (
+                    <span className="mut">
+                      서버 환경변수 토큰으로 올리는 중 (로그인으로 연결하면
+                      그걸 먼저 써요)
+                    </span>
+                  ) : m.configured ? (
+                    <span className="mut">연결하면 자동 게시가 켜져요</span>
+                  ) : (
+                    <span className="mut">
+                      서버 환경변수{' '}
+                      {ch === 'ig'
+                        ? 'META_IG_APP_ID · META_IG_APP_SECRET (· META_IG_CONFIG_ID)'
+                        : 'META_TH_APP_ID · META_TH_APP_SECRET'}
+                      가 있어야 연결할 수 있어요
+                    </span>
+                  )}
+                  {m.error && <div className="xs red">{m.error}</div>}
+                </td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {canWrite && m.configured && (
+                    <button
+                      className={`btn sm ${m.via === 'oauth' && !m.error ? '' : 'acc'}`}
+                      disabled={busy === ch}
+                      onClick={() => void connect(ch)}
+                    >
+                      {m.via === 'oauth' ? '다시 연결' : '연결'}
+                    </button>
+                  )}
+                  {canWrite && m.via === 'oauth' && (
+                    <button
+                      className="btn sm ghost"
+                      style={{ marginLeft: 6 }}
+                      disabled={busy === ch}
+                      onClick={() => void disconnect(ch)}
+                    >
+                      끊기
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Card>
   );
 }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   SNS_MAX_TEXT,
@@ -68,7 +69,7 @@ async function copy(text: string) {
 }
 
 /**
- * 인스타 · 스레드: 현장 사진으로 게시물을 만들고, Meta 토큰이 있으면 승인함을 거쳐 올리고,
+ * 인스타 · 스레드: 현장 사진으로 게시물을 만들고, 연결 화면에서 계정을 로그인으로 연결했으면 승인함을 거쳐 올리고,
  * 없으면 사진을 받아 글을 복사해 직접 올린 뒤 '올렸어요'로 표시한다.
  */
 export default function InstaPage() {
@@ -132,7 +133,13 @@ export default function InstaPage() {
         <div className="sm" style={{ marginTop: 6 }}>
           {anyReady
             ? '자동 게시가 켜진 곳은 승인함에서 승인되면(예약 시각이 되면) 바로 올라가요.'
-            : 'Meta 토큰이 서버에 들어가기 전까지는, 게시물을 만들어 두고 사진을 받아 글을 복사해 직접 올린 뒤 “올렸어요”를 눌러 주세요.'}
+            : '계정을 연결하기 전까지는, 게시물을 만들어 두고 사진을 받아 글을 복사해 직접 올린 뒤 “올렸어요”를 눌러 주세요.'}
+          {SNS_PLATFORM_KEYS.some((k) => !d.ready[k]) && (
+            <>
+              {' '}
+              <Link href="/conn">연결 화면에서 인스타 · 스레드 연결하기</Link>
+            </>
+          )}
         </div>
       </div>
 

@@ -26,6 +26,7 @@ import { VatService } from './vat.service';
 import { WeekReportService } from './week-report.service';
 import { MonthReportService, prevMonth } from './month-report.service';
 import { MessagesService } from './messages.service';
+import { MetaOauthService } from './meta-oauth.service';
 import { SalesService, staleLeads } from './sales.service';
 
 const DAY = 86_400_000;
@@ -89,6 +90,7 @@ export class RoutinesService
     private readonly sales: SalesService,
     private readonly months: MonthReportService,
     private readonly messages: MessagesService,
+    private readonly meta: MetaOauthService,
   ) {}
 
   onApplicationBootstrap() {
@@ -307,6 +309,8 @@ export class RoutinesService
         return this.monthReport(today, trigger === 'manual');
       case 'customer.notice':
         return this.customerNotice(today);
+      case 'sns.token':
+        return this.snsToken();
       default:
         throw new BadRequestException('서버에서 돌지 않는 루틴이에요.');
     }
@@ -741,6 +745,15 @@ export class RoutinesService
   }
 
   /** 손님 자동 안내를 켠 현장: 내일 시작하는 공정을 손님 문자 초안으로 (현장 · 시작일마다 한 건) → 승인함, 대표에게 한 번 알림 */
+  /** 인스타 · 스레드 60일 토큰 연장. 실패하면 연결 화면에 다시 연결 표시가 뜨고 이 실행은 실패로 남는다 */
+  private async snsToken(): Promise<Outcome> {
+    const r = await this.meta.refreshTokens();
+    if (!r.items) return { items: 0, sent: 0, text: '연장할 토큰 없음' };
+    const failed = r.lines.filter((l) => l.includes('실패'));
+    if (failed.length) throw new Error(failed.join(' / '));
+    return { items: r.items, sent: 0, text: r.lines.join(' · ') };
+  }
+
   private async customerNotice(today: string): Promise<Outcome> {
     const tomorrow = new Date(day(today).getTime() + DAY);
     const tasks = await this.prisma.scheduleTask.findMany({

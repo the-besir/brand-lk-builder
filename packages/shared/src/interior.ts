@@ -620,7 +620,7 @@ export const EXTERNAL_ACCOUNTS = [
   { kind: 'naver_place', label: '네이버 플레이스 · 광고', use: '플레이스 순위 · 리뷰 · 광고 성과', at: 'macmini' },
   { kind: 'naver_talktalk', label: '네이버 톡톡', use: '톡톡 문의를 문의 · 상담에 자동으로', at: 'macmini' },
   { kind: 'kakao_channel', label: '카카오 채널', use: '카카오 문의를 문의 · 상담에 자동으로', at: 'macmini' },
-  { kind: 'meta', label: '인스타그램 · 스레드', use: '게시물 올리기 · 댓글 · DM (Meta 공식 API)', at: 'server' },
+  { kind: 'meta', label: '인스타그램 · 스레드', use: '현장 사진 게시물 올리기 (Meta 공식 API, 로그인으로 연결)', at: 'server' },
   { kind: 'solapi', label: '알림톡 · 문자 (솔라피)', use: '견적 링크 · 결제 안내 · A/S 안내 발송', at: 'server' },
 ] as const;
 export type ExternalAccountKind = (typeof EXTERNAL_ACCOUNTS)[number]['kind'];
@@ -703,6 +703,7 @@ export const ROUTINES = [
   { key: 'month.report', label: '월마감 리포트', desc: '매달 1일, 지난달 입금 · 원가 · 현금 흐름 · 부가세 예상 · 남은 돈을 원가 권한이 있는 수금 · 손익 담당에게 (확인하고 마감)', at: 'server', time: '08:40' },
   { key: 'customer.notice', label: '손님 공정 시작 안내', desc: '손님 자동 안내를 켠 현장에서 내일 시작하는 공정을 손님 문자 초안으로 만들어 승인함에 (승인하면 보냄)', at: 'server', time: '16:00' },
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
+  { key: 'sns.token', label: '인스타 · 스레드 로그인 연장', desc: '연결 화면에서 로그인한 인스타 · 스레드 60일 토큰을 만료 전에 연장한다 (실패하면 연결 화면에 다시 연결 표시)', at: 'server', time: '04:30' },
   { key: 'suplex.sync', label: '수플렉스 가져오기', desc: '기존 ERP 의 현장 · 고객을 가져와 맞춘다', at: 'macmini', time: '06:00' },
   { key: 'place.stats', label: '플레이스 리뷰 수 · 별점 모으기', desc: '맥미니 수집기에 맡겨 네이버 플레이스 방문자 · 블로그 리뷰 수와 별점을 하루 한 번 쌓는다', at: 'server', time: '08:00' },
   { key: 'chat.collect', label: '톡톡 · 카카오 문의 모으기', desc: '새 대화를 문의 · 상담으로 넣는다', at: 'macmini', time: '수시' },

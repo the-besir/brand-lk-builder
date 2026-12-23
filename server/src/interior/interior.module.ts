@@ -2,6 +2,7 @@ import { CollectorService } from './collector.service';
 import { SnsService } from './sns.service';
 import { RoutinesService } from './routines.service';
 import { ConnService } from './conn.service';
+import { MetaOauthService } from './meta-oauth.service';
 import { CompanyService } from './company.service';
 import { MessagesService } from './messages.service';
 import { EstimateLinkService } from './estimate-link.service';
@@ -37,6 +38,7 @@ import {
   PunchController,
   InquiryController,
   ConnController,
+  MetaOauthController,
   CompanyController,
   MessagesController,
   EstimateViewController,
@@ -114,6 +116,7 @@ import { ProjectsService } from './projects.service';
     PunchController,
     InquiryController,
     ConnController,
+    MetaOauthController,
     CompanyController,
     MessagesController,
     EstimateViewController,
@@ -146,6 +149,7 @@ import { ProjectsService } from './projects.service';
     PunchService,
     InquiryService,
     ConnService,
+    MetaOauthService,
     CompanyService,
     MessagesService,
     EstimateLinkService,

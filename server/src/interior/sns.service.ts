@@ -16,7 +16,8 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { metaReady, postInstagram, postThreads } from './meta.client';
+import { isTokenError, postInstagram, postThreads } from './meta.client';
+import { MetaOauthService } from './meta-oauth.service';
 import type {
   CreateSnsPostDto,
   MarkPostedDto,
@@ -29,7 +30,8 @@ const EDITABLE: SnsStatusKey[] = ['DRAFT', 'FAILED', 'REJECTED'];
 
 /**
  * 인스타 · 스레드 (메뉴 insta). 현장 사진을 골라 글을 쓰고,
- * - Meta 토큰이 서버에 있으면: 승인함(sns.post)에 올려 승인되면(예약 시각이 되면) Meta 공식 API 로 게시
+ * - 연결 화면에서 인스타 · 스레드를 로그인(OAuth)으로 연결했으면(또는 예전 서버 환경변수 토큰이 있으면):
+ *   승인함(sns.post)에 올려 승인되면(예약 시각이 되면) Meta 공식 API 로 게시
  * - 없으면: 사진을 열어 받고 글을 복사해 직접 올린 뒤 '올렸어요'로 표시
  * 여러 곳에 올릴 때 한 곳만 성공했으면 그 링크를 남기고, 다시 실행하면 남은 곳만 올린다.
  */
@@ -40,6 +42,7 @@ export class SnsService implements OnModuleInit {
     private readonly files: FilesService,
     private readonly approvals: ApprovalsService,
     private readonly audit: AuditService,
+    private readonly meta: MetaOauthService,
   ) {}
 
   onModuleInit() {
@@ -47,7 +50,7 @@ export class SnsService implements OnModuleInit {
   }
 
   ready() {
-    return metaReady();
+    return this.meta.ready();
   }
 
   /** 사진을 고를 현장 목록 (사진 있는 현장만, 최근 순) */
@@ -110,7 +113,7 @@ export class SnsService implements OnModuleInit {
     const urls = await this.files.urls(photos.map((p) => p.file));
     const urlOf = new Map(photos.map((p) => [p.id, urls[p.file.id] ?? null]));
     return {
-      ready: this.ready(),
+      ready: await this.ready(),
       posts: posts.map((p) =>
         this.view(p, p.approvalId ? byId.get(p.approvalId) : undefined, urlOf),
       ),
@@ -264,11 +267,11 @@ export class SnsService implements OnModuleInit {
     const { p, state } = await this.one(id);
     if (!EDITABLE.includes(state))
       throw new BadRequestException('이미 요청했거나 올린 게시물이에요.');
-    const ready = this.ready();
+    const ready = await this.ready();
     const missing = (p.platforms as SnsPlatform[]).filter((k) => !ready[k]);
     if (missing.length)
       throw new BadRequestException(
-        `${missing.map((k) => SNS_PLATFORMS[k]).join(' · ')} 토큰이 서버에 아직 없어요. 직접 올리고 '올렸어요'로 표시해 주세요.`,
+        `${missing.map((k) => SNS_PLATFORMS[k]).join(' · ')} 계정이 아직 연결되지 않았어요. 연결 화면에서 연결하거나, 직접 올리고 '올렸어요'로 표시해 주세요.`,
       );
     const executeAt = d.executeAt ? new Date(d.executeAt) : undefined;
     if (executeAt && executeAt.getTime() < Date.now() - 60_000)
@@ -370,15 +373,31 @@ export class SnsService implements OnModuleInit {
         '사진 주소를 만들지 못했어요 (사진이 지워졌거나 저장소 설정 확인).',
       );
     const links: Links = { ...((p.links ?? {}) as Links) };
-    const ready = this.ready();
     for (const k of p.platforms as SnsPlatform[]) {
       if (k in links) continue; // 지난 실행에서 이미 올라감
-      if (!ready[k])
-        throw new Error(`${SNS_PLATFORMS[k]} 토큰이 서버에 없어요.`);
-      const r =
-        k === 'instagram'
-          ? await postInstagram(images as string[], p.caption)
-          : await postThreads(images as string[], p.caption);
+      const ch = k === 'instagram' ? 'ig' : 'th';
+      const cred = await this.meta.cred(ch);
+      if (!cred)
+        throw new Error(
+          `${SNS_PLATFORMS[k]} 계정이 연결되지 않았어요. 연결 화면에서 연결해 주세요.`,
+        );
+      let r: { permalink: string | null };
+      try {
+        r =
+          k === 'instagram'
+            ? await postInstagram(cred, images as string[], p.caption)
+            : await postThreads(cred, images as string[], p.caption);
+      } catch (e) {
+        const msg = (e as Error).message;
+        if (isTokenError(msg)) {
+          await this.meta.flag(ch, `게시 실패 (다시 연결 필요): ${msg}`);
+          throw new Error(
+            `${SNS_PLATFORMS[k]} 로그인이 만료됐어요. 연결 화면에서 다시 연결해 주세요. (${msg})`,
+          );
+        }
+        throw e;
+      }
+      await this.meta.flag(ch, null);
       links[k] = r.permalink;
       await this.prisma.snsPost.update({
         where: { id: p.id },

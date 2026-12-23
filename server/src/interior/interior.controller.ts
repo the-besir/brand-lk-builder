@@ -10,9 +10,10 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { MsgKind } from '@the-besir/shared';
 import { AdminOnly, CurrentUser, Menu, Public } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
@@ -86,6 +87,7 @@ import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
 import { UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
+import { MetaOauthService } from './meta-oauth.service';
 import { CompanyService } from './company.service';
 import { OrderService } from './order.service';
 import { ReceiptService } from './receipt.service';
@@ -1867,6 +1869,56 @@ export class ConnController {
     @Body() d: UpdateAccountDto,
   ) {
     return this.conn.update(u, kind, d);
+  }
+}
+
+/** 인스타 · 스레드 로그인 연결 (메뉴 conn). 돌아오는 곳(callback)은 Meta 가 브라우저로 부르므로 로그인 없이 */
+@Controller('api/v1/meta-oauth')
+export class MetaOauthController {
+  constructor(
+    private readonly meta: MetaOauthService,
+    private readonly conn: ConnService,
+  ) {}
+
+  /** Meta 로그인 주소 */
+  @Post(':ch/start')
+  @Menu('conn', 'WRITE')
+  start(
+    @CurrentUser() u: AuthUser,
+    @Param('ch') ch: string,
+    @Req() req: Request,
+  ) {
+    const proto =
+      String(req.headers['x-forwarded-proto'] ?? '').split(',')[0] ||
+      req.protocol;
+    return this.meta.start(u, ch, `${proto}://${req.get('host')}`);
+  }
+
+  @Public()
+  @Get(':ch/callback')
+  async callback(
+    @Param('ch') ch: string,
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Query('error_description') desc: string | undefined,
+    @Res() res: Response,
+  ) {
+    res.redirect(
+      await this.meta.callback(
+        ch,
+        code,
+        state,
+        error ? (error === 'access_denied' ? error : desc || error) : undefined,
+      ),
+    );
+  }
+
+  @Delete(':ch')
+  @Menu('conn', 'WRITE')
+  async disconnect(@CurrentUser() u: AuthUser, @Param('ch') ch: string) {
+    await this.meta.disconnect(u, ch);
+    return this.conn.overview();
   }
 }
 

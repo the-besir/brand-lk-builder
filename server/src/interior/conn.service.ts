@@ -7,7 +7,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { StorageService } from '../files/storage.service';
-import { metaReady } from './meta.client';
+import { MetaOauthService } from './meta-oauth.service';
 import { solapiReady } from './solapi.client';
 import { maskPhone, normalizePhone } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -28,7 +28,8 @@ export function maskId(v: string) {
  * 연결 (메뉴 conn). 서버 설정 상태와 외부 계정 연결 상태를 한 화면에.
  * - 서버: DB · 파일 저장소 · 작업 처리기 · 주소 환경변수
  * - 외부 계정: EXTERNAL_ACCOUNTS 목록에 ExternalAccount 상태를 붙인다. 콘솔은 표시용 아이디(가려서 저장) · 메모만 고친다.
- *   맥미니 계정 상태는 수집기가 5분마다 보내는 로그인 프로필로 맞춘다(collector.service). Meta 는 서버 토큰이 있는지로 본다.
+ *   맥미니 계정 상태는 수집기가 5분마다 보내는 로그인 프로필로 맞춘다(collector.service).
+ *   Meta(인스타 · 스레드)는 연결 화면에서 로그인(OAuth)으로 연결한다(meta-oauth.service). 예전 서버 환경변수 토큰도 그대로 쓴다.
  */
 @Injectable()
 export class ConnService {
@@ -36,26 +37,29 @@ export class ConnService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly audit: AuditService,
+    private readonly meta: MetaOauthService,
   ) {}
 
   async overview() {
     const since = new Date(Date.now() - DAY);
     const t0 = Date.now();
-    const [dbOk, storage, rows, failed24h, queued, agent] = await Promise.all([
-      this.prisma.$queryRaw`SELECT 1`.then(
-        () => true,
-        () => false,
-      ),
-      this.storage.check(),
-      this.prisma.externalAccount.findMany({ where: { scope: 'company' } }),
-      this.prisma.job.count({
-        where: { status: 'FAILED', finishedAt: { gte: since } },
-      }),
-      this.prisma.job.count({ where: { status: 'QUEUED' } }),
-      this.prisma.setting.findMany({
-        where: { key: { in: ['agent.lastSeen', 'agent.info'] } },
-      }),
-    ]);
+    const [dbOk, storage, rows, failed24h, queued, agent, meta] =
+      await Promise.all([
+        this.prisma.$queryRaw`SELECT 1`.then(
+          () => true,
+          () => false,
+        ),
+        this.storage.check(),
+        this.prisma.externalAccount.findMany({ where: { scope: 'company' } }),
+        this.prisma.job.count({
+          where: { status: 'FAILED', finishedAt: { gte: since } },
+        }),
+        this.prisma.job.count({ where: { status: 'QUEUED' } }),
+        this.prisma.setting.findMany({
+          where: { key: { in: ['agent.lastSeen', 'agent.info'] } },
+        }),
+        this.meta.status(),
+      ]);
     const dbMs = Date.now() - t0;
     const seen = agent.find((x) => x.key === 'agent.lastSeen')?.value;
     const seenAt = typeof seen === 'string' ? seen : null;
@@ -94,6 +98,7 @@ export class ConnService {
       agentSeenAt: seenAt,
       agent: info,
       collector: !!process.env.COLLECTOR_TOKEN,
+      meta,
       accounts: EXTERNAL_ACCOUNTS.map((a) => {
         const r = byKind.get(a.kind);
         if (a.kind === 'solapi' && solapiReady())
@@ -106,19 +111,21 @@ export class ConnService {
             checkedAt: null,
           };
         if (a.kind === 'meta') {
-          const m = metaReady();
-          const on = [m.instagram && '인스타', m.threads && '스레드'].filter(
-            Boolean,
-          );
-          if (on.length)
-            return {
-              ...a,
-              status: 'connected',
-              username: r?.username ?? null,
-              note: r?.note ?? null,
-              message: `서버 토큰 있음: ${on.join(' · ')}`,
-              checkedAt: null,
-            };
+          const on = (['ig', 'th'] as const)
+            .filter((ch) => meta[ch].via)
+            .map(
+              (ch) =>
+                `${ch === 'ig' ? '인스타' : '스레드'} ${meta[ch].username ?? '(서버 토큰)'}`,
+            );
+          const bad = meta.ig.error || meta.th.error;
+          return {
+            ...a,
+            status: bad ? 'expired' : on.length ? 'connected' : 'not_set',
+            username: r?.username ?? null,
+            note: r?.note ?? null,
+            message: on.length ? on.join(' · ') : null,
+            checkedAt: null,
+          };
         }
         return {
           ...a,
