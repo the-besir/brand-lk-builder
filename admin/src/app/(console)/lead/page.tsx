@@ -194,6 +194,8 @@ function Leads() {
       {openId && (
         <LeadWindow
           id={openId}
+          initialTab={(['info', 'log', 'sched', 'est', 'contract', '3d'] as const).find((t) => t === params.get('tab'))}
+          estimateId={params.get('est') ?? undefined}
           onClose={() => {
             close();
             setVer((v) => v + 1);

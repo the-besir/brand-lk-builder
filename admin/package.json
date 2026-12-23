@@ -11,16 +11,18 @@
   "dependencies": {
     "@the-besir/shared": "workspace:*",
     "@the-besir/ui": "workspace:*",
+    "@the-besir/web": "workspace:*",
     "next": "16.2.2",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "@the-besir/web": "workspace:*"
+    "three": "^0.180.0"
   },
   "devDependencies": {
     "@the-besir/config": "workspace:*",
     "@types/node": "^22.10.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.180.0",
     "typescript": "^5.7.3"
   }
 }

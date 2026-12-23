@@ -69,6 +69,7 @@ model Lead {
   logs      LeadLog[]
   projects  Project[]
   estimates Estimate[]
+  designs   Design[]
 
   @@index([status, receivedAt])
   @@index([phoneHash])
@@ -1031,4 +1032,35 @@ model InspectionPhoto {
   file         FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   @@index([inspectionId])
+}
+
+/// 3D 상담 스튜디오 평면 (손님마다 여러 장). data = shared DesignData (방 사각형 · 가구, mm)
+model Design {
+  id        String       @id @default(uuid(7))
+  leadId    String
+  name      String
+  data      Json
+  /// 캡처를 손님 견적 링크에 '3D 시안'으로 보여 줄지
+  shared    Boolean      @default(false)
+  createdBy String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  lead      Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  shots     DesignShot[]
+
+  @@index([leadId])
+}
+
+/// 3D 화면 캡처 (손님 제안용)
+model DesignShot {
+  id        String     @id @default(uuid(7))
+  designId  String
+  fileId    String     @unique
+  sort      Int        @default(0)
+  caption   String?
+  createdAt DateTime   @default(now())
+  design    Design     @relation(fields: [designId], references: [id], onDelete: Cascade)
+  file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([designId, sort])
 }

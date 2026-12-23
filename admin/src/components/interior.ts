@@ -325,6 +325,11 @@ export async function uploadMaterialPhoto(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/material');
 }
 
+/** 3D 상담 스튜디오 캡처 (jpeg) */
+export async function uploadDesignShot(blob: Blob): Promise<string> {
+  return uploadFile(new File([blob], '3d.jpg', { type: 'image/jpeg' }), 'files/upload/design');
+}
+
 /** 지출 첨부(영수증 · 세금계산서): 사진은 줄이고 PDF 는 그대로 */
 export async function uploadDoc(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/expense');

@@ -409,6 +409,7 @@ export class AsService {
         projectDoc: { select: { id: true } },
         punchPhoto: { select: { id: true } },
         inspectionPhoto: { select: { id: true } },
+        designShot: { select: { id: true } },
       },
     });
     if (fs.length !== ids.length)
@@ -426,7 +427,8 @@ export class AsService {
           f.asPhoto ||
           f.projectDoc ||
           f.punchPhoto ||
-          f.inspectionPhoto,
+          f.inspectionPhoto ||
+          f.designShot,
       )
     )
       throw new BadRequestException('이 사진은 붙일 수 없어요.');

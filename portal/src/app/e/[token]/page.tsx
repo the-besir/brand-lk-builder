@@ -36,6 +36,8 @@ interface EstimateView {
   areaPyeong: number | null;
   byName: string | null;
   items: Line[];
+  /** 담당자가 '손님 견적 링크에 보이기'로 켠 3D 시안 캡처 */
+  designs?: { name: string; innerPyeong: number; rooms: { name: string; floorM2: number }[]; shots: { url: string; caption: string | null }[] }[];
   company: {
     name: string;
     sub: string;
@@ -171,6 +173,31 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
           </tbody>
         </table>
       </section>
+
+      {(e.designs ?? []).length > 0 && (
+        <section className="card" style={{ padding: 20 }}>
+          <h2>3D 시안</h2>
+          {(e.designs ?? []).map((d, k) => (
+            <div key={k} style={{ marginBottom: 16 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                {d.name} <span className="mut" style={{ fontWeight: 400, fontSize: 13 }}>· 약 {d.innerPyeong}평</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+                {d.shots.map((s, i) => (
+                  <figure key={i} style={{ margin: 0 }}>
+                    <a href={s.url} target="_blank" rel="noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={s.url} alt={s.caption ?? `${d.name} 3D 시안`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 10, border: '1px solid #e5e5e5' }} />
+                    </a>
+                    {s.caption && <figcaption className="mut" style={{ fontSize: 12, marginTop: 2 }}>{s.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="mut" style={{ fontSize: 12 }}>상담용 3D 시안이에요. 실제 마감재 색 · 무늬와 조금 다를 수 있어요.</div>
+        </section>
+      )}
 
       <section className="card" style={{ padding: 20 }}>
         <h2>공간별 내역</h2>

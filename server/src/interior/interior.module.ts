@@ -83,6 +83,8 @@ import { SiteLogService } from './site-log.service';
 import { EstimatesService } from './estimates.service';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
+import { DesignController } from './design.controller';
+import { DesignService } from './design.service';
 
 /** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재, 고객 페이지, A/S, 급여 */
 @Module({
@@ -98,6 +100,7 @@ import { ProjectsService } from './projects.service';
     WeekReportController,
     SurveyController,
     EstimatesController,
+    DesignController,
     BillingController,
     ScheduleController,
     VendorsController,
@@ -126,6 +129,7 @@ import { ProjectsService } from './projects.service';
     PlaceController,
   ],
   providers: [
+    DesignService,
     LeadsService,
     ProjectsService,
     EstimatesService,

@@ -483,6 +483,7 @@ export class InspectionService {
         projectDoc: { select: { id: true } },
         punchPhoto: { select: { id: true } },
         inspectionPhoto: { select: { id: true } },
+        designShot: { select: { id: true } },
       },
     });
     if (fs.length !== ids.length)
@@ -500,7 +501,8 @@ export class InspectionService {
           f.asPhoto ||
           f.projectDoc ||
           f.punchPhoto ||
-          f.inspectionPhoto,
+          f.inspectionPhoto ||
+          f.designShot,
       )
     )
       throw new BadRequestException(

@@ -15,6 +15,7 @@ import {
 } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { DesignTab } from './design-tab';
 import { EstimateTab } from './estimate-editor';
 import {
   dateInput,
@@ -32,7 +33,7 @@ import {
 
 /**
  * 손님 상담 창 (수플렉스 프로젝트 화면처럼 손님 한 명의 모든 것을 한 창에).
- * 지금 탭: 개요 · 상담 기록 · 일정 · 견적서(공간별) · 계약 · 현장. 고객 페이지 · 3D · 채팅은 다음 단계에서 붙인다.
+ * 지금 탭: 개요 · 상담 기록 · 일정 · 견적서(공간별) · 계약 · 현장 · 3D 렌더링(3D 상담 스튜디오 시안). 고객 페이지 · 채팅은 다음 단계에서 붙인다.
  */
 const TABS = [
   { key: 'info', label: '개요' },
@@ -41,7 +42,7 @@ const TABS = [
   { key: 'est', label: '견적서' },
   { key: 'contract', label: '계약 · 현장' },
   { key: 'page', label: '고객 페이지', soon: true },
-  { key: '3d', label: '3D 렌더링', soon: true },
+  { key: '3d', label: '3D 렌더링' },
   { key: 'chat', label: '채팅', soon: true },
 ] as const;
 export type LeadTabKey = (typeof TABS)[number]['key'];
@@ -242,10 +243,16 @@ export function LeadWindow({
                 }}
               />
             )}
+            {tab === '3d' &&
+              (estAccess === 'NONE' ? (
+                <Empty>3D 시안은 &lsquo;견적 · 상담 스튜디오&rsquo; 메뉴 권한이 있어야 볼 수 있어요.</Empty>
+              ) : (
+                <DesignTab leadId={lead.id} areaPyeong={lead.areaPyeong} canWrite={estAccess === 'WRITE'} />
+              ))}
             {TABS.find((t) => t.key === tab && 'soon' in t) && (
               <Empty>
-                준비 중이에요. 고객 페이지 · 3D 렌더링 · 채팅은 다음 단계에서 이
-                창에 붙여요.
+                준비 중이에요. 고객 페이지 · 채팅은 다음 단계에서 이 창에
+                붙여요.
               </Empty>
             )}
           </>

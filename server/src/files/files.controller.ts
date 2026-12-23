@@ -48,4 +48,11 @@ export class FilesController {
   uploadMaterial(@CurrentUser() actor: AuthUser, @Body() d: UploadDto) {
     return this.files.upload(actor, d, 'material');
   }
+
+  /** 3D 상담 스튜디오 캡처 */
+  @Post('upload/design')
+  @Menu('studio', 'WRITE')
+  uploadDesign(@CurrentUser() actor: AuthUser, @Body() d: UploadDto) {
+    return this.files.upload(actor, d, 'design');
+  }
 }

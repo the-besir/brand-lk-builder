@@ -163,6 +163,7 @@ export class MaterialsService {
         projectDoc: { select: { id: true } },
         punchPhoto: { select: { id: true } },
         inspectionPhoto: { select: { id: true } },
+        designShot: { select: { id: true } },
       },
     });
     if (!f)
@@ -178,6 +179,7 @@ export class MaterialsService {
       f.projectDoc ||
       f.punchPhoto ||
       f.inspectionPhoto ||
+      f.designShot ||
       !f.mime.startsWith('image/')
     )
       throw new BadRequestException('이 사진은 붙일 수 없어요.');

@@ -5,12 +5,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ESTIMATE_STATUS, ESTIMATE_STATUS_KEYS, type EstimateStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { DesignCards, type DesignRow } from '@/components/design-tab';
 import { LeadWindow } from '@/components/lead-window';
 import { ESTIMATE_TONE, md, won, type EstimateSummary } from '@/components/interior';
 
 /**
  * 견적 · 상담 스튜디오: 모든 손님의 견적 목록. 줄을 누르면 그 손님의 상담 창이 견적서 탭으로 열린다.
- * 새 견적은 손님마다 만들므로 문의 · 상담에서 손님을 열고 견적서 탭에서 시작한다. 3D 상담은 다음 단계.
+ * 새 견적은 손님마다 만들므로 문의 · 상담에서 손님을 열고 견적서 탭에서 시작한다. 3D 시안도 손님 상담 창 '3D 렌더링' 탭에서 만들고, 여기에는 최근 시안을 모아 보여 준다.
  */
 export default function StudioPage() {
   const { me } = useMe();
@@ -26,6 +27,12 @@ export default function StudioPage() {
       .catch((e: Error) => toast(e.message));
   }, []);
   useEffect(reload, [reload]);
+  const [designs, setDesigns] = useState<DesignRow[] | null>(null);
+  useEffect(() => {
+    api<DesignRow[]>('designs')
+      .then(setDesigns)
+      .catch(() => setDesigns([]));
+  }, []);
   const close = useCallback(() => setOpen(null), []);
 
   const shown = useMemo(() => {
@@ -116,7 +123,15 @@ export default function StudioPage() {
           </div>
         )}
       </Card>
-      <div className="xs mut">상담 스튜디오(도면 → 컨셉 → 3D 시안 · 자동 견적)는 다음 단계에서 이 화면에 붙어요.</div>
+      <Card title="최근 3D 시안">
+        {!designs ? (
+          <Empty>불러오는 중…</Empty>
+        ) : designs.length === 0 ? (
+          <Empty>아직 3D 시안이 없어요. 문의 · 상담에서 손님을 열고 &lsquo;3D 렌더링&rsquo; 탭에서 새 시안을 만들어요.</Empty>
+        ) : (
+          <DesignCards rows={designs.slice(0, 12)} showLead />
+        )}
+      </Card>
 
       {open && (
         <LeadWindow

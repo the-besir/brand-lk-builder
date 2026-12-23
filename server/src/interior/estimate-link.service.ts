@@ -11,6 +11,7 @@ import {
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyService } from './company.service';
+import { DesignService } from './design.service';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -26,6 +27,7 @@ export class EstimateLinkService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly company: CompanyService,
+    private readonly designs: DesignService,
   ) {}
 
   url(token: string | null) {
@@ -169,6 +171,7 @@ export class EstimateLinkService {
       areaPyeong: e.lead.areaPyeong,
       byName: author?.name ?? null,
       items: e.items,
+      designs: await this.designs.forLink(e.leadId),
       company: {
         name: co.name,
         sub: co.sub,

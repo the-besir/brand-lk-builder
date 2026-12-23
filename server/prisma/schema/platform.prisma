@@ -144,6 +144,7 @@ model FileObject {
   projectDoc      ProjectDoc?
   punchPhoto      PunchPhoto?
   inspectionPhoto InspectionPhoto?
+  designShot      DesignShot?
 }
 
 /// 키-값 설정. 키 목록은 명세 "설정 키"
