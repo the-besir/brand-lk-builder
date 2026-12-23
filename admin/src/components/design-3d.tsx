@@ -1,19 +1,21 @@
 'use client';
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DESIGN_FURNITURE, DESIGN_PATTERNS, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
+import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
-import { renderHq, type HqOptions } from './design-hq';
+import { downlightSpots, renderHq, type HqOptions } from './design-hq';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
   capture: () => Promise<Blob>;
   /** 카메라를 집 전체가 보이게 (위에서 / 비스듬히), 또는 방 안 눈높이(eye: 고른 방, 없으면 거실) */
-  view: (mode: 'top' | 'angle' | 'eye', roomId?: string | null) => void;
+  view: (mode: 'top' | 'angle' | 'eye' | 'walk', roomId?: string | null) => void;
+  /** 걷기 보기(방 안에 서서 둘러보기) 중인지 */
+  walking: () => boolean;
   /** 고화질 렌더 (빛 계산): 지금 카메라 그대로 사진 같은 한 장 */
   hq: (o?: HqOptions) => Promise<Blob>;
 }
@@ -93,7 +95,9 @@ export const Design3D = forwardRef<
     items: Map<string, { obj: THREE.Object3D; body: THREE.Material }>;
     label: THREE.Object3D | null;
     paused: boolean;
+    walk: Walk | null;
   } | null>(null);
+  const [walking, setWalking] = useState(false);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
   const moveRef = useRef(onItemMove);
@@ -157,13 +161,44 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null };
     st.current = s;
     resize();
+    // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.23, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.visible = false;
+    ring.userData.handle = 'ring';
+    scene.add(ring);
+    const keys = new Set<string>();
+    let last = performance.now();
     const loop = () => {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       // 고화질 렌더 중에는 그 그림이 화면에 남아 있게 평소 그리기를 멈춘다
       if (!s.paused) {
-        controls.update();
+        const w = s.walk;
+        if (w) {
+          // 방향키 · WASD 로 걷기 (초속 1.4m), 바닥을 누르면 그 자리로 미끄러지듯
+          const f = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+          const r = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+          const turn = (keys.has('arrowleft') ? 1 : 0) - (keys.has('arrowright') ? 1 : 0);
+          w.yaw += turn * 1.6 * dt;
+          if (f || r) {
+            w.anim = null;
+            step(w, f * 1.4 * dt, r * 1.4 * dt, dataRef.current);
+          }
+          if (w.anim) {
+            const t = Math.min(1, (now - w.anim.t0) / w.anim.ms);
+            const e = t * (2 - t);
+            w.x = w.anim.fx + (w.anim.tx - w.anim.fx) * e;
+            w.z = w.anim.fz + (w.anim.tz - w.anim.fz) * e;
+            if (t >= 1) w.anim = null;
+          }
+          camera.position.set(w.x, EYE, w.z);
+          camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ');
+        } else controls.update();
         renderer.render(scene, camera);
       }
       s.raf = requestAnimationFrame(loop);
@@ -181,9 +216,16 @@ export const Design3D = forwardRef<
       const r = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     };
+    let look: { x: number; y: number; yaw: number; pitch: number } | null = null;
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY };
       if (e.button !== 0) return;
+      if (s.walk) {
+        // 걷기 보기: 끌면 둘러보기 (로드뷰처럼 화면을 잡아 끄는 방향)
+        look = { x: e.clientX, y: e.clientY, yaw: s.walk.yaw, pitch: s.walk.pitch };
+        renderer.domElement.setPointerCapture(e.pointerId);
+        return;
+      }
       aim(e);
       const hits = ray.intersectObjects(group.children, true);
       // 손잡이가 가구 뒤에 있어도 먼저 잡힌다
@@ -231,6 +273,26 @@ export const Design3D = forwardRef<
       renderer.domElement.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
+      if (s.walk) {
+        if (look) {
+          s.walk.yaw = look.yaw + (e.clientX - look.x) * 0.0032;
+          s.walk.pitch = Math.max(-1.2, Math.min(1.2, look.pitch + (e.clientY - look.y) * 0.0032));
+          ring.visible = false;
+          renderer.domElement.style.cursor = 'grabbing';
+          return;
+        }
+        // 바닥 위면 이동할 곳 고리
+        aim(e);
+        const p = new THREE.Vector3();
+        floor.constant = 0;
+        const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
+        const onItem = hit && dataRef.current.items.some((i) => i.id === hit.object.userData.pick);
+        const ok = !onItem && ray.ray.intersectPlane(floor, p) && (!hit || hit.distance >= p.distanceTo(ray.ray.origin) - 0.05) && passable(s.walk.x, s.walk.z, p.x, p.z, dataRef.current);
+        ring.visible = !!ok;
+        if (ok) ring.position.set(p.x, 0.012, p.z);
+        renderer.domElement.style.cursor = onItem ? 'pointer' : ok ? 'pointer' : 'grab';
+        return;
+      }
       if (size && down) {
         aim(e);
         const p = new THREE.Vector3();
@@ -280,6 +342,25 @@ export const Design3D = forwardRef<
       renderer.domElement.style.cursor = 'grabbing';
     };
     const onUp = (e: PointerEvent) => {
+      if (s.walk) {
+        const l = look;
+        look = null;
+        renderer.domElement.style.cursor = 'grab';
+        if (!l || Math.hypot(e.clientX - l.x, e.clientY - l.y) > 5) return;
+        // 짧게 누름: 가구면 고르기, 바닥이면 그 자리로 걸어가기
+        aim(e);
+        const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
+        const id = hit?.object.userData.pick as string | undefined;
+        if (id && dataRef.current.items.some((i) => i.id === id)) return pickRef.current(id);
+        const p = new THREE.Vector3();
+        floor.constant = 0;
+        if (ray.ray.intersectPlane(floor, p) && (!hit || hit.distance >= p.distanceTo(ray.ray.origin) - 0.05) && passable(s.walk.x, s.walk.z, p.x, p.z, dataRef.current)) {
+          const w = s.walk;
+          const dist = Math.hypot(p.x - w.x, p.z - w.z);
+          w.anim = { fx: w.x, fz: w.z, tx: p.x, tz: p.z, t0: performance.now(), ms: Math.min(1200, 250 + dist * 300) };
+        }
+        return;
+      }
       if (size) {
         const z = size;
         size = null;
@@ -303,9 +384,34 @@ export const Design3D = forwardRef<
       const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
       pickRef.current((hit?.object.userData.pick as string) ?? null);
     };
+    // 휠: 걷기 보기에서는 앞뒤로 걷기
+    const onWheel = (e: WheelEvent) => {
+      if (!s.walk) return;
+      e.preventDefault();
+      s.walk.anim = null;
+      step(s.walk, Math.max(-0.6, Math.min(0.6, -e.deltaY * 0.004)), 0, dataRef.current);
+    };
+    const typing = (e: KeyboardEvent) => {
+      const t = (e.target as HTMLElement | null)?.tagName;
+      return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT';
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!s.walk || typing(e) || e.metaKey || e.ctrlKey) return;
+      const k = e.key.toLowerCase();
+      if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) return;
+      e.preventDefault();
+      keys.add(k);
+    };
+    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+    const onBlur = () => keys.clear();
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('pointerleave', () => (ring.visible = false));
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
 
     return () => {
       cancelAnimationFrame(s.raf);
@@ -313,6 +419,12 @@ export const Design3D = forwardRef<
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      ring.geometry.dispose();
+      (ring.material as THREE.Material).dispose();
       controls.dispose();
       disposeGroup(group);
       pmrem.dispose();
@@ -437,6 +549,20 @@ export const Design3D = forwardRef<
         if (at < L) box(at, L, 0, H, { f: r.wall, pick: r.id });
       });
     }
+    // 천장 매입등 (천장이 있을 때). 아래를 보는 원판이라 위에서 내려다보면 안 보인다
+    if (!lowWalls) {
+      const glow = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff4e2'), emissiveIntensity: 2.5, side: THREE.FrontSide });
+      const rimM = new THREE.MeshStandardMaterial({ color: '#efefef', roughness: 0.4 });
+      for (const p of downlightSpots(data)) {
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(0.05, 28), glow);
+        disc.rotation.x = Math.PI / 2;
+        disc.position.set(p.x, p.y - 0.006, p.z);
+        const rim = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.068, 28), rimM);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.set(p.x, p.y - 0.005, p.z);
+        s.group.add(disc, rim);
+      }
+    }
     s.items.clear();
     for (const it of data.items) {
       // 몸통: 색 + 무늬(원목 등). 가구 면마다 크기가 달라 무늬는 1m 기준으로 반복
@@ -508,20 +634,117 @@ export const Design3D = forwardRef<
       try {
         return await renderHq(s, dataRef.current, !lowWalls, o);
       } finally {
-        s.controls.enabled = true;
+        s.controls.enabled = !s.walk;
         s.paused = false;
       }
     },
+    walking: () => !!st.current?.walk,
     view: (mode, roomId) => {
       touched.current = mode !== 'angle';
       if (!st.current) return;
+      const s = st.current;
+      if (mode === 'walk') {
+        s.walk = enterWalk(s.camera, data, roomId);
+        s.controls.enabled = false;
+        s.renderer.domElement.style.cursor = 'grab';
+        setWalking(!!s.walk);
+        return;
+      }
+      if (s.walk) {
+        s.walk = null;
+        s.controls.enabled = true;
+        s.renderer.domElement.style.cursor = '';
+        setWalking(false);
+      }
       if (mode === 'eye') eye(st.current, data, roomId);
       else fit(st.current, mode, data);
     },
   }));
 
-  return <div ref={host} style={{ width: '100%', height, borderRadius: 12, overflow: 'hidden', background: '#eef0f2' }} />;
+  return (
+    <div style={{ position: 'relative' }}>
+      <div ref={host} style={{ width: '100%', height, borderRadius: 12, overflow: 'hidden', background: '#eef0f2' }} />
+      {walking && (
+        <div className="xs" style={{ position: 'absolute', left: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none', lineHeight: 1.5 }}>
+          끌어서 둘러보기 · 바닥 누르면 그 자리로 · 휠 · W S 앞뒤 · A D 옆 · ← → 돌기
+        </div>
+      )}
+    </div>
+  );
 });
+
+/** 걷기 보기 눈높이 m */
+const EYE = 1.55;
+interface Walk {
+  x: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  anim: { fx: number; fz: number; tx: number; tz: number; t0: number; ms: number } | null;
+}
+/** 서 있을 수 있는 곳: 몸 둘레(30cm) 다섯 점이 모두 어느 방 안 */
+function walkable(x: number, z: number, data: DesignData) {
+  const r = 0.3;
+  return [
+    [x, z],
+    [x + r, z],
+    [x - r, z],
+    [x, z + r],
+    [x, z - r],
+  ].every(([a, b]) => data.rooms.some((room) => inPoly([a * 1000, b * 1000], room.pts)));
+}
+/** 점이 든 방 번호 (없으면 -1) */
+const roomIdx = (x: number, z: number, data: DesignData) => data.rooms.findIndex((r) => inPoly([x * 1000, z * 1000], r.pts));
+/**
+ * a → b 로 걸어갈 수 있나: 서 있을 수 있는 곳이어야 하고, 방이 바뀌는 곳은 문 · 큰 창(발코니 문) · 뚫린 곳 앞이어야 한다 (벽은 못 지나간다)
+ */
+function passable(ax: number, az: number, bx: number, bz: number, data: DesignData) {
+  if (!walkable(bx, bz, data)) return false;
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.08));
+  let cur = roomIdx(ax, az, data);
+  for (let i = 1; i <= n; i++) {
+    const x = ax + ((bx - ax) * i) / n;
+    const z = az + ((bz - az) * i) / n;
+    const k = roomIdx(x, z, data);
+    if (k === cur || k < 0) continue;
+    const door = data.openings.some((o) => o.kind !== 'window' && Math.hypot(o.x / 1000 - x, o.y / 1000 - z) < o.w / 2000 + 0.1);
+    if (!door) return false;
+    cur = k;
+  }
+  return true;
+}
+/** 앞(fwd) · 옆(side) 으로 걷기. 막히면 미끄러지듯 한 축만 */
+function step(w: Walk, fwd: number, side: number, data: DesignData) {
+  const dx = -Math.sin(w.yaw) * fwd + Math.cos(w.yaw) * side;
+  const dz = -Math.cos(w.yaw) * fwd - Math.sin(w.yaw) * side;
+  if (passable(w.x, w.z, w.x + dx, w.z + dz, data)) (w.x += dx), (w.z += dz);
+  else if (passable(w.x, w.z, w.x + dx, w.z, data)) w.x += dx;
+  else if (passable(w.x, w.z, w.x, w.z + dz, data)) w.z += dz;
+}
+/** 걷기 보기 시작: 고른 방(없으면 거실) 구석 쪽에 서서 방 가운데를 본다 */
+function enterWalk(camera: THREE.PerspectiveCamera, data: DesignData, roomId?: string | null): Walk | null {
+  const r = data.rooms.find((x) => x.id === roomId) ?? data.rooms.find((x) => x.kind === 'living') ?? data.rooms[0];
+  if (!r) return null;
+  const [cx, cy] = labelPoint(r.pts);
+  // 방 꼭짓점 쪽 자리들 중 가구(둘레 40cm)에 걸리지 않고 가운데에서 먼 곳에 선다 (방이 넓게 보이게)
+  const clear = (x: number, y: number) =>
+    walkable(M(x), M(y), data) &&
+    !data.items.some((it) => {
+      const { fw, fd } = itemFoot(it);
+      return x > it.x - 400 && x < it.x + fw + 400 && y > it.y - 400 && y < it.y + fd + 400;
+    });
+  const cands = r.pts
+    .flatMap((p) => [0.75, 0.55, 0.35].map((k) => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k] as const))
+    .filter(([x, y]) => clear(x, y))
+    .sort((a, b) => Math.hypot(b[0] - cx, b[1] - cy) - Math.hypot(a[0] - cx, a[1] - cy));
+  const [px, py] = cands[0] ?? [cx, cy];
+  const x = M(px);
+  const z = M(py);
+  const yaw = Math.atan2(-(M(cx) - x), -(M(cy) - z));
+  camera.fov = 72;
+  camera.updateProjectionMatrix();
+  return { x, z, yaw, pitch: 0.02, anim: null };
+}
 
 /** 돌린 가구의 폭 방향(ex) · 앞 방향(ez) (평면 x → X, y → Z, 그룹 rotation.y = -rot) */
 function itemAxes(rot: number) {

@@ -295,7 +295,13 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     setHq({ pct: 0, samples: 0 });
     try {
       setSel(null);
-      await new Promise((ok) => setTimeout(ok, 150));
+      // 실내(천장 · 매입등이 보이는 눈높이)에서 그린다. 아직 안 들어갔으면 고른 방으로 들어간다
+      if (!view3d.current.walking()) {
+        setLow(false);
+        view3d.current.view('walk', room?.id ?? null);
+        toast('방 안으로 들어가서 그려요. 다른 구도는 들어가 보기에서 둘러본 뒤 다시 눌러요.');
+        await new Promise((ok) => setTimeout(ok, 500));
+      } else await new Promise((ok) => setTimeout(ok, 150));
       const blob = await view3d.current.hq({ signal: ac.signal, onProgress: (pct, samples) => setHq({ pct, samples }) });
       setHq({ pct: 1, samples: -1 });
       const fileId = await uploadDesignShot(blob);
@@ -368,7 +374,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <button
               className="btn sm"
               disabled={!!busy || !show3d}
-              title="빛을 계산해 사진처럼 그려요 (1~2분). '방 안에서'로 맞추고 누르면 가장 사진 같아요"
+              title="방 안에 서서 본 장면을 빛 계산으로 사진처럼 그려요 (1~2분). 들어가 보기 중이면 그 장면 그대로, 아니면 고른 방(없으면 거실)으로 들어가서 그려요"
               onClick={renderHqShot}
             >
               고화질 렌더
@@ -418,14 +424,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     위에서
                   </button>
                   <button
-                    className="btn xs ghost"
-                    title="고른 방(없으면 거실) 안에서 눈높이로. AI 렌더링에 쓰기 좋은 장면이에요"
+                    className="btn xs"
+                    title="고른 방(없으면 거실) 안에 서서 로드뷰처럼 둘러봐요. 끌어서 둘러보기, 바닥을 누르면 그 자리로 가요"
                     onClick={() => {
                       setLow(false);
-                      view3d.current?.view('eye', room?.id ?? null);
+                      view3d.current?.view('walk', room?.id ?? null);
                     }}
                   >
-                    방 안에서
+                    들어가 보기 (걷기)
                   </button>
                   <label className="row xs" style={{ gap: 4, width: 'auto', margin: 0 }}>
                     <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} style={{ width: 'auto' }} />
@@ -1154,7 +1160,7 @@ function RenderDialog({ designId, shots, onClose, onStarted }: { designId: strin
           </button>
         </div>
         <div className="xs mut">
-          3D 캡처 구도 · 방 배치 · 마감 색을 그대로 두고 실사처럼 다시 그려요. 손님에게는 &lsquo;AI 예시 이미지&rsquo;로 보여요. 방 안 장면은 3D 아래 &lsquo;방 안에서&rsquo;로 맞춘 뒤 캡처하면 좋아요.
+          3D 캡처 구도 · 방 배치 · 마감 색을 그대로 두고 실사처럼 다시 그려요. 손님에게는 &lsquo;AI 예시 이미지&rsquo;로 보여요. 방 안 장면은 3D 아래 &lsquo;들어가 보기&rsquo;로 둘러본 뒤 캡처하면 좋아요.
         </div>
         {st && !st.render.provider && <div className="note xs">서버에 그림 모델 키가 없어요. Cloudtype 환경변수에 GEMINI_API_KEY (또는 OPENAI_API_KEY)를 넣으면 켜져요.</div>}
         {st?.render.provider && <div className="xs mut">오늘 {st.render.left}장 남음 · {st.render.provider === 'gemini' ? 'Google Gemini' : 'OpenAI'}</div>}

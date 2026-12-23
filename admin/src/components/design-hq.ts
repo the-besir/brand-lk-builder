@@ -42,7 +42,7 @@ export function downlightSpots(data: DesignData) {
     if (!pts.length) pts.push([r.x + r.w / 2, r.y + r.d / 2]);
     for (const [x, y] of pts.slice(0, 9)) out.push({ x: M(x), y: M(r.h) - 0.01, z: M(y) });
   }
-  return out.slice(0, 48);
+  return out.slice(0, 120);
 }
 
 /** 방마다 가운데에 가까운 등부터 돌아가며 골라 n 개 */
@@ -89,8 +89,6 @@ export async function renderHq(
 
   const extra = new THREE.Group();
   if (ceilings) {
-    const fixture = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff3df'), emissiveIntensity: 3 });
-    const ring = new THREE.MeshStandardMaterial({ color: '#f2f2f2', roughness: 0.4 });
     // 등이 많으면 빛마다 계산이 나뉘어 자글자글해진다 → 카메라에서 가까운 12개만 켠다 (먼 방은 어차피 거의 안 보인다)
     // 카메라 앞쪽(보이는 쪽)을 먼저, 뒤쪽은 멀리 있는 셈 친다
     const cp = camera.position;
@@ -111,17 +109,7 @@ export async function renderHq(
       l.position.set(p.x, p.y - 0.02, p.z);
       l.target.position.set(p.x, 0, p.z);
       extra.add(l, l.target);
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.008, 24), fixture);
-      disc.position.set(p.x, p.y - 0.004, p.z);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.004, 24), ring);
-      rim.position.set(p.x, p.y - 0.002, p.z);
-      // 위에서 내려다볼 때는 천장이 안 보이니 등 원판도 그리지 않는다 (바닥에 뜬 것처럼 보인다)
-      if (above) {
-        disc.geometry.dispose();
-        rim.geometry.dispose();
-        continue;
-      }
-      extra.add(disc, rim);
+      // 등 원판은 3D 화면이 천장에 이미 그려 둔다 (아래를 보는 원판이라 위에서는 안 보인다)
     }
   }
   scene.add(extra);
@@ -141,7 +129,7 @@ export async function renderHq(
   const H = Math.round(W / camera.aspect);
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
-  renderer.toneMappingExposure = 0.95;
+  renderer.toneMappingExposure = 0.78;
 
   const pt = new WebGLPathTracer(renderer);
   pt.tiles.set(1, 1);
