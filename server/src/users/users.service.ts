@@ -201,8 +201,9 @@ export class UsersService {
 
   private async revokeSessions(userId: string) {
     await this.prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
+      where: { userId, expiresAt: { gt: new Date() } },
+      // 만료시각도 당겨야 auth.service 의 동시 요청 유예(1분)에 안 걸린다
+      data: { revokedAt: new Date(), expiresAt: new Date() },
     });
   }
 }

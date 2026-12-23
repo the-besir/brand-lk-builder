@@ -20,7 +20,11 @@ export interface BffOptions {
 }
 
 const ACCESS_MAX_AGE = 60 * 15;
+/** 갱신 토큰 쿠키 30일. 쓰는 동안 15분마다 새 토큰으로 바뀌며 30일이 다시 시작된다 */
 const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
+
+/** 같은 갱신 토큰으로 동시에 온 갱신은 한 번만 server 에 보낸다 (화면이 API 를 여러 개 한꺼번에 부를 때) */
+const inflight = new Map<string, Promise<Response>>();
 
 interface Tokens {
   accessToken: string;
@@ -109,14 +113,20 @@ export function createBff(opts: BffOptions) {
     // 접근 토큰이 끝났으면 갱신 토큰으로 새로 받아 한 번만 다시 시도한다
     const rt = jar.get(RT)?.value;
     if (!rt) return toResponse(r);
-    const rr = await fetch(`${apiBase()}/api/v1/auth/refresh`, {
-      method: 'POST',
-      headers: forwardHeaders(req),
-      body: JSON.stringify({ refreshToken: rt }),
-    });
-    if (!rr.ok) {
+    let pending = inflight.get(rt);
+    if (!pending) {
+      pending = fetch(`${apiBase()}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: forwardHeaders(req),
+        body: JSON.stringify({ refreshToken: rt }),
+      }).finally(() => setTimeout(() => inflight.delete(rt), 5_000));
+      inflight.set(rt, pending);
+    }
+    const rr = (await pending.catch(() => null))?.clone();
+    if (!rr?.ok) {
       const res = await toResponse(r);
-      clearTokens(res);
+      // 갱신 토큰이 정말 끝났을 때(401)만 쿠키를 지운다. server 가 잠깐 안 될 때는 그대로 둔다
+      if (rr?.status === 401) clearTokens(res);
       return res;
     }
     const tokens = (await rr.json()) as Tokens;

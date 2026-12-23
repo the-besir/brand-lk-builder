@@ -16,7 +16,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CONSOLE_KINDS, type AuthUser, type JwtPayload } from './auth.types';
 import { ThrottleService } from './throttle.service';
 
+/** 마지막 사용(갱신)부터 30일. 쓸 때마다 새 토큰으로 바뀌며 30일이 다시 시작된다 */
 const REFRESH_DAYS = 30;
+/**
+ * 화면이 API 를 여러 개 동시에 부르면 같은 갱신 토큰으로 갱신이 동시에 온다.
+ * 바뀐 지 이 시간 안에 다시 온 것은 도난이 아니라 동시 요청으로 보고 새 토큰을 준다
+ */
+const REUSE_GRACE_MS = 60_000;
 
 export interface Tokens {
   accessToken: string;
@@ -64,15 +70,24 @@ export class AuthService {
     ip?: string,
     device?: string,
   ): Promise<Tokens> {
+    // 동시 요청: 방금(1분 안) 바뀐 토큰이면 새 토큰을 준다. 로그아웃 · 도난 차단된 것은 만료시각을 당겨 두어 여기 안 걸린다
     const row = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: sha256(refreshToken) },
       include: { user: true },
     });
     if (!row) throw new UnauthorizedException('다시 로그인해 주세요.');
+    if (
+      row.revokedAt &&
+      Date.now() - row.revokedAt.getTime() < REUSE_GRACE_MS &&
+      row.expiresAt > new Date() &&
+      row.user.active
+    ) {
+      return this.tokensFor(row.user, device ?? row.device ?? undefined);
+    }
     if (row.revokedAt) {
       await this.prisma.refreshToken.updateMany({
-        where: { userId: row.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
+        where: { userId: row.userId, expiresAt: { gt: new Date() } },
+        data: { revokedAt: new Date(), expiresAt: new Date() },
       });
       await this.audit.log({
         actor: { id: row.userId, kind: row.user.kind },
@@ -84,17 +99,18 @@ export class AuthService {
     if (row.expiresAt < new Date() || !row.user.active) {
       throw new UnauthorizedException('다시 로그인해 주세요.');
     }
+    const now = new Date();
     await this.prisma.refreshToken.update({
       where: { id: row.id },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: now },
     });
     return this.tokensFor(row.user, device ?? row.device ?? undefined);
   }
 
   async logout(refreshToken: string) {
     await this.prisma.refreshToken.updateMany({
-      where: { tokenHash: sha256(refreshToken), revokedAt: null },
-      data: { revokedAt: new Date() },
+      where: { tokenHash: sha256(refreshToken) },
+      data: { revokedAt: new Date(), expiresAt: new Date() },
     });
   }
 
