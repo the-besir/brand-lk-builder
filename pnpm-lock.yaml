@@ -41,6 +41,12 @@ importers:
       three:
         specifier: ^0.180.0
         version: 0.180.0
+      three-gpu-pathtracer:
+        specifier: 0.0.24
+        version: 0.0.24(three-mesh-bvh@0.9.1(three@0.180.0))(three@0.180.0)(xatlas-web@0.1.0)
+      three-mesh-bvh:
+        specifier: 0.9.1
+        version: 0.9.1(three@0.180.0)
     devDependencies:
       '@the-besir/config':
         specifier: workspace:*
@@ -57,6 +63,40 @@ importers:
       '@types/three':
         specifier: ^0.180.0
         version: 0.180.0
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
+  landing:
+    dependencies:
+      '@the-besir/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
+      '@the-besir/ui':
+        specifier: workspace:*
+        version: link:../packages/ui
+      next:
+        specifier: 16.2.2
+        version: 16.2.2(@opentelemetry/api@1.10.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      react:
+        specifier: 19.2.4
+        version: 19.2.4
+      react-dom:
+        specifier: 19.2.4
+        version: 19.2.4(react@19.2.4)
+    devDependencies:
+      '@the-besir/config':
+        specifier: workspace:*
+        version: link:../packages/config
+      '@types/node':
+        specifier: ^22.10.7
+        version: 22.20.8
+      '@types/react':
+        specifier: ^19
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.3)
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
@@ -104,40 +144,6 @@ importers:
       react-dom:
         specifier: 19.2.4
         version: 19.2.4(react@19.2.4)
-      typescript:
-        specifier: ^5.7.3
-        version: 5.9.3
-
-  landing:
-    dependencies:
-      '@the-besir/shared':
-        specifier: workspace:*
-        version: link:../packages/shared
-      '@the-besir/ui':
-        specifier: workspace:*
-        version: link:../packages/ui
-      next:
-        specifier: 16.2.2
-        version: 16.2.2(@opentelemetry/api@1.10.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      react:
-        specifier: 19.2.4
-        version: 19.2.4
-      react-dom:
-        specifier: 19.2.4
-        version: 19.2.4(react@19.2.4)
-    devDependencies:
-      '@the-besir/config':
-        specifier: workspace:*
-        version: link:../packages/config
-      '@types/node':
-        specifier: ^22.10.7
-        version: 22.20.8
-      '@types/react':
-        specifier: ^19
-        version: 19.3.3
-      '@types/react-dom':
-        specifier: ^19
-        version: 19.3.0(@types/react@19.3.3)
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
@@ -3855,6 +3861,18 @@ packages:
     resolution: {integrity: sha512-u9E6A+ZDYdp7a4WnarkXPZOx8Ilz46+kby6p1yZ8zsGTz9gYa6FIS7lj2oezzNKmtdyyJNNmmXDppga5GB7kSw==}
     engines: {node: '>=18'}
 
+  three-gpu-pathtracer@0.0.24:
+    resolution: {integrity: sha512-fHQ7g7ywvSwRAQywhsfech2/kspQKinfFNOcNDTJS2Q34CzcF1kpESlOVvJH8kX/bGlCnxMI+Qo16kWGAy7zCA==}
+    peerDependencies:
+      three: '>=0.180.0'
+      three-mesh-bvh: '>=0.7.4'
+      xatlas-web: ^0.1.0
+
+  three-mesh-bvh@0.9.1:
+    resolution: {integrity: sha512-WNT+m9jGQgtp4YdtwEnl4oFylNVifRf7iphlwWdJ4bJu7oNkY0xHIyntep9OzHuR1hpe/pyAP840gB/EsYDJfg==}
+    peerDependencies:
+      three: '>= 0.159.0'
+
   three@0.180.0:
     resolution: {integrity: sha512-o+qycAMZrh+TsE01GqWUxUIKR1AL0S8pq7zDkYOQw8GqfX8b8VoCKYUoHbhiX5j+7hr8XsuHDVU6+gkQJQKg9w==}
 
@@ -4102,6 +4120,9 @@ packages:
   write-file-atomic@5.0.1:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
+
+  xatlas-web@0.1.0:
+    resolution: {integrity: sha512-PprVfuXbaIskxLTLBUQRaWfgSy9xUQqAMIRooOw0P6NYqwgh6T0voeer6+Z5M7AFt5SGXUybuww/uDGs1yw8vQ==}
 
   xtend@4.0.2:
     resolution: {integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==}
@@ -7984,6 +8005,16 @@ snapshots:
       glob: 10.5.0
       minimatch: 10.2.6
 
+  three-gpu-pathtracer@0.0.24(three-mesh-bvh@0.9.1(three@0.180.0))(three@0.180.0)(xatlas-web@0.1.0):
+    dependencies:
+      three: 0.180.0
+      three-mesh-bvh: 0.9.1(three@0.180.0)
+      xatlas-web: 0.1.0
+
+  three-mesh-bvh@0.9.1(three@0.180.0):
+    dependencies:
+      three: 0.180.0
+
   three@0.180.0: {}
 
   tinyglobby@0.2.17:
@@ -8265,6 +8296,8 @@ snapshots:
     dependencies:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
+
+  xatlas-web@0.1.0: {}
 
   xtend@4.0.2: {}
 

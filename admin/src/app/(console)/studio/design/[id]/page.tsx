@@ -111,6 +111,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
   const [rendering, setRendering] = useState(false);
+  /** 고화질 렌더 진행 (0~1, 계산 횟수). null 이면 안 하는 중 */
+  const [hq, setHq] = useState<{ pct: number; samples: number } | null>(null);
+  const hqStop = useRef<AbortController | null>(null);
   const view3d = useRef<Design3DHandle>(null);
 
   const load = useCallback(() => {
@@ -281,6 +284,34 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       setBusy(null);
     }
   };
+  /** 고화질 렌더: 지금 3D 카메라 그대로 빛 계산 → 캡처 칸에 저장 */
+  const renderHqShot = async () => {
+    if (v.shots.length >= DESIGN_MAX_SHOTS) return toast(`캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지워 주세요.`);
+    if (!view3d.current) return toast('3D 화면에서 그려요. 보기를 3D 로 바꿔 주세요.');
+    const keep = sel;
+    const ac = new AbortController();
+    hqStop.current = ac;
+    setBusy('고화질 렌더 중…');
+    setHq({ pct: 0, samples: 0 });
+    try {
+      setSel(null);
+      await new Promise((ok) => setTimeout(ok, 150));
+      const blob = await view3d.current.hq({ signal: ac.signal, onProgress: (pct, samples) => setHq({ pct, samples }) });
+      setHq({ pct: 1, samples: -1 });
+      const fileId = await uploadDesignShot(blob);
+      const caption = [room?.name, '고화질'].filter(Boolean).join(' ');
+      const r = await api<DesignView>(`designs/${id}/shots`, { body: { fileId, caption } });
+      setV({ ...r, data, name: v.name });
+      toast('고화질 렌더를 캡처 칸에 저장했어요.');
+    } catch (e) {
+      toast((e as Error).name === 'AbortError' ? '고화질 렌더를 멈췄어요.' : (e as Error).message);
+    } finally {
+      hqStop.current = null;
+      setHq(null);
+      setSel(keep);
+      setBusy(null);
+    }
+  };
   const share = async (on: boolean) => {
     try {
       const r = await api<DesignView>(`designs/${id}`, { method: 'PUT', body: { shared: on } });
@@ -334,6 +365,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <button className="btn sm" disabled={!!busy || !show3d} onClick={capture}>
               3D 캡처
             </button>
+            <button
+              className="btn sm"
+              disabled={!!busy || !show3d}
+              title="빛을 계산해 사진처럼 그려요 (1~2분). '방 안에서'로 맞추고 누르면 가장 사진 같아요"
+              onClick={renderHqShot}
+            >
+              고화질 렌더
+            </button>
             <button className="btn sm" disabled={!!busy} onClick={() => (dirty ? toast('먼저 저장해 주세요.') : setToEst(true))}>
               견적에 넣기
             </button>
@@ -347,10 +386,30 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       <div className="design-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 320px', gap: 12, alignItems: 'start' }}>
         <div className="col" style={{ gap: 10, minWidth: 0 }}>
           <div style={{ display: 'grid', gridTemplateColumns: showPlan && show3d ? 'repeat(auto-fit, minmax(340px, 1fr))' : '1fr', gap: 10 }}>
-            {showPlan && <DesignPlan data={data} selected={sel} onSelect={setSel} onChange={change} readOnly={!canWrite} height={vh} />}
+            {showPlan && <DesignPlan data={data} selected={sel} onSelect={setSel} onChange={change} readOnly={!canWrite || !!hq} height={vh} />}
             {show3d && (
               <div className="col" style={{ gap: 6 }}>
-                <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={low} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} onItemResize={canWrite ? resizeItem3d : undefined} height={vh} />
+                <div style={{ position: 'relative' }}>
+                  <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={low} onPick={setSel} onItemMove={canWrite && !hq ? moveItem : undefined} onItemResize={canWrite && !hq ? resizeItem3d : undefined} height={vh} />
+                  {hq && (
+                    <div className="row" style={{ position: 'absolute', left: 10, right: 10, top: 10, gap: 10, padding: '8px 12px', borderRadius: 10, background: 'rgba(17, 24, 39, 0.78)', color: '#fff' }}>
+                      <div className="col grow" style={{ gap: 4 }}>
+                        <span className="sm" style={{ fontWeight: 600 }}>
+                          {hq.samples < 0 ? '저장하는 중…' : hq.pct === 0 ? '장면 준비 중…' : `빛 계산 중 ${Math.round(hq.pct * 100)}%`}
+                        </span>
+                        <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.25)' }}>
+                          <div style={{ width: `${Math.round(hq.pct * 100)}%`, height: '100%', borderRadius: 2, background: '#60a5fa', transition: 'width .3s' }} />
+                        </div>
+                        <span className="xs" style={{ opacity: 0.8 }}>점점 깨끗해져요. 다 되면 캡처 칸에 저장돼요. 그동안은 고치지 마세요.</span>
+                      </div>
+                      {hq.samples >= 0 && (
+                        <button className="btn xs" onClick={() => hqStop.current?.abort()}>
+                          멈추기
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <div className="row wrap" style={{ gap: 6 }}>
                   <button className="btn xs ghost" onClick={() => view3d.current?.view('angle')}>
                     비스듬히

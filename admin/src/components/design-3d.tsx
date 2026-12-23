@@ -7,12 +7,15 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { DESIGN_FURNITURE, DESIGN_PATTERNS, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
+import { renderHq, type HqOptions } from './design-hq';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
   capture: () => Promise<Blob>;
   /** 카메라를 집 전체가 보이게 (위에서 / 비스듬히), 또는 방 안 눈높이(eye: 고른 방, 없으면 거실) */
   view: (mode: 'top' | 'angle' | 'eye', roomId?: string | null) => void;
+  /** 고화질 렌더 (빛 계산): 지금 카메라 그대로 사진 같은 한 장 */
+  hq: (o?: HqOptions) => Promise<Blob>;
 }
 
 const M = (mm: number) => mm / 1000;
@@ -89,6 +92,7 @@ export const Design3D = forwardRef<
     fitted: boolean;
     items: Map<string, { obj: THREE.Object3D; body: THREE.Material }>;
     label: THREE.Object3D | null;
+    paused: boolean;
   } | null>(null);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
@@ -153,12 +157,15 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false };
     st.current = s;
     resize();
     const loop = () => {
-      controls.update();
-      renderer.render(scene, camera);
+      // 고화질 렌더 중에는 그 그림이 화면에 남아 있게 평소 그리기를 멈춘다
+      if (!s.paused) {
+        controls.update();
+        renderer.render(scene, camera);
+      }
       s.raf = requestAnimationFrame(loop);
     };
     loop();
@@ -492,6 +499,19 @@ export const Design3D = forwardRef<
           no(new Error('캡처하지 못했어요. 마감재 사진을 읽지 못하는 브라우저 설정일 수 있어요.'));
         }
       }),
+    hq: async (o) => {
+      const s = st.current;
+      if (!s) throw new Error('3D 화면이 아직 없어요.');
+      if (s.paused) throw new Error('이미 그리는 중이에요.');
+      s.paused = true;
+      s.controls.enabled = false;
+      try {
+        return await renderHq(s, dataRef.current, !lowWalls, o);
+      } finally {
+        s.controls.enabled = true;
+        s.paused = false;
+      }
+    },
     view: (mode, roomId) => {
       touched.current = mode !== 'angle';
       if (!st.current) return;
