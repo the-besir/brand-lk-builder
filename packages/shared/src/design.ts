@@ -48,23 +48,37 @@ export const DESIGN_OPENINGS = {
 export type DesignOpeningKind = keyof typeof DESIGN_OPENINGS;
 export const DESIGN_OPENING_KEYS = Object.keys(DESIGN_OPENINGS) as DesignOpeningKind[];
 
-/** 가구 · 설비 (상자로 그린다). 크기는 mm, 기본 색 */
+/** 가구 목록 묶음 (3D 스튜디오 가구 카드 탭) */
+export const DESIGN_FURNITURE_GROUPS = ['맞춤가구', '주방', '가구', '욕실 · 설비'] as const;
+export type DesignFurnitureGroup = (typeof DESIGN_FURNITURE_GROUPS)[number];
+
+/**
+ * 가구 · 설비. 크기는 mm(폭 w · 깊이 d · 높이 h), 기본 색. 3D 는 부품(옆판 · 문짝 · 서랍 · 손잡이 · 쿠션 · 다리 …)을 조립해 그린다.
+ * wall: 놓을 때 등을 가까운 벽에 붙인다. lift: 바닥에서 띄우는 높이(상부장).
+ * 앞면은 rot 0 일 때 평면 아래쪽(+y)을 본다.
+ */
 export const DESIGN_FURNITURE = {
-  sofa: { label: '소파', w: 2200, d: 900, h: 800, color: '#8a8f99' },
-  tv: { label: 'TV장', w: 1800, d: 400, h: 500, color: '#6b5a48' },
-  table: { label: '식탁', w: 1400, d: 800, h: 750, color: '#9c7a55' },
-  bed: { label: '침대', w: 1600, d: 2100, h: 450, color: '#d9d4cc' },
-  wardrobe: { label: '붙박이장', w: 1800, d: 600, h: 2300, color: '#e4ddd2' },
-  desk: { label: '책상', w: 1200, d: 600, h: 750, color: '#a88a66' },
-  sink: { label: '싱크대', w: 2400, d: 600, h: 900, color: '#efefed' },
-  island: { label: '아일랜드', w: 1800, d: 900, h: 900, color: '#e9e6e0' },
-  fridge: { label: '냉장고', w: 900, d: 900, h: 1800, color: '#c9ccd1' },
-  bathtub: { label: '욕조', w: 1500, d: 750, h: 550, color: '#fafafa' },
-  shower: { label: '샤워부스', w: 900, d: 900, h: 2000, color: '#cfe0e6' },
-  toilet: { label: '양변기', w: 400, d: 700, h: 750, color: '#fafafa' },
-  vanity: { label: '세면대', w: 800, d: 500, h: 850, color: '#f3f3f1' },
-  shoe: { label: '신발장', w: 1200, d: 350, h: 2300, color: '#e4ddd2' },
-} as const;
+  wardrobe: { label: '붙박이장', group: '맞춤가구', w: 1800, d: 600, h: 2300, color: '#ece7de', wall: true, lift: 0 },
+  shelf: { label: '선반장', group: '맞춤가구', w: 900, d: 400, h: 2300, color: '#ece7de', wall: true, lift: 0 },
+  drawer: { label: '서랍장', group: '맞춤가구', w: 900, d: 500, h: 1100, color: '#ece7de', wall: true, lift: 0 },
+  lowshelf: { label: '낮은 책장', group: '맞춤가구', w: 1200, d: 350, h: 750, color: '#ece7de', wall: true, lift: 0 },
+  desk: { label: '책상', group: '맞춤가구', w: 1200, d: 600, h: 750, color: '#d9c4a3', wall: true, lift: 0 },
+  shoe: { label: '신발장', group: '맞춤가구', w: 1200, d: 350, h: 2300, color: '#ece7de', wall: true, lift: 0 },
+  tv: { label: 'TV장', group: '맞춤가구', w: 1800, d: 400, h: 450, color: '#b48a62', wall: true, lift: 0 },
+  sink: { label: '싱크대', group: '주방', w: 2400, d: 600, h: 900, color: '#f1efeb', wall: true, lift: 0 },
+  upper: { label: '상부장', group: '주방', w: 2400, d: 350, h: 750, color: '#f1efeb', wall: true, lift: 1450 },
+  island: { label: '아일랜드', group: '주방', w: 1800, d: 900, h: 900, color: '#e9e6e0', wall: false, lift: 0 },
+  fridge: { label: '냉장고', group: '주방', w: 900, d: 900, h: 1850, color: '#d4d7dc', wall: true, lift: 0 },
+  sofa: { label: '소파', group: '가구', w: 2200, d: 900, h: 800, color: '#a7a39b', wall: true, lift: 0 },
+  table: { label: '식탁', group: '가구', w: 1400, d: 800, h: 750, color: '#a9805a', wall: false, lift: 0 },
+  chair: { label: '의자', group: '가구', w: 450, d: 500, h: 820, color: '#a9805a', wall: false, lift: 0 },
+  bed: { label: '침대', group: '가구', w: 1600, d: 2100, h: 450, color: '#cdbfae', wall: true, lift: 0 },
+  nightstand: { label: '협탁', group: '가구', w: 450, d: 400, h: 500, color: '#b48a62', wall: true, lift: 0 },
+  bathtub: { label: '욕조', group: '욕실 · 설비', w: 1500, d: 750, h: 550, color: '#fafafa', wall: true, lift: 0 },
+  shower: { label: '샤워부스', group: '욕실 · 설비', w: 900, d: 900, h: 2000, color: '#cfe0e6', wall: true, lift: 0 },
+  toilet: { label: '양변기', group: '욕실 · 설비', w: 400, d: 700, h: 750, color: '#fafafa', wall: true, lift: 0 },
+  vanity: { label: '세면대', group: '욕실 · 설비', w: 800, d: 500, h: 850, color: '#f3f3f1', wall: true, lift: 0 },
+} as const satisfies Record<string, { label: string; group: DesignFurnitureGroup; w: number; d: number; h: number; color: string; wall: boolean; lift: number }>;
 export type DesignFurnitureKind = keyof typeof DESIGN_FURNITURE;
 export const DESIGN_FURNITURE_KEYS = Object.keys(DESIGN_FURNITURE) as DesignFurnitureKind[];
 
@@ -115,9 +129,13 @@ export interface DesignItem {
   w: number;
   d: number;
   h: number;
-  /** 0 또는 90 (도) */
+  /** 0 · 90 · 180 · 270 (도, 평면에서 시계 방향). x · y 는 돌린 뒤 차지하는 사각형의 왼쪽 위 */
   rot: number;
+  /** 좌우 반전 (문 · 서랍 위치가 반대로) */
+  flip: boolean;
   color: string;
+  /** 몸통 무늬 (원목 등). plain 이면 색만 */
+  pattern: DesignPattern;
 }
 export interface DesignData {
   rooms: DesignRoom[];
@@ -332,12 +350,110 @@ export function cleanDesign(v: unknown): DesignData {
         w: num(t.w, 100, 10_000, f.w),
         d: num(t.d, 100, 10_000, f.d),
         h: num(t.h, 50, 4000, f.h),
-        rot: t.rot === 90 ? 90 : 0,
+        rot: t.rot === 90 || t.rot === 180 || t.rot === 270 ? t.rot : 0,
+        flip: t.flip === true,
         color: typeof t.color === 'string' && COLOR.test(t.color) ? t.color.toLowerCase() : f.color,
+        pattern: t.pattern && t.pattern !== 'plain' && DESIGN_PATTERN_KEYS.includes(t.pattern) ? t.pattern : 'plain',
       },
     ];
   });
   return { rooms, openings, items };
+}
+
+// ───────────────────────── 가구 놓기
+
+/** 벽 두께 mm (3D 벽은 방 변에서 안쪽으로 이만큼). 가구는 이 안쪽 면에 붙는다 */
+export const DESIGN_WALL_T = 80;
+/** 옮긴 가구가 벽에 붙는 거리 mm */
+export const ITEM_SNAP = 150;
+
+type ItemBox = Pick<DesignItem, 'x' | 'y' | 'w' | 'd' | 'rot'>;
+type RoomBox = Pick<DesignRoom, 'pts' | 'x' | 'y' | 'w' | 'd'>;
+
+/** 돌린 뒤 평면에서 차지하는 폭 · 깊이 */
+export const itemFoot = (it: Pick<DesignItem, 'w' | 'd' | 'rot'>) => (it.rot === 90 || it.rot === 270 ? { fw: it.d, fd: it.w } : { fw: it.w, fd: it.d });
+export const itemCenter = (it: ItemBox): Pt => {
+  const { fw, fd } = itemFoot(it);
+  return [it.x + fw / 2, it.y + fd / 2];
+};
+
+type Side = 'top' | 'bottom' | 'left' | 'right';
+/** 방의 가로 · 세로 변. side: 가구에서 본 벽 쪽(top = 평면 위쪽 벽) · at: 벽 안쪽 면 좌표 · lo~hi: 벽 구간 */
+function axisWalls(r: Pick<DesignRoom, 'pts'>) {
+  const out: { side: Side; at: number; lo: number; hi: number }[] = [];
+  const sign = polyArea(r.pts) > 0 ? 1 : -1;
+  r.pts.forEach((a, i) => {
+    const b = r.pts[(i + 1) % r.pts.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1) return;
+    // 안쪽 법선 (넓이 양수 = 화면 시계 방향일 때 (-uy, ux))
+    const nx = (sign * -(b[1] - a[1])) / L;
+    const ny = (sign * (b[0] - a[0])) / L;
+    if (a[1] === b[1]) out.push({ side: ny > 0 ? 'top' : 'bottom', at: a[1] + (ny > 0 ? DESIGN_WALL_T : -DESIGN_WALL_T), lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]) });
+    else if (a[0] === b[0]) out.push({ side: nx > 0 ? 'left' : 'right', at: a[0] + (nx > 0 ? DESIGN_WALL_T : -DESIGN_WALL_T), lo: Math.min(a[1], b[1]), hi: Math.max(a[1], b[1]) });
+  });
+  return out;
+}
+/** 벽 쪽 → 등을 그 벽에 대는 rot (rot 0 의 앞면이 아래(+y)라 위 벽이 0) */
+const SIDE_ROT: Record<Side, number> = { top: 0, right: 90, bottom: 180, left: 270 };
+
+/** 점이 든 방 (없으면 가운데가 가장 가까운 방) */
+function roomAt(p: Pt, rooms: RoomBox[]) {
+  const inside = rooms.find((r) => inPoly(p, r.pts));
+  if (inside) return inside;
+  const dist = (r: RoomBox) => Math.hypot(p[0] - (r.x + r.w / 2), p[1] - (r.y + r.d / 2));
+  return rooms.reduce<RoomBox | undefined>((best, r) => (!best || dist(r) < dist(best) ? r : best), undefined);
+}
+
+/** 옮긴 가구: 벽 안쪽 면에서 ITEM_SNAP 안이면 그 벽에 딱 붙인다 (방향은 그대로) */
+export function snapItem<T extends ItemBox>(it: T, rooms: RoomBox[]): T {
+  const r = roomAt(itemCenter(it), rooms);
+  if (!r) return it;
+  const { fw, fd } = itemFoot(it);
+  let { x, y } = it;
+  let bx = ITEM_SNAP;
+  let by = ITEM_SNAP;
+  for (const w of axisWalls(r)) {
+    const horiz = w.side === 'top' || w.side === 'bottom';
+    const [s0, s1] = horiz ? [it.x, it.x + fw] : [it.y, it.y + fd];
+    if (s1 <= w.lo || s0 >= w.hi) continue;
+    const gap = w.side === 'top' ? it.y - w.at : w.side === 'bottom' ? w.at - (it.y + fd) : w.side === 'left' ? it.x - w.at : w.at - (it.x + fw);
+    // 벽 너머로 넘어간 것(gap 음수)도 조금이면 안으로
+    if (Math.abs(gap) >= (horiz ? by : bx)) continue;
+    if (horiz) (by = Math.abs(gap)), (y = w.side === 'top' ? w.at : w.at - fd);
+    else (bx = Math.abs(gap)), (x = w.side === 'left' ? w.at : w.at - fw);
+  }
+  return { ...it, x, y };
+}
+
+/** 가장 가까운 벽에 등을 대고 붙인다 (방향도 돌린다). 벽 구간 밖으로 나가지 않게 민다 */
+export function fitToWall<T extends ItemBox>(it: T, rooms: RoomBox[]): T {
+  const c = itemCenter(it);
+  const r = roomAt(c, rooms);
+  if (!r) return it;
+  let best: { w: ReturnType<typeof axisWalls>[number]; dist: number } | null = null;
+  for (const w of axisWalls(r)) {
+    const horiz = w.side === 'top' || w.side === 'bottom';
+    const along = horiz ? c[0] : c[1];
+    const off = along < w.lo ? w.lo - along : along > w.hi ? along - w.hi : 0;
+    const dist = Math.abs((horiz ? c[1] : c[0]) - w.at) + off * 2;
+    if (!best || dist < best.dist) best = { w, dist };
+  }
+  if (!best) return it;
+  const { w } = best;
+  const rot = SIDE_ROT[w.side];
+  const { fw, fd } = itemFoot({ ...it, rot });
+  const slide = (v: number, size: number) => (w.hi - w.lo - 2 * DESIGN_WALL_T <= size ? w.lo + DESIGN_WALL_T : Math.min(Math.max(v, w.lo + DESIGN_WALL_T), w.hi - DESIGN_WALL_T - size));
+  if (w.side === 'top' || w.side === 'bottom') return { ...it, rot, x: slide(Math.round((c[0] - fw / 2) / 10) * 10, fw), y: w.side === 'top' ? w.at : w.at - fd };
+  return { ...it, rot, y: slide(Math.round((c[1] - fd / 2) / 10) * 10, fd), x: w.side === 'left' ? w.at : w.at - fw };
+}
+
+/** 가운데를 그대로 두고 시계 방향으로 90° */
+export function rotateItem<T extends ItemBox>(it: T): T {
+  const [cx, cy] = itemCenter(it);
+  const rot = (it.rot + 90) % 360;
+  const { fw, fd } = itemFoot({ ...it, rot });
+  return { ...it, rot, x: Math.round(cx - fw / 2), y: Math.round(cy - fd / 2) };
 }
 
 // ───────────────────────── 물량

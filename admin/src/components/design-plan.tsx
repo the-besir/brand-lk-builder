@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   DESIGN_FURNITURE,
   bbox,
+  itemFoot,
+  snapItem,
   labelPoint,
   openingOnRoom,
   roomQty,
@@ -87,8 +89,9 @@ export function DesignPlan({
     ys.push(r.y, r.y + r.d);
   }
   for (const i of data.items) {
-    xs.push(i.x, i.x + (i.rot === 90 ? i.d : i.w));
-    ys.push(i.y, i.y + (i.rot === 90 ? i.w : i.d));
+    const { fw, fd } = itemFoot(i);
+    xs.push(i.x, i.x + fw);
+    ys.push(i.y, i.y + fd);
   }
   const box: [number, number, number, number] = xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, 10000, 8000];
   const [x0, y0, x1, y1] = frozen ?? box;
@@ -145,13 +148,14 @@ export function DesignPlan({
       const it = data.items.find((i) => i.id === drag.id)!;
       const dx = x - drag.sx;
       const dy = y - drag.sy;
-      const patch =
+      const side = it.rot === 90 || it.rot === 270;
+      const next =
         drag.mode === 'move'
-          ? { x: snap(drag.ox + dx), y: snap(drag.oy + dy) }
-          : it.rot === 90
-            ? { d: Math.max(100, snap(drag.od + dx)), w: Math.max(100, snap(drag.ow + dy)) }
-            : { w: Math.max(100, snap(drag.ow + dx)), d: Math.max(100, snap(drag.od + dy)) };
-      onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? { ...i, ...patch } : i)) });
+          ? snapItem({ ...it, x: Math.round((drag.ox + dx) / 10) * 10, y: Math.round((drag.oy + dy) / 10) * 10 }, data.rooms)
+          : side
+            ? { ...it, d: Math.max(100, snap(drag.od + dx)), w: Math.max(100, snap(drag.ow + dy)) }
+            : { ...it, w: Math.max(100, snap(drag.ow + dx)), d: Math.max(100, snap(drag.od + dy)) };
+      onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? next : i)) });
     } else {
       const q = snapToWall([x, y], data.rooms);
       if (q) onChange({ ...data, openings: data.openings.map((o) => (o.id === drag.id ? { ...o, x: q[0], y: q[1] } : o)) });
@@ -225,9 +229,12 @@ export function DesignPlan({
         );
       })}
       {data.items.map((it) => {
-        const w = it.rot === 90 ? it.d : it.w;
-        const d = it.rot === 90 ? it.w : it.d;
+        const { fw: w, fd: d } = itemFoot(it);
         const on = selected === it.id;
+        // 앞면 쪽 변 (rot 0 = 아래, 90 = 왼쪽, 180 = 위, 270 = 오른쪽)
+        const front: [number, number, number, number] =
+          it.rot === 90 ? [it.x, it.y, it.x, it.y + d] : it.rot === 180 ? [it.x, it.y, it.x + w, it.y] : it.rot === 270 ? [it.x + w, it.y, it.x + w, it.y + d] : [it.x, it.y + d, it.x + w, it.y + d];
+        const upper = DESIGN_FURNITURE[it.kind].lift > 0;
         return (
           <g key={it.id}>
             <rect
@@ -237,14 +244,17 @@ export function DesignPlan({
               height={d}
               rx={4 * k}
               fill={it.color}
+              fillOpacity={upper ? 0.55 : 1}
               stroke={on ? '#3b82f6' : '#6b665e'}
               strokeWidth={(on ? 3.5 : 1.5) * k}
+              strokeDasharray={upper ? `${6 * k} ${4 * k}` : undefined}
               style={{ cursor: readOnly ? 'pointer' : 'move' }}
               onPointerDown={(e) => {
                 const [sx, sy] = pt(e);
                 begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y, ow: it.w, od: it.d });
               }}
             />
+            <line x1={front[0]} y1={front[1]} x2={front[2]} y2={front[3]} stroke={on ? '#3b82f6' : '#3b3833'} strokeWidth={4 * k} strokeLinecap="round" pointerEvents="none" />
             {Math.min(w, d) > 30 * k && (
               <text x={it.x + w / 2} y={it.y + d / 2 + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#3b3833" pointerEvents="none">
                 {DESIGN_FURNITURE[it.kind].label}

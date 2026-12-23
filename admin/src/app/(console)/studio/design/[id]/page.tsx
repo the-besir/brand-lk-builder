@@ -5,6 +5,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CATEGORY_PATTERN,
   DESIGN_FURNITURE,
+  DESIGN_FURNITURE_GROUPS,
   DESIGN_FURNITURE_KEYS,
   DESIGN_MAX_ITEMS,
   DESIGN_MAX_OPENINGS,
@@ -23,12 +24,19 @@ import {
   bbox,
   defaultFinish,
   designQty,
+  fitToWall,
+  itemFoot,
   lShape,
+  rotateItem,
+  snapItem,
   rectPts,
   roomQty,
   type DesignData,
   type DesignFinish,
+  type DesignFurnitureGroup,
   type DesignFurnitureKind,
+  type DesignItem,
+  type DesignPattern,
   type DesignOpening,
   type DesignOpeningKind,
   type DesignRoom,
@@ -40,6 +48,7 @@ import { api, useMe } from '@the-besir/web/client';
 import { Design3D, type Design3DHandle } from '@/components/design-3d';
 import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { patternThumb } from '@/components/design-tex';
+import { furnitureThumb } from '@/components/design-furniture';
 import { useDesignTasks, type DesignAiStatus } from '@/components/design-import';
 import { uploadDesignShot } from '@/components/interior';
 
@@ -71,6 +80,17 @@ const matLabel = (m: DesignMat) => [m.brand, m.name].filter(Boolean).join(' ');
 /** 면마다 먼저 보여 줄 마감재 분류 */
 const SURFACE_CATS: Record<DesignSurface | 'opening', string[]> = { floor: ['바닥', '타일'], wall: ['벽 · 도배', '타일'], ceiling: ['벽 · 도배', '조명'], opening: ['도어 · 창호'] };
 const SWATCH = ['#ffffff', '#f2efe9', '#e8e2d6', '#d9d4cc', '#c49a6c', '#b98b5e', '#8b6a4a', '#5c4330', '#bdbab4', '#9f9b94', '#6b6f75', '#3f4449', '#dfe8e3', '#d8e2ec', '#efe2d9'];
+/** 가구 마감 (몸통 색 + 무늬) */
+const FURN_FINISHES: { label: string; color: string; pattern: DesignPattern }[] = [
+  { label: '화이트', color: '#f4f2ee', pattern: 'plain' },
+  { label: '웜그레이', color: '#d9d3c8', pattern: 'plain' },
+  { label: '그레이', color: '#a3a29e', pattern: 'plain' },
+  { label: '차콜', color: '#45484c', pattern: 'plain' },
+  { label: '라이트 오크', color: '#cfae82', pattern: 'wood' },
+  { label: '내추럴 오크', color: '#b48a5c', pattern: 'wood' },
+  { label: '월넛', color: '#7a5537', pattern: 'wood' },
+  { label: '세이지', color: '#b7c2b0', pattern: 'plain' },
+];
 const isRect = (r: DesignRoom) => r.pts.length === 4 && r.pts.every((p) => (p[0] === r.x || p[0] === r.x + r.w) && (p[1] === r.y || p[1] === r.y + r.d));
 
 /** 3D 상담 스튜디오 편집 화면: 왼쪽 평면 · 3D, 오른쪽 고른 방 · 문 · 창 · 가구 속성, 아래 물량 · 캡처 */
@@ -151,6 +171,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [save, canWrite]);
+  // 가구를 고른 채 R(한글 자판 ㄱ): 시계 방향 90°. 글자 칸에 쓰는 중이면 무시
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (!canWrite || !data || !sel || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key !== 'r' && e.key !== 'R' && e.key !== 'ㄱ') return;
+      if (!data.items.some((i) => i.id === sel)) return;
+      e.preventDefault();
+      setData({ ...data, items: data.items.map((i) => (i.id === sel ? rotateItem(i) : i)) });
+      setDirty(true);
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [data, sel, canWrite]);
 
   const photos = useMemo(() => Object.fromEntries(mats.map((m) => [m.id, m.photoUrl])), [mats]);
   if (!v || !data) {
@@ -181,10 +216,24 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const addItem = (kind: DesignFurnitureKind) => {
     if (data.items.length >= DESIGN_MAX_ITEMS) return toast(`가구는 ${DESIGN_MAX_ITEMS}개까지예요.`);
     const f = DESIGN_FURNITURE[kind];
-    const host = room ?? data.rooms.find((r) => r.kind === 'living') ?? data.rooms[0];
-    const x = host ? host.x + Math.max(0, Math.round((host.w - f.w) / 2 / 50) * 50) : 0;
-    const y = host ? host.y + Math.max(0, Math.round((host.d - f.d) / 2 / 50) * 50) : 0;
-    const it = { id: uid('f'), kind, x, y, w: f.w, d: f.d, h: f.h, rot: 0, color: f.color };
+    // 고른 방(가구를 골랐으면 그 가구가 있는 방, 없으면 거실) 가운데에 놓고, 벽에 붙는 가구는 가장 가까운 벽에 등을 댄다
+    const near = item ? data.rooms.find((r) => r.x <= item.x && item.x <= r.x + r.w && r.y <= item.y && item.y <= r.y + r.d) : null;
+    const host = room ?? near ?? data.rooms.find((r) => r.kind === 'living') ?? data.rooms[0];
+    const x = host ? host.x + Math.round((host.w - f.w) / 2 / 10) * 10 : 0;
+    const y = host ? host.y + Math.round((host.d - f.d) / 2 / 10) * 10 : 0;
+    let it: DesignItem = { id: uid('f'), kind, x, y, w: f.w, d: f.d, h: f.h, rot: 0, flip: false, color: f.color, pattern: 'plain' };
+    if (f.wall && host) it = fitToWall(it, [host]);
+    change({ ...data, items: [...data.items, it] });
+    setSel(it.id);
+  };
+  const moveItem = (iid: string, x: number, y: number) => change({ ...data, items: data.items.map((i) => (i.id === iid ? { ...i, x, y } : i)) });
+  const copyItem = () => {
+    if (!item) return;
+    if (data.items.length >= DESIGN_MAX_ITEMS) return toast(`가구는 ${DESIGN_MAX_ITEMS}개까지예요.`);
+    // 옆으로 나란히 (돌린 방향의 폭만큼)
+    const { fw, fd } = itemFoot(item);
+    const side = item.rot === 90 || item.rot === 270;
+    const it = snapItem({ ...item, id: uid('f'), x: side ? item.x : item.x + fw, y: side ? item.y + fd : item.y }, data.rooms);
     change({ ...data, items: [...data.items, it] });
     setSel(it.id);
   };
@@ -294,7 +343,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             {showPlan && <DesignPlan data={data} selected={sel} onSelect={setSel} onChange={change} readOnly={!canWrite} height={vh} />}
             {show3d && (
               <div className="col" style={{ gap: 6 }}>
-                <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={low} onPick={setSel} height={vh} />
+                <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={low} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} height={vh} />
                 <div className="row wrap" style={{ gap: 6 }}>
                   <button className="btn xs ghost" onClick={() => view3d.current?.view('angle')}>
                     비스듬히
@@ -316,7 +365,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} style={{ width: 'auto' }} />
                     벽 낮추기
                   </label>
-                  <span className="xs mut">끌어서 돌리기 · 두 손가락/휠로 확대 · 방 · 문 · 가구를 누르면 골라져요</span>
+                  <span className="xs mut">끌어서 돌리기 · 두 손가락/휠로 확대 · 누르면 골라져요 · 가구는 끌어서 옮겨요</span>
                 </div>
               </div>
             )}
@@ -540,7 +589,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </Card>
           ) : item ? (
             <Card title={DESIGN_FURNITURE[item.kind].label} right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
-              <div className="col" style={{ gap: 8 }}>
+              <div className="col" style={{ gap: 10 }}>
                 <div className="row" style={{ gap: 6 }}>
                   {(
                     [
@@ -553,11 +602,39 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   ))}
                 </div>
                 <div className="row wrap" style={{ gap: 6 }}>
-                  <button className="btn sm" disabled={!canWrite} onClick={() => setItem({ rot: item.rot === 90 ? 0 : 90 })}>
+                  <button className="btn sm" disabled={!canWrite} title="R 키" onClick={() => setItem(rotateItem(item))}>
                     90° 돌리기
                   </button>
-                  <input type="color" value={item.color} disabled={!canWrite} onChange={(e) => setItem({ color: e.target.value })} style={{ width: 44, height: 32, padding: 2 }} aria-label="색" />
+                  <button className="btn sm" disabled={!canWrite} onClick={() => setItem({ flip: !item.flip })}>
+                    좌우 반전
+                  </button>
+                  <button className="btn sm" disabled={!canWrite} title="가장 가까운 벽에 등을 대고 붙여요" onClick={() => setItem(fitToWall(item, data.rooms))}>
+                    벽에 붙이기
+                  </button>
+                  <button className="btn sm ghost" disabled={!canWrite} onClick={copyItem}>
+                    복사
+                  </button>
                 </div>
+                <div className="col" style={{ gap: 4 }}>
+                  <span className="xs mut">마감</span>
+                  <div className="row wrap" style={{ gap: 6 }}>
+                    {FURN_FINISHES.map((f) => {
+                      const on = item.color === f.color && item.pattern === f.pattern;
+                      const thumb = f.pattern === 'plain' ? null : patternThumb(f.pattern, f.color, DESIGN_PATTERNS[f.pattern].tile);
+                      return (
+                        <button
+                          key={f.label}
+                          title={f.label}
+                          disabled={!canWrite}
+                          onClick={() => setItem({ color: f.color, pattern: f.pattern })}
+                          style={{ width: 30, height: 30, borderRadius: 8, padding: 0, cursor: 'pointer', border: on ? '2px solid #3b82f6' : '1px solid var(--line)', background: thumb ? `url(${thumb}) center/cover` : f.color }}
+                        />
+                      );
+                    })}
+                    <input type="color" value={item.color} disabled={!canWrite} title="다른 색" onChange={(e) => setItem({ color: e.target.value })} style={{ width: 34, height: 30, padding: 2 }} aria-label="색" />
+                  </div>
+                </div>
+                <div className="xs mut">3D 나 평면에서 끌어 옮겨요. 벽 가까이 가면 붙어요. 평면의 굵은 선이 앞면이에요.</div>
               </div>
             </Card>
           ) : (
@@ -589,14 +666,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     문 · 창 다시 놓기
                   </button>
                 </div>
-                <div className="row wrap" style={{ gap: 4 }}>
-                  {DESIGN_FURNITURE_KEYS.map((k) => (
-                    <button key={k} className="btn xs ghost" onClick={() => addItem(k)}>
-                      {DESIGN_FURNITURE[k].label}
-                    </button>
-                  ))}
-                </div>
-                <div className="xs mut">가구는 고른 방(없으면 거실) 가운데에 놓여요. 문 · 창은 방을 고르고 방 칸에서 더해요.</div>
+                <FurnitureCatalog onAdd={addItem} />
+                <div className="xs mut">가구는 고른 방(없으면 거실)에 놓이고, 장 · 침대 · 소파처럼 벽에 대는 가구는 가장 가까운 벽에 붙어요. 문 · 창은 방을 고르고 방 칸에서 더해요.</div>
               </div>
             </Card>
           )}
@@ -659,6 +730,54 @@ function FinishRow({ label, f, mats, disabled, onClick, empty }: { label: string
 }
 
 /** mm 를 cm 로 보여 주고 받는다 */
+/** 가구 목록: 묶음 탭 + 그림 카드 (기본 크기 mm) */
+function FurnitureCatalog({ onAdd }: { onAdd: (k: DesignFurnitureKind) => void }) {
+  const [tab, setTab] = useState<DesignFurnitureGroup>('맞춤가구');
+  const [imgs, setImgs] = useState<Partial<Record<DesignFurnitureKind, string>>>({});
+  const keys = DESIGN_FURNITURE_KEYS.filter((k) => DESIGN_FURNITURE[k].group === tab);
+  useEffect(() => {
+    // 그림은 브라우저에서 한 번 그려 둔다 (탭을 바꿀 때 그 탭 것만)
+    const t = setTimeout(() => setImgs((m) => ({ ...m, ...Object.fromEntries(keys.filter((k) => !m[k]).map((k) => [k, furnitureThumb(k)])) })), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <div className="seg" style={{ alignSelf: 'stretch' }}>
+        {DESIGN_FURNITURE_GROUPS.map((g) => (
+          <button key={g} className={tab === g ? 'on' : ''} onClick={() => setTab(g)} style={{ flex: 1, padding: '4px 2px' }}>
+            {g}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+        {keys.map((k) => {
+          const f = DESIGN_FURNITURE[k];
+          return (
+            <button
+              key={k}
+              onClick={() => onAdd(k)}
+              title={`${f.label} 더하기`}
+              className="col"
+              style={{ gap: 2, padding: 6, border: '1px solid var(--line)', borderRadius: 10, background: 'var(--bg, #fff)', cursor: 'pointer', textAlign: 'left', alignItems: 'stretch' }}
+            >
+              <div style={{ aspectRatio: '4 / 3', borderRadius: 6, background: '#f3f4f5', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
+                {imgs[k] ? <img src={imgs[k]} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span className="xs mut">…</span>}
+              </div>
+              <span className="sm" style={{ fontWeight: 600 }}>
+                {f.label} <span className="mut">+</span>
+              </span>
+              <span className="xs mut">
+                {f.w} × {f.d} × {f.h}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function MmInput({ label, value, onChange, disabled, min, max }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean; min: number; max: number }) {
   const [t, setT] = useState(String(value / 10));
   useEffect(() => setT(String(value / 10)), [value]);

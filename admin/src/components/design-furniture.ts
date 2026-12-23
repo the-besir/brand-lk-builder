@@ -1,0 +1,427 @@
+'use client';
+
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { DESIGN_FURNITURE, type DesignFurnitureKind, type DesignItem } from '@the-besir/shared';
+
+/**
+ * 가구 3D: 상자 하나 대신 부품(옆판 · 문짝 · 서랍 · 손잡이 · 선반 · 쿠션 · 다리 …)을 조립한다.
+ * 그룹 안 좌표는 m. 가운데 바닥이 (0, 0, 0), 폭은 X, 깊이는 Z, 앞면은 +Z. 크기(mm)를 바꾸면 문짝 · 선반 칸 수가 맞춰진다.
+ * 몸통 재질(body)은 부르는 쪽이 준다(색 · 무늬). 나머지(손잡이 · 상판 · 패브릭 · 유리 …)는 여기서 만든다.
+ */
+
+type Range = [number, number];
+const T = 0.018; // 판 두께
+const GAP = 0.003; // 문짝 사이
+
+const std = (color: string, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+const metal = () => std('#b8babd', 0.3, 0.85);
+const dark = () => std('#2b2b2d', 0.5);
+
+/** x · y · z 범위로 상자 하나 */
+function box(g: THREE.Group, m: THREE.Material, x: Range, y: Range, z: Range, round = 0) {
+  const w = x[1] - x[0];
+  const h = y[1] - y[0];
+  const d = z[1] - z[0];
+  if (w <= 0.001 || h <= 0.001 || d <= 0.001) return null;
+  const r = Math.min(round, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
+  const geo = r > 0.002 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2);
+  g.add(mesh);
+  return mesh;
+}
+/** 세운 원기둥 (rx · rz 로 타원) */
+function cyl(g: THREE.Group, m: THREE.Material, cx: number, cz: number, y: Range, rx: number, rz = rx, seg = 24) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, y[1] - y[0], seg), m);
+  mesh.scale.set(rx, 1, rz);
+  mesh.position.set(cx, (y[0] + y[1]) / 2, cz);
+  g.add(mesh);
+  return mesh;
+}
+/** n 등분 */
+const split = (a: number, b: number, n: number): Range[] => Array.from({ length: n }, (_, i) => [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n]);
+const cols = (w: number, each: number) => Math.max(1, Math.round(w / each));
+
+/** 세로 손잡이 (문짝 가장자리) */
+function vHandle(g: THREE.Group, x: number, y: number, zf: number, len = 0.22) {
+  box(g, metal(), [x - 0.006, x + 0.006], [y - len / 2, y + len / 2], [zf, zf + 0.025], 0.004);
+}
+/** 가로 손잡이 (서랍 · 상부장) */
+function hHandle(g: THREE.Group, x: number, y: number, zf: number, len = 0.16) {
+  box(g, metal(), [x - len / 2, x + len / 2], [y - 0.006, y + 0.006], [zf, zf + 0.025], 0.004);
+}
+
+/** 문짝 줄: x 구간을 문짝 여러 장으로, 손잡이는 짝마다 가운데 쪽 */
+function doors(g: THREE.Group, body: THREE.Material, x: Range, y: Range, zf: number, each = 0.45, handleY?: number, handle: 'v' | 'h-bottom' | 'h-top' = 'v') {
+  const n = cols(x[1] - x[0], each);
+  split(x[0], x[1], n).forEach(([a, b], i) => {
+    box(g, body, [a + GAP, b - GAP], [y[0] + GAP, y[1] - GAP], [zf - T, zf], 0.002);
+    const hy = handleY ?? (y[0] + y[1]) / 2;
+    if (handle === 'v') {
+      // 두 짝씩 마주 보게: 짝수는 오른쪽 끝, 홀수는 왼쪽 끝 (한 장이면 오른쪽)
+      const right = n === 1 || i % 2 === 0;
+      vHandle(g, right ? b - 0.04 : a + 0.04, hy, zf, Math.min(0.3, (y[1] - y[0]) * 0.4));
+    } else hHandle(g, (a + b) / 2, handle === 'h-bottom' ? y[0] + 0.04 : y[1] - 0.04, zf, Math.min(0.2, (b - a) * 0.5));
+  });
+}
+/** 서랍 줄 */
+function drawers(g: THREE.Group, body: THREE.Material, x: Range, y: Range, zf: number, rows: number, colsN = 1) {
+  for (const [a, b] of split(x[0], x[1], colsN))
+    for (const [y0, y1] of split(y[0], y[1], rows)) {
+      box(g, body, [a + GAP, b - GAP], [y0 + GAP, y1 - GAP], [zf - T, zf], 0.002);
+      hHandle(g, (a + b) / 2, y1 - Math.min(0.05, (y1 - y0) * 0.3), zf, Math.min(0.18, (b - a) * 0.45));
+    }
+}
+/** 몸통(옆판 · 위아래판 · 뒤판) + 걸레받이. 앞은 열려 있다 */
+function carcass(g: THREE.Group, body: THREE.Material, W: number, H: number, D: number, plinth = 0.06) {
+  const x0 = -W / 2;
+  const x1 = W / 2;
+  const zb = -D / 2;
+  const zf = D / 2 - T;
+  if (plinth > 0) box(g, std('#3d3a36', 0.7), [x0 + 0.02, x1 - 0.02], [0, plinth], [zb, zf - 0.04]);
+  box(g, body, [x0, x0 + T], [0, H], [zb, zf]);
+  box(g, body, [x1 - T, x1], [0, H], [zb, zf]);
+  box(g, body, [x0, x1], [H - T, H], [zb, zf]);
+  box(g, body, [x0 + T, x1 - T], [plinth, plinth + T], [zb, zf]);
+  box(g, body, [x0 + T, x1 - T], [plinth, H - T], [zb, zb + 0.008]);
+  return { x0: x0 + T, x1: x1 - T, zb, zf: D / 2, bottom: plinth + T, top: H - T };
+}
+/** 칸 안의 책 · 상자 몇 개 (빈 선반이 덜 허전하게, 늘 같은 모양) */
+function books(g: THREE.Group, span: Range, y0: number, zb: number, zf: number, seed: number, maxH: number) {
+  const colors = ['#8c6f56', '#c9b79c', '#5f6b70', '#a24d3c', '#e2dccf', '#3f5a4d'];
+  let x = span[0] + 0.02;
+  let k = seed;
+  const end = span[0] + (span[1] - span[0]) * 0.55;
+  while (x < end) {
+    k = (k * 9301 + 49297) % 233280;
+    const w = 0.02 + (k % 30) / 1000;
+    const h = Math.min(maxH - 0.03, 0.18 + (k % 70) / 1000);
+    if (h < 0.08) break;
+    box(g, std(colors[k % colors.length], 0.8), [x, x + w], [y0, y0 + h], [zb + 0.03, Math.min(zf - 0.02, zb + 0.24)]);
+    x += w + 0.002;
+  }
+}
+
+function wardrobe(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const c = carcass(g, b, W, H, D);
+  doors(g, b, [-W / 2, W / 2], [c.bottom - T, H], c.zf, 0.45, Math.min(1.05, H / 2));
+}
+function shoe(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const c = carcass(g, b, W, H, D, 0.1);
+  // 가운데 열린 칸 (열쇠 · 소품 두는 곳)
+  const n0 = Math.min(1.0, H * 0.42);
+  const n1 = n0 + 0.3;
+  doors(g, b, [-W / 2, W / 2], [c.bottom - T, n0], c.zf, 0.45, n0 - 0.12);
+  box(g, b, [c.x0, c.x1], [n0, n0 + T], [c.zb, c.zf - T]);
+  box(g, b, [c.x0, c.x1], [n1 - T, n1], [c.zb, c.zf - T]);
+  if (n1 + 0.2 < H) doors(g, b, [-W / 2, W / 2], [n1, H], c.zf, 0.45, n1 + 0.12);
+}
+function shelf(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const c = carcass(g, b, W, H, D);
+  const doorTop = Math.min(0.8, H * 0.4);
+  doors(g, b, [-W / 2, W / 2], [c.bottom - T, doorTop], c.zf, 0.45, doorTop - 0.1, 'h-top');
+  const rows = Math.max(1, Math.round((c.top - doorTop) / 0.36));
+  split(doorTop, c.top, rows).forEach(([y0, y1], i) => {
+    if (i > 0) box(g, b, [c.x0, c.x1], [y0, y0 + T], [c.zb, c.zf - 0.01]);
+    if (i % 2 === 0) books(g, [c.x0, c.x1], y0 + T, c.zb, c.zf, i + 3, y1 - y0);
+  });
+  box(g, b, [c.x0, c.x1], [doorTop, doorTop + T], [c.zb, c.zf - 0.01]);
+}
+function lowshelf(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const c = carcass(g, b, W, H, D, 0.04);
+  const nc = cols(W, 0.4);
+  const nr = Math.max(1, Math.round((c.top - c.bottom) / 0.33));
+  split(c.x0, c.x1, nc).forEach(([a], i) => i > 0 && box(g, b, [a - T / 2, a + T / 2], [c.bottom, c.top], [c.zb, c.zf - 0.005]));
+  split(c.bottom, c.top, nr).forEach(([y0], i) => i > 0 && box(g, b, [c.x0, c.x1], [y0 - T / 2, y0 + T / 2], [c.zb, c.zf - 0.005]));
+  split(c.x0, c.x1, nc).forEach(([a, z], i) => {
+    const [y0, y1] = split(c.bottom, c.top, nr)[i % nr];
+    if (i % 2 === 0) books(g, [a, z], y0 + T / 2, c.zb, c.zf, i + 7, y1 - y0);
+  });
+}
+function drawerChest(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const c = carcass(g, b, W, H, D, 0.08);
+  drawers(g, b, [-W / 2, W / 2], [c.bottom - T, H], c.zf, Math.max(2, Math.round((H - 0.08) / 0.22)), W > 0.8 ? 2 : 1);
+}
+function desk(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const top = 0.03;
+  box(g, b, [-W / 2, W / 2], [H - top, H], [-D / 2, D / 2], 0.003);
+  // 왼쪽 옆판 다리, 오른쪽 서랍 3단 (좌우 반전이면 반대)
+  box(g, b, [-W / 2, -W / 2 + T * 1.5], [0, H - top], [-D / 2, D / 2 - 0.02]);
+  const dw = Math.min(0.42, W * 0.35);
+  const x0 = W / 2 - dw;
+  box(g, b, [x0, W / 2], [0, H - top], [-D / 2, D / 2 - T - 0.02]);
+  drawers(g, b, [x0, W / 2], [0.04, H - top - 0.005], D / 2 - 0.02, 3);
+  box(g, b, [-W / 2 + T, x0], [H - top - 0.25, H - top], [-D / 2, -D / 2 + T]);
+}
+function tvStand(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const legs = 0.1;
+  for (const x of [-W / 2 + 0.06, W / 2 - 0.06]) for (const z of [-D / 2 + 0.06, D / 2 - 0.06]) cyl(g, dark(), x, z, [0, legs], 0.015);
+  box(g, b, [-W / 2, W / 2], [legs, H], [-D / 2, D / 2 - T], 0.004);
+  const n = cols(W, 0.45);
+  split(-W / 2, W / 2, n).forEach(([a, z]) => box(g, b, [a + GAP, z - GAP], [legs + 0.01, H - 0.02], [D / 2 - T, D / 2], 0.003));
+  // 서랍 앞 홈 (손잡이 없는 푸시 도어 느낌)
+  box(g, std('#2f2b27', 0.8), [-W / 2 + 0.01, W / 2 - 0.01], [H - 0.035, H - 0.02], [D / 2 - 0.001, D / 2 + 0.001]);
+  // TV (65인치쯤, 폭에 맞춤)
+  const tw = Math.min(1.45, W * 0.8);
+  const th = tw * 0.57;
+  box(g, dark(), [-0.12, 0.12], [H, H + 0.012], [-0.08, 0.06]);
+  box(g, dark(), [-0.02, 0.02], [H, H + 0.08], [-0.03, 0.0]);
+  box(g, std('#111214', 0.25, 0.2), [-tw / 2, tw / 2], [H + 0.07, H + 0.07 + th], [-0.03, 0.0], 0.004);
+}
+function sink(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const top = 0.02;
+  const c = carcass(g, b, W, H - top, D - 0.02, 0.1);
+  doors(g, b, [-W / 2, W / 2], [c.bottom - T, H - top - 0.004], c.zf - 0.01, 0.5, H - top - 0.08, 'h-top');
+  box(g, std('#e8e6e2', 0.35), [-W / 2, W / 2], [H - top, H], [-D / 2, D / 2], 0.003);
+  // 싱크 볼 · 수전 (왼쪽 1/3), 쿡탑 (오른쪽)
+  const sx = -W / 2 + Math.min(0.55, W * 0.28);
+  box(g, std('#9fa3a8', 0.25, 0.8), [sx - 0.38, sx + 0.38], [H - 0.002, H + 0.001], [-D / 2 + 0.1, D / 2 - 0.08]);
+  box(g, std('#7d8186', 0.3, 0.8), [sx - 0.36, sx + 0.36], [H - 0.0005, H + 0.0015], [-D / 2 + 0.12, D / 2 - 0.1]);
+  cyl(g, metal(), sx, -D / 2 + 0.06, [H, H + 0.3], 0.016);
+  const sp = box(g, metal(), [sx - 0.012, sx + 0.012], [H + 0.27, H + 0.3], [-D / 2 + 0.06, -D / 2 + 0.26], 0.006);
+  if (sp) sp.rotation.x = 0.1;
+  if (W > 1.4) {
+    const cx = W / 2 - Math.min(0.45, W * 0.22);
+    box(g, std('#141414', 0.15, 0.3), [cx - 0.3, cx + 0.3], [H, H + 0.006], [-D / 2 + 0.06, D / 2 - 0.06], 0.003);
+    for (const [ox, oz, r] of [[-0.14, -0.09, 0.09], [0.14, -0.09, 0.07], [-0.14, 0.11, 0.07], [0.14, 0.11, 0.09]] as const)
+      cyl(g, std('#3a3a3a', 0.4), cx + ox, oz, [H + 0.006, H + 0.007], r, r, 32);
+  }
+}
+function upper(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  // carcass 는 바닥판이 걸레받이 위에 있으니 상부장은 직접
+  box(g, b, [-W / 2, W / 2], [0, H], [-D / 2, D / 2 - T]);
+  doors(g, b, [-W / 2, W / 2], [0, H], D / 2, 0.45, 0, 'h-bottom');
+  box(g, std('#fff6dd', 0.3), [-W / 2 + 0.03, W / 2 - 0.03], [-0.006, 0], [-D / 2 + 0.04, -D / 2 + 0.08]);
+}
+function island(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const top = 0.03;
+  const over = Math.min(0.3, D * 0.3);
+  const zb = -D / 2 + over;
+  box(g, std('#3d3a36', 0.7), [-W / 2 + 0.02, W / 2 - 0.02], [0, 0.1], [zb + 0.02, D / 2 - 0.06]);
+  box(g, b, [-W / 2, W / 2], [0.1, H - top], [zb, D / 2 - T]);
+  drawers(g, b, [-W / 2, W / 2], [0.1, H - top - 0.004], D / 2, 2, cols(W, 0.6));
+  box(g, std('#e8e6e2', 0.3), [-W / 2 - 0.02, W / 2 + 0.02], [H - top, H], [-D / 2, D / 2 + 0.02], 0.004);
+}
+function fridge(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0.02, H], [-D / 2, D / 2 - 0.04], 0.01);
+  const split1 = H * 0.58;
+  // 위 양문 · 아래 서랍 둘
+  for (const [x0, x1] of split(-W / 2, W / 2, 2)) box(g, b, [x0 + GAP, x1 - GAP], [H - split1 + GAP, H - GAP], [D / 2 - 0.04, D / 2], 0.008);
+  for (const [x0, x1] of split(-W / 2, W / 2, 2)) box(g, b, [x0 + GAP, x1 - GAP], [0.02, H - split1 - GAP], [D / 2 - 0.04, D / 2], 0.008);
+  vHandle(g, -0.03, H - split1 + 0.35, D / 2, 0.45);
+  vHandle(g, 0.03, H - split1 + 0.35, D / 2, 0.45);
+  hHandle(g, -W / 4, H - split1 - 0.06, D / 2, 0.25);
+  hHandle(g, W / 4, H - split1 - 0.06, D / 2, 0.25);
+}
+function sofa(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const legs = 0.08;
+  for (const x of [-W / 2 + 0.08, W / 2 - 0.08]) for (const z of [-D / 2 + 0.08, D / 2 - 0.08]) cyl(g, dark(), x, z, [0, legs], 0.018);
+  const arm = Math.min(0.2, W * 0.1);
+  const seatTop = Math.min(0.45, H * 0.56);
+  box(g, b, [-W / 2, W / 2], [legs, seatTop - 0.1], [-D / 2, D / 2], 0.03);
+  for (const s of [-1, 1]) box(g, b, s < 0 ? [-W / 2, -W / 2 + arm] : [W / 2 - arm, W / 2], [legs, Math.min(H, seatTop + 0.18)], [-D / 2, D / 2], 0.05);
+  const back = Math.min(0.24, D * 0.28);
+  box(g, b, [-W / 2 + arm, W / 2 - arm], [seatTop - 0.1, H], [-D / 2, -D / 2 + back * 0.55], 0.04);
+  const n = W - 2 * arm > 1.6 ? 3 : 2;
+  split(-W / 2 + arm, W / 2 - arm, n).forEach(([a, z]) => {
+    box(g, b, [a + 0.005, z - 0.005], [seatTop - 0.1, seatTop], [-D / 2 + back * 0.5, D / 2 - 0.005], 0.04);
+    const bc = box(g, b, [a + 0.01, z - 0.01], [seatTop, H - 0.03], [-D / 2 + back * 0.45, -D / 2 + back], 0.05);
+    if (bc) bc.rotation.x = -0.1;
+  });
+  // 쿠션 하나 (포인트 색)
+  const p = box(g, std('#d8cbb3', 0.95), [-W / 2 + arm + 0.05, -W / 2 + arm + 0.45], [seatTop, seatTop + 0.38], [-D / 2 + back + 0.02, -D / 2 + back + 0.14], 0.05);
+  if (p) p.rotation.set(-0.25, 0.25, 0);
+}
+function table(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [H - 0.035, H], [-D / 2, D / 2], 0.008);
+  const ix = W / 2 - 0.07;
+  const iz = D / 2 - 0.07;
+  for (const x of [-ix, ix]) for (const z of [-iz, iz]) box(g, b, [x - 0.025, x + 0.025], [0, H - 0.035], [z - 0.025, z + 0.025], 0.004);
+}
+function chair(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const seat = Math.min(0.46, H * 0.56);
+  const ix = W / 2 - 0.03;
+  const iz = D / 2 - 0.03;
+  for (const x of [-ix, ix]) for (const z of [-iz, iz]) box(g, b, [x - 0.015, x + 0.015], [0, seat - 0.03], [z - 0.015, z + 0.015]);
+  box(g, b, [-W / 2, W / 2], [seat - 0.03, seat], [-D / 2, D / 2], 0.008);
+  for (const x of [-ix, ix]) box(g, b, [x - 0.015, x + 0.015], [seat, H], [-D / 2 + 0.015, -D / 2 + 0.045]);
+  box(g, b, [-W / 2 + 0.01, W / 2 - 0.01], [H - 0.16, H], [-D / 2 + 0.015, -D / 2 + 0.04], 0.008);
+}
+function bed(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const legs = 0.06;
+  const head = Math.min(0.08, D * 0.05);
+  for (const x of [-W / 2 + 0.06, W / 2 - 0.06]) for (const z of [-D / 2 + 0.1, D / 2 - 0.06]) box(g, dark(), [x - 0.02, x + 0.02], [0, legs], [z - 0.02, z + 0.02]);
+  const frameTop = Math.max(legs + 0.12, H - 0.22);
+  box(g, b, [-W / 2, W / 2], [legs, frameTop], [-D / 2 + head, D / 2], 0.015);
+  box(g, b, [-W / 2, W / 2], [legs, Math.max(H + 0.5, 0.95)], [-D / 2, -D / 2 + head], 0.02);
+  // 매트리스 · 이불 · 베개
+  box(g, std('#f5f3ef', 0.9), [-W / 2 + 0.02, W / 2 - 0.02], [frameTop, H], [-D / 2 + head + 0.01, D / 2 - 0.02], 0.04);
+  box(g, std('#e9e3d8', 0.95), [-W / 2 + 0.01, W / 2 - 0.01], [H - 0.04, H + 0.04], [-D / 2 + head + (D - head) * 0.3, D / 2 - 0.005], 0.035);
+  box(g, std('#ddd3c4', 0.95), [-W / 2 + 0.005, W / 2 - 0.005], [H, H + 0.045], [D / 2 - 0.45, D / 2 - 0.12], 0.02);
+  const np = W >= 1.2 ? 2 : 1;
+  split(-W / 2 + 0.08, W / 2 - 0.08, np).forEach(([a, z]) => {
+    const p = box(g, std('#ffffff', 0.95), [a + 0.03, z - 0.03], [H, H + 0.13], [-D / 2 + head + 0.06, -D / 2 + head + 0.42], 0.06);
+    if (p) p.rotation.x = -0.18;
+  });
+}
+function nightstand(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const legs = 0.08;
+  for (const x of [-W / 2 + 0.04, W / 2 - 0.04]) for (const z of [-D / 2 + 0.04, D / 2 - 0.04]) cyl(g, dark(), x, z, [0, legs], 0.012);
+  box(g, b, [-W / 2, W / 2], [legs, H], [-D / 2, D / 2 - T], 0.006);
+  drawers(g, b, [-W / 2, W / 2], [legs + 0.01, H - 0.01], D / 2, 2);
+}
+function bathtub(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const rim = 0.07;
+  box(g, b, [-W / 2, W / 2], [0, H - 0.25], [-D / 2, D / 2], 0.01);
+  box(g, b, [-W / 2, W / 2], [H - 0.25, H], [-D / 2, -D / 2 + rim], 0.01);
+  box(g, b, [-W / 2, W / 2], [H - 0.25, H], [D / 2 - rim, D / 2], 0.01);
+  box(g, b, [-W / 2, -W / 2 + rim], [H - 0.25, H], [-D / 2, D / 2], 0.01);
+  box(g, b, [W / 2 - rim, W / 2], [H - 0.25, H], [-D / 2, D / 2], 0.01);
+  box(g, std('#d5e4ea', 0.1), [-W / 2 + rim, W / 2 - rim], [H - 0.2, H - 0.19], [-D / 2 + rim, D / 2 - rim]);
+  cyl(g, metal(), W / 2 - 0.15, -D / 2 + 0.035, [H, H + 0.14], 0.014);
+  box(g, metal(), [W / 2 - 0.16, W / 2 - 0.14], [H + 0.12, H + 0.14], [-D / 2 + 0.03, -D / 2 + 0.15], 0.008);
+}
+function shower(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, std('#f4f4f2', 0.4), [-W / 2, W / 2], [0, 0.05], [-D / 2, D / 2], 0.01);
+  const glass = new THREE.MeshPhysicalMaterial({ color: b instanceof THREE.MeshStandardMaterial ? b.color : '#cfe0e6', transparent: true, opacity: 0.3, roughness: 0.05 });
+  box(g, glass, [-W / 2, W / 2], [0.05, H], [D / 2 - 0.01, D / 2]);
+  box(g, glass, [-W / 2, -W / 2 + 0.01], [0.05, H], [-D / 2, D / 2]);
+  box(g, metal(), [-W / 2, W / 2], [H - 0.02, H], [D / 2 - 0.015, D / 2 + 0.005]);
+  box(g, metal(), [-W / 2 - 0.005, -W / 2 + 0.015], [H - 0.02, H], [-D / 2, D / 2]);
+  cyl(g, metal(), 0, -D / 2 + 0.03, [0.9, H - 0.1], 0.012);
+  cyl(g, metal(), 0, -D / 2 + 0.12, [H - 0.12, H - 0.1], 0.1, 0.1, 32);
+}
+function toilet(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const tankD = Math.min(0.2, D * 0.3);
+  box(g, b, [-W / 2, W / 2], [0.38, H], [-D / 2, -D / 2 + tankD], 0.025);
+  cyl(g, b, 0, -D / 2 + tankD + 0.02, [0, 0.36], W * 0.32, 0.12);
+  cyl(g, b, 0, D / 2 - (D - tankD) / 2 + 0.01, [0.0, 0.38], W * 0.42, (D - tankD) / 2 - 0.01, 32);
+  cyl(g, std('#f7f7f5', 0.3), 0, D / 2 - (D - tankD) / 2 + 0.01, [0.38, 0.41], W * 0.45, (D - tankD) / 2, 32);
+  box(g, metal(), [W / 2 - 0.1, W / 2 - 0.04], [H - 0.012, H + 0.004], [-D / 2 + 0.05, -D / 2 + 0.1], 0.004);
+}
+function vanity(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const bottom = Math.min(0.3, H * 0.35);
+  box(g, b, [-W / 2, W / 2], [bottom, H - 0.03], [-D / 2, D / 2 - T]);
+  doors(g, b, [-W / 2, W / 2], [bottom, H - 0.035], D / 2, 0.4, H - 0.09, 'h-top');
+  box(g, std('#f7f7f5', 0.25), [-W / 2, W / 2], [H - 0.03, H], [-D / 2, D / 2], 0.006);
+  cyl(g, std('#e4e8ea', 0.15), 0, 0.02, [H - 0.001, H + 0.001], Math.min(0.24, W * 0.3), Math.min(0.17, D * 0.34), 40);
+  cyl(g, metal(), 0, -D / 2 + 0.06, [H, H + 0.2], 0.014);
+  box(g, metal(), [-0.012, 0.012], [H + 0.18, H + 0.2], [-D / 2 + 0.06, -D / 2 + 0.18], 0.006);
+  // 거울 (벽에)
+  const mw = Math.min(0.8, W * 0.9);
+  box(g, std('#c9d3d8', 0.05, 0.9), [-mw / 2, mw / 2], [H + 0.3, H + 1.1], [-D / 2, -D / 2 + 0.02], 0.01);
+}
+
+const BUILD: Record<DesignFurnitureKind, (g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) => void> = {
+  wardrobe,
+  shelf,
+  drawer: drawerChest,
+  lowshelf,
+  desk,
+  shoe,
+  tv: tvStand,
+  sink,
+  upper,
+  island,
+  fridge,
+  sofa,
+  table,
+  chair,
+  bed,
+  nightstand,
+  bathtub,
+  shower,
+  toilet,
+  vanity,
+};
+
+/** 가구 하나 → 평면 자리에 놓인 3D 그룹 (가운데 · 방향 · 반전 · 띄움까지). 모든 면에 pick = 가구 id */
+export function furnitureObject(it: DesignItem, body: THREE.Material, selected = false) {
+  const inner = new THREE.Group();
+  BUILD[it.kind](inner, body, it.w / 1000, it.h / 1000, it.d / 1000);
+  const outer = new THREE.Group();
+  outer.add(inner);
+  if (it.flip) inner.scale.x = -1;
+  inner.rotation.y = (-it.rot * Math.PI) / 180;
+  const fw = it.rot === 90 || it.rot === 270 ? it.d : it.w;
+  const fd = it.rot === 90 || it.rot === 270 ? it.w : it.d;
+  outer.position.set((it.x + fw / 2) / 1000, DESIGN_FURNITURE[it.kind].lift / 1000 + 0.003, (it.y + fd / 2) / 1000);
+  outer.userData.pick = it.id;
+  outer.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    o.userData.pick = it.id;
+    if (selected) {
+      // 몸통 재질은 같이 쓰니 고른 표시는 복제한 재질에
+      const m = (o.material as THREE.MeshStandardMaterial).clone();
+      m.emissive = new THREE.Color('#3b82f6');
+      m.emissiveIntensity = 0.28;
+      o.material = m;
+    }
+  });
+  return outer;
+}
+
+// ───────────────────────── 목록 그림 (한 번 그려 두고 data URL 로)
+
+const thumbs = new Map<string, string>();
+let thumbR: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null;
+
+/** 가구 목록 카드 그림: 기본 크기 · 색으로 비스듬히 위에서 */
+export function furnitureThumb(kind: DesignFurnitureKind, size = 160): string {
+  const hit = thumbs.get(kind);
+  if (hit) return hit;
+  if (typeof document === 'undefined') return '';
+  try {
+    if (!thumbR) {
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(size, size * 0.75, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      // 흰 바탕 카드에서 밝은 가구가 날아가 보이지 않게 3D 화면보다 어둡게
+      renderer.toneMappingExposure = 0.78;
+      const scene = new THREE.Scene();
+      const pm = new THREE.PMREMGenerator(renderer);
+      scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.55;
+      scene.add(new THREE.HemisphereLight('#ffffff', '#8f8a80', 0.5));
+      const sun = new THREE.DirectionalLight('#fff6e8', 1.6);
+      sun.position.set(3, 6, 4);
+      scene.add(sun);
+      thumbR = { renderer, scene, camera: new THREE.PerspectiveCamera(30, 4 / 3, 0.05, 50) };
+    }
+    const { renderer, scene, camera } = thumbR;
+    const f = DESIGN_FURNITURE[kind];
+    const it: DesignItem = { id: 't', kind, x: -f.w / 2, y: -f.d / 2, w: f.w, d: f.d, h: f.h, rot: 0, flip: false, color: f.color, pattern: 'plain' };
+    const obj = furnitureObject(it, new THREE.MeshStandardMaterial({ color: f.color, roughness: 0.7 }));
+    obj.position.y = 0;
+    scene.add(obj);
+    const bb = new THREE.Box3().setFromObject(obj);
+    const c = bb.getCenter(new THREE.Vector3());
+    const r = bb.getSize(new THREE.Vector3()).length() / 2;
+    const dist = r / Math.sin((camera.fov * Math.PI) / 360) * 0.9;
+    camera.position.set(c.x + dist * 0.55, c.y + dist * 0.45, c.z + dist * 0.7);
+    camera.lookAt(c);
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL('image/png');
+    scene.remove(obj);
+    disposeObject(obj);
+    thumbs.set(kind, url);
+    return url;
+  } catch {
+    return '';
+  }
+}
+
+/** 그룹 안 모든 모양 · 재질 버리기 (같이 쓰는 몸통 재질은 keep 에) */
+export function disposeObject(o: THREE.Object3D, keep?: Set<THREE.Material>) {
+  o.traverse((x) => {
+    if (!(x instanceof THREE.Mesh)) return;
+    x.geometry.dispose();
+    for (const m of Array.isArray(x.material) ? x.material : [x.material]) if (!keep?.has(m)) m.dispose();
+  });
+}

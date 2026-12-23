@@ -1,5 +1,10 @@
 import {
+  DESIGN_WALL_T,
   autoOpenings,
+  fitToWall,
+  itemFoot,
+  rotateItem,
+  snapItem,
   cleanDesign,
   designLines,
   designQty,
@@ -233,5 +238,27 @@ describe('3D 상담 스튜디오 평면', () => {
   it('designTrade: 모르는 분류는 기타·관리', () => {
     expect(designTrade('조명')).toBe('조명기구');
     expect(designTrade('없는분류')).toBe('기타·관리');
+  });
+
+  it('가구: 벽에 붙이기 · 끌 때 붙기 · 돌리기', () => {
+    // 4m × 3m 방, 벽 안쪽 면은 변에서 80mm
+    const room = { pts: rectPts(0, 0, 4000, 3000), x: 0, y: 0, w: 4000, d: 3000 };
+    const T = DESIGN_WALL_T;
+    const base = { x: 3000, y: 1000, w: 1800, d: 600, rot: 0 };
+    // 오른쪽 벽이 가장 가깝다 → 등을 오른쪽 벽에 (rot 90, 차지하는 폭 600)
+    const a = fitToWall(base, [room]);
+    expect(a.rot).toBe(90);
+    expect(itemFoot(a)).toEqual({ fw: 600, fd: 1800 });
+    expect(a.x + 600).toBe(4000 - T);
+    // 위 벽 가까이 끌면 위 벽에 붙고, 멀면 그대로
+    expect(snapItem({ ...base, x: 1000, y: T + 120 }, [room]).y).toBe(T);
+    expect(snapItem({ ...base, x: 1000, y: 1200 }, [room]).y).toBe(1200);
+    // 돌리기: 네 번이면 제자리, 가운데는 그대로
+    let r = base;
+    for (let i = 0; i < 4; i++) r = rotateItem(r);
+    expect(r).toEqual(base);
+    const r1 = rotateItem(base);
+    expect(r1.rot).toBe(90);
+    expect(r1.x + 300).toBe(base.x + 900);
   });
 });

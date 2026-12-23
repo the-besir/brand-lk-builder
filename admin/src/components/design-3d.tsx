@@ -4,8 +4,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { labelPoint, roomOpenings, type DesignData, type DesignFinish } from '@the-besir/shared';
+import { DESIGN_PATTERNS, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish } from '@the-besir/shared';
 import { patternImage } from './design-tex';
+import { furnitureObject } from './design-furniture';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
@@ -70,9 +71,11 @@ export const Design3D = forwardRef<
     selected: string | null;
     lowWalls: boolean;
     onPick: (id: string | null) => void;
+    /** 주면 가구를 3D 에서 끌어 옮길 수 있다 (x · y 는 돌린 뒤 사각형의 왼쪽 위, mm) */
+    onItemMove?: (id: string, x: number, y: number) => void;
     height?: number | string;
   }
->(function Design3D({ data, photos, selected, lowWalls, onPick, height = 520 }, ref) {
+>(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, height = 520 }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const st = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -82,9 +85,12 @@ export const Design3D = forwardRef<
     group: THREE.Group;
     raf: number;
     fitted: boolean;
+    items: Map<string, THREE.Object3D>;
   } | null>(null);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
+  const moveRef = useRef(onItemMove);
+  moveRef.current = onItemMove;
   const dataRef = useRef(data);
   dataRef.current = data;
   // 사람이 카메라를 아직 안 움직였으면, 화면 크기가 바뀔 때 다시 맞춘다
@@ -142,7 +148,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, THREE.Object3D>() };
     st.current = s;
     resize();
     const loop = () => {
@@ -152,24 +158,75 @@ export const Design3D = forwardRef<
     };
     loop();
 
-    // 누르기(끌지 않은 짧은 누름)로 고르기
+    // 누르기(끌지 않은 짧은 누름)로 고르기. 가구를 누른 채 끌면 바닥 위로 옮긴다 (벽 가까이면 붙는다)
     let down: { x: number; y: number } | null = null;
+    let drag: { id: string; obj: THREE.Object3D; off: THREE.Vector3; fw: number; fd: number; x: number; y: number; moved: boolean } | null = null;
     const ray = new THREE.Raycaster();
-    const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
-    const onUp = (e: PointerEvent) => {
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const aim = (e: PointerEvent) => {
       const r = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    };
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+      if (!moveRef.current || e.button !== 0) return;
+      aim(e);
+      const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
+      const id = hit?.object.userData.pick as string | undefined;
+      const it = id ? dataRef.current.items.find((i) => i.id === id) : undefined;
+      const obj = id ? s.items.get(id) : undefined;
+      const p = new THREE.Vector3();
+      // 잡은 높이의 수평면 위로 움직인다 (높은 곳을 잡아도 커서를 따라오게)
+      floor.constant = -(hit?.point.y ?? 0);
+      if (!it || !obj || !ray.ray.intersectPlane(floor, p)) return;
+      const fw = it.rot === 90 || it.rot === 270 ? it.d : it.w;
+      const fd = it.rot === 90 || it.rot === 270 ? it.w : it.d;
+      drag = { id: it.id, obj, off: new THREE.Vector3(obj.position.x - p.x, 0, obj.position.z - p.z), fw, fd, x: it.x, y: it.y, moved: false };
+      controls.enabled = false;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag || !down) return;
+      if (!drag.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5) return;
+      drag.moved = true;
+      aim(e);
+      const p = new THREE.Vector3();
+      if (!ray.ray.intersectPlane(floor, p)) return;
+      const it = dataRef.current.items.find((i) => i.id === drag!.id);
+      if (!it) return;
+      const cx = (p.x + drag.off.x) * 1000;
+      const cz = (p.z + drag.off.z) * 1000;
+      const q = snapItem({ ...it, x: Math.round((cx - drag.fw / 2) / 10) * 10, y: Math.round((cz - drag.fd / 2) / 10) * 10 }, dataRef.current.rooms);
+      drag.x = q.x;
+      drag.y = q.y;
+      drag.obj.position.x = M(q.x + drag.fw / 2);
+      drag.obj.position.z = M(q.y + drag.fd / 2);
+      renderer.domElement.style.cursor = 'grabbing';
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = drag;
+      drag = null;
+      controls.enabled = true;
+      renderer.domElement.style.cursor = '';
+      if (d?.moved) {
+        moveRef.current?.(d.id, d.x, d.y);
+        pickRef.current(d.id);
+        return;
+      }
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+      aim(e);
       const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
       pickRef.current((hit?.object.userData.pick as string) ?? null);
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
 
     return () => {
       cancelAnimationFrame(s.raf);
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
       controls.dispose();
       disposeGroup(group);
@@ -295,16 +352,14 @@ export const Design3D = forwardRef<
         if (at < L) box(at, L, 0, H, { f: r.wall, pick: r.id });
       });
     }
+    s.items.clear();
     for (const it of data.items) {
-      const w = it.rot === 90 ? it.d : it.w;
-      const d = it.rot === 90 ? it.w : it.d;
-      const sel = selected === it.id;
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(M(w), M(it.h), M(d)),
-        new THREE.MeshStandardMaterial({ color: it.color, roughness: 0.7, emissive: sel ? new THREE.Color('#3b82f6') : undefined, emissiveIntensity: sel ? 0.35 : 0 }),
-      );
-      m.position.set(M(it.x + w / 2), M(it.h) / 2 + 0.003, M(it.y + d / 2));
-      add(m, it.id);
+      // 몸통: 색 + 무늬(원목 등). 가구 면마다 크기가 달라 무늬는 1m 기준으로 반복
+      const body = mat({ materialId: null, color: it.color, pattern: it.pattern, tile: DESIGN_PATTERNS[it.pattern].tile }, [0.6, 0.6]);
+      body.roughness = Math.min(body.roughness, 0.7);
+      const obj = furnitureObject(it, body, selected === it.id);
+      s.group.add(obj);
+      s.items.set(it.id, obj);
     }
     if (!s.fitted && data.rooms.length) {
       s.fitted = true;
@@ -381,14 +436,14 @@ function disposeGroup(g: THREE.Group) {
   const keep = new Set<THREE.Texture>(canvasCache.values());
   for (const o of [...g.children]) {
     g.remove(o);
-    if (o instanceof THREE.Mesh) {
-      o.geometry.dispose();
-      const ms = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of ms) {
+    o.traverse((x) => {
+      if (!(x instanceof THREE.Mesh)) return;
+      x.geometry.dispose();
+      for (const m of Array.isArray(x.material) ? x.material : [x.material]) {
         // 캐시한 원본은 두고, 면마다 만든 복제 무늬만 버린다
         if (m instanceof THREE.MeshStandardMaterial && m.map && !keep.has(m.map)) m.map.dispose();
         m.dispose();
       }
-    }
+    });
   }
 }
