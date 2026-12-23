@@ -2,7 +2,7 @@
   "name": "@the-besir/shared",
   "version": "0.1.0",
   "private": true,
-  "description": "server·admin·portal·agent 공용 타입과 상수.",
+  "description": "server·admin·landing·agent 공용 타입과 상수.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

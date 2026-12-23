@@ -7,10 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "turbo run dev --filter=server --filter=admin --filter=portal",
+    "dev": "turbo run dev --filter=server --filter=admin --filter=landing",
     "dev:server": "turbo run dev --filter=server",
     "dev:admin": "turbo run dev --filter=admin",
-    "dev:portal": "turbo run dev --filter=portal",
+    "dev:landing": "turbo run dev --filter=landing",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

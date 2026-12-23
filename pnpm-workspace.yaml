@@ -1,7 +1,7 @@
 packages:
   - server
   - admin
-  - portal
+  - landing
   - packages/*
 
 onlyBuiltDependencies:

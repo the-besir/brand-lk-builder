@@ -7,10 +7,10 @@
 |---|---|---|---|
 | `server` | NestJS + Prisma API | 15080 | Cloudtype (`server/Dockerfile`, 빌드 컨텍스트는 레포 루트) |
 | `admin` | 회사 콘솔 (Next.js) — 대표·직원·더비서 운영자 | 15001 | Vercel |
-| `portal` | 고객 포털 (Next.js) — 지금은 준비 중 화면 | 15000 | Vercel |
+| `landing` | 회사 홈페이지(`/`, `public/index.html` · `public/img`) + 고객 페이지 `/p` · 견적 `/e` · 문의 폼 `/inquiry` (Next.js) | 15000 | Vercel `lk-builder-landing` |
 | `packages/shared` | 공용 타입·상수 (메뉴, 작업 종류, AI 계약) | | |
 | `packages/ui` | 콘솔 UI (CSS·아이콘·테마) | | |
-| `packages/web` | admin·portal 공용 /api 중계(BFF)·로그인 사용자 | | |
+| `packages/web` | admin·landing 공용 /api 중계(BFF)·로그인 사용자 | | |
 | `ios`, `aos` | WebView 앱 (7단계) | | |
 
 DB는 Supabase(Postgres)를 쓴다.
@@ -23,7 +23,7 @@ cp server/.env.example server/.env   # DATABASE_URL, JWT_SECRET 등 채우기
 pnpm db:generate
 pnpm db:migrate    # 마이그레이션 적용
 pnpm --filter server user:create-admin   # 대표 계정 (비밀번호는 화면에 안 보이게 입력)
-pnpm dev           # server + admin + portal (admin 은 API_URL 로 server 를 찾는다, 기본 localhost:15080)
+pnpm dev           # server + admin + landing (admin 은 API_URL 로 server 를 찾는다, 기본 localhost:15080)
 ```
 
 서버가 처음 뜰 때 `ADMIN_INITIAL_EMAIL` · `ADMIN_INITIAL_PASSWORD` 가 있으면 그 이메일로 대표(ADMIN) 계정을 만든다. 첫 로그인 뒤 콘솔에서 비밀번호를 바꾼다.
@@ -37,4 +37,4 @@ pnpm dev           # server + admin + portal (admin 은 API_URL 로 server 를 �
 ## 배포
 - server: `main` 에 서버 관련 변경이 push 되면 `.github/workflows/deploy-server.yml` 이 Cloudtype(`the-besir/lk-builder`, stage `main`)에 배포한다.
   GitHub 시크릿 `CLOUDTYPE_TOKEN`, `CLOUDTYPE_APP_YAML`(= Cloudtype 콘솔 서비스 CLI 탭 yaml 원문)이 필요하다. 콘솔에서 환경변수를 바꾸면 yaml 을 시크릿에 다시 붙여 넣는다.
-- admin · portal: Vercel 프로젝트를 각각 만들고 Root Directory 를 `admin` · `portal` 로, 환경변수 `API_URL` 에 Cloudtype server 주소를 넣는다.
+- admin · landing: Vercel 프로젝트(`lk-builder-admin` · `lk-builder-landing`)의 Root Directory 는 `admin` · `landing`,, 환경변수 `API_URL` 에 Cloudtype server 주소를 넣는다.

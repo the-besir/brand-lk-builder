@@ -525,7 +525,7 @@ export interface ShareStatus {
 }
 
 /** 손님 포털 주소. Vercel 환경변수 NEXT_PUBLIC_PORTAL_URL, 없으면 기본 배포 주소 */
-export const PORTAL_URL = (process.env.NEXT_PUBLIC_PORTAL_URL || 'https://lk-builder-portal.vercel.app').replace(/\/$/, '');
+export const PORTAL_URL = (process.env.NEXT_PUBLIC_PORTAL_URL || 'https://lk-builder-landing.vercel.app').replace(/\/$/, '');
 
 export interface AsTicket {
   id: string;

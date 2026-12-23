@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
- * 서버 API 중계(BFF). admin·portal 의 /api/* 요청을 server 로 넘긴다.
+ * 서버 API 중계(BFF). admin·landing 의 /api/* 요청을 server 로 넘긴다.
  *
  * 화면(vercel.app)과 server(cloudtype.app)는 주소가 달라 브라우저가 서버 쿠키를 보내지 못한다.
  * 그래서 토큰은 화면 쪽 httpOnly 쿠키에 두고, 여기서 Authorization 헤더로 바꿔 server 를 부른다.

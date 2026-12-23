@@ -2,7 +2,7 @@
   "name": "@the-besir/web",
   "version": "0.1.0",
   "private": true,
-  "description": "admin·portal 공용: 서버 API 중계(BFF), 브라우저용 api 호출, 로그인 사용자 정보",
+  "description": "admin·landing 공용: 서버 API 중계(BFF), 브라우저용 api 호출, 로그인 사용자 정보",
   "exports": {
     "./bff": "./src/bff.ts",
     "./client": "./src/client.tsx"

@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>엘케이빌더 LK BUILDER - 전주 아파트·주택 인테리어</title>
+<meta name="description" content="20년 이상의 시공 경험, 대표·이사 직접 시공. 전주·군산·완주 아파트, 주택, 상업공간 인테리어 엘케이빌더.">
+<link rel="icon" type="image/png" href="img/logo_mark.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--black:#111;--gray:#6b6b6b;--line:#e6e6e6;--bg:#fafafa;--accent:#f6e9a8;--wood:#a07a52;--max:1240px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Pretendard,-apple-system,"Apple SD Gothic Neo",sans-serif;color:var(--black);background:#fff;-webkit-font-smoothing:antialiased;word-break:keep-all}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+.en{font-family:Montserrat,Pretendard,sans-serif}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+.btn-line{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 34px;border:1px solid var(--black);border-radius:999px;font-family:Montserrat,sans-serif;font-size:14px;letter-spacing:.04em;transition:.25s;background:transparent;cursor:pointer;color:var(--black)}
+.btn-line:hover{background:var(--black);color:#fff}
+.sec-title{font-family:Montserrat,sans-serif;font-weight:600;font-size:clamp(28px,3.4vw,44px);letter-spacing:.02em;text-align:center}
+.sec-sub{text-align:center;color:var(--gray);margin-top:14px;font-size:16px;line-height:1.6}
+section{padding:120px 0}
+
+/* header */
+header{position:fixed;inset:0 0 auto 0;height:72px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);z-index:50;transition:box-shadow .3s}
+header.scrolled{box-shadow:0 1px 0 rgba(0,0,0,.06)}
+.hd{max-width:1440px;margin:0 auto;height:100%;display:flex;align-items:center;justify-content:space-between;padding:0 6vw}
+.logo{display:flex;align-items:center;gap:6px}
+.logo-mark{height:34px;width:auto;display:block;margin-right:4px}
+.logo small{align-self:flex-end;margin-bottom:3px}
+.logo b{font-family:Montserrat,sans-serif;font-weight:600;font-size:24px;letter-spacing:-.01em}
+.logo small{font-size:12px;color:var(--gray);letter-spacing:-.02em}
+nav.gnb{display:flex;gap:52px;font-size:16px}
+nav.gnb a{position:relative;padding:6px 0}
+nav.gnb a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--black);transform:scaleX(0);transition:.25s}
+nav.gnb a:hover::after{transform:scaleX(1)}
+.hd-cta{background:var(--black);color:#fff;border-radius:999px;height:44px;padding:0 26px;display:flex;align-items:center;font-size:15px;font-weight:500}
+.burger{display:none;background:none;border:0;font-size:26px;cursor:pointer}
+.mnav{display:none}
+
+/* hero */
+.hero{position:relative;height:min(78vw,calc(100vh - 72px));min-height:460px;margin-top:72px;overflow:hidden;background:#222}
+.hero-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.15) 55%,rgba(0,0,0,0)),linear-gradient(180deg,rgba(0,0,0,.1) 0,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 60%,rgba(0,0,0,.45))}
+.hero-copy{position:absolute;left:6vw;top:50%;transform:translateY(-50%);color:#fff;z-index:3;text-shadow:0 2px 24px rgba(0,0,0,.25)}
+.hero-copy h2{font-family:Montserrat,sans-serif;font-size:clamp(36px,5.2vw,76px);font-weight:500;line-height:1.12;letter-spacing:-.01em}
+.hero-copy p{margin-top:26px;font-size:clamp(16px,1.5vw,21px);font-weight:400;letter-spacing:.04em;opacity:.92;display:flex;align-items:center;gap:14px}
+.hero-copy p::before{content:"";width:40px;height:1px;background:rgba(255,255,255,.8)}
+.cap{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);z-index:3;color:#fff;font-size:18px;display:flex;gap:18px;align-items:center;white-space:nowrap;text-shadow:0 1px 10px rgba(0,0,0,.4);transition:opacity .4s}
+.cap span.bar{width:1px;height:16px;background:rgba(255,255,255,.7)}
+.cap a:hover{text-decoration:underline}
+.sound{position:absolute;left:6vw;bottom:44px;z-index:4;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:rgba(0,0,0,.15);color:#fff;font-size:11px;cursor:pointer;letter-spacing:-1px}
+
+/* intro */
+.intro{text-align:center;padding-bottom:110px}
+.intro h3{font-size:clamp(26px,3vw,40px);font-weight:600;line-height:1.4}
+.intro .eng{font-family:Montserrat,sans-serif;letter-spacing:.3em;font-size:13px;color:var(--wood);margin-bottom:20px}
+.hl{background-image:linear-gradient(transparent 60%,rgba(201,169,121,.42) 60%,rgba(201,169,121,.42) 92%,transparent 92%);background-repeat:no-repeat;background-size:0% 100%;transition:background-size 1.1s cubic-bezier(.65,0,.35,1) var(--d,.15s);color:#111;font-weight:600;padding:0 2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.hl-h{background-image:linear-gradient(transparent 64%,rgba(201,169,121,.5) 64%,rgba(201,169,121,.5) 94%,transparent 94%)}
+.reveal.in .hl{background-size:100% 100%}
+.reveal:not(.in) .hl{transition:none}
+.sb:not(.in) .sb-bar{transition:none}
+.intro p.desc{color:#444;margin:28px auto 44px;font-size:17px;line-height:1.85;max-width:680px}
+.stats-band{background:#0f0f0f;color:#fff;padding:110px 0 100px;position:relative;overflow:hidden}
+.stats-band::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 120% at 50% 0%,rgba(201,169,121,.14),transparent 70%)}
+.sb-grid{position:relative;max-width:1240px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:repeat(3,1fr)}
+.sb{text-align:center;padding:10px 20px;border-right:1px solid rgba(255,255,255,.12)}
+.sb:last-child{border-right:0}
+.sb-en{font-family:Montserrat,sans-serif;font-size:13px;letter-spacing:.32em;color:#c9a979}
+.sb-num{display:flex;align-items:flex-start;justify-content:center;margin-top:18px;line-height:1}
+.sb-num b{font-family:Montserrat,sans-serif;font-weight:700;font-size:clamp(72px,9vw,136px);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.sb-num em{font-style:normal;font-family:Montserrat,Pretendard,sans-serif;font-weight:600;color:#c9a979;font-size:clamp(30px,3.4vw,52px);margin:.18em 0 0 .08em}
+.sb-ko{margin-top:22px;font-size:17px;color:#cfcfcf}
+.sb-bar{display:block;width:0;height:2px;background:#c9a979;margin:26px auto 0;transition:width 2.2s cubic-bezier(.16,1,.3,1) .2s}
+.sb.in .sb-bar{width:64px}
+
+/* promise strip */
+.promise{padding:30px 0 110px;overflow:hidden}
+.sl-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:30px;gap:20px}
+.sl-eng{font-family:Montserrat,sans-serif;font-size:13px;letter-spacing:.3em;color:var(--wood)}
+.sl-title{font-size:clamp(22px,2.2vw,30px);font-weight:600;margin-top:10px}
+.sl-nav{display:flex;gap:10px}
+.sl-btn{width:52px;height:52px;border-radius:50%;border:1px solid #cfcfcf;background:#fff;font-size:24px;line-height:1;cursor:pointer;transition:.2s;color:var(--black)}
+.sl-btn:hover{background:var(--black);color:#fff;border-color:var(--black)}
+.sl-btn:disabled{opacity:.3;cursor:default;background:#fff;color:var(--black);border-color:#cfcfcf}
+.slider{overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none;scroll-padding-left:max(24px,calc((100vw - 1240px)/2 + 24px));cursor:grab}
+.slider::-webkit-scrollbar{display:none}
+.slider.dragging{cursor:grabbing;scroll-snap-type:none}
+.slider.dragging *{pointer-events:none}
+.track{display:flex;gap:28px;width:max-content;padding:6px max(24px,calc((100vw - 1240px)/2 + 24px)) 14px}
+.track>*{scroll-snap-align:start}
+.sl-progress{height:2px;background:#e8e8e8;margin-top:26px;position:relative;overflow:hidden}
+.sl-progress i{position:absolute;left:0;top:0;bottom:0;width:20%;background:var(--black);transition:transform .25s}
+.pcard{width:440px;min-height:280px;background:#fff;border:1px solid #efefef;box-shadow:0 6px 30px rgba(0,0,0,.035);padding:44px 44px 36px;display:flex;flex-direction:column}
+.pcard .no{font-family:Montserrat,sans-serif;color:#e7c75b;font-weight:600;letter-spacing:.1em;font-size:14px}
+.pcard h4{font-size:20px;margin:18px 0 14px;font-weight:600}
+.pcard p{color:#555;line-height:1.75;font-size:15.5px;flex:1}
+.pcard em{font-style:normal;color:#999;font-size:14px;margin-top:22px}
+
+/* projects */
+.projects{background:var(--bg)}
+.tabs{display:flex;justify-content:center;gap:10px;margin:44px 0 48px;flex-wrap:wrap}
+.tabs button{border:1px solid #d9d9d9;background:#fff;border-radius:999px;height:40px;padding:0 20px;font-size:14.5px;cursor:pointer;font-family:inherit;transition:.2s}
+.tabs button.on,.tabs button:hover{background:var(--black);color:#fff;border-color:var(--black)}
+.grid{max-width:1440px;margin:0 auto;padding:0 3.5vw;display:grid;grid-template-columns:repeat(3,1fr);gap:48px 3vw}
+.card{display:block}
+.card .ph{aspect-ratio:600/670;overflow:hidden;background:#ddd}
+.card .ph img{width:100%;height:100%;object-fit:cover;transition:transform .7s;filter:contrast(1.04) saturate(.93) brightness(1.01)}
+.card:hover .ph img{transform:scale(1.05)}
+.card .meta{display:flex;justify-content:space-between;align-items:center;margin-top:26px}
+.card .meta small{display:block;color:var(--gray);font-size:13px;margin-bottom:6px}
+.card .meta h4{font-size:20px;font-weight:600}
+.circ{width:46px;height:46px;border-radius:50%;border:1px solid #d5d5d5;display:flex;align-items:center;justify-content:center;flex:none;transition:.25s;font-size:15px}
+.card:hover .circ{background:var(--black);color:#fff;border-color:var(--black)}
+.card.hide{display:none}
+.more-row{text-align:center;margin-top:64px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+
+/* before after */
+.ba-wrap{display:grid;grid-template-columns:1fr 1.25fr;gap:70px;align-items:center}
+.ba-text .eng{font-family:Montserrat,sans-serif;letter-spacing:.25em;font-size:13px;color:var(--wood)}
+.ba-text h3{font-size:clamp(26px,2.8vw,38px);font-weight:600;line-height:1.4;margin:10px 0 22px}
+.ba-text p{color:#555;line-height:1.85;font-size:16px}
+.ba-text a{margin-top:34px}
+.ba-tabs{margin:0 0 56px;justify-content:flex-start}
+.ba-sites{display:flex;gap:8px;flex-wrap:wrap;margin:-36px 0 44px}
+.ba-sites button{height:44px;padding:0 18px;border-radius:10px;border:1px solid #ddd;background:#fff;font-family:inherit;font-size:14.5px;cursor:pointer;display:flex;align-items:center;gap:8px;color:#333;transition:.2s}
+.ba-sites button small{font-size:11.5px;color:#999}
+.ba-sites button.on{border-color:#111;color:#111;font-weight:600;box-shadow:inset 0 0 0 1px #111}
+.ba-rooms{display:flex;gap:6px;flex-wrap:wrap;margin-top:22px}
+.ba-rooms button{height:34px;padding:0 14px;border-radius:999px;border:1px solid #e2ddd5;background:#f7f4ef;font-family:inherit;font-size:13.5px;cursor:pointer;color:#5c513f;transition:.2s}
+.ba-rooms button.on{background:var(--wood);border-color:var(--wood);color:#fff}
+.ba-rooms:empty{display:none}
+.ba-text,.ba-box{min-width:0}
+.ba-site{display:block;margin-top:14px;color:var(--gray);font-size:14px}
+.ba-hint{margin-top:18px;font-size:14.5px!important;color:#888!important}
+.ba-text h3{white-space:pre-line}
+.ba img{transition:opacity .35s}
+.ba.fading img{opacity:0}
+.ba{position:relative;aspect-ratio:966/725;overflow:hidden;user-select:none;cursor:ew-resize}
+.ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ba .before{clip-path:inset(0 50% 0 0)}
+.ba .handle{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;transform:translateX(-1px)}
+.ba .handle::after{content:"⟷";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:50px;height:50px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 3px 14px rgba(0,0,0,.2)}
+.ba .lab{position:absolute;top:18px;padding:6px 12px;background:rgba(0,0,0,.6);color:#fff;font-family:Montserrat,sans-serif;font-size:12px;letter-spacing:.15em}
+.ba .lab.l{left:18px}.ba .lab.r{right:18px}
+
+/* 3d */
+.d3{background:#f3efe9}
+.d3-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:56px}
+.d3-grid a{background:#fff;display:block}
+.d3-grid .ph{aspect-ratio:16/10;overflow:hidden}
+.d3-grid img{width:100%;height:100%;object-fit:cover;transition:transform .7s}
+.d3-grid a:hover img{transform:scale(1.05)}
+.d3-grid div.t{padding:22px 24px 26px}
+.d3-grid small{color:var(--wood);font-family:Montserrat,sans-serif;letter-spacing:.15em;font-size:11px}
+.d3-grid h4{margin-top:8px;font-size:17px;font-weight:600;line-height:1.45}
+
+/* process */
+.proc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:64px;border-top:1px solid var(--black)}
+.step{padding:38px 32px 44px 0;border-bottom:1px solid var(--line)}
+.step:not(:nth-child(3n)){border-right:1px solid var(--line);}
+.step:not(:nth-child(3n+1)){padding-left:32px}
+.step .n{font-family:Montserrat,sans-serif;font-size:13px;letter-spacing:.2em;color:var(--wood)}
+.step h4{font-size:21px;margin:14px 0 14px;font-weight:600}
+.step p{color:#555;line-height:1.75;font-size:15px}
+.step .tag{display:inline-block;margin-top:16px;font-size:13px;background:#f4f1ea;padding:6px 12px;border-radius:999px;color:#6d5a40}
+
+/* insta */
+.insta-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:20px}
+.insta-head h3{font-family:Montserrat,sans-serif;font-size:clamp(26px,3vw,40px);font-weight:600}
+.insta-head p{color:var(--gray);margin-top:10px}
+.ig-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:40px}
+.ig-grid a{aspect-ratio:3/4;overflow:hidden;position:relative;display:block}
+.ig-grid img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
+.ig-grid a:hover img{transform:scale(1.05)}
+.ig-grid a::after{content:"Instagram";position:absolute;inset:0;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;font-family:Montserrat,sans-serif;font-size:13px;letter-spacing:.15em;opacity:0;transition:.3s}
+.ig-grid a:hover::after{opacity:1}
+
+/* reels */
+.reels{margin-top:56px}
+.reels-head{display:flex;align-items:baseline;gap:16px;margin-bottom:20px}
+.reels-head .en{font-family:Montserrat,sans-serif;font-weight:600;font-size:20px;letter-spacing:.12em}
+.reels-head p{color:var(--gray);font-size:15px}
+.reel-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.reel{position:relative;display:block;aspect-ratio:9/16;overflow:hidden;background:#111;border-radius:14px}
+.reel video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s}
+.reel:hover video{transform:scale(1.03)}
+.reel::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.75));pointer-events:none}
+.reel-ig{position:absolute;top:14px;left:14px;z-index:2;font-family:Montserrat,sans-serif;font-size:11px;letter-spacing:.08em;color:#fff;background:rgba(0,0,0,.35);backdrop-filter:blur(4px);padding:6px 10px;border-radius:999px}
+.reel-cap{position:absolute;left:18px;right:18px;bottom:18px;z-index:2;color:#fff}
+.reel-cap small{font-size:12px;opacity:.75;font-family:Montserrat,sans-serif}
+.reel-cap p{margin-top:6px;font-size:16px;font-weight:600;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.reel-cap em{display:inline-block;margin-top:10px;font-style:normal;font-size:13px;opacity:.85}
+
+.reels-head2{margin-bottom:22px;align-items:center}
+.reels-head2 .reels-head{margin-bottom:0}
+.reel-slider .reel{width:300px;flex:none}
+.reel-slider .track{gap:16px}
+
+.reel-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);z-index:2;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 6px 24px rgba(0,0,0,.25);opacity:0;transition:.25s}
+.reel-play::after{content:"";position:absolute;left:26px;top:20px;border-left:18px solid #111;border-top:12px solid transparent;border-bottom:12px solid transparent}
+.reel:hover .reel-play{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.rmodal{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;padding:20px}
+.rmodal.open{display:flex}
+.rm-box{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}
+.rm-frame{width:min(400px,92vw);height:min(760px,calc(100vh - 120px));background:#fff;border-radius:14px;overflow:hidden}
+.rm-frame iframe{width:100%;height:100%;border:0;display:block}
+.rm-close{position:absolute;top:-6px;right:-54px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;font-size:18px;cursor:pointer}
+.rm-ig{color:#fff;font-size:14px;opacity:.85;text-decoration:underline}
+@media(max-width:640px){.rm-close{right:0;top:-54px}}
+
+.insta-btns{display:flex;gap:10px;flex-wrap:wrap}
+.sub-head{margin:44px 0 20px;align-items:center}
+.reels-gap{margin-top:64px}
+.ig-slider .track{gap:16px}
+.igt{display:block;width:300px;aspect-ratio:9/16;overflow:hidden;flex:none;border-radius:14px;background:#eee}
+.igt img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s}
+.igt:hover img{transform:scale(1.04)}
+
+/* faq */
+.faq-list{max-width:944px;margin:60px auto 0}
+.faq{border-bottom:1px solid var(--line)}
+.faq button{width:100%;background:none;border:0;text-align:left;padding:34px 6px;font-size:18px;font-family:inherit;display:flex;justify-content:space-between;align-items:center;cursor:pointer;color:var(--black)}
+.faq button::after{content:"+";font-size:26px;font-weight:300;color:#999;transition:.3s}
+.faq.open button::after{transform:rotate(45deg)}
+.faq .a{max-height:0;overflow:hidden;transition:max-height .4s ease}
+.faq .a p{padding:0 6px 32px;color:#555;line-height:1.85;font-size:15.5px}
+
+/* cta */
+.cta{position:relative;padding:150px 0;color:#fff;text-align:center;overflow:hidden}
+.cta img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cta::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:1}
+.cta .wrap{position:relative;z-index:2}
+.cta p.e{font-family:Montserrat,sans-serif;letter-spacing:.3em;font-size:13px;opacity:.85}
+.cta h3{font-size:clamp(28px,3.4vw,46px);font-weight:600;margin:18px 0 18px;line-height:1.35}
+.cta .sub{opacity:.85;font-size:17px}
+.cta .row{display:flex;gap:12px;justify-content:center;margin-top:40px;flex-wrap:wrap}
+.cta .btn-w{height:54px;padding:0 36px;border-radius:999px;background:#fff;color:#111;display:inline-flex;align-items:center;font-weight:600;font-size:16px}
+.cta .btn-o{height:54px;padding:0 36px;border-radius:999px;border:1px solid #fff;display:inline-flex;align-items:center;font-size:16px}
+
+/* footer */
+footer{background:#000;color:#fff;padding:90px 0 70px}
+.ft{max-width:1168px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.ft-brand{font-family:Montserrat,sans-serif;font-size:clamp(30px,3.2vw,44px);font-weight:500;line-height:1.25;letter-spacing:.06em}
+.ft-brand span{color:#c9a979}
+.follow{display:flex;align-items:center;gap:22px;margin-top:120px;font-family:Montserrat,sans-serif;font-size:13px;letter-spacing:.25em;color:#bbb}
+.follow a{width:36px;height:36px;border:1px solid #444;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:.2s}
+.follow a:hover{border-color:#fff}
+.follow svg{width:17px;height:17px;fill:#ddd}
+.ft h5{font-family:Montserrat,sans-serif;font-size:17px;font-weight:600;letter-spacing:.06em;margin-bottom:24px}
+.ft ul{list-style:none;color:#cfcfcf;font-size:16px;line-height:2.15;margin-bottom:44px}
+.ft ul a:hover{color:#fff}
+.legal{max-width:1168px;margin:56px auto 0;padding:34px 24px 0;border-top:1px solid #2a2a2a;color:#9a9a9a;font-size:14px;line-height:1.9}
+.legal .copy{margin-top:28px}
+
+/* floating */
+.float{position:fixed;right:24px;bottom:24px;z-index:60;display:flex;flex-direction:column;gap:12px;align-items:center}
+.float a,.float button{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:0;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.f-top{background:#111;color:#fff;font-size:20px;opacity:0;pointer-events:none;transition:.3s}
+.f-top.show{opacity:1;pointer-events:auto}
+.f-cta{background:var(--accent);color:#111;font-size:14px;font-weight:700;line-height:1.25;text-align:center}
+.f-tel{background:#fff;color:#111;font-size:22px}
+
+.reveal{opacity:0;transform:translateY(30px);transition:opacity .9s ease,transform .9s ease}
+.reveal.in{opacity:1;transform:none}
+.intro .wrap.reveal,.sb.reveal{opacity:1;transform:none}
+
+@media(max-width:1024px){
+ nav.gnb,.hd-cta{display:none}
+ .burger{display:block}
+ .mnav{position:fixed;inset:72px 0 auto 0;background:#fff;z-index:49;padding:12px 24px 28px;flex-direction:column;box-shadow:0 10px 20px rgba(0,0,0,.06)}
+ .mnav.open{display:flex}
+ .mnav a{padding:16px 0;border-bottom:1px solid var(--line);font-size:17px}
+ .mnav a.c{margin-top:18px;background:#111;color:#fff;border-radius:999px;text-align:center;border:0}
+ .grid{grid-template-columns:repeat(2,1fr)}
+ .ba-wrap{grid-template-columns:1fr;gap:40px}
+ .proc-grid{grid-template-columns:1fr 1fr}
+ .step,.step:not(:nth-child(3n+1)){padding:32px 24px 36px;border-right:0}
+ .step:nth-child(odd){border-right:1px solid var(--line)}
+ .ig-grid{grid-template-columns:repeat(3,1fr)}
+ .ig-grid a:nth-child(10){display:none}
+ .reel-grid{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:640px){
+ section{padding:84px 0}
+ .hd{padding:0 20px}
+ .hero{height:78vh}
+ .hero-copy{left:24px;right:24px}
+ .cap{font-size:15px;bottom:36px}
+ .sound{display:none}
+ .sb-grid{grid-template-columns:1fr;gap:56px}
+ .sb{border-right:0}
+ .stats-band{padding:84px 0}
+ .pcard{width:300px;padding:32px 28px}
+ .grid{grid-template-columns:1fr;gap:40px;padding:0 20px}
+ .d3-grid{grid-template-columns:1fr}
+ .proc-grid{grid-template-columns:1fr}
+ .step,.step:nth-child(odd){border-right:0;padding:28px 0 32px}
+ .ft{grid-template-columns:1fr}
+ .follow{margin-top:40px}
+ .float{right:14px;bottom:14px}
+ .float a,.float button{width:54px;height:54px}
+ .faq button{font-size:16px;padding:26px 4px}
+ .reel-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -20px;padding:0 20px 6px}
+ .reel-slider .reel{width:62vw}
+ .pcard{width:82vw}
+ .sl-btn{width:42px;height:42px;font-size:20px}
+}
+
+/* ===== tablet ===== */
+@media(max-width:1024px){
+ .hero-copy h2{font-size:clamp(34px,6.4vw,56px)}
+ .grid{gap:40px 20px}
+}
+/* ===== phone QA fixes ===== */
+.mbar{display:none}
+.m-only{display:none}
+@media(max-width:640px){
+ body{padding-bottom:62px}
+ .wrap{padding:0 20px}
+ section{padding:72px 0}
+ .sec-title{font-size:28px}
+ .sec-sub{font-size:14.5px;padding:0 20px}
+ /* header */
+ header{height:62px}
+ .logo-mark{height:28px;margin-right:2px}
+ .logo b{font-size:20px}
+ .logo small{font-size:11px}
+ .mnav{inset:62px 0 auto 0}
+ /* hero */
+ .hero{margin-top:62px;height:calc(100svh - 62px - 62px);min-height:480px}
+ .hero-copy{left:22px;right:22px;top:46%}
+ .hero-copy h2{font-size:clamp(30px,8.4vw,38px);line-height:1.15}
+ .hero-copy p{font-size:15px;margin-top:18px}
+ .hero-copy p::before{width:26px}
+ .cap{font-size:14px;bottom:26px;gap:12px}
+ /* intro */
+ .intro{padding-bottom:72px}
+ .intro h3{font-size:25px}
+ .intro p.desc{font-size:15.5px;line-height:1.85;margin:22px auto 32px;text-wrap:balance}
+ .intro p.desc br{display:none}
+ /* stats */
+ .stats-band{padding:64px 0}
+ .sb-grid{gap:44px}
+ .sb-num b{font-size:76px}
+ .sb-num em{font-size:30px}
+ .sb-ko{font-size:15px;margin-top:14px}
+ /* sliders */
+ .sl-head{margin-bottom:20px}
+ .sl-title{font-size:21px}
+ .sl-btn{width:40px;height:40px;font-size:19px}
+ .pcard{width:80vw;min-height:0;padding:30px 24px}
+ .pcard h4{font-size:18px}
+ .pcard p{font-size:14.5px}
+ .track{gap:14px}
+ /* category tabs: single scrollable row */
+ .tabs{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:0 20px;margin:28px 0 28px;scrollbar-width:none}
+ .tabs::-webkit-scrollbar{display:none}
+ .tabs button{flex:none;height:38px;padding:0 16px;font-size:14px}
+ .ba-tabs{padding:0;margin:0 0 14px}
+ .ba-sites{flex-wrap:nowrap;overflow-x:auto;margin:0 -20px 24px;padding:0 20px;scrollbar-width:none}
+ .ba-sites::-webkit-scrollbar{display:none}
+ .ba-sites button{flex:none;height:40px;font-size:14px}
+ .ba-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:100%}
+ .ba-text > *{max-width:100%}
+ .ba-sites,.ba-rooms{min-width:0}
+ .ba-rooms{order:-1;flex-wrap:nowrap;overflow-x:auto;margin:0 -20px 22px;padding:0 20px;width:calc(100% + 40px);scrollbar-width:none}
+ .ba-rooms::-webkit-scrollbar{display:none}
+ .ba-rooms button{flex:none}
+ /* projects: landscape swipe row */
+ .m-only{display:block}
+ .grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-left:20px;gap:12px;padding:0 20px 6px;scrollbar-width:none}
+ .grid::-webkit-scrollbar{display:none}
+ .card{flex:0 0 82vw;scroll-snap-align:start}
+ .card .ph{aspect-ratio:1/1}
+ #moreBtn{display:none}
+ #gridBar,#d3Bar{margin-top:18px}
+ .d3-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:36px -20px 0;padding:0 20px 6px;scroll-padding-left:20px;scrollbar-width:none}
+ .d3-grid::-webkit-scrollbar{display:none}
+ .d3-grid a{flex:0 0 82vw;scroll-snap-align:start}
+ .card .meta{margin-top:12px}
+ .card .meta small{font-size:11.5px;margin-bottom:3px}
+ .card .meta h4{font-size:17px;line-height:1.35}
+ .card .circ{display:none}
+ .more-row{margin-top:40px}
+ /* before/after */
+ .ba-wrap{gap:28px}
+ .ba-text h3{font-size:25px;margin:8px 0 14px}
+ .ba-text p{font-size:15px}
+ .ba{order:-1}
+ .ba .handle::after{width:42px;height:42px;font-size:17px}
+ /* 3d */
+ .d3-grid{gap:18px;margin-top:36px}
+ /* process */
+ .proc-grid{margin-top:40px}
+ .step,.step:nth-child(odd),.step:not(:nth-child(3n+1)),.step:not(:nth-child(3n)){padding:26px 0 30px;border-right:0}
+ .step h4{font-size:19px;margin:10px 0 10px}
+ .step p{font-size:14.5px}
+ /* instagram */
+ .insta-head h3{font-size:28px}
+ .insta-head p{font-size:14.5px}
+ .insta-btns .btn-line{height:42px;padding:0 24px;font-size:13px}
+ .sub-head{margin:34px 0 16px}
+ .reels-gap{margin-top:44px}
+ .reels-head .en{font-size:17px}
+ .reels-head p{display:none}
+ .igt{width:58vw}
+ .reel-slider .reel{width:58vw}
+ .reel-cap p{font-size:14px}
+ .reel-ig{font-size:10px;padding:5px 8px}
+ /* faq */
+ .faq-list{margin-top:36px}
+ .faq button{font-size:15.5px;padding:22px 2px;gap:12px}
+ .faq .a p{font-size:14.5px}
+ /* cta */
+ .cta{padding:96px 0}
+ .cta h3{font-size:26px}
+ .cta .sub{font-size:14.5px}
+ .cta .row{flex-direction:column;align-items:stretch;padding:0 12px}
+ .cta .btn-w,.cta .btn-o{justify-content:center;height:50px;font-size:15px}
+ /* footer */
+ footer{padding:64px 0 40px}
+ .ft-brand{font-size:30px}
+ .ft ul{font-size:14.5px;line-height:2}
+ .legal{font-size:12.5px;margin-top:36px}
+ /* floating -> bottom bar */
+ .f-tel,.f-cta{display:none!important}
+ .float{right:14px;bottom:76px}
+ .f-top{width:42px!important;height:42px!important;font-size:16px}
+ .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:70;height:62px;background:#fff;box-shadow:0 -4px 20px rgba(0,0,0,.08);padding:9px 12px;gap:8px}
+ .mbar a{flex:1;display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:15px;font-weight:600;border:1px solid #ddd;color:#111}
+ .mbar a.p{background:#111;color:#fff;border-color:#111}
+ .rm-frame{height:min(680px,calc(100svh - 140px))}
+}
+
+/* ===== 2026-12-18: compact stats band ===== */
+.stats-band{padding:46px 0 42px}
+.sb{padding:4px 20px}
+.sb-en{font-size:12px;letter-spacing:.28em}
+.sb-num{margin-top:10px}
+.sb-num b{font-size:clamp(46px,5vw,74px)}
+.sb-num em{font-size:clamp(20px,2.1vw,32px)}
+.sb-ko{margin-top:10px;font-size:15px}
+.sb-bar{margin-top:14px}
+.sb.in .sb-bar{width:48px}
+@media(max-width:640px){
+ .stats-band{padding:32px 0 28px}
+ .sb-grid{grid-template-columns:repeat(3,1fr);gap:0;padding:0 8px}
+ .sb{padding:0 6px;border-right:1px solid rgba(255,255,255,.12)}
+ .sb:last-child{border-right:0}
+ .sb-en{font-size:9px;letter-spacing:.12em}
+ .sb-num{margin-top:8px}
+ .sb-num b{font-size:34px}
+ .sb-num em{font-size:15px}
+ .sb-ko{font-size:11.5px;line-height:1.4;margin-top:8px;word-break:keep-all}
+ .sb-bar{margin-top:10px}
+ .sb.in .sb-bar{width:28px}
+}
+/* ===== 2026-12-18: page views (main shows 4 image sections, the rest opens from the menu) ===== */
+.vh{display:none!important}
+.page-head{margin-top:72px;background:#0f0f0f;color:#fff;text-align:center;padding:62px 24px 54px;position:relative;overflow:hidden}
+.page-head::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 140% at 50% 0%,rgba(201,169,121,.16),transparent 70%)}
+.page-head .wrap{position:relative}
+.ph-en{font-family:Montserrat,sans-serif;font-size:13px;letter-spacing:.32em;color:#c9a979}
+.page-head h2{margin-top:12px;font-size:clamp(28px,3.2vw,42px);font-weight:600}
+nav.gnb a.on::after{transform:scaleX(1)}
+nav.gnb a.on{font-weight:600}
+.mnav a.on{font-weight:700}
+@media(max-width:640px){.page-head{margin-top:62px;padding:42px 20px 36px}.page-head h2{font-size:26px}}
+/* 2026-12-18: 3D grid holds 8 proposals */
+@media(min-width:1025px){.d3-grid{grid-template-columns:repeat(4,1fr);gap:22px}.d3-grid h4{font-size:16px}}
+@media(min-width:641px) and (max-width:1024px){.d3-grid{grid-template-columns:repeat(2,1fr)}}
+/* 2026-12-18: smaller Instagram POSTS / REELS tiles */
+.igt,.reel-slider .reel{width:232px;border-radius:12px}
+.ig-slider .track,.reel-slider .track{gap:14px}
+.reel-cap{left:14px;right:14px;bottom:14px}
+.reel-cap p{font-size:14px}
+.reel-cap em{font-size:12px;margin-top:8px}
+.reel-ig{top:10px;left:10px;font-size:10px;padding:5px 9px}
+@media(max-width:640px){.igt,.reel-slider .reel{width:46vw}.reel-cap p{font-size:13px}}
+
+/* ===== 2026-12-18: polish ===== */
+.f-top{border:1px solid rgba(255,255,255,.28)!important}
+.promise{padding-top:100px}
+#ba .sec-sub{margin-bottom:0}
+@media(min-width:641px){#ba .ba-tabs{margin-top:44px;justify-content:center}#ba .ba-sites{justify-content:center}}
+@media(max-width:640px){#ba .ba-tabs{margin-top:32px}.float a,.float button{width:48px;height:48px}.f-cta{font-size:12px}.f-tel{font-size:18px}}
+/* closing CTA (home) */
+.end-cta{background:#0f0f0f;color:#fff;padding:0 0 110px;text-align:center;position:relative;overflow:hidden}
+.end-cta::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 80% at 50% 100%,rgba(201,169,121,.18),transparent 70%);animation:glowMove 9s ease-in-out infinite alternate}
+.end-in{position:relative;padding-top:84px}
+.end-cta .e{font-family:Montserrat,sans-serif;letter-spacing:.3em;font-size:13px;color:#c9a979}
+.end-cta h3{font-size:clamp(26px,3.2vw,42px);font-weight:600;line-height:1.4;margin:18px 0 0}
+.end-cta .row{display:flex;gap:12px;justify-content:center;margin-top:40px;flex-wrap:wrap}
+.end-cta .btn-w{height:54px;padding:0 34px;border-radius:999px;background:#fff;color:#111;display:inline-flex;align-items:center;font-weight:600;font-size:16px;transition:transform .3s,box-shadow .3s}
+.end-cta .btn-w:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(201,169,121,.35)}
+.end-cta .btn-o{height:54px;padding:0 34px;border-radius:999px;border:1px solid rgba(255,255,255,.7);display:inline-flex;align-items:center;font-size:16px;transition:.3s}
+.end-cta .btn-o:hover{background:#fff;color:#111}
+/* visit (contact page) */
+.visit{padding:110px 0}
+.visit-wrap{display:grid;grid-template-columns:1fr 1.15fr;gap:64px;align-items:stretch}
+.visit-info .eng{font-family:Montserrat,sans-serif;letter-spacing:.3em;font-size:13px;color:var(--wood)}
+.visit-info h3{font-size:clamp(24px,2.6vw,34px);font-weight:600;margin-top:12px}
+.visit-sub{color:#555;line-height:1.8;margin-top:16px;font-size:15.5px}
+.visit-info ul{list-style:none;margin-top:30px;border-top:1px solid var(--black)}
+.visit-info li{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:18px 0;border-bottom:1px solid var(--line);font-size:15.5px;line-height:1.6}
+.visit-info li b{font-weight:600}
+.visit-info li small{display:block;color:var(--gray);font-size:13.5px;margin-top:2px}
+.visit-info li a:hover{text-decoration:underline}
+.visit-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
+.visit-map{min-height:420px;border-radius:16px;overflow:hidden;background:#eee}
+.visit-map iframe{width:100%;height:100%;min-height:420px;border:0;display:block;filter:grayscale(.35) contrast(1.05)}
+@media(max-width:1024px){.visit-wrap{grid-template-columns:1fr;gap:40px}}
+@media(max-width:640px){.visit{padding:72px 0}.visit-info li{grid-template-columns:80px 1fr;font-size:14.5px}.visit-map,.visit-map iframe{min-height:320px}.end-cta{padding-bottom:84px}.end-in{padding-top:60px}}
+
+/* ===== 2026-12-18: motion ===== */
+.hd-prog{position:absolute;left:0;bottom:0;height:2px;width:100%;background:linear-gradient(90deg,#c9a979,#e7cf9f);transform:scaleX(0);transform-origin:left;z-index:2;pointer-events:none}
+/* hero intro */
+.hero-vid{transform:scale(1.12);transition:transform 2.6s cubic-bezier(.16,1,.3,1)}
+.hero-copy h2 .ln{display:block;overflow:hidden;padding-bottom:.06em}
+.hero-copy h2 .ln>span{display:inline-block;transform:translateY(110%);transition:transform 1.2s cubic-bezier(.16,1,.3,1)}
+.hero-copy h2 .ln:nth-child(2)>span{transition-delay:.14s}
+.hero-copy p{opacity:0;transform:translateY(16px);transition:opacity 1s .55s,transform 1s .55s}
+.hero-copy p::before{transform:scaleX(0);transform-origin:left;transition:transform 1s .8s cubic-bezier(.16,1,.3,1)}
+.hero .cap,.hero .sound,.scroll-cue{opacity:0;transition:opacity 1s 1s}
+body.loaded .hero-vid{transform:scale(1)}
+body.loaded .hero-copy h2 .ln>span{transform:none}
+body.loaded .hero-copy p{opacity:.92;transform:none}
+body.loaded .hero-copy p::before{transform:none}
+body.loaded .hero .cap,body.loaded .hero .sound,body.loaded .scroll-cue{opacity:1}
+body.intro-done .hero .cap{transition:opacity .4s}
+.hero-copy{will-change:transform,opacity}
+.scroll-cue{position:absolute;right:calc(6vw + 96px);bottom:40px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:10px;color:#fff;font-family:Montserrat,sans-serif;font-size:10px;letter-spacing:.3em}
+.scroll-cue span{writing-mode:vertical-rl}
+.scroll-cue i{position:relative;width:1px;height:56px;background:rgba(255,255,255,.3);overflow:hidden}
+.scroll-cue i::after{content:"";position:absolute;left:0;top:0;width:1px;height:40%;background:#fff;animation:cueDrop 2s cubic-bezier(.6,0,.3,1) infinite}
+@keyframes cueDrop{0%{transform:translateY(-100%)}100%{transform:translateY(260%)}}
+@media(max-width:640px){.scroll-cue{display:none}}
+/* section titles: letter-spacing settle + gold line */
+.sec-title.reveal{letter-spacing:.16em;transition:opacity .9s ease,transform .9s ease,letter-spacing 1.4s cubic-bezier(.16,1,.3,1)}
+.sec-title.reveal.in{letter-spacing:.02em}
+.sec-title::after{content:"";display:block;width:0;height:2px;background:#c9a979;margin:20px auto 0;transition:width 1.2s .35s cubic-bezier(.16,1,.3,1)}
+.sec-title.in::after{width:46px}
+@media(max-width:640px){.sec-title.reveal{letter-spacing:.06em}}
+/* stagger */
+.reveal{transition-delay:var(--rd,0s)}
+.card.reveal{transform:translateY(40px)}
+.card.reveal.in{transform:none}
+.card.reveal .ph{clip-path:inset(100% 0 0 0);transition:clip-path 1.2s cubic-bezier(.16,1,.3,1) calc(var(--rd,0s) + .1s)}
+.card.reveal.in .ph{clip-path:inset(0 0 0 0)}
+.card.reveal .ph img{transform:scale(1.18);transition:transform 1.6s cubic-bezier(.16,1,.3,1) calc(var(--rd,0s) + .1s)}
+.card.reveal.in .ph img{transform:scale(1)}
+.card.reveal.in:hover .ph img{transform:scale(1.05);transition-delay:0s;transition-duration:.7s}
+/* page transitions */
+@keyframes vIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.v-enter{animation:vIn .8s cubic-bezier(.16,1,.3,1) both}
+.page-head h2{overflow:hidden}
+@keyframes phTitle{from{opacity:0;transform:translateY(60%)}to{opacity:1;transform:none}}
+@keyframes phEn{from{opacity:0;letter-spacing:.7em}to{opacity:1;letter-spacing:.32em}}
+.page-head.v-enter h2{animation:phTitle 1s .1s cubic-bezier(.16,1,.3,1) both}
+.page-head.v-enter .ph-en{display:inline-block;animation:phEn 1.3s cubic-bezier(.16,1,.3,1) both}
+@keyframes glowMove{0%{transform:translateX(-12%)}100%{transform:translateX(12%)}}
+.page-head::before,.stats-band::before{animation:glowMove 9s ease-in-out infinite alternate}
+/* marquee */
+.marquee{overflow:hidden;white-space:nowrap;user-select:none}
+.mq-track{display:inline-flex;align-items:center;gap:46px;padding-right:46px;animation:mq 38s linear infinite;will-change:transform}
+.marquee:hover .mq-track{animation-play-state:paused}
+@keyframes mq{to{transform:translateX(-50%)}}
+.mq-track span{font-family:Montserrat,Pretendard,sans-serif;font-weight:600;letter-spacing:.04em}
+.mq-track i{font-style:normal;color:#c9a979;font-size:.5em}
+.mq-light{background:var(--bg);padding:10px 0 30px}
+.mq-light span{font-size:clamp(38px,6vw,88px);color:transparent;-webkit-text-stroke:1px #c9b79d}
+.mq-dark{padding:34px 0;border-bottom:1px solid rgba(255,255,255,.08);position:relative}
+.mq-dark .mq-track{animation-duration:46s;animation-direction:reverse}
+.mq-dark span{font-size:clamp(22px,2.6vw,34px);color:rgba(255,255,255,.85)}
+@media(max-width:640px){.mq-light{padding:0 0 18px}.mq-track{gap:26px;padding-right:26px}.mq-dark{padding:22px 0}}
+/* button sweep */
+.btn-line{position:relative;overflow:hidden;z-index:0}
+.btn-line::before{content:"";position:absolute;inset:0;background:var(--black);transform:scaleX(0);transform-origin:right;transition:transform .5s cubic-bezier(.7,0,.2,1);z-index:-1;border-radius:inherit}
+.btn-line:hover{background:transparent;color:#fff}
+.btn-line:hover::before{transform:scaleX(1);transform-origin:left}
+/* floating CTA pulse */
+.f-cta{position:relative}
+.f-cta::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--accent);animation:ping 2.8s cubic-bezier(0,0,.2,1) infinite}
+@keyframes ping{0%{transform:scale(1);opacity:.9}80%,100%{transform:scale(1.6);opacity:0}}
+/* parallax */
+.cta img[data-parallax]{height:130%;top:-15%;will-change:transform}
+/* reduced motion */
+@media (prefers-reduced-motion: reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important}
+ .reveal{opacity:1!important;transform:none!important}
+ .card.reveal .ph{clip-path:none!important}.card.reveal .ph img{transform:none!important}
+ .hero-copy h2 .ln>span,.hero-copy p,.hero-vid{transform:none!important;opacity:1!important}
+ .hero .cap,.hero .sound,.scroll-cue{opacity:1!important}
+}
+/* ===== 2026-12-18: banners smaller (round 2) ===== */
+.stats-band{padding:30px 0 26px}
+.sb-en{font-size:11px}
+.sb-num{margin-top:6px}
+.sb-num b{font-size:clamp(36px,3.6vw,54px)}
+.sb-num em{font-size:clamp(16px,1.5vw,24px)}
+.sb-ko{margin-top:6px;font-size:14px}
+.sb-bar{margin-top:10px}
+.sb.in .sb-bar{width:40px}
+.mq-light{padding:0 0 14px}
+.mq-light span{font-size:clamp(26px,3.6vw,52px)}
+.mq-light .mq-track{gap:34px;padding-right:34px}
+.mq-dark{padding:18px 0}
+.mq-dark span{font-size:clamp(16px,1.7vw,22px)}
+@media(max-width:640px){
+ .stats-band{padding:22px 0 18px}
+ .sb-en{font-size:8.5px}
+ .sb-num b{font-size:28px}
+ .sb-num em{font-size:13px}
+ .sb-ko{font-size:11px;margin-top:5px}
+ .sb-bar{margin-top:8px}.sb.in .sb-bar{width:24px}
+ .mq-light{padding:0 0 10px}.mq-light span{font-size:24px}
+ .mq-dark{padding:14px 0}.mq-dark span{font-size:15px}
+}
+</style>
+</head>
+<body>
+
+<header id="hd">
+ <i class="hd-prog" id="hdProg"></i>
+ <div class="hd">
+  <a href="#top" class="logo"><img class="logo-mark" src="img/logo_mark.png" alt="엘케이빌더 로고"><b>LK BUILDER</b><small>엘케이빌더</small></a>
+  <nav class="gnb">
+   <a href="#about">회사 소개</a>
+   <a href="#projects">포트폴리오</a>
+   <a href="#process">진행 절차</a>
+   <a href="#contact">오시는 길</a>
+  </nav>
+  <a class="hd-cta" href="https://form.naver.com/response/F4wB3xrlzYi" target="_blank" rel="noopener">상담 신청</a>
+  <button class="burger" aria-label="메뉴 열기" onclick="document.getElementById('mnav').classList.toggle('open')">☰</button>
+ </div>
+</header>
+<nav class="mnav" id="mnav" onclick="this.classList.remove('open')">
+ <a href="#about">회사 소개</a><a href="#projects">포트폴리오</a><a href="#process">진행 절차</a><a href="#contact">오시는 길</a>
+ <a href="https://litt.ly/lkbuilder" target="_blank" rel="noopener">리틀리 (모든 채널 한눈에)</a>
+ <a class="c" href="https://form.naver.com/response/F4wB3xrlzYi" target="_blank" rel="noopener">상담 신청</a>
+</nav>
+
+<!-- PAGE HEAD (sub pages) -->
+<div class="page-head vh" id="pageHead"><div class="wrap"><span class="ph-en" id="phEn"></span><h2 id="phKo"></h2></div></div>
+
+<!-- HERO -->
+<div class="hero" id="top" data-views="home">
+ <video id="heroVid" class="hero-vid" src="img/hero.mp4" poster="img/hero3.jpg" autoplay muted loop playsinline preload="auto"></video>
+ <div class="hero-shade"></div>
+ <div class="hero-copy">
+  <h2 class="en"><span class="ln"><span>High-end,</span></span><span class="ln"><span>class-apart interior</span></span></h2>
+  <p>인테리어의 시작, 엘케이빌더로부터</p>
+ </div>
+ <div class="cap"><span>포트폴리오</span><span class="bar"></span><a id="capLink" href="https://blog.naver.com/lk_builder/224366567303" target="_blank" rel="noopener"><span id="capName">전주 효자동 더샵</span> &nbsp;»</a></div>
+ <div class="scroll-cue" aria-hidden="true"><span>SCROLL</span><i></i></div>
+ <button class="sound" id="vidToggle" aria-label="영상 일시정지">❚❚</button>
+</div>
+
+<!-- INTRO -->
+<section class="intro" id="sec-about" data-views="about">
+ <div class="wrap reveal">
+  <div class="eng">ABOUT LK BUILDER</div>
+  <h3><span class="hl hl-h">잘된 건축, 참된 인테리어</span></h3>
+  <p class="desc"><span class="hl" style="--d:.5s">20년 이상의 다양한 인테리어 시공</span> 경험을 바탕으로 <br>다방면의 전문 기술 인력들과 함께 공간을 만들어 갑니다. <br><span class="hl" style="--d:.9s">고객을 최우선으로, 안전한 시공</span>을 통해 편리한 공간을 완성하는 <br>엘케이빌더입니다.</p>
+  <a class="btn-line" href="https://blog.naver.com/lk_builder/223642551097" target="_blank" rel="noopener">MORE</a>
+</div>
+</section>
+
+<!-- STATS BAND -->
+<section class="stats-band" id="stats" data-views="home about">
+ <div class="sb-grid">
+  <div class="sb reveal"><span class="sb-en">EXPERIENCE</span><div class="sb-num"><b class="count" data-to="20">0</b><em>+</em></div><p class="sb-ko">년 이상 인테리어 시공 경험</p><i class="sb-bar"></i></div>
+  <div class="sb reveal"><span class="sb-en">CONSTRUCTION</span><div class="sb-num"><b class="count" data-to="4">0</b><em>주</em></div><p class="sb-ko">평균 공사 기간</p><i class="sb-bar"></i></div>
+  <div class="sb reveal"><span class="sb-en">DIRECT BUILD</span><div class="sb-num"><b class="count" data-to="100">0</b><em>%</em></div><p class="sb-ko">대표·이사가 현장에 직접 참여하는 직접시공</p><i class="sb-bar"></i></div>
+ </div>
+</section>
+
+<!-- PROMISE STRIP -->
+<div class="promise" data-views="about">
+ <div class="wrap sl-head">
+  <div><span class="sl-eng">WHY LK BUILDER</span><h3 class="sl-title">엘케이빌더의 5가지 약속</h3></div>
+  <div class="sl-nav"><button class="sl-btn" data-dir="-1" aria-label="이전">‹</button><button class="sl-btn" data-dir="1" aria-label="다음">›</button></div>
+ </div>
+ <div class="slider" data-slider data-auto="4500">
+  <div class="track">
+  <div class="pcard"><span class="no">PROMISE 01</span><h4>3D 시안과 투명한 가견적</h4><p>"어느 부분에 어떤 자재가 들어가고, 어떤 시공이 필요한지" 3D 시안과 함께 세부 가견적을 투명하게 공개합니다. 추가 요청이 없다면 가견적 범위에서 크게 달라지지 않습니다.</p><em>디자인 미팅</em></div>
+  <div class="pcard"><span class="no">PROMISE 02</span><h4>공정률에 맞춘 분할 납부</h4><p>계약금 10% 이후 착수금, 중도금, 잔금으로 나누어 공정별 완성도에 맞춰 대금이 집행됩니다. 잔금은 최종 검수를 함께 마친 뒤에 받습니다.</p><em>계약 진행</em></div>
+  <div class="pcard"><span class="no">PROMISE 03</span><h4>전용 쇼룸에서 직접 고르는 자재</h4><p>벽지, 마루, 타일, 금속과 목재 샘플을 사무실 내 쇼룸에서 직접 보고 만져보며 고릅니다. 선택한 자재는 3D 도면에 다시 적용해 최종 시안으로 보내드립니다.</p><em>자재 선정</em></div>
+  <div class="pcard"><span class="no">PROMISE 04</span><h4>카톡방으로 실시간 현장 공유</h4><p>계약부터 마감까지 모든 공정을 기록하고, 공사 일정표에 맞춰 진행 상황을 카톡방으로 실시간 전해드립니다. 현장에 오지 않아도 안심하실 수 있습니다.</p><em>시공 과정</em></div>
+  <div class="pcard"><span class="no">PROMISE 05</span><h4>대표·이사가 참여하는 직접시공</h4><p>현장 소장과 디자이너가 유기적으로 협업하고, 대표와 이사가 직접 시공에 참여하기 때문에 바로바로 소통하고 즉시 조율할 수 있습니다.</p><em>엘케이빌더 방식</em></div>
+  </div>
+ </div>
+ <div class="wrap"><div class="sl-progress"><i></i></div></div>
+</div>
+
+<!-- PROJECTS -->
+<section class="projects" id="sec-projects" data-views="home projects">
+ <h2 class="sec-title reveal">FEATURED PROJECTS</h2>
+ <p class="sec-sub reveal">엘케이빌더가 최근 완성한 공간을 소개합니다.</p>
+ <div class="tabs" id="tabs">
+  <button class="on" data-f="all">전체</button>
+  <button data-f="apt">아파트</button>
+  <button data-f="house">주택</button>
+  <button data-f="biz">상업공간</button>
+  <button data-f="edu">교육시설</button>
+ </div>
+ <div class="grid" id="grid"></div>
+ <div class="wrap m-only"><div class="sl-progress" id="gridBar"><i></i></div></div>
+ <div class="more-row">
+  <button class="btn-line" id="moreBtn">VIEW MORE</button>
+  <a class="btn-line" href="https://blog.naver.com/lk_builder" target="_blank" rel="noopener">BLOG</a>
+ </div>
+</section>
+
+<!-- MARQUEE -->
+<div class="marquee mq-light" data-views="home projects" aria-hidden="true"><div class="mq-track">
+ <span>APARTMENT</span><i>✦</i><span>HOUSE</span><i>✦</i><span>COMMERCIAL</span><i>✦</i><span>EDUCATION</span><i>✦</i><span>3D DESIGN</span><i>✦</i>
+ <span>APARTMENT</span><i>✦</i><span>HOUSE</span><i>✦</i><span>COMMERCIAL</span><i>✦</i><span>EDUCATION</span><i>✦</i><span>3D DESIGN</span><i>✦</i>
+</div></div>
+
+<!-- BEFORE AFTER -->
+<section id="ba" data-views="home projects">
+ <div class="wrap">
+  <h2 class="sec-title reveal">BEFORE &amp; AFTER</h2>
+  <p class="sec-sub reveal">시공 전과 후, 달라진 공간을 직접 비교해 보세요.</p>
+  <div class="tabs ba-tabs" id="baTabs">
+   <button class="on" data-k="apt">아파트</button>
+   <button data-k="house">주택</button>
+   <button data-k="biz">상업공간</button>
+   <button data-k="edu">교육시설</button>
+  </div>
+  <div class="ba-sites" id="baSites"></div>
+ </div>
+ <div class="wrap ba-wrap">
+  <div class="ba-text reveal">
+   <div class="eng">CASE STUDY</div>
+   <small class="ba-site" id="baSite"></small>
+   <h3 id="baTitle"></h3>
+   <p id="baDesc"></p>
+   <div class="ba-rooms" id="baRooms"></div>
+   <p class="ba-hint">가운데 막대를 좌우로 움직여 시공 전후를 비교해 보세요.</p>
+   <a class="btn-line" id="baLink" href="#" target="_blank" rel="noopener">현장 자세히 보기</a>
+  </div>
+  <div class="ba reveal" id="baBox">
+   <img id="baAfter" src="img/ba_apt_a.jpg" alt="시공 후">
+   <img class="before" id="baBefore" src="img/ba_apt_b.jpg" alt="시공 전">
+   <div class="handle" id="baHandle"></div>
+   <span class="lab l">BEFORE</span><span class="lab r">AFTER</span>
+  </div>
+ </div>
+</section>
+
+<!-- 3D -->
+<section class="d3" data-views="projects">
+ <div class="wrap">
+  <h2 class="sec-title reveal">3D DESIGN</h2>
+  <p class="sec-sub reveal">시공 전, 완성될 우리 집을 3D 시안으로 먼저 만나보세요.</p>
+  <div class="d3-grid" id="d3grid" data-stagger>
+   <a class="reveal" href="https://blog.naver.com/lk_builder/224412195151" target="_blank" rel="noopener"><div class="ph"><img src="img/d_gyeongam.jpg" alt="경암제일오투그란데 3D"></div><div class="t"><small>3D PROPOSAL</small><h4>경암제일오투그란데<br>체리색 우드의 재해석</h4></div></a>
+   <a class="reveal" href="https://blog.naver.com/lk_builder/224216019311" target="_blank" rel="noopener"><div class="ph"><img src="img/d_seosin.jpg" alt="서신 e편한세상 3D"></div><div class="t"><small>3D PROPOSAL</small><h4>서신 e편한세상 54평<br>미니멀 화이트 인테리어</h4></div></a>
+   <a class="reveal" href="https://blog.naver.com/lk_builder/224187134264" target="_blank" rel="noopener"><div class="ph"><img src="img/d_gold.jpg" alt="만성 법조타운 골드클래스 3D"></div><div class="t"><small>3D PROPOSAL</small><h4>전주 만성 법조타운 골드클래스<br>내추럴 미니멀리즘</h4></div></a>
+   <a class="reveal" href="https://blog.naver.com/lk_builder/224139026772" target="_blank" rel="noopener"><div class="ph"><img loading="lazy" src="img/d_ezium.jpg" alt="만성동 이지움 레이크테라스 3D"></div><div class="t"><small>3D PROPOSAL</small><h4>만성동 이지움 레이크테라스<br>절제된 내추럴 모던</h4></div></a>
+   <a class="reveal" href="https://blog.naver.com/lk_builder/224136557530" target="_blank" rel="noopener"><div class="ph"><img loading="lazy" src="img/d_hyeoksin.jpg" alt="전주 혁신 호반베르디움 3D"></div><div class="t"><small>3D PROPOSAL</small><h4>전주 혁신 호반베르디움<br>톤온톤 화이트 미니멀</h4></div></a>
+   <a class="reveal" href="https://blog.naver.com/lk_builder/224135025659" target="_blank" rel="noopener"><div class="ph"><img loading="lazy" src="img/d_mansung_gold.jpg" alt="전주 만성동 골드클래스 3D"></div><div class="t"><small>3D PROPOSAL</small><h4>전주 만성동 골드클래스<br>우드 포인트 화이트 인테리어</h4></div></a>
+   <a class="reveal" href="https://blog.naver.com/lk_builder/224132756680" target="_blank" rel="noopener"><div class="ph"><img loading="lazy" src="img/d_ipark.jpg" alt="전주 신시가지 아이파크 3D"></div><div class="t"><small>3D PROPOSAL</small><h4>전주 신시가지 아이파크<br>톤온톤 화이트 11자 주방</h4></div></a>
+  </div>
+  <div class="m-only"><div class="sl-progress" id="d3Bar"><i></i></div></div>
+ </div>
+</section>
+
+<!-- PROCESS -->
+<section id="sec-process" data-views="process">
+ <div class="wrap">
+  <h2 class="sec-title reveal">PROCESS</h2>
+  <p class="sec-sub reveal">상담부터 입주까지, 엘케이빌더의 진행 절차입니다.</p>
+  <div class="proc-grid" data-stagger>
+   <div class="step reveal"><span class="n">STEP 01</span><h4>견적 문의</h4><p>네이버 폼으로 상담을 신청해 주세요. 1차 대면 미팅에서 도면과 함께 공사 범위, 라이프스타일, 취향을 꼼꼼히 듣습니다.</p><span class="tag">입주 희망일 2~3개월 전 문의 권장</span></div>
+   <div class="step reveal"><span class="n">STEP 02</span><h4>디자인 미팅</h4><p>상담 내용을 바탕으로 초기 설계를 진행하고 3D 시안과 가견적을 드립니다. 예산 안에서 아낄 곳과 투자할 곳을 함께 나눕니다.</p><span class="tag">3D 시안 + 세부 가견적</span></div>
+   <div class="step reveal"><span class="n">STEP 03</span><h4>계약 진행</h4><p>계약금, 착수금, 중도금, 잔금으로 나눈 단계별 분할 납부 시스템으로 일시불 부담 없이 투명하게 진행합니다.</p><span class="tag">계약금 총 공사비의 10%</span></div>
+   <div class="step reveal"><span class="n">STEP 04</span><h4>디자인 확정 · 자재 선정</h4><p>피드백을 반영해 최종 디자인을 확정하고, 전용 쇼룸에서 실물 자재를 직접 고릅니다. 선택한 자재로 최종 3D 시안을 보내드립니다.</p><span class="tag">사무실 내 전용 쇼룸</span></div>
+   <div class="step reveal"><span class="n">STEP 05</span><h4>시공</h4><p>입주민 동의서와 공사 신고 후 착공합니다. 철거 후 실측과 변수를 점검하고, 공사 카톡방으로 진행 상황을 실시간 공유합니다.</p><span class="tag">평균 공사 기간 약 4주</span></div>
+   <div class="step reveal"><span class="n">STEP 06</span><h4>검수 · 입주</h4><p>모든 공사가 끝나면 고객님과 함께 최종 검수를 진행하고, 이상이 없을 때 잔금을 받습니다. 입주 후에도 편하게 연락 주세요.</p><span class="tag">최종 검수 후 잔금</span></div>
+  </div>
+ </div>
+</section>
+
+<!-- INSTAGRAM -->
+<section class="insta" style="padding-top:40px" data-views="home">
+ <div class="wrap">
+  <div class="insta-head reveal">
+   <div><h3>@lk_builder_</h3><p>현장의 생생한 소식은 인스타그램에서 먼저 만나보세요.</p></div>
+   <div class="insta-btns"><a class="btn-line" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener">FOLLOW</a><a class="btn-line" href="https://litt.ly/lkbuilder" target="_blank" rel="noopener">LITTLY</a></div>
+  </div>
+  <div class="sl-head sub-head"><div class="reels-head"><span class="en">POSTS</span><p>엘케이빌더 인스타그램 게시물</p></div><div class="sl-nav"><button class="sl-btn" data-dir="-1" aria-label="이전">‹</button><button class="sl-btn" data-dir="1" aria-label="다음">›</button></div></div>
+ </div>
+ <div class="slider ig-slider" data-slider>
+  <div class="track">
+   <a class="igt" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener"><img loading="lazy" src="img/igs_2.jpg" style="object-position:right" alt="일상이 머무는 공간"></a>
+   <a class="igt" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener"><img loading="lazy" src="img/igs_4.jpg" style="object-position:left" alt="빛이 머무는 집 Warm Minimal Home"></a>
+   <a class="igt" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener"><img loading="lazy" src="img/igs_5.jpg" style="object-position:left" alt="머물수록 편안한 신혼하우스"></a>
+   <a class="igt" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener"><img loading="lazy" src="img/igs_6.jpg" style="object-position:left" alt="혼자여도 편안한 맞춤 공간"></a>
+   <a class="igt" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener"><img loading="lazy" src="img/igs_8.jpg" style="object-position:72% 50%" alt="따뜻한 톤으로 완성한 일상의 여유"></a>
+   <a class="igt" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener"><img loading="lazy" src="img/igs_9.jpg" style="object-position:left" alt="일상이 달라지는 공간 디자인"></a>
+   <a class="igt" href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener"><img loading="lazy" src="img/igs_10.jpg" style="object-position:left" alt="따뜻한 모던하우스, 여유를 담은 공간"></a>
+  </div>
+ </div>
+ <div class="wrap"><div class="sl-progress"><i></i></div>
+  <div class="sl-head sub-head reels-gap"><div class="reels-head"><span class="en">REELS</span><p>현장에서 직접 찍은 엘케이빌더의 영상</p></div><div class="sl-nav"><button class="sl-btn" data-dir="-1" aria-label="이전">‹</button><button class="sl-btn" data-dir="1" aria-label="다음">›</button></div></div>
+ </div>
+ <div class="slider reel-slider" data-slider>
+  <div class="track">
+   <a class="reel" href="https://www.instagram.com/reel/DeyIZdVJEi5/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DeyIZdVJEi5.jpg" data-src="img/reel_DeyIZdVJEi5.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.10.22</small><p>인테리어, 직접 보고 비교하면 선택이 더 명확해집니다.</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/DegvTIKJa7g/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DegvTIKJa7g.jpg" data-src="img/reel_DegvTIKJa7g.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.10.15</small><p>엘케이빌더 쇼룸에서 직접 보고 결정해보세요</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/DeNjwUUPomd/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DeNjwUUPomd.jpg" data-src="img/reel_DeNjwUUPomd.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.10.07</small><p>이렇게 되고싶다 입니다</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/DeJexpLpx_3/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DeJexpLpx_3.jpg" data-src="img/reel_DeJexpLpx_3.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.10.06</small><p>인테리어 대표로 시작했는데 직업이 5개가 됐습니다</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/Dd-fvo9J0_N/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_Dd-fvo9J0_N.jpg" data-src="img/reel_Dd-fvo9J0_N.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.10.02</small><p>철거부터 설비, 도배까지.</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/DdAfYhGJCIP/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DdAfYhGJCIP.jpg" data-src="img/reel_DdAfYhGJCIP.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.09.08</small><p>인테리어 상담을 받다 보면 이해하기 어려운 용어들이 있습니다</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/DcdaN36psog/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DcdaN36psog.jpg" data-src="img/reel_DcdaN36psog.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.08.25</small><p>둘이면 되는데 굳이 셋이 하는 이유!</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/DcUnPEyvyyj/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DcUnPEyvyyj.jpg" data-src="img/reel_DcUnPEyvyyj.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.08.22</small><p>통신선 하나 잘못 건드렸다가..</p><em>▶ 전체 영상 보기</em></div></a>
+   <a class="reel" href="https://www.instagram.com/reel/DcJIEzsJfUL/" target="_blank" rel="noopener"><video muted loop playsinline preload="none" poster="img/reel_DcJIEzsJfUL.jpg" data-src="img/reel_DcJIEzsJfUL.mp4"></video><span class="reel-ig">Instagram Reels</span><div class="reel-cap"><small>2026.08.17</small><p>나는 실패한 사람인 줄 알았습니다.</p><em>▶ 전체 영상 보기</em></div></a>
+  </div>
+ </div>
+ <div class="wrap"><div class="sl-progress"><i></i></div></div>
+</section>
+
+<!-- FAQ -->
+<section style="padding-top:60px" data-views="process">
+ <h2 class="sec-title reveal">FAQ</h2>
+ <div class="faq-list wrap">
+  <div class="faq"><button>견적 문의는 언제 하는 게 좋을까요?</button><div class="a"><p>평균적으로 입주 희망일 2~3개월 전에 연락 주시는 것을 권장드립니다. 네이버 폼 상담 신청서를 작성해 주시면 기재해 주신 정보를 바탕으로 빠르게 안내해 드립니다.</p></div></div>
+  <div class="faq"><button>리모델링 견적은 어떻게 산정되나요?</button><div class="a"><p>상담 내용을 바탕으로 초기 설계를 진행한 뒤, 3D 시안과 함께 가견적(예상 견적)을 드립니다. 어느 부분에 어떤 자재와 시공이 들어가는지 세부 내용을 투명하게 공개하며, 인테리어 내용을 추가하는 경우를 제외하면 가견적 범위에서 크게 변동되지 않습니다.</p></div></div>
+  <div class="faq"><button>공사 기간은 얼마나 걸리나요?</button><div class="a"><p>공사 기간은 평균 4주 정도로 잡습니다. 확장 공사가 필요한 경우 행위허가 절차가 추가되며, 현장 상태와 시공 범위에 따라 달라질 수 있습니다.</p></div></div>
+  <div class="faq"><button>공사 대금은 어떻게 납부하나요?</button><div class="a"><p>공정률에 맞춘 단계별 분할 납부 시스템을 운영합니다. 계약금(총 공사비의 10%) → 착수금(자재 수급과 공사 준비) → 중도금(철거·목공·설비 등 주요 공정 진행에 맞춰 순차 청구) → 잔금(최종 검수 후 완납) 순서로 진행됩니다.</p></div></div>
+  <div class="faq"><button>자재는 어떻게 고르나요?</button><div class="a"><p>디자인이 확정되면 사무실 내 전용 쇼룸에 방문해 벽지, 마루, 타일, 금속과 목재 샘플을 직접 보고 만져보며 비교하실 수 있습니다. 선택한 자재는 3D 도면에 적용해 최종 시안으로 보내드립니다.</p></div></div>
+  <div class="faq"><button>공사 중 현장 상황은 어떻게 확인하나요?</button><div class="a"><p>공사 카톡방을 만들어 일정표에 맞춰 진행 상황을 실시간으로 공유해 드립니다. 대표와 이사가 직접 시공에 참여하기 때문에 궁금한 점은 바로바로 소통하실 수 있습니다.</p></div></div>
+  <div class="faq"><button>엘케이빌더는 어느 지역에서 시공하나요?</button><div class="a"><p>전주, 군산, 완주 등 전북 지역을 중심으로 시공해 왔으며 순창, 하동, 보령 등 다른 지역의 시공 사례도 있습니다. 아파트뿐 아니라 단독주택, 상업공간, 학교 공간까지 진행합니다.</p></div></div>
+  <div class="faq"><button>건설업 면허를 보유하고 있나요?</button><div class="a"><p>네. (주)엘케이빌더는 실내건축공사업(전북전주2022-나-10)과 금속창호 공사업(전북전주2026-다-7) 면허를 보유한 업체입니다.</p></div></div>
+ </div>
+</section>
+
+<!-- END CTA (home, text only) -->
+<section class="end-cta" data-views="home">
+ <div class="marquee mq-dark" aria-hidden="true"><div class="mq-track">
+  <span>BRINGING STORIES TO SPACES</span><i>✦</i><span>LK BUILDER</span><i>✦</i><span>잘된 건축, 참된 인테리어</span><i>✦</i>
+  <span>BRINGING STORIES TO SPACES</span><i>✦</i><span>LK BUILDER</span><i>✦</i><span>잘된 건축, 참된 인테리어</span><i>✦</i>
+ </div></div>
+ <div class="wrap end-in reveal">
+  <p class="e">LET'S BEGIN YOUR STORY</p>
+  <h3>우리 집의 새로운 이야기,<br>엘케이빌더와 시작해 보세요.</h3>
+  <div class="row">
+   <a class="btn-w" href="https://form.naver.com/response/F4wB3xrlzYi" target="_blank" rel="noopener">인테리어 상담 신청</a>
+   <a class="btn-o" href="tel:010-9609-0458">010-9609-0458</a>
+   <a class="btn-o" href="#contact">오시는 길</a>
+  </div>
+ </div>
+</section>
+
+<!-- CTA -->
+<section class="cta" id="sec-contact" data-views="contact">
+ <img src="img/hero3.jpg" alt="" data-parallax>
+ <div class="wrap reveal">
+  <p class="e">LET'S BEGIN YOUR STORY</p>
+  <h3>엘케이빌더와 함께<br>아름다운 여정을 시작해 볼까요?</h3>
+  <p class="sub">상담 가능 시간 09:00 ~ 18:00 · 완주군 이서면 혁신로 229 금송빌딩 201호 (주차 가능)</p>
+  <div class="row">
+   <a class="btn-w" href="https://form.naver.com/response/F4wB3xrlzYi" target="_blank" rel="noopener">인테리어 상담 신청</a>
+   <a class="btn-o" href="tel:010-9609-0458">010-9609-0458</a>
+   <a class="btn-o" href="https://map.naver.com/p/search/%EC%A0%84%EB%B6%81%ED%8A%B9%EB%B3%84%EC%9E%90%EC%B9%98%EB%8F%84%20%EC%99%84%EC%A3%BC%EA%B5%B0%20%EC%9D%B4%EC%84%9C%EB%A9%B4%20%ED%98%81%EC%8B%A0%EB%A1%9C%20229" target="_blank" rel="noopener">오시는 길</a>
+  </div>
+ </div>
+</section>
+
+<!-- VISIT (contact page) -->
+<section class="visit" data-views="contact">
+ <div class="wrap visit-wrap">
+  <div class="visit-info reveal">
+   <span class="eng">VISIT US</span>
+   <h3>사무실 · 자재 쇼룸</h3>
+   <p class="visit-sub">상담과 자재 선택은 사무실 내 전용 쇼룸에서 진행합니다. 방문 전 전화로 예약해 주시면 더 편하게 안내해 드립니다.</p>
+   <ul>
+    <li><b>주소</b><span>전북특별자치도 완주군 이서면 혁신로 229 금송빌딩 201호<small>주차 가능</small></span></li>
+    <li><b>상담 전화</b><span><a href="tel:010-9609-0458">010-9609-0458</a> · 부재 시 <a href="tel:010-9333-2221">010-9333-2221</a></span></li>
+    <li><b>본사</b><span><a href="tel:063-221-8444">063-221-8444</a> · 팩스 063-221-8443</span></li>
+    <li><b>상담 시간</b><span>09:00 ~ 18:00</span></li>
+    <li><b>이메일</b><span><a href="mailto:lkbuilder@naver.com">lkbuilder@naver.com</a></span></li>
+   </ul>
+   <div class="visit-btns">
+    <a class="btn-line" href="https://map.naver.com/p/search/%EC%A0%84%EB%B6%81%ED%8A%B9%EB%B3%84%EC%9E%90%EC%B9%98%EB%8F%84%20%EC%99%84%EC%A3%BC%EA%B5%B0%20%EC%9D%B4%EC%84%9C%EB%A9%B4%20%ED%98%81%EC%8B%A0%EB%A1%9C%20229" target="_blank" rel="noopener">네이버 지도로 보기</a>
+    <a class="btn-line" href="https://form.naver.com/response/F4wB3xrlzYi" target="_blank" rel="noopener">상담 신청</a>
+   </div>
+  </div>
+  <div class="visit-map reveal"><iframe title="엘케이빌더 위치" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=%EC%A0%84%EB%B6%81%ED%8A%B9%EB%B3%84%EC%9E%90%EC%B9%98%EB%8F%84%20%EC%99%84%EC%A3%BC%EA%B5%B0%20%EC%9D%B4%EC%84%9C%EB%A9%B4%20%ED%98%81%EC%8B%A0%EB%A1%9C%20229&z=16&hl=ko&output=embed"></iframe></div>
+ </div>
+</section>
+
+<footer>
+ <div class="ft">
+  <div>
+   <div class="ft-brand">BRINGING<br><span>STORIES</span><br>TO SPACES</div>
+   <div class="follow">FOLLOW US
+    <a href="https://www.instagram.com/lk_builder_/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24"><path d="M12 2.2c3.2 0 3.6 0 4.8.1 3.2.1 4.8 1.7 4.9 4.9.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 3.2-1.7 4.8-4.9 4.9-1.3.1-1.6.1-4.8.1s-3.6 0-4.8-.1c-3.3-.1-4.8-1.7-4.9-4.9C2.2 15.6 2.2 15.2 2.2 12s0-3.6.1-4.8C2.4 3.9 3.9 2.4 7.2 2.3 8.4 2.2 8.8 2.2 12 2.2zM12 0C8.7 0 8.3 0 7.1.1 2.7.3.3 2.7.1 7.1 0 8.3 0 8.7 0 12s0 3.7.1 4.9c.2 4.4 2.6 6.8 7 7 1.2.1 1.6.1 4.9.1s3.7 0 4.9-.1c4.4-.2 6.8-2.6 7-7 .1-1.2.1-1.6.1-4.9s0-3.7-.1-4.9c-.2-4.4-2.6-6.8-7-7C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 100 12.4 6.2 6.2 0 000-12.4zM12 16a4 4 0 110-8 4 4 0 010 8zm6.4-11.8a1.4 1.4 0 100 2.9 1.4 1.4 0 000-2.9z"/></svg></a>
+    <a href="https://blog.naver.com/lk_builder" target="_blank" rel="noopener" aria-label="Blog" style="font-family:Montserrat;font-weight:700;letter-spacing:0;color:#ddd;font-size:14px">b|</a>
+    <a href="https://litt.ly/lkbuilder" target="_blank" rel="noopener" aria-label="Littly" title="리틀리"><svg viewBox="0 0 24 24"><path d="M10.6 13.4a1 1 0 0 1 0-1.4l3.3-3.3a1 1 0 1 1 1.4 1.4L12 13.4a1 1 0 0 1-1.4 0zM8.5 19.6a4.2 4.2 0 0 1-3-7.2l2.4-2.4a1 1 0 1 1 1.4 1.4l-2.4 2.4a2.2 2.2 0 0 0 3.1 3.1l2.4-2.4a1 1 0 1 1 1.4 1.4l-2.4 2.4a4.2 4.2 0 0 1-2.9 1.3zm7.5-5.6a1 1 0 0 1-.7-1.7l2.4-2.4a2.2 2.2 0 0 0-3.1-3.1l-2.4 2.4a1 1 0 1 1-1.4-1.4l2.4-2.4a4.2 4.2 0 0 1 5.9 5.9l-2.4 2.4a1 1 0 0 1-.7.3z"/></svg></a>
+   </div>
+  </div>
+  <div>
+   <h5>INFO</h5>
+   <ul>
+    <li><a href="#about">회사 소개</a> &nbsp;|&nbsp; <a href="#projects">포트폴리오</a> &nbsp;|&nbsp; <a href="#process">진행 절차</a> &nbsp;|&nbsp; <a href="#contact">오시는 길</a></li>
+   </ul>
+   <h5>CONTACT</h5>
+   <ul>
+    <li>본사 <a href="tel:063-221-8444">063-221-8444</a> · 팩스 063-221-8443</li>
+    <li>상담 <a href="tel:010-9609-0458">010-9609-0458</a> · 부재 시 <a href="tel:010-9333-2221">010-9333-2221</a></li>
+    <li>상담 가능 시간 09:00 ~ 18:00</li>
+    <li><a href="mailto:lkbuilder@naver.com">lkbuilder@naver.com</a></li>
+   </ul>
+  </div>
+ </div>
+ <div class="legal">
+  법인명: (주)엘케이빌더 · 대표자: 김재환 · 실내건축공사업: 전북전주2022-나-10 · 금속창호: 전북전주2026-다-7<br>
+  주소: 전북특별자치도 완주군 이서면 혁신로 229 금송빌딩 201호
+  <div class="copy">© 2026 LK BUILDER. All Rights Reserved.</div>
+ </div>
+</footer>
+
+<div class="rmodal" id="rmodal" aria-hidden="true">
+ <div class="rm-box">
+  <button class="rm-close" id="rmClose" aria-label="닫기">✕</button>
+  <div class="rm-frame"><iframe id="rmIframe" title="Instagram Reels" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen scrolling="no"></iframe></div>
+  <a class="rm-ig" id="rmIg" href="#" target="_blank" rel="noopener">Instagram에서 보기 ›</a>
+ </div>
+</div>
+
+<div class="mbar"><a href="tel:010-9609-0458">전화 상담</a><a class="p" href="https://form.naver.com/response/F4wB3xrlzYi" target="_blank" rel="noopener">상담 신청</a></div>
+
+<div class="float">
+ <button class="f-top" id="fTop" aria-label="맨 위로">↑</button>
+ <a class="f-tel" href="tel:010-9609-0458" aria-label="전화 상담">✆</a>
+ <a class="f-cta" href="https://form.naver.com/response/F4wB3xrlzYi" target="_blank" rel="noopener">상담<br>신청</a>
+</div>
+
+<script>
+// ---------- projects data (from blog.naver.com/lk_builder) ----------
+const P=[
+ ['p_seosin_ipark','apt','아파트','전주 서신 아이파크 e편한세상','224516748045'],
+ ['p_songcheon_ipark','apt','아파트','전주 송천 아이파크','224479434539'],
+ ['p_osung','apt','아파트','오성은하아파트','224473051613'],
+ ['p_sunchang','house','주택','순창 주택','224442775267'],
+ ['p_daebang','apt','아파트 · 부분 시공','전주 대방디엠시티','224418407384'],
+ ['p_donga','apt','아파트','전주 동아현대아파트','224408390685'],
+ ['p_ajung','apt','아파트 · 30평대','전주 아중대우아파트','224396219530'],
+ ['p_hyoja','apt','아파트','전주 효자동 더샵','224366567303'],
+ ['p_songcheon','apt','아파트','전주 송천현대 2차','224360758288'],
+ ['p_jinheung','apt','아파트','전주 진흥 더블파크 1단지','224335424927'],
+ ['p_o2','apt','아파트','군산 수송동 제일 오투그란데','224326905264'],
+ ['p_sk','apt','아파트','전주 SK리더스뷰','224324675798'],
+ ['p_jpark','apt','아파트','군산 제이파크','224316447805'],
+ ['p_o237','apt','아파트 · 37평','군산 수송동 오투그란데','224314155112'],
+ ['p_samcheon','apt','아파트 · 33평','전주 삼천 호반리젠시빌','224235751555'],
+ ['p_epit','apt','아파트 · 33평','군산 에피트 더 프라임','224235738246'],
+ ['p_hoban34','apt','아파트 · 34평','전주 효자동 호반베르디움','224153213595'],
+ ['p_golden','apt','아파트 · 45평','전주 효자동 골든팰리스','224153206404'],
+ ['p_pc','biz','상업공간 · 50평','부안 갬성PC방','224153197327'],
+ ['p_umbro','biz','상업공간 · 40평','엄브로 보령점','224153192187'],
+ ['p_cherville','apt','아파트','군산 쉐르빌','224142441812'],
+ ['p_thesharp2','apt','아파트 · 53평','전주 효자동 더샵 2차','224142408786'],
+ ['p_dental','biz','상업공간 · 병원','치과 인테리어','224136565264'],
+ ['p_geumam','house','노후주택 리모델링','전주 금암동 주택','224049958418'],
+ ['p_jinheung39','apt','아파트 · 39평','전주 진흥 더블파크 39평','223962512908'],
+ ['p_kolon','apt','아파트 · 34평','전주 코오롱 하늘채','223961118998'],
+ ['p_yongdeok','edu','교육시설','전주 용덕초 본관동','223824941659'],
+ ['p_umirin','apt','아파트 · 34평','전주 우미린 1차','223820876101'],
+ ['p_ipark','apt','아파트 · 50평대','전주 신시가지 아이파크','223682241017'],
+ ['p_mansung_villa','house','빌라 · 50평대','전주 만성동 빌라','223665010321'],
+ ['p_samrye','edu','교육시설','삼례초 그린스마트교실','223655831280'],
+ ['p_hadong','house','전원주택','하동 전원주택','223646308692']
+];
+const grid=document.getElementById('grid'),moreBtn=document.getElementById('moreBtn');
+grid.innerHTML=P.map((p,i)=>`<a class="card reveal" style="--rd:${(i%3)*.12}s" data-c="${p[1]}" href="https://blog.naver.com/lk_builder/${p[4]}" target="_blank" rel="noopener"><div class="ph"><img loading="lazy" src="img/${p[0]}.jpg" alt="${p[3]}"></div><div class="meta"><div><small>${p[2]}</small><h4>${p[3]}</h4></div><span class="circ">›</span></div></a>`).join('');
+const STEP=()=>innerWidth<=640?999:9;let filter='all',limit=STEP();
+function render(){let n=0;grid.querySelectorAll('.card').forEach(c=>{const ok=filter==='all'||c.dataset.c===filter;if(ok)n++;c.classList.toggle('hide',!ok||n>limit)});const total=[...grid.children].filter(c=>filter==='all'||c.dataset.c===filter).length;moreBtn.style.display=total>limit?'':'none'}
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));filter=b.dataset.f;limit=STEP();render();grid.scrollTo({left:0})});
+moreBtn.onclick=()=>{limit+=STEP();render()};render();
+let lastStep=STEP();addEventListener('resize',()=>{const s=STEP();if(s!==lastStep){lastStep=s;limit=s;render()}});
+
+// ---------- hero video ----------
+const vid=document.getElementById('heroVid'),capName=document.getElementById('capName'),capLink=document.getElementById('capLink'),cap=document.querySelector('.cap');
+const SC=[['전주 효자동 더샵','224366567303'],['전주 진흥 더블파크 1단지','224335424927'],['전주 대방디엠시티','224418407384'],['전주 동아현대아파트','224408390685'],['군산 수송동 제일 오투그란데','224326905264'],['전주 송천현대 2차','224360758288']];
+let lastSc=-1;
+vid.addEventListener('timeupdate',()=>{const i=Math.floor((vid.currentTime+0.55)/3.6)%SC.length;if(i!==lastSc){lastSc=i;if(capName.textContent!==SC[i][0]){cap.style.opacity=0;setTimeout(()=>{capName.textContent=SC[i][0];capLink.href='https://blog.naver.com/lk_builder/'+SC[i][1];cap.style.opacity=1},350)}}});
+const tryPlay=()=>{const p=vid.play();if(p&&p.catch)p.catch(()=>{})};tryPlay();document.addEventListener('touchstart',tryPlay,{once:true});
+const vt=document.getElementById('vidToggle');vt.onclick=()=>{if(vid.paused){vid.play();vt.textContent='❚❚'}else{vid.pause();vt.textContent='▶'}};
+
+
+// ---------- before/after: category > site > room ----------
+const HY=n=>'img/bahy_'+n+'.jpg', SCI=n=>'img/basc_'+n+'.jpg';
+const BA={
+ apt:[
+  {site:'전주 효자동 더샵',tag:'9개 공간',title:'버터색에 파묻혀\n살고 싶어요!',desc:'고객님께서 처음부터 확실하게 말씀해주셨던 취향입니다. 기존의 단조로움을 덜어내고, 화사한 파스텔 옐로 컬러와 내추럴한 우드 톤을 조화롭게 녹여낸 집입니다.',url:'https://blog.naver.com/lk_builder/224366567303',
+   rooms:[{n:'거실',b:HY(3),a:HY(4)},{n:'거실·주방',b:HY(11),a:HY(12)},{n:'주방',b:HY(5),a:HY(6)},{n:'중문·복도',b:HY(17),a:HY(18)},{n:'침실',b:HY(13),a:HY(14)},{n:'침실 입구',b:HY(9),a:HY(10)},{n:'드레스룸',b:HY(15),a:HY(16)},{n:'욕실',b:HY(7),a:HY(8)},{n:'발코니',b:HY(1),a:HY(2)}]},
+  {site:'전주 송천현대 2차',tag:'7개 공간',title:'세월의 흔적을 지운\n모던 미니멀',desc:'세월의 흔적이 느껴지던 기존 구조를 벗어나, 모던하고 깔끔한 라인이 돋보이는 모던 미니멀 스타일로 새롭게 탄생한 집입니다.',url:'https://blog.naver.com/lk_builder/224360758288',
+   rooms:[{n:'현관·복도',b:SCI(1),a:SCI(14),d:'거실과 구분 없이 단차만 있던 현관에 가벽을 세우고 중문을 신설해, 단열과 소음 차단은 물론 프라이버시까지 확보했습니다.'},
+          {n:'거실',b:SCI(6),a:SCI(10),d:'우드톤 바닥과 육중한 등기구 몰딩으로 어둡던 거실을 베란다까지 확장해 개방감을 높이고, 간접조명으로 마무리했습니다.'},
+          {n:'주방',b:SCI(15),a:SCI(17),d:'오래된 상하부장과 어중간한 수납장을 전면 철거하고, 공간 효율을 극대화한 레이아웃으로 새롭게 구성했습니다.'},
+          {n:'방',b:SCI(22),a:SCI(21),d:'어둡고 노후되었던 바닥과 창호 라인을 깔끔하게 정돈하고, 집 전체와 통일감을 이루는 화사한 톤으로 마감했습니다.'},
+          {n:'서재 수납',b:SCI(26),a:SCI(27),d:'기존 붙박이장 공간을 새로 단장해 한쪽 벽면을 꽉 채운 수납장으로 만들고, 서재용품과 계절 옷까지 깔끔하게 보관할 수 있게 했습니다.'},
+          {n:'욕실',b:SCI(28),a:SCI(29),d:'노후된 욕실을 새로 마감하고, 장 하단에 은은한 간접조명을 더해 아늑하고 차분한 분위기를 연출했습니다.'},
+          {n:'다용도실',b:SCI(31),a:SCI(33),d:'노후되었던 주방 발코니(다용도실)를 정돈하고, 안쪽 자투리 공간에 생활용품 수납을 더했습니다.'}]}
+,
+  {site:'전주 서신 아이파크 e편한세상',tag:'1개 공간',title:'필요한 공정만 채운\n화이트 & 우드',desc:'밝은 톤을 중심으로 내추럴한 우드와 은은한 스톤 질감을 더해, 꼭 필요한 공정에 집중한 맞춤 리모델링 현장입니다.',url:'https://blog.naver.com/lk_builder/224516748045',
+   rooms:[{n:'주방',b:'img/ba_seosin_b.jpg',a:'img/ba_seosin_a.jpg',d:'화이트 상부장으로 개방감을 주고 하부장과 아일랜드에는 깊이감 있는 우드 톤을 더했습니다. 아일랜드 바깥면에도 수납 도어를 달아 코너의 죽은 공간까지 살렸습니다.'}]}
+ ],
+ house:[{site:'순창 주택',tag:'어린이집 → 주택',title:'어린이집에서\n주거 공간으로',desc:'어린이집으로 쓰이던 공간을 가족이 머무는 집으로 다시 설계했습니다. 구조를 새로 정리하고 화이트 톤의 마감과 블랙 창호로 간결하게 완성했습니다.',url:'https://blog.naver.com/lk_builder/224442775267',rooms:[{n:'거실',b:'img/p_sunchang_before.jpg',a:'img/ba_house_a.jpg'}]}],
+ biz:[{site:'부안 갬성PC방',tag:'50평',title:'콘크리트 골조에서\n감성 PC방으로',desc:'골조만 남아 있던 50평 공간을 라인 조명과 맞춤 좌석 부스로 채워, 머물고 싶은 분위기의 PC방으로 완성했습니다.',url:'https://blog.naver.com/lk_builder/224153197327',rooms:[{n:'메인 홀',b:'img/ba_biz_b.jpg',a:'img/ba_biz_a.jpg'}]}],
+ edu:[{site:'전주 용덕초등학교',tag:'그린스마트스쿨',title:'낡은 본관동을\n그린스마트스쿨로',desc:'기존 본관동을 철거하고 최신 교육 시스템에 맞춘 스마트 스쿨로 새로 지은 관급 공사입니다. 대형 통창으로 볕이 잘 들고, 높은 층고로 개방적인 공간을 만들었습니다.',url:'https://blog.naver.com/lk_builder/223824941659',rooms:[{n:'본관동 외관',b:'img/ba_edu_b.jpg',a:'img/ba_edu_a.jpg'}]}]
+};
+const CATN={apt:'아파트',house:'주택',biz:'상업공간',edu:'교육시설'};
+const box=document.getElementById('baBox'),bef=document.getElementById('baBefore'),aft=document.getElementById('baAfter'),hd=document.getElementById('baHandle');let drag=false;
+const elSites=document.getElementById('baSites'),elRooms=document.getElementById('baRooms');
+let cur={k:'apt',s:0,r:0};
+function setBAp(p){bef.style.clipPath=`inset(0 ${100-p}% 0 0)`;hd.style.left=p+'%'}
+function setBA(x){const r=box.getBoundingClientRect();setBAp(Math.min(100,Math.max(0,(x-r.left)/r.width*100)))}
+aft.addEventListener('load',()=>{const ar=aft.naturalWidth/aft.naturalHeight;box.style.aspectRatio=String(Math.min(1.45,Math.max(.8,ar)))});
+function paint(first){const site=BA[cur.k][cur.s],room=site.rooms[cur.r];
+ const apply=()=>{document.getElementById('baSite').textContent=CATN[cur.k]+' · '+site.site+(site.rooms.length>1?' · '+room.n:'');document.getElementById('baTitle').textContent=site.title;document.getElementById('baDesc').textContent=room.d||site.desc;document.getElementById('baLink').href=site.url;bef.src=room.b;aft.src=room.a;bef.alt=site.site+' '+room.n+' 시공 전';aft.alt=site.site+' '+room.n+' 시공 후';setBAp(50);box.classList.remove('fading')};
+ elSites.innerHTML=BA[cur.k].map((s,i)=>`<button class="${i===cur.s?'on':''}" data-s="${i}">${s.site}<small>${s.tag}</small></button>`).join('');
+ elRooms.innerHTML=site.rooms.length>1?site.rooms.map((r,i)=>`<button class="${i===cur.r?'on':''}" data-r="${i}">${r.n}</button>`).join(''):'';
+ if(first){apply();return}box.classList.add('fading');setTimeout(apply,250)}
+document.getElementById('baTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;document.querySelectorAll('#baTabs button').forEach(x=>x.classList.toggle('on',x===b));cur={k:b.dataset.k,s:0,r:0};paint()});
+elSites.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;cur.s=+b.dataset.s;cur.r=0;paint()});
+elRooms.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;cur.r=+b.dataset.r;paint()});
+Object.values(BA).flat().forEach(s=>s.rooms.slice(0,2).forEach(r=>{new Image().src=r.b;new Image().src=r.a}));
+paint(true);
+box.addEventListener('pointerdown',e=>{drag=true;setBA(e.clientX);box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointermove',e=>{if(drag)setBA(e.clientX)});
+box.addEventListener('pointerup',()=>drag=false);
+
+// ---------- sliders (promise cards, reels) ----------
+const navs=[...document.querySelectorAll('.sl-nav')],sls=[...document.querySelectorAll('[data-slider]')],bars=[...document.querySelectorAll('.sl-progress i')];
+sls.forEach((sl,idx)=>{
+ const nav=navs[idx],bar=bars[idx],btns=nav?[...nav.querySelectorAll('.sl-btn')]:[];
+ const step=()=>{const c=sl.querySelector('.track>*');const g=parseFloat(getComputedStyle(sl.querySelector('.track')).columnGap)||16;return c?c.getBoundingClientRect().width+g:300};
+ const max=()=>sl.scrollWidth-sl.clientWidth;
+ const update=()=>{const m=max(),p=m>0?sl.scrollLeft/m:0;const vis=Math.min(1,sl.clientWidth/sl.scrollWidth);if(bar){bar.style.width=(vis*100)+'%';bar.style.transform='translateX('+(p*(1/vis-1)*100)+'%)'}if(btns[0])btns[0].disabled=sl.scrollLeft<5;if(btns[1])btns[1].disabled=sl.scrollLeft>m-5};
+ btns.forEach(b=>b.addEventListener('click',()=>{sl.scrollBy({left:step()*(+b.dataset.dir),behavior:'smooth'});pause()}));
+ sl.addEventListener('scroll',update,{passive:true});addEventListener('resize',update);update();
+ // mouse drag
+ let down=false,sx=0,sl0=0,moved=false;
+ sl.addEventListener('mousedown',e=>{down=true;moved=false;sx=e.pageX;sl0=sl.scrollLeft;pause()});
+ addEventListener('mousemove',e=>{if(!down)return;const dx=e.pageX-sx;if(Math.abs(dx)>5){moved=true;sl.classList.add('dragging')}sl.scrollLeft=sl0-dx});
+ addEventListener('mouseup',()=>{if(!down)return;down=false;if(moved){sl.classList.remove('dragging');const s=step();sl.scrollTo({left:Math.round(sl.scrollLeft/s)*s,behavior:'smooth'})}});
+ sl.addEventListener('click',e=>{if(moved){e.preventDefault();moved=false}},true);
+ // autoplay (promise only)
+ let timer=null,paused=false;const auto=+sl.dataset.auto||0;
+ function pause(){paused=true;clearTimeout(timer);timer=setTimeout(()=>paused=false,8000)}
+ if(auto){setInterval(()=>{if(paused||document.hidden)return;const r=sl.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;if(sl.scrollLeft>=max()-5)sl.scrollTo({left:0,behavior:'smooth'});else sl.scrollBy({left:step(),behavior:'smooth'})},auto);sl.addEventListener('mouseenter',()=>{paused=true});sl.addEventListener('mouseleave',()=>{paused=false});sl.addEventListener('touchstart',pause,{passive:true})}
+});
+
+// ---------- reels: load shortly after page open, then loop nonstop ----------
+const reelVids=[...document.querySelectorAll('.reel video')];
+let rmOpen=false,reelsStarted=false;
+const tryPlayV=v=>{v.muted=true;const p=v.play();if(p&&p.catch)p.catch(()=>{})};
+const loadV=v=>{if(!v.getAttribute('src')){v.muted=true;v.defaultMuted=true;v.preload='auto';v.src=v.dataset.src;v.load()}};
+function startReels(){if(reelsStarted)return;reelsStarted=true;reelVids.forEach(v=>{v._vis=true;['loadeddata','canplay'].forEach(ev=>v.addEventListener(ev,()=>{if(v.paused&&!rmOpen)tryPlayV(v)}));loadV(v);tryPlayV(v)})}
+addEventListener('scroll',()=>{if(scrollY>300)startReels()},{passive:true});
+addEventListener('load',()=>setTimeout(startReels,2500));
+setInterval(()=>{if(!reelsStarted||rmOpen||document.hidden)return;reelVids.forEach(v=>{if(v.paused&&v.readyState>=2)tryPlayV(v)})},1500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&reelsStarted&&!rmOpen)reelVids.forEach(v=>{if(v.paused)tryPlayV(v)})});
+
+// ---------- reel modal: play full reel (with sound) inside the page ----------
+const rm=document.getElementById('rmodal'),rmIf=document.getElementById('rmIframe'),rmIg=document.getElementById('rmIg');
+function openReel(url){const sc=(url.match(/\/reel\/([\w-]+)/)||[])[1];if(!sc)return false;rmIf.src='https://www.instagram.com/reel/'+sc+'/embed/';rmIg.href=url;rmOpen=true;rm.classList.add('open');rm.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';reelVids.forEach(v=>v.pause());return true}
+function closeReel(){rm.classList.remove('open');rm.setAttribute('aria-hidden','true');rmIf.src='about:blank';document.body.style.overflow='';rmOpen=false;reelVids.forEach(v=>tryPlayV(v))}
+document.querySelectorAll('.reel').forEach(a=>a.addEventListener('click',e=>{if(e.defaultPrevented)return;if(openReel(a.href))e.preventDefault()}));
+document.getElementById('rmClose').onclick=closeReel;rm.addEventListener('click',e=>{if(e.target===rm)closeReel()});addEventListener('keydown',e=>{if(e.key==='Escape'&&rm.classList.contains('open'))closeReel()});
+
+// ---------- mobile swipe progress (projects, 3D) ----------
+[['grid','gridBar'],['d3grid','d3Bar']].forEach(([gid,bid])=>{const g=document.getElementById(gid),b=document.querySelector('#'+bid+' i');if(!g||!b)return;const up=()=>{const m=g.scrollWidth-g.clientWidth;const vis=g.scrollWidth?Math.min(1,g.clientWidth/g.scrollWidth):1;b.style.width=(vis*100)+'%';b.style.transform='translateX('+((m>0?g.scrollLeft/m:0)*(1/vis-1)*100)+'%)'};g.addEventListener('scroll',up,{passive:true});addEventListener('resize',up);new MutationObserver(up).observe(g,{subtree:true,attributes:true,attributeFilter:['class']});setTimeout(up,300)});
+
+// ---------- faq ----------
+document.querySelectorAll('.faq button').forEach(b=>b.onclick=()=>{const f=b.parentElement,a=f.querySelector('.a'),open=f.classList.toggle('open');a.style.maxHeight=open?a.scrollHeight+'px':0});
+
+// ---------- header / top button / reveal / counters ----------
+const fTop=document.getElementById('fTop'),hdr=document.getElementById('hd');
+addEventListener('scroll',()=>{fTop.classList.toggle('show',scrollY>600);hdr.classList.toggle('scrolled',scrollY>10)});
+fTop.onclick=()=>scrollTo({top:0,behavior:'smooth'});
+// reveal: most blocks animate once; blocks with numbers or highlights replay every time they re-enter the screen
+const runCount=c=>{cancelAnimationFrame(c._raf);const to=+c.dataset.to,dur=2200,t0=performance.now();const step=now=>{const p=Math.min(1,(now-t0)/dur);c.textContent=Math.round(to*(1-Math.pow(1-p,4)));if(p<1)c._raf=requestAnimationFrame(step)};c._raf=requestAnimationFrame(step)};
+const isReplay=el=>!!el.querySelector('.count,.hl')||el.classList.contains('sb');
+const io=new IntersectionObserver(es=>es.forEach(e=>{const el=e.target;
+ if(e.isIntersecting){if(!el.classList.contains('in')){el.classList.add('in');el.querySelectorAll('.count').forEach(runCount)}if(!isReplay(el))io.unobserve(el)}
+ else if(isReplay(el)&&el.classList.contains('in')){el.classList.remove('in');el.querySelectorAll('.count').forEach(c=>{cancelAnimationFrame(c._raf);c.textContent='0'})}
+}),{threshold:.15});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+// ---------- page views (2026-12-18): main = hero + stats + projects + before/after + instagram; menu opens the rest ----------
+history.scrollRestoration="manual";
+const VIEWS={home:null,about:['COMPANY','회사 소개'],projects:['PORTFOLIO','포트폴리오'],process:['HOW WE WORK','진행 절차'],contact:['CONTACT','오시는 길']};
+const vEls=[...document.querySelectorAll('[data-views]')],pHead=document.getElementById('pageHead'),baseTitle=document.title;
+function setView(v,push){if(!(v in VIEWS))v='home';
+ vEls.forEach(el=>el.classList.toggle('vh',!el.dataset.views.split(' ').includes(v)));
+ const h=VIEWS[v];pHead.classList.toggle('vh',!h);if(h){document.getElementById('phEn').textContent=h[0];document.getElementById('phKo').textContent=h[1]}
+ document.querySelectorAll('.gnb a,.mnav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
+ if(v==='home'){tryPlay();vt.textContent='❚❚'}else{vid.pause()}
+ document.title=h?h[1]+' | '+baseTitle:baseTitle;
+ if(push)history.pushState(null,'',v==='home'?location.pathname+location.search:'#'+v);
+ scrollTo({top:0,left:0,behavior:'instant'});requestAnimationFrame(()=>dispatchEvent(new Event('resize')));
+}
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;let v=a.getAttribute('href').slice(1);if(v==='top'||v==='')v='home';if(!(v in VIEWS))return;e.preventDefault();setView(v,true)});
+addEventListener('popstate',()=>setView(location.hash.slice(1)||'home'));
+setView(location.hash.slice(1)||'home');
+addEventListener('load',()=>{if(location.hash)scrollTo({top:0,behavior:'instant'})});
+
+// ---------- motion (2026-12-18) ----------
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+requestAnimationFrame(()=>setTimeout(()=>document.body.classList.add('loaded'),120));
+document.querySelectorAll('[data-stagger]').forEach(c=>[...c.children].forEach((el,i)=>{if(el.classList.contains('reveal'))el.style.setProperty('--rd',(i%4)*.1+'s')}));
+document.querySelectorAll('.ig-slider .igt,.reel-slider .reel,.promise .pcard').forEach((el,i,all)=>{el.classList.add('reveal');el.style.setProperty('--rd',(([...el.parentNode.children].indexOf(el))%6)*.08+'s');io.observe(el)});
+const hProg=document.getElementById('hdProg'),heroEl=document.getElementById('top'),heroCopy=document.querySelector('.hero-copy'),pImgs=[...document.querySelectorAll('[data-parallax]')];
+let ticking=false;
+function onScrollFx(){ticking=false;const max=document.documentElement.scrollHeight-innerHeight;hProg.style.transform='scaleX('+(max>0?Math.min(1,scrollY/max):0)+')';
+ if(RM)return;
+ if(!heroEl.classList.contains('vh')){const h=heroEl.offsetHeight,y=Math.min(scrollY,h);vid.style.transform=document.body.classList.contains('loaded')?'translateY('+(y*.28)+'px) scale(1)':'';heroCopy.style.transform='translateY(calc(-50% + '+(y*.12)+'px))';heroCopy.style.opacity=String(Math.max(0,1-y/(h*.7)))}
+ pImgs.forEach(im=>{const r=im.parentElement.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;const t=(r.top+r.height/2-innerHeight/2)/innerHeight;im.style.transform='translateY('+(t*-12)+'%)'})}
+addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(onScrollFx)}},{passive:true});addEventListener('resize',onScrollFx);
+setTimeout(()=>{vid.style.transition='none';document.body.classList.add('intro-done')},2800);
+const _setView=setView;
+setView=function(v,push){_setView(v,push);if(RM)return;const shown=[pHead,...vEls].filter(el=>!el.classList.contains('vh'));shown.forEach(el=>{el.classList.remove('v-enter');void el.offsetWidth;el.classList.add('v-enter')});onScrollFx()};
+onScrollFx();
+</script>
+</body>
+</html>
