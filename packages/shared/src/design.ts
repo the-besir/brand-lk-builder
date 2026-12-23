@@ -49,7 +49,7 @@ export type DesignOpeningKind = keyof typeof DESIGN_OPENINGS;
 export const DESIGN_OPENING_KEYS = Object.keys(DESIGN_OPENINGS) as DesignOpeningKind[];
 
 /** 가구 목록 묶음 (3D 스튜디오 가구 카드 탭) */
-export const DESIGN_FURNITURE_GROUPS = ['맞춤가구', '주방', '가구', '욕실 · 설비'] as const;
+export const DESIGN_FURNITURE_GROUPS = ['맞춤가구', '주방', '가전', '가구', '소품 · 조명', '욕실 · 설비'] as const;
 export type DesignFurnitureGroup = (typeof DESIGN_FURNITURE_GROUPS)[number];
 
 /**
@@ -65,19 +65,49 @@ export const DESIGN_FURNITURE = {
   desk: { label: '책상', group: '맞춤가구', w: 1200, d: 600, h: 750, color: '#d9c4a3', wall: true, lift: 0 },
   shoe: { label: '신발장', group: '맞춤가구', w: 1200, d: 350, h: 2300, color: '#ece7de', wall: true, lift: 0 },
   tv: { label: 'TV장', group: '맞춤가구', w: 1800, d: 400, h: 450, color: '#b48a62', wall: true, lift: 0 },
+  pantry: { label: '키큰장 · 팬트리', group: '맞춤가구', w: 600, d: 600, h: 2300, color: '#ece7de', wall: true, lift: 0 },
+  wallshelf: { label: '벽 선반', group: '맞춤가구', w: 900, d: 250, h: 50, color: '#b48a62', wall: true, lift: 1300 },
   sink: { label: '싱크대', group: '주방', w: 2400, d: 600, h: 900, color: '#f1efeb', wall: true, lift: 0 },
   upper: { label: '상부장', group: '주방', w: 2400, d: 350, h: 750, color: '#f1efeb', wall: true, lift: 1450 },
   island: { label: '아일랜드', group: '주방', w: 1800, d: 900, h: 900, color: '#e9e6e0', wall: false, lift: 0 },
-  fridge: { label: '냉장고', group: '주방', w: 900, d: 900, h: 1850, color: '#d4d7dc', wall: true, lift: 0 },
+  oventall: { label: '오븐 키큰장', group: '주방', w: 600, d: 600, h: 2300, color: '#f1efeb', wall: true, lift: 0 },
+  dishwasher: { label: '식기세척기', group: '주방', w: 600, d: 600, h: 850, color: '#f1efeb', wall: true, lift: 0 },
+  fridge: { label: '양문형 냉장고', group: '가전', w: 900, d: 900, h: 1850, color: '#d4d7dc', wall: true, lift: 0 },
+  kfridge: { label: '김치냉장고', group: '가전', w: 800, d: 800, h: 1850, color: '#e4e1dc', wall: true, lift: 0 },
+  washer: { label: '드럼세탁기', group: '가전', w: 700, d: 800, h: 990, color: '#eceef0', wall: true, lift: 0 },
+  dryer: { label: '건조기', group: '가전', w: 700, d: 800, h: 990, color: '#eceef0', wall: true, lift: 0 },
+  washtower: { label: '세탁 · 건조 타워', group: '가전', w: 700, d: 830, h: 1890, color: '#e9e7e3', wall: true, lift: 0 },
+  styler: { label: '의류관리기', group: '가전', w: 450, d: 600, h: 1850, color: '#4a4d52', wall: true, lift: 0 },
+  standac: { label: '스탠드 에어컨', group: '가전', w: 400, d: 400, h: 1850, color: '#f4f4f2', wall: true, lift: 0 },
+  wallac: { label: '벽걸이 에어컨', group: '가전', w: 900, d: 250, h: 300, color: '#f4f4f2', wall: true, lift: 1950 },
+  walltv: { label: '벽걸이 TV', group: '가전', w: 1450, d: 50, h: 830, color: '#1a1b1d', wall: true, lift: 900 },
+  purifier: { label: '공기청정기', group: '가전', w: 350, d: 350, h: 750, color: '#f4f4f2', wall: false, lift: 0 },
   sofa: { label: '소파', group: '가구', w: 2200, d: 900, h: 800, color: '#a7a39b', wall: true, lift: 0 },
+  lsofa: { label: '코너 소파', group: '가구', w: 2700, d: 1700, h: 800, color: '#a7a39b', wall: true, lift: 0 },
+  armchair: { label: '1인 소파', group: '가구', w: 850, d: 850, h: 800, color: '#b9ad9c', wall: false, lift: 0 },
+  coffee: { label: '거실 테이블', group: '가구', w: 1200, d: 600, h: 400, color: '#a9805a', wall: false, lift: 0 },
+  sidetable: { label: '사이드 테이블', group: '가구', w: 500, d: 500, h: 550, color: '#a9805a', wall: false, lift: 0 },
   table: { label: '식탁', group: '가구', w: 1400, d: 800, h: 750, color: '#a9805a', wall: false, lift: 0 },
+  roundtable: { label: '원형 식탁', group: '가구', w: 1000, d: 1000, h: 750, color: '#a9805a', wall: false, lift: 0 },
   chair: { label: '의자', group: '가구', w: 450, d: 500, h: 820, color: '#a9805a', wall: false, lift: 0 },
-  bed: { label: '침대', group: '가구', w: 1600, d: 2100, h: 450, color: '#cdbfae', wall: true, lift: 0 },
+  bench: { label: '벤치', group: '가구', w: 1200, d: 400, h: 450, color: '#a9805a', wall: false, lift: 0 },
+  stool: { label: '스툴', group: '가구', w: 400, d: 400, h: 450, color: '#b48a62', wall: false, lift: 0 },
+  bed: { label: '퀸 침대', group: '가구', w: 1600, d: 2100, h: 450, color: '#cdbfae', wall: true, lift: 0 },
+  bedk: { label: '킹 침대', group: '가구', w: 1800, d: 2100, h: 450, color: '#cdbfae', wall: true, lift: 0 },
+  beds: { label: '싱글 침대', group: '가구', w: 1100, d: 2100, h: 450, color: '#cdbfae', wall: true, lift: 0 },
+  dresser: { label: '화장대', group: '가구', w: 1000, d: 450, h: 750, color: '#ece7de', wall: true, lift: 0 },
   nightstand: { label: '협탁', group: '가구', w: 450, d: 400, h: 500, color: '#b48a62', wall: true, lift: 0 },
+  rug: { label: '러그', group: '소품 · 조명', w: 2000, d: 1400, h: 50, color: '#cfc6b8', wall: false, lift: 0 },
+  plant: { label: '화분', group: '소품 · 조명', w: 450, d: 450, h: 1200, color: '#e9e4dc', wall: false, lift: 0 },
+  floorlamp: { label: '장스탠드', group: '소품 · 조명', w: 400, d: 400, h: 1600, color: '#2b2b2d', wall: false, lift: 0 },
+  pendant: { label: '펜던트 조명', group: '소품 · 조명', w: 350, d: 350, h: 400, color: '#2b2b2d', wall: false, lift: 1850 },
+  curtain: { label: '커튼', group: '소품 · 조명', w: 2400, d: 150, h: 2300, color: '#ece6dc', wall: true, lift: 0 },
+  mirror: { label: '전신 거울', group: '소품 · 조명', w: 600, d: 50, h: 1700, color: '#b48a62', wall: true, lift: 0 },
   bathtub: { label: '욕조', group: '욕실 · 설비', w: 1500, d: 750, h: 550, color: '#fafafa', wall: true, lift: 0 },
   shower: { label: '샤워부스', group: '욕실 · 설비', w: 900, d: 900, h: 2000, color: '#cfe0e6', wall: true, lift: 0 },
   toilet: { label: '양변기', group: '욕실 · 설비', w: 400, d: 700, h: 750, color: '#fafafa', wall: true, lift: 0 },
   vanity: { label: '세면대', group: '욕실 · 설비', w: 800, d: 500, h: 850, color: '#f3f3f1', wall: true, lift: 0 },
+  mirrorcab: { label: '욕실 거울장', group: '욕실 · 설비', w: 600, d: 150, h: 700, color: '#f3f3f1', wall: true, lift: 1150 },
 } as const satisfies Record<string, { label: string; group: DesignFurnitureGroup; w: number; d: number; h: number; color: string; wall: boolean; lift: number }>;
 export type DesignFurnitureKind = keyof typeof DESIGN_FURNITURE;
 export const DESIGN_FURNITURE_KEYS = Object.keys(DESIGN_FURNITURE) as DesignFurnitureKind[];

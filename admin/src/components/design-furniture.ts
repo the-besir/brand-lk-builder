@@ -224,7 +224,7 @@ function sofa(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number
   for (const s of [-1, 1]) box(g, b, s < 0 ? [-W / 2, -W / 2 + arm] : [W / 2 - arm, W / 2], [legs, Math.min(H, seatTop + 0.18)], [-D / 2, D / 2], 0.05);
   const back = Math.min(0.24, D * 0.28);
   box(g, b, [-W / 2 + arm, W / 2 - arm], [seatTop - 0.1, H], [-D / 2, -D / 2 + back * 0.55], 0.04);
-  const n = W - 2 * arm > 1.6 ? 3 : 2;
+  const n = W - 2 * arm > 1.6 ? 3 : W - 2 * arm > 0.9 ? 2 : 1;
   split(-W / 2 + arm, W / 2 - arm, n).forEach(([a, z]) => {
     box(g, b, [a + 0.005, z - 0.005], [seatTop - 0.1, seatTop], [-D / 2 + back * 0.5, D / 2 - 0.005], 0.04);
     const bc = box(g, b, [a + 0.01, z - 0.01], [seatTop, H - 0.03], [-D / 2 + back * 0.45, -D / 2 + back], 0.05);
@@ -314,6 +314,188 @@ function vanity(g: THREE.Group, b: THREE.Material, W: number, H: number, D: numb
   box(g, std('#c9d3d8', 0.05, 0.9), [-mw / 2, mw / 2], [H + 0.3, H + 1.1], [-D / 2, -D / 2 + 0.02], 0.01);
 }
 
+// ───────────── 더한 가구 · 가전 · 소품
+
+/** 앞(+Z)을 보는 원판 (세탁기 문 등) */
+function disc(g: THREE.Group, m: THREE.Material, cx: number, cy: number, z: number, r: number, dep = 0.03) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dep, 40), m);
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.set(cx, cy, z + dep / 2);
+  g.add(mesh);
+  return mesh;
+}
+/** 몸통 재질의 색 (따로 만든 재질에 같은 색을 쓸 때) */
+const colorOf = (b: THREE.Material) => (b instanceof THREE.MeshStandardMaterial ? b.color.clone() : new THREE.Color('#cccccc'));
+const mirrorM = () => std('#c9d3d8', 0.05, 0.9);
+
+function ovenTall(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const c = carcass(g, b, W, H, D, 0.1);
+  const o0 = Math.min(0.85, H * 0.37);
+  const o1 = o0 + 0.95;
+  drawers(g, b, [-W / 2, W / 2], [c.bottom - T, o0], c.zf, 2);
+  // 오븐 · 전자레인지 (검은 유리)
+  const glass = std('#1c1d1f', 0.15, 0.3);
+  box(g, glass, [-W / 2 + 0.02, W / 2 - 0.02], [o0 + 0.01, o0 + 0.55], [c.zf - T, c.zf], 0.004);
+  hHandle(g, 0, o0 + 0.5, c.zf, W * 0.6);
+  box(g, glass, [-W / 2 + 0.02, W / 2 - 0.02], [o0 + 0.57, o1 - 0.01], [c.zf - T, c.zf], 0.004);
+  if (o1 + 0.2 < H) doors(g, b, [-W / 2, W / 2], [o1, H], c.zf, 0.6, o1 + 0.08, 'h-bottom');
+}
+function dishwasher(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, std('#3d3a36', 0.7), [-W / 2 + 0.02, W / 2 - 0.02], [0, 0.1], [-D / 2, D / 2 - 0.05]);
+  box(g, b, [-W / 2, W / 2], [0.1, H - 0.02], [-D / 2, D / 2 - T]);
+  box(g, b, [-W / 2 + GAP, W / 2 - GAP], [0.1, H - 0.03], [D / 2 - T, D / 2], 0.003);
+  box(g, dark(), [-W / 2 + 0.04, W / 2 - 0.04], [H - 0.09, H - 0.06], [D / 2, D / 2 + 0.002]);
+  hHandle(g, 0, H - 0.13, D / 2, W * 0.7);
+  box(g, std('#e8e6e2', 0.35), [-W / 2, W / 2], [H - 0.02, H], [-D / 2, D / 2], 0.003);
+}
+function kfridge(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0.02, H], [-D / 2, D / 2 - 0.04], 0.01);
+  const m = H * 0.5;
+  for (const [y0, y1] of [[0.02, m], [m, H]] as Range[]) for (const [x0, x1] of split(-W / 2, W / 2, 2)) box(g, b, [x0 + GAP, x1 - GAP], [y0 + GAP, y1 - GAP], [D / 2 - 0.04, D / 2], 0.008);
+  for (const y of [m - 0.07, H - 0.07]) for (const x of [-W / 4, W / 4]) hHandle(g, x, y, D / 2, 0.22);
+}
+/** 드럼 한 대 (세탁기 · 건조기 · 타워의 한 칸) */
+function drum(g: THREE.Group, b: THREE.Material, W: number, y0: number, y1: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [y0, y1], [-D / 2, D / 2], 0.02);
+  const h = y1 - y0;
+  box(g, std('#2a2c30', 0.3), [-W / 2 + 0.04, W / 2 - 0.04], [y1 - 0.12, y1 - 0.04], [D / 2, D / 2 + 0.004], 0.004);
+  const r = Math.min(W * 0.36, (h - 0.16) * 0.42);
+  const cy = y0 + (h - 0.12) / 2;
+  disc(g, std('#c9cbce', 0.3, 0.6), 0, cy, D / 2, r, 0.03);
+  disc(g, std('#1b1d20', 0.08, 0.2), 0, cy, D / 2 + 0.02, r * 0.74, 0.02);
+}
+function washer(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  drum(g, b, W, 0.02, H, D);
+}
+function washtower(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  drum(g, b, W, 0.02, H * 0.5, D);
+  drum(g, b, W, H * 0.5, H, D);
+}
+function styler(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0.02, H], [-D / 2, D / 2 - 0.03], 0.01);
+  box(g, std('#3a3d42', 0.08, 0.6), [-W / 2 + GAP, W / 2 - GAP], [0.02, H - GAP], [D / 2 - 0.03, D / 2], 0.008);
+  vHandle(g, W / 2 - 0.03, H * 0.55, D / 2, 0.5);
+}
+function standAc(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0, H], [-D / 2, D / 2], Math.min(W, D) * 0.22);
+  box(g, std('#c9cdd2', 0.5), [-W / 2 + 0.07, W / 2 - 0.07], [H * 0.35, H - 0.14], [D / 2 - 0.01, D / 2 + 0.003], 0.02);
+  box(g, dark(), [-0.05, 0.05], [H - 0.11, H - 0.08], [D / 2 - 0.01, D / 2 + 0.004]);
+}
+function wallAc(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0, H], [-D / 2, D / 2], 0.04);
+  box(g, dark(), [-W / 2 + 0.06, W / 2 - 0.06], [0.03, 0.07], [D / 2 - 0.03, D / 2 + 0.002]);
+}
+function wallTv(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0, H], [-D / 2, D / 2], 0.004);
+  box(g, std('#08090a', 0.12, 0.3), [-W / 2 + 0.008, W / 2 - 0.008], [0.008, H - 0.008], [D / 2, D / 2 + 0.001]);
+}
+function purifier(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  cyl(g, b, 0, 0, [0, H], W / 2, D / 2, 40);
+  cyl(g, dark(), 0, 0, [H, H + 0.004], (W / 2) * 0.8, (D / 2) * 0.8, 40);
+  box(g, std('#c9cdd2', 0.5), [-W * 0.3, W * 0.3], [H * 0.15, H * 0.75], [D / 2 - 0.03, D / 2 + 0.002], 0.02);
+}
+function lsofa(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const legs = 0.08;
+  const seat = Math.min(0.45, H * 0.56);
+  const sd = Math.min(0.95, D * 0.6); // 긴 쪽 앉는 깊이
+  const cw = Math.min(0.95, W * 0.4); // 오른쪽 카우치 폭
+  const back = 0.2;
+  const arm = 0.18;
+  for (const [x, z] of [[-W / 2 + 0.08, -D / 2 + 0.08], [W / 2 - 0.08, -D / 2 + 0.08], [-W / 2 + 0.08, -D / 2 + sd - 0.08], [W / 2 - 0.08, D / 2 - 0.08], [W / 2 - cw + 0.08, D / 2 - 0.08]] as const)
+    cyl(g, dark(), x, z, [0, legs], 0.018);
+  box(g, b, [-W / 2, W / 2], [legs, seat - 0.1], [-D / 2, -D / 2 + sd], 0.03);
+  box(g, b, [W / 2 - cw, W / 2], [legs, seat - 0.1], [-D / 2 + sd - 0.05, D / 2], 0.03);
+  box(g, b, [-W / 2, W / 2], [legs, H], [-D / 2, -D / 2 + back], 0.04);
+  box(g, b, [-W / 2, -W / 2 + arm], [legs, seat + 0.18], [-D / 2, -D / 2 + sd], 0.05);
+  const n = W - arm - cw > 1.4 ? 2 : 1;
+  split(-W / 2 + arm, W / 2 - cw, n).forEach(([a, z]) => box(g, b, [a + 0.005, z - 0.005], [seat - 0.1, seat], [-D / 2 + back, -D / 2 + sd - 0.005], 0.04));
+  box(g, b, [W / 2 - cw + 0.005, W / 2 - 0.005], [seat - 0.1, seat], [-D / 2 + back, D / 2 - 0.005], 0.04);
+  split(-W / 2 + arm, W / 2, n + 1).forEach(([a, z]) => {
+    const bc = box(g, b, [a + 0.01, z - 0.01], [seat, H - 0.03], [-D / 2 + back - 0.02, -D / 2 + back + 0.14], 0.05);
+    if (bc) bc.rotation.x = -0.1;
+  });
+}
+function roundTable(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  cyl(g, b, 0, 0, [H - 0.03, H], W / 2, D / 2, 48);
+  cyl(g, b, 0, 0, [0.02, H - 0.03], 0.035);
+  const r = Math.min(W, D) * 0.28;
+  cyl(g, b, 0, 0, [0, 0.02], r, r, 32);
+}
+function bench(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [H - 0.04, H], [-D / 2, D / 2], 0.006);
+  for (const s of [-1, 1]) box(g, b, s < 0 ? [-W / 2 + 0.04, -W / 2 + 0.07] : [W / 2 - 0.07, W / 2 - 0.04], [0, H - 0.04], [-D / 2 + 0.02, D / 2 - 0.02]);
+}
+function stool(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  cyl(g, b, 0, 0, [H - 0.05, H], W / 2, D / 2, 32);
+  const r = Math.min(W, D) / 2 - 0.05;
+  for (const a of [0.785, 2.356, 3.927, 5.497]) cyl(g, dark(), Math.cos(a) * r, Math.sin(a) * r, [0, H - 0.05], 0.012);
+}
+function dresser(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  desk(g, b, W, H, D);
+  const mw = Math.min(0.6, W * 0.6);
+  box(g, b, [-mw / 2 - 0.02, mw / 2 + 0.02], [H + 0.03, H + 0.87], [-D / 2, -D / 2 + 0.02], 0.01);
+  box(g, mirrorM(), [-mw / 2, mw / 2], [H + 0.05, H + 0.85], [-D / 2 + 0.02, -D / 2 + 0.025]);
+}
+function wallShelf(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const t = Math.min(H, 0.03);
+  box(g, b, [-W / 2, W / 2], [0, t], [-D / 2, D / 2], 0.003);
+  books(g, [-W / 2, W / 2], t, -D / 2 - 0.02, D / 2, 5, 0.3);
+}
+function rug(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0, Math.min(H, 0.012)], [-D / 2, D / 2], 0.004);
+  const m = new THREE.MeshStandardMaterial({ color: colorOf(b).multiplyScalar(0.8), roughness: 1 });
+  box(g, m, [-W / 2 + 0.08, W / 2 - 0.08], [0, Math.min(H, 0.012) + 0.001], [-D / 2 + 0.08, D / 2 - 0.08]);
+  box(g, b, [-W / 2 + 0.12, W / 2 - 0.12], [0, Math.min(H, 0.012) + 0.002], [-D / 2 + 0.12, D / 2 - 0.12]);
+}
+function plant(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  const ph = Math.min(0.38, H * 0.3);
+  cyl(g, b, 0, 0, [0, ph], W * 0.32, D * 0.32, 32);
+  cyl(g, std('#3b2f26', 0.9), 0, 0, [ph - 0.01, ph], W * 0.3, D * 0.3, 32);
+  cyl(g, std('#6b5643', 0.8), 0, 0, [ph, H * 0.6], 0.015);
+  const leaf = std('#4f7a4a', 0.8);
+  for (const [x, y, z, r] of [[0, 0.78, 0, 0.5], [0.14, 0.66, 0.06, 0.38], [-0.12, 0.7, -0.07, 0.4], [0.03, 0.9, 0.08, 0.32]]) {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), leaf);
+    m.scale.set(W * r, H * r * 0.32, D * r);
+    m.position.set(W * x, H * y, D * z);
+    g.add(m);
+  }
+}
+function floorLamp(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  cyl(g, b, 0, 0, [0, 0.02], W * 0.35, D * 0.35, 32);
+  cyl(g, b, 0, 0, [0.02, H - 0.28], 0.01);
+  const shade = new THREE.Mesh(
+    new THREE.CylinderGeometry(W * 0.3, W * 0.45, 0.3, 32, 1, true),
+    new THREE.MeshStandardMaterial({ color: '#f3ece0', roughness: 0.9, side: THREE.DoubleSide, emissive: new THREE.Color('#ffe7c2'), emissiveIntensity: 0.4 }),
+  );
+  shade.position.y = H - 0.15;
+  g.add(shade);
+}
+function pendant(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  cyl(g, dark(), 0, 0, [H * 0.45, H], 0.004);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.035, Math.min(W, D) / 2, H * 0.45, 32, 1, true), new THREE.MeshStandardMaterial({ color: colorOf(b), roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }));
+  shade.position.y = (H * 0.45) / 2;
+  g.add(shade);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 12), new THREE.MeshStandardMaterial({ color: '#fff8ea', emissive: new THREE.Color('#ffe2b0'), emissiveIntensity: 1.6 }));
+  bulb.position.y = 0.06;
+  g.add(bulb);
+}
+function curtain(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, metal(), [-W / 2, W / 2], [H - 0.02, H], [-D / 2 + 0.03, -D / 2 + 0.05]);
+  const n = Math.max(6, Math.round(W / 0.09));
+  split(-W / 2, W / 2, n).forEach(([a, z], i) => {
+    const off = i % 2 ? 0.04 : 0;
+    box(g, b, [a, z + 0.012], [0.01, H - 0.03], [-D / 2 + 0.05 + off, -D / 2 + 0.065 + off]);
+  });
+}
+function standMirror(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0, H], [-D / 2, -D / 2 + 0.03], 0.01);
+  box(g, mirrorM(), [-W / 2 + 0.03, W / 2 - 0.03], [0.03, H - 0.03], [-D / 2 + 0.03, -D / 2 + 0.035]);
+}
+function mirrorCab(g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) {
+  box(g, b, [-W / 2, W / 2], [0, H], [-D / 2, D / 2 - T]);
+  for (const [a, z] of split(-W / 2, W / 2, cols(W, 0.4))) box(g, mirrorM(), [a + GAP, z - GAP], [GAP, H - GAP], [D / 2 - T, D / 2], 0.003);
+}
+
 const BUILD: Record<DesignFurnitureKind, (g: THREE.Group, b: THREE.Material, W: number, H: number, D: number) => void> = {
   wardrobe,
   shelf,
@@ -322,19 +504,49 @@ const BUILD: Record<DesignFurnitureKind, (g: THREE.Group, b: THREE.Material, W: 
   desk,
   shoe,
   tv: tvStand,
+  pantry: wardrobe,
+  wallshelf: wallShelf,
   sink,
   upper,
   island,
+  oventall: ovenTall,
+  dishwasher,
   fridge,
+  kfridge,
+  washer,
+  dryer: washer,
+  washtower,
+  styler,
+  standac: standAc,
+  wallac: wallAc,
+  walltv: wallTv,
+  purifier,
   sofa,
+  lsofa,
+  armchair: sofa,
+  coffee: table,
+  sidetable: roundTable,
   table,
+  roundtable: roundTable,
   chair,
+  bench,
+  stool,
   bed,
+  bedk: bed,
+  beds: bed,
+  dresser,
+  rug,
+  plant,
+  floorlamp: floorLamp,
+  pendant,
+  curtain,
+  mirror: standMirror,
   nightstand,
   bathtub,
   shower,
   toilet,
   vanity,
+  mirrorcab: mirrorCab,
 };
 
 /** 가구 하나 → 평면 자리에 놓인 3D 그룹 (가운데 · 방향 · 반전 · 띄움까지). 모든 면에 pick = 가구 id */
