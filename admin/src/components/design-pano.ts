@@ -61,7 +61,7 @@ export function panoHash(data: DesignData, r: DesignRoom) {
     const { fw, fd } = itemFoot(it);
     return inPoly([it.x + fw / 2, it.y + fd / 2], r.pts);
   });
-  return 'v1' + fnv(JSON.stringify([data.rooms.map((x) => [x.pts, x.h]), data.openings, r, inRoom]));
+  return 'v2' + fnv(JSON.stringify([data.rooms.map((x) => [x.pts, x.h]), data.openings, r, inRoom]));
 }
 
 export interface BakeOptions {
@@ -89,6 +89,8 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
   const sc = scene.clone();
   sc.traverse((x) => {
     if (x.userData.stageExtra) x.visible = false;
+    // 문은 닫힌 모습으로 굽는다 (지문이 닫힌 문 기준)
+    if (typeof x.userData.doorYaw0 === 'number') x.rotation.y = x.userData.doorYaw0;
   });
   const cam = new EquirectCamera();
   cam.position.set(M(spot.x), PANO_EYE, M(spot.y));

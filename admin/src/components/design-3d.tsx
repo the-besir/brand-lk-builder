@@ -9,6 +9,7 @@ import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
 import { downlightSpots, LiveHq, renderHq, type HqOptions } from './design-hq';
 import { bakePano, panoSpot, type BakeOptions } from './design-pano';
+import { buildDoor } from './design-door';
 import { setViewPose } from './design-view';
 
 export interface Design3DHandle {
@@ -121,7 +122,11 @@ export const Design3D = forwardRef<
     spots: { roomId: string; x: number; z: number }[];
     /** 지금 보여 주는 360° (없으면 null) */
     pano: THREE.Texture | null;
+    /** 문 경첩 축 (열고 닫기) */
+    doors: Map<string, { pivot: THREE.Group; yaw0: number; yaw1: number }>;
   } | null>(null);
+  /** 문마다 열림 (open: 목표, a: 0 닫힘 ~ 1 열림). 다시 지어도 그대로 */
+  const doorState = useRef(new Map<string, { open: boolean; a: number }>());
   const panosRef = useRef(panos);
   panosRef.current = panos;
   const [atPano, setAtPano] = useState(false);
@@ -190,7 +195,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { pivot: THREE.Group; yaw0: number; yaw1: number }>() };
     st.current = s;
     resize();
     // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
@@ -205,6 +210,8 @@ export const Design3D = forwardRef<
     /** 걷기 중 지금 서 있는 곳이 구운 360° 자리면 그 그림 (불러오는 중이면 null) */
     const panoHere = (w: Walk | null) => {
       if (!w || w.anim) return null;
+      // 구운 그림은 문이 닫힌 모습이라 연 문이 있으면 실사 계산으로
+      for (const d of doorState.current.values()) if (d.a > 0) return null;
       const p = panosRef.current.find((q) => Math.hypot(w.x - M(q.x), w.z - M(q.y)) < 0.03);
       if (!p) return null;
       const t = photoCache.get(p.url);
@@ -214,6 +221,11 @@ export const Design3D = forwardRef<
       t.wrapS = THREE.RepeatWrapping;
       t.wrapT = THREE.ClampToEdgeWrapping;
       return t;
+    };
+    const toggleDoor = (id: string) => {
+      const d = doorState.current.get(id) ?? { open: false, a: 0 };
+      d.open = !d.open;
+      doorState.current.set(id, d);
     };
     const keys = new Set<string>();
     const look3 = new THREE.Vector3();
@@ -245,6 +257,22 @@ export const Design3D = forwardRef<
           camera.position.set(w.x, EYE, w.z);
           camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ');
         } else controls.update();
+        // 문 열고 닫기 (0.6초)
+        let swung = false;
+        for (const [id, d] of doorState.current) {
+          const goal = d.open ? 1 : 0;
+          if (d.a === goal) continue;
+          d.a = goal > d.a ? Math.min(1, d.a + dt / 0.6) : Math.max(0, d.a - dt / 0.6);
+          const dd = s.doors.get(id);
+          if (dd) {
+            const e = d.a * d.a * (3 - 2 * d.a);
+            dd.pivot.rotation.y = dd.yaw0 + (dd.yaw1 - dd.yaw0) * e;
+          }
+          swung = true;
+          // 다 열리거나 닫히면 실사 계산이 바뀐 장면을 다시 읽게
+          if (d.a === goal) s.live?.update(dataRef.current, true);
+        }
+        if (swung && s.live) s.live.update(dataRef.current, true);
         const pano = panoHere(w);
         s.pano = pano;
         if (pano) {
@@ -354,7 +382,9 @@ export const Design3D = forwardRef<
         const p = new THREE.Vector3();
         floor.constant = 0;
         const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
-        const onItem = hit && dataRef.current.items.some((i) => i.id === hit.object.userData.pick);
+        // 문 위면 손가락 (누르면 열고 닫기)
+        renderer.domElement.style.cursor = hit?.object.userData.door ? 'pointer' : 'grab';
+        const onItem = hit && (hit.object.userData.door || dataRef.current.items.some((i) => i.id === hit.object.userData.pick));
         const ok = !onItem && ray.ray.intersectPlane(floor, p) && (!hit || hit.distance >= p.distanceTo(ray.ray.origin) - 0.05) && passable(s.walk.x, s.walk.z, p.x, p.z, dataRef.current);
         ring.visible = !!ok;
         if (ok) ring.position.set(p.x, 0.012, p.z);
@@ -419,6 +449,9 @@ export const Design3D = forwardRef<
         aim(e);
         const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
         const id = hit?.object.userData.pick as string | undefined;
+        // 문(손잡이 · 문짝)을 누르면 열고 닫기
+        const door = hit?.object.userData.door as string | undefined;
+        if (door) return toggleDoor(door);
         if (id && dataRef.current.items.some((i) => i.id === id)) return pickRef.current(id);
         const p = new THREE.Vector3();
         floor.constant = 0;
@@ -454,6 +487,8 @@ export const Design3D = forwardRef<
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
       aim(e);
       const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
+      // 문 손잡이를 누르면 열고 닫기
+      if (hit?.object.userData.doorHandle) return toggleDoor(hit.object.userData.door as string);
       pickRef.current((hit?.object.userData.pick as string) ?? null);
     };
     // 휠: 걷기 보기에서는 앞뒤로 걷기
@@ -560,7 +595,6 @@ export const Design3D = forwardRef<
       if (pick) o.userData.pick = pick;
       s.group.add(o);
     };
-    const doorDone = new Set<string>();
 
     for (const r of data.rooms) {
       const sel = selected === r.id;
@@ -624,14 +658,26 @@ export const Design3D = forwardRef<
           if (c.o.kind === 'window' || c.o.kind === 'slide') {
             box(s0, c.t1, sill, top, { pick: c.o.id, glass: true, thick: 24 });
             box(s0, c.t1, sill, Math.min(top, sill + 40), { pick: c.o.id, color: osel ? '#3b82f6' : '#f4f4f2', thick: WALL_T + 10 });
-          } else if (c.o.kind === 'door' && !doorDone.has(c.o.id)) {
-            doorDone.add(c.o.id);
-            box(s0 + 20, c.t1 - 20, 0, top, { pick: c.o.id, color: osel ? '#3b82f6' : '#a8865f', thick: 40 });
           }
           at = Math.max(at, c.t1);
         }
         if (at < L) box(at, L, 0, H, { f: r.wall, pick: r.id });
       });
+    }
+    // 문: 문틀 · 문선 · 패널 문짝 · 손잡이 · 경첩. 문짝은 경첩 축에 달려 열고 닫힌다 (열림 상태는 다시 지어도 그대로)
+    s.doors.clear();
+    for (const o of data.openings) {
+      if (o.kind !== 'door') continue;
+      const rh = Math.max(...data.rooms.map((r) => r.h), 2300);
+      const top = Math.min(rh, o.sill + o.h);
+      const d = buildDoor(o, data.rooms, { color: '#f2eee7', selected: selected === o.id, top });
+      const st0 = doorState.current.get(o.id);
+      if (st0) {
+        const e = st0.a * st0.a * (3 - 2 * st0.a);
+        d.pivot.rotation.y = d.yaw0 + (d.yaw1 - d.yaw0) * e;
+      }
+      s.group.add(d.frame, d.pivot);
+      s.doors.set(o.id, { pivot: d.pivot, yaw0: d.yaw0, yaw1: d.yaw1 });
     }
     // 천장 매입등 (천장이 있을 때). 아래를 보는 원판이라 위에서 내려다보면 안 보인다
     if (!lowWalls) {
