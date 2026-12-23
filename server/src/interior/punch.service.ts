@@ -170,6 +170,35 @@ export class PunchService {
     return this.list(projectId);
   }
 
+  /** 품질 점검에서 '고칠 것'으로 나온 항목을 손볼 곳으로 (번호 · id 를 돌려준다) */
+  async fromInspection(
+    u: AuthUser,
+    projectId: string,
+    d: { content: string; trade: string | null; vendorId: string | null },
+  ) {
+    const r = await this.withNo(projectId, (no) =>
+      this.prisma.punchItem.create({
+        data: {
+          projectId,
+          no,
+          location: '',
+          trade: d.trade,
+          vendorId: d.vendorId,
+          content: d.content.slice(0, 300),
+          createdBy: u.id,
+        },
+      }),
+    );
+    await this.audit.log({
+      actor: u,
+      action: 'punch.create',
+      target: 'PunchItem',
+      targetId: r.id,
+      diff: { projectId, no: r.no, content: r.content, from: 'inspection' },
+    });
+    return { id: r.id, no: r.no };
+  }
+
   async update(u: AuthUser, projectId: string, id: string, d: UpdatePunchDto) {
     await this.one(projectId, id);
     if (d.vendorId) await this.checkVendor(d.vendorId);
@@ -471,6 +500,7 @@ export class PunchService {
         asPhoto: { select: { id: true } },
         projectDoc: { select: { id: true } },
         punchPhoto: { select: { id: true } },
+        inspectionPhoto: { select: { id: true } },
       },
     });
     if (fs.length !== ids.length)
@@ -487,7 +517,8 @@ export class PunchService {
           f.material ||
           f.asPhoto ||
           f.projectDoc ||
-          f.punchPhoto,
+          f.punchPhoto ||
+          f.inspectionPhoto,
       )
     )
       throw new BadRequestException('이 사진은 붙일 수 없어요.');

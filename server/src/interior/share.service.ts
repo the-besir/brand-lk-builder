@@ -25,6 +25,7 @@ import { DocsService } from './docs.service';
 import { WeekReportService } from './week-report.service';
 import { SurveyService, type SurveyAnswer } from './survey.service';
 import { PunchService } from './punch.service';
+import { InspectionService } from './inspection.service';
 import type { SharePunchDto } from './punch.dto';
 import type { ChangeSignDto } from './change.dto';
 import type { UploadDto } from '../files/files.dto';
@@ -55,6 +56,7 @@ export class ShareService {
     private readonly weeks: WeekReportService,
     private readonly surveys: SurveyService,
     private readonly punch: PunchService,
+    private readonly inspections: InspectionService,
   ) {}
 
   /* ── 콘솔 ── */
@@ -267,6 +269,10 @@ export class ShareService {
     const survey = await this.surveys.forShare(p.id);
     // 손볼 곳: 있거나 준공 전이면 (손님도 적을 수 있다)
     const punch = await this.punch.forShare(p.id);
+    // 품질 점검: 공정 묶음을 보일 때, 끝낸 · 보이기로 한 점검표만
+    const inspections = has('sched')
+      ? await this.inspections.forShare(p.id)
+      : null;
 
     return {
       as,
@@ -274,6 +280,7 @@ export class ShareService {
       weeks,
       survey,
       punch,
+      inspections,
       contract,
       changes,
       completion,

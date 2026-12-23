@@ -9,6 +9,7 @@ import { PROJECT_TONE, md, mdt, type Expense } from '@/components/interior';
 import { DoneDialog, usePhotoPicker, type PunchItem } from '@/components/punch-tab';
 import { ReceiveDialog } from '@/components/receipt-dialogs';
 import { ReviewDialog, useCanReview, type PendingReview } from '@/components/vendor-review';
+import { InspectionDialog } from '@/components/inspect-tab';
 
 type Due = 'late' | 'today' | 'tomorrow';
 interface TTask {
@@ -38,6 +39,7 @@ interface TCard {
   punch: (PunchItem & { due: Due })[];
   punchOpen: number;
   reviews: PendingReview[] | null;
+  checks: { taskId: string; trade: string; name: string; endDate: string; started: boolean }[];
   todo: number;
 }
 interface Today {
@@ -47,7 +49,7 @@ interface Today {
   mineCount: number;
   projects: TCard[];
   asVisits: { id: string; no: string; title: string; trade: string | null; visitAt: string; project: { id: string; name: string; address: string }; vendor: { name: string } | null }[] | null;
-  summary: { todo: number; logsMissing: number; tasks: number; receipts: number | null; punch: number; reviews: number | null };
+  summary: { todo: number; logsMissing: number; tasks: number; receipts: number | null; punch: number; reviews: number | null; checks: number };
 }
 
 const DUE: Record<Due, { label: string; tone: string }> = {
@@ -79,6 +81,7 @@ export default function TodayPage() {
     | { k: 'recv'; e: Expense }
     | { k: 'punch'; p: TCard; item: PunchItem }
     | { k: 'review'; r: PendingReview }
+    | { k: 'check'; p: TCard; taskId: string }
     | null
   >(null);
 
@@ -129,6 +132,7 @@ export default function TodayPage() {
     ['공정', s.tasks, 'blu'],
     ['입고 기다림', s.receipts, 'yel'],
     ['손볼 곳', s.punch, 'yel'],
+    ['품질 점검', s.checks, 'red'],
     ['업체 평가', s.reviews, ''],
   ];
 
@@ -282,6 +286,20 @@ export default function TodayPage() {
             </Link>
           )}
 
+          {p.checks.map((x) => (
+            <Row
+              key={x.taskId}
+              tag={<span className="tag red">점검</span>}
+              title={`${x.name} 품질 점검`}
+              sub={`${md(x.endDate)} 끝${x.endDate < data.today ? '남' : '날 날'} · ${x.started ? '점검 중' : '아직 안 함'}`}
+              action={
+                <button className="btn sm" onClick={() => setDlg({ k: 'check', p, taskId: x.taskId })}>
+                  {canWrite ? '점검' : '보기'}
+                </button>
+              }
+            />
+          ))}
+
           {p.reviews?.map((r) => (
             <Row
               key={`${r.vendorId}|${r.trade}`}
@@ -330,6 +348,7 @@ export default function TodayPage() {
       {dlg?.k === 'recv' && <ReceiveDialog e={dlg.e} onClose={() => setDlg(null)} onDone={done} />}
       {dlg?.k === 'punch' && <DoneDialog item={dlg.item} onClose={() => setDlg(null)} onSave={(b) => punchDone(dlg.p, dlg.item, b)} />}
       {dlg?.k === 'review' && <ReviewDialog t={dlg.r} onClose={() => setDlg(null)} onSaved={done} />}
+      {dlg?.k === 'check' && <InspectionDialog projectId={dlg.p.id} taskId={dlg.taskId} canWrite={!!canWrite} onClose={done} onSaved={() => undefined} />}
     </div>
   );
 }

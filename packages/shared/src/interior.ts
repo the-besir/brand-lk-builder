@@ -648,6 +648,30 @@ export const PUNCH_LOCATIONS = ['현관', '거실', '주방', '안방', '작은�
 /** 손님이 고객 페이지에서 남길 수 있는 남은 손볼 곳 수 */
 export const PUNCH_CUSTOMER_MAX = 30;
 
+/** 품질 점검: 공정이 끝날 때 공종마다 확인할 기본 항목 (공종이 없으면 점검 안 해도 된다) */
+export const INSPECTION_ITEMS: Partial<Record<(typeof TRADES)[number], readonly string[]>> = {
+  '가설·철거': ['보양 설치 (엘리베이터 · 복도 · 현관)', '철거 범위가 도면과 같음', '폐기물 반출 · 청소', '끊은 배관 · 전선 마감 처리'],
+  설비: ['급수 배관 수압 시험 (30분 압력 유지)', '배수 구배 · 누수 없음', '난방 배관 누수 없음', '매립 전 배관 위치 사진'],
+  '전기·조명': ['누전 차단기 작동', '분전반 회로 표기', '콘센트 · 스위치 위치가 도면과 같음', '매립 전 배관 사진', '접지 확인'],
+  목공: ['수평 · 수직', '몰딩 · 걸레받이 이음 마감', '문틀 직각 · 문 여닫힘', '천장 단차 · 처짐 없음'],
+  '도장·필름': ['들뜸 · 기포 없음', '이음 · 모서리 마감', '지정 색상과 같음', '주변 오염 없음'],
+  타일: ['줄눈 고름 · 깨짐 없음', '두드려 봐서 들뜸 없음', '물 빠짐(구배) 확인', '코너 · 마감재 처리'],
+  욕실: ['방수 담수 시험 48시간', '배수구 물 빠짐', '수전 · 도기 고정 · 누수 없음', '실리콘 마감', '환풍기 작동'],
+  도배: ['이음매 벌어짐 없음', '들뜸 · 기포 없음', '몰딩 · 콘센트 주변 마감', '오염 · 찢김 없음'],
+  바닥: ['수평 · 들뜸 없음', '걸레받이 틈 마감', '문 아래 걸림 없음', '긁힘 · 오염 없음'],
+  주방가구: ['수평 · 문짝 간격', '상판 이음 · 실리콘', '싱크 배수 · 수전 누수 없음', '후드 · 가전 작동'],
+  맞춤가구: ['수평 · 문짝 간격', '경첩 · 레일 작동', '벽 고정', '마감 오염 없음'],
+  '창호·중문': ['여닫힘 · 잠금 작동', '실리콘 · 코킹 마감', '유리 깨짐 · 오염 없음', '레일 · 아래 걸림 없음'],
+  조명기구: ['모든 등 켜짐', '고정 상태', '디밍 · 스위치 작동', '커버 오염 없음'],
+};
+export const INSPECTION_RESULTS = { ok: '이상 없음', fix: '고칠 것', na: '해당 없음' } as const;
+export type InspectionResult = keyof typeof INSPECTION_RESULTS;
+export const INSPECTION_RESULT_KEYS = Object.keys(INSPECTION_RESULTS) as InspectionResult[];
+export const INSPECTION_STATUS = { DRAFT: '점검 중', DONE: '점검 끝' } as const;
+/** 점검표 한 장 항목 · 사진 최대 */
+export const INSPECTION_MAX_ITEMS = 30;
+export const INSPECTION_MAX_PHOTOS = 30;
+
 /** 협력업체 평가 항목 (1~5) */
 export const VENDOR_REVIEW_ITEMS = { schedule: '일정 지킴', quality: '마감 품질', manner: '소통 · 뒷정리' } as const;
 export type VendorReviewItem = keyof typeof VENDOR_REVIEW_ITEMS;

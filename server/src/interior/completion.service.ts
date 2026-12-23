@@ -17,6 +17,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SurveyService } from './survey.service';
 import { PunchService } from './punch.service';
+import { InspectionService } from './inspection.service';
 import { BillingService } from './billing.service';
 import { CompanyService } from './company.service';
 import { stableHash } from './contract.service';
@@ -68,6 +69,7 @@ export class CompletionService {
     private readonly care: CareService,
     private readonly surveys: SurveyService,
     private readonly punch: PunchService,
+    private readonly inspections: InspectionService,
   ) {}
 
   async snapshot(
@@ -191,6 +193,8 @@ export class CompletionService {
       live,
       /** 손볼 곳 탭의 남은 항목 (확인서 '남은 손볼 곳'으로 채워 쓴다) */
       openPunch: await this.punch.openLines(projectId),
+      /** 품질 점검 요약 (점검해야 하는데 안 끝낸 공정) */
+      inspections: await this.inspections.summaryFor(projectId),
       current: await this.view(cur),
       shareOn: p.shareOn,
       projectStatus: p.status,

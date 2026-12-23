@@ -154,6 +154,7 @@ model Project {
   survey        Survey?
   vendorReviews VendorReview[]
   punchItems    PunchItem[]
+  inspections   Inspection[]
   completions   Completion[]
   careTasks     CareTask[]
   closes        ProjectClose[]
@@ -260,21 +261,22 @@ model Payment {
 
 /// 공정 (공정표 한 줄). 자동 생성은 공종 순서 · 기본 일수(shared TRADE_DAYS)로 이어 붙이고, 날짜는 끌어서 · 직접 고친다
 model ScheduleTask {
-  id        String   @id @default(uuid(7))
-  projectId String
-  sort      Int
-  trade     String // TRADES
-  name      String
-  startDate DateTime @db.Date
-  endDate   DateTime @db.Date
-  done      Boolean  @default(false)
-  vendor    String? // 업체 이름 (협력업체에 같은 이름이 있으면 vendorId 도 이어진다)
-  vendorId  String?
-  memo      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  vendorRef Vendor?  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  id         String      @id @default(uuid(7))
+  projectId  String
+  sort       Int
+  trade      String // TRADES
+  name       String
+  startDate  DateTime    @db.Date
+  endDate    DateTime    @db.Date
+  done       Boolean     @default(false)
+  vendor     String? // 업체 이름 (협력업체에 같은 이름이 있으면 vendorId 도 이어진다)
+  vendorId   String?
+  memo       String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendorRef  Vendor?     @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  inspection Inspection?
 
   @@index([projectId, sort])
   @@index([startDate, endDate])
@@ -986,4 +988,44 @@ model MonthClose {
   note     String?
   closedBy String?
   closedAt DateTime @default(now())
+}
+
+/// 품질 점검표: 공정(ScheduleTask) 하나에 한 장. 항목마다 이상 없음 · 고칠 것 · 해당 없음, '고칠 것'은 점검 끝낼 때 손볼 곳으로 넘긴다
+model Inspection {
+  id        String            @id @default(uuid(7))
+  projectId String
+  /// 공정을 지우면 점검표는 남고 연결만 끊긴다
+  taskId    String?           @unique
+  trade     String
+  title     String // 공정 이름
+  /// [{ key, label, result: ok|fix|na|null, note, punchId }]
+  items     Json
+  status    String            @default("DRAFT") // DRAFT · DONE
+  /// 내부 메모 (고객 페이지에 안 보임)
+  note      String?
+  /// 고객 페이지에 보일지
+  shared    Boolean           @default(true)
+  doneAt    DateTime?
+  doneBy    String?
+  createdBy String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      ScheduleTask?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  photos    InspectionPhoto[]
+
+  @@index([projectId, status])
+}
+
+model InspectionPhoto {
+  id           String     @id @default(uuid(7))
+  inspectionId String
+  fileId       String     @unique
+  /// 어느 항목 사진인지 (없으면 전체)
+  itemKey      String?
+  createdAt    DateTime   @default(now())
+  inspection   Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  file         FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([inspectionId])
 }

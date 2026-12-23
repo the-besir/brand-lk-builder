@@ -50,6 +50,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
     d.changes && ['changes', d.changes.orders.some((o) => o.status === 'REQUESTED') ? '변경 공사 · 동의 필요' : '변경 공사'],
     !!d.weeks?.length && ['weeks', '주간 보고'],
     d.tasks && ['sched', '공정'],
+    !!d.inspections?.length && ['check', '품질 점검'],
     d.photos && ['photos', '현장 사진'],
     d.finishes && ['finish', '마감재'],
     d.pay && ['pay', '결제 일정'],
@@ -84,6 +85,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
       {d.changes && <ChangesSection token={token} c={d.changes} customerName={d.project.customerName} />}
       {!!d.weeks?.length && <Weeks weeks={d.weeks} />}
       {d.tasks && <Schedule tasks={d.tasks} today={today} />}
+      {!!d.inspections?.length && <Inspections list={d.inspections} />}
       {d.photos && <Photos photos={d.photos} />}
       {d.finishes && <Finishes token={token} list={d.finishes} />}
       {d.pay && <Pay pay={d.pay} />}
@@ -512,4 +514,73 @@ function visit(v: string) {
   const d = new Date(new Date(v).getTime() + 9 * 3600_000);
   const w = '일월화수목금토'[d.getUTCDay()];
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${w}) ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+const RESULT = { ok: { l: '이상 없음', c: '#2f7d4a' }, fix: { l: '고칠 것', c: '#c0392b' }, na: { l: '해당 없음', c: '#888' } } as const;
+
+/** 품질 점검: 공정이 끝날 때 확인한 항목 · 결과 · 사진. '고칠 것'은 손볼 곳 번호로 이어진다 */
+function Inspections({ list }: { list: NonNullable<ShareData['inspections']> }) {
+  const fixes = list.reduce((a, x) => a + x.items.filter((i) => i.result === 'fix').length, 0);
+  return (
+    <Section id="check" title="품질 점검" sub={`${list.length}개 공정 점검 끝${fixes ? ` · 고칠 것 ${fixes}건은 손볼 곳으로` : ''}`}>
+      <div style={{ display: 'grid', gap: 8 }}>
+        {list.map((x) => {
+          const fix = x.items.filter((i) => i.result === 'fix').length;
+          return (
+            <details key={x.id} style={{ border: '1px solid var(--line)', borderRadius: 12, padding: '10px 12px' }}>
+              <summary style={{ cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'center', listStyle: 'none' }}>
+                <b style={{ fontSize: 15 }}>{x.title}</b>
+                <span className="mut" style={{ fontSize: 13 }}>
+                  {x.doneAt ? `${Number(x.doneAt.slice(5, 7))}.${Number(x.doneAt.slice(8, 10))} 점검` : ''}
+                </span>
+                <span style={{ flex: 1 }} />
+                <span style={{ fontSize: 13, color: fix ? RESULT.fix.c : RESULT.ok.c }}>{fix ? `고칠 것 ${fix}` : `${x.items.length}개 항목 이상 없음`}</span>
+              </summary>
+              <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                {x.items.map((i) => {
+                  const ph = x.photos.filter((p) => p.itemKey === i.key && p.url);
+                  return (
+                    <div key={i.key} style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                        <span style={{ flex: 1, fontSize: 14 }}>{i.label}</span>
+                        {i.result && <span style={{ fontSize: 13, fontWeight: 600, color: RESULT[i.result].c, whiteSpace: 'nowrap' }}>{RESULT[i.result].l}</span>}
+                      </div>
+                      {(i.note || i.punchNo) && (
+                        <div className="mut" style={{ fontSize: 13 }}>
+                          {i.note}
+                          {i.punchNo ? `${i.note ? ' · ' : ''}손볼 곳 #${i.punchNo}로 처리해요` : ''}
+                        </div>
+                      )}
+                      {ph.length > 0 && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                          {ph.map((p) => (
+                            <a key={p.id} href={p.url!} target="_blank" rel="noreferrer">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={p.url!} alt={`${i.label} 사진`} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {x.photos.some((p) => !p.itemKey && p.url) && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                    {x.photos
+                      .filter((p) => !p.itemKey && p.url)
+                      .map((p) => (
+                        <a key={p.id} href={p.url!} target="_blank" rel="noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={p.url!} alt={`${x.title} 사진`} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} />
+                        </a>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </Section>
+  );
 }

@@ -69,6 +69,8 @@ import { FinishesService } from './finishes.service';
 import { MaterialsService } from './materials.service';
 import { DashboardService } from './dashboard.service';
 import { TodayService } from './today.service';
+import { InspectionService } from './inspection.service';
+import { SaveInspectionDto } from './inspection.dto';
 import { MonthReportService } from './month-report.service';
 import {
   CreateWorkerDto,
@@ -891,6 +893,61 @@ export class VendorsController {
 }
 
 /** 손볼 곳 · 펀치리스트 (메뉴 proj) */
+/** 품질 점검표 (메뉴 proj). 공정(taskId)마다 한 장 */
+@Controller('api/v1/projects/:pid/inspections')
+export class InspectionController {
+  constructor(private readonly ins: InspectionService) {}
+
+  @Get()
+  @Menu('proj', 'READ')
+  list(@Param('pid') pid: string) {
+    return this.ins.list(pid);
+  }
+
+  @Put(':taskId')
+  @Menu('proj', 'WRITE')
+  save(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('taskId') taskId: string,
+    @Body() d: SaveInspectionDto,
+  ) {
+    return this.ins.save(u, pid, taskId, d);
+  }
+
+  @Post(':taskId/reopen')
+  @Menu('proj', 'WRITE')
+  reopen(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('taskId') taskId: string,
+  ) {
+    return this.ins.reopen(u, pid, taskId);
+  }
+
+  @Delete(':taskId/photos/:photoId')
+  @Menu('proj', 'WRITE')
+  removePhoto(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('taskId') taskId: string,
+    @Param('photoId') photoId: string,
+  ) {
+    return this.ins.removePhoto(u, pid, taskId, photoId);
+  }
+
+  /** 점검표 지우기 (id 는 점검표 id: 공정이 지워진 것도 지울 수 있게) */
+  @Delete('sheet/:id')
+  @Menu('proj', 'WRITE')
+  remove(
+    @CurrentUser() u: AuthUser,
+    @Param('pid') pid: string,
+    @Param('id') id: string,
+  ) {
+    return this.ins.remove(u, pid, id);
+  }
+}
+
 @Controller('api/v1/projects/:pid/punch')
 export class PunchController {
   constructor(private readonly punch: PunchService) {}

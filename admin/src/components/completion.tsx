@@ -45,6 +45,7 @@ export interface CompletionState {
   live: CompletionSnapshot;
   /** 손볼 곳 탭의 남은 항목 줄 */
   openPunch: string[];
+  inspections?: { needed: number; done: number; pending: string[] };
   current: CompletionView | null;
   shareOn: boolean;
   projectStatus: string;
@@ -189,6 +190,12 @@ function CompletionModal({
               {(s.openPunch?.length ?? 0) > 0 && (
                 <div className="xs" style={{ color: '#b7791f' }}>
                   손볼 곳 탭에 아직 처리 안 한 항목이 {s.openPunch.length}건 있어요. 처리하고 받거나, 남은 손볼 곳으로 적어 손님 확인을 받아요.
+                </div>
+              )}
+              {(s.inspections?.pending.length ?? 0) > 0 && (
+                <div className="xs" style={{ color: '#b7791f' }}>
+                  품질 점검을 안 끝낸 공정이 {s.inspections!.pending.length}개 있어요: {s.inspections!.pending.slice(0, 6).join(', ')}
+                  {s.inspections!.pending.length > 6 ? ' 외' : ''}. 현장 &lsquo;품질 점검&rsquo; 탭에서 끝내면 고객 페이지에 점검 기록이 남아요.
                 </div>
               )}
               <textarea rows={3} value={punch} onChange={(e) => setPunch(e.target.value)} placeholder={'예: 거실 걸레받이 들뜸 보수 (12/27)\n안방 콘센트 커버 교체'} />

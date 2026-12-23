@@ -160,6 +160,16 @@ export interface SharePunch {
   summary: { total: number; open: number; done: number; late: number };
 }
 
+/** 품질 점검표 (끝낸 · 보이기로 한 것만, 내부 메모 · 사람 이름 없음) */
+export interface ShareInspection {
+  id: string;
+  trade: string;
+  title: string;
+  doneAt: string | null;
+  items: { key: string; label: string; result: 'ok' | 'fix' | 'na' | null; note: string | null; punchNo: number | null }[];
+  photos: { id: string; itemKey: string | null; url: string | null }[];
+}
+
 /** 만족도 조사 */
 export interface ShareSurvey {
   status: 'OPEN' | 'DONE';
@@ -173,6 +183,7 @@ export interface ShareSurvey {
 export interface ShareData {
   survey?: ShareSurvey | null;
   punch?: SharePunch | null;
+  inspections?: ShareInspection[] | null;
   docs?: ShareDoc[];
   weeks?: ShareWeek[];
   completion: ShareCompletion | null;

@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ExpensesService, include as expenseInclude } from './expenses.service';
 import { PunchService, include as punchInclude } from './punch.service';
 import { VendorReviewService } from './vendor-review.service';
+import { InspectionService } from './inspection.service';
 
 const ACTIVE = ['CONTRACTED', 'STARTED', 'IN_PROGRESS'] as const;
 const DAY = 86_400_000;
@@ -51,7 +52,7 @@ export const working = (
 
 /**
  * 오늘 해야 할 일 수. 내일 것은 미리 보기라 세지 않는다.
- * 공정(늦음 · 오늘) + 일지 안 씀 + 입고 기다림(필요일 오늘까지 · 필요일 없음) + 손볼 곳(늦음 · 오늘) + 업체 평가
+ * 공정(늦음 · 오늘) + 일지 안 씀 + 입고 기다림(필요일 오늘까지 · 필요일 없음) + 손볼 곳(늦음 · 오늘) + 업체 평가 + 품질 점검 안 끝낸 공정
  */
 export function todoCount(
   c: {
@@ -60,6 +61,7 @@ export function todoCount(
     receipts: { needBy: string | null }[] | null;
     punch: { due: TaskState }[];
     reviews: unknown[] | null;
+    checks?: unknown[];
   },
   today: string,
 ) {
@@ -68,7 +70,8 @@ export function todoCount(
     (c.logNeeded ? 1 : 0) +
     (c.receipts ?? []).filter((e) => !e.needBy || e.needBy <= today).length +
     c.punch.filter((p) => p.due !== 'tomorrow').length +
-    (c.reviews?.length ?? 0)
+    (c.reviews?.length ?? 0) +
+    (c.checks?.length ?? 0)
   );
 }
 
@@ -85,6 +88,7 @@ export class TodayService {
     private readonly expenses: ExpensesService,
     private readonly punches: PunchService,
     private readonly reviews: VendorReviewService,
+    private readonly inspections: InspectionService,
   ) {}
 
   async get(u: AuthUser, scopeIn?: string) {
@@ -218,6 +222,8 @@ export class TodayService {
         })
       : [];
 
+    // 품질 점검: 끝냈거나 끝날 날이 된 공정 중 점검표를 안 끝낸 것
+    const checkRows = await this.inspections.pendingFor(ids, today);
     const cards = projects.map((p) => {
       const startDate = iso(p.startDate);
       const tasks = p.tasks
@@ -269,6 +275,7 @@ export class TodayService {
         punch,
         punchOpen: punchRows.filter((x) => x.projectId === p.id).length,
         reviews,
+        checks: checkRows.filter((x) => x.projectId === p.id),
       };
       return { ...card, todo: todoCount(card, today) };
     });
@@ -294,6 +301,7 @@ export class TodayService {
         reviews: pending
           ? cards.reduce((a, c) => a + (c.reviews?.length ?? 0), 0)
           : null,
+        checks: cards.reduce((a, c) => a + c.checks.length, 0),
       },
     };
   }

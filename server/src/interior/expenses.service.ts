@@ -296,6 +296,7 @@ export class ExpensesService {
         asPhoto: { select: { id: true } },
         projectDoc: { select: { id: true } },
         punchPhoto: { select: { id: true } },
+        inspectionPhoto: { select: { id: true } },
       },
     });
     if (fs.length !== ids.length)
@@ -311,7 +312,8 @@ export class ExpensesService {
           f.material ||
           f.asPhoto ||
           f.projectDoc ||
-          f.punchPhoto,
+          f.punchPhoto ||
+          f.inspectionPhoto,
       )
     )
       throw new BadRequestException('이 파일은 붙일 수 없어요.');
