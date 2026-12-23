@@ -120,6 +120,10 @@ export interface DesignOpening {
   sill: number;
   /** 문 · 창 제품 (도어 · 창호 마감재) */
   materialId: string | null;
+  /** 문: 열리는 쪽을 벽 반대편으로 (방 안 ↔ 밖) */
+  swing?: boolean;
+  /** 문: 경첩을 반대 끝으로 (왼쪽 ↔ 오른쪽) */
+  hinge?: boolean;
 }
 export interface DesignItem {
   id: string;
@@ -334,6 +338,8 @@ export function cleanDesign(v: unknown): DesignData {
         h: num(o.h, 300, 3000, k.h),
         sill: num(o.sill, 0, 2000, k.sill),
         materialId: typeof o.materialId === 'string' && o.materialId.length <= 40 ? o.materialId : null,
+        ...(o.swing === true ? { swing: true } : {}),
+        ...(o.hinge === true ? { hinge: true } : {}),
       },
     ];
   });

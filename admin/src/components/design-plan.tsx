@@ -266,14 +266,29 @@ export function DesignPlan({
         const on = selected === o.id;
         const col = on ? '#3b82f6' : o.kind === 'door' ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
         return (
-          <g key={o.id} style={{ cursor: readOnly ? 'pointer' : 'grab' }} onPointerDown={(e) => begin(e, o.id, { kind: 'opening', id: o.id })}>
+          <g
+            key={o.id}
+            style={{ cursor: readOnly ? 'pointer' : 'grab' }}
+            onPointerDown={(e) => begin(e, o.id, { kind: 'opening', id: o.id })}
+            // 문을 두 번 누르면 열리는 쪽(방 안 ↔ 밖)을 바꾼다
+            onDoubleClick={() => !readOnly && o.kind === 'door' && onChange({ ...data, openings: data.openings.map((x) => (x.id === o.id ? { ...x, swing: !x.swing } : x)) })}
+          >
             {/* 벽을 지우는 흰 띠 + 표시 */}
             <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#fbfbfa" strokeWidth={9 * k} />
             {o.kind === 'door' ? (
-              <>
-                <line x1={a[0]} y1={a[1]} x2={a[0] - uy * o.w} y2={a[1] + ux * o.w} stroke={col} strokeWidth={2.5 * k} />
-                <path d={`M ${a[0] - uy * o.w} ${a[1] + ux * o.w} A ${o.w} ${o.w} 0 0 0 ${b[0]} ${b[1]}`} fill="none" stroke={col} strokeWidth={1.2 * k} strokeDasharray={`${4 * k} ${3 * k}`} />
-              </>
+              (() => {
+                // 경첩(H)에서 문짝이 벽에 직각으로 열려 있고(T), 반대 끝(E)까지 호. swing 은 벽 반대편, hinge 는 경첩 끝 바꾸기
+                const [H, E] = o.hinge ? [b, a] : [a, b];
+                const sg = o.swing ? -1 : 1;
+                const T: Pt = [H[0] - uy * o.w * sg, H[1] + ux * o.w * sg];
+                const cross = (T[0] - H[0]) * (E[1] - H[1]) - (T[1] - H[1]) * (E[0] - H[0]);
+                return (
+                  <>
+                    <line x1={H[0]} y1={H[1]} x2={T[0]} y2={T[1]} stroke={col} strokeWidth={2.5 * k} />
+                    <path d={`M ${T[0]} ${T[1]} A ${o.w} ${o.w} 0 0 ${cross > 0 ? 1 : 0} ${E[0]} ${E[1]}`} fill="none" stroke={col} strokeWidth={1.2 * k} strokeDasharray={`${4 * k} ${3 * k}`} />
+                  </>
+                );
+              })()
             ) : o.kind === 'opening' ? (
               <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={col} strokeWidth={2 * k} strokeDasharray={`${5 * k} ${4 * k}`} />
             ) : (

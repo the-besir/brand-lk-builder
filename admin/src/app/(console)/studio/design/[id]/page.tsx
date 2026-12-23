@@ -685,6 +685,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <MmInput label="높이" value={opening.h} disabled={!canWrite} min={300} max={3000} onChange={(x) => setOpening({ h: x })} />
                   <MmInput label="아래턱" value={opening.sill} disabled={!canWrite} min={0} max={2000} onChange={(x) => setOpening({ sill: x })} />
                 </div>
+                {opening.kind === 'door' && (
+                  <div className="row" style={{ gap: 6 }}>
+                    <button className="btn sm ghost" style={{ flex: 1 }} disabled={!canWrite} onClick={() => setOpening({ swing: !opening.swing })}>
+                      열리는 쪽 바꾸기 (안 ↔ 밖)
+                    </button>
+                    <button className="btn sm ghost" style={{ flex: 1 }} disabled={!canWrite} onClick={() => setOpening({ hinge: !opening.hinge })}>
+                      경첩 좌우 바꾸기
+                    </button>
+                  </div>
+                )}
                 <FinishRow
                   label="제품"
                   f={{ materialId: opening.materialId, color: '#ffffff', pattern: 'plain', tile: 600 }}
@@ -693,7 +703,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   disabled={!canWrite}
                   onClick={() => setPick('opening')}
                 />
-                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.</div>
+                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.{opening.kind === 'door' ? ' 문을 두 번 누르면 열리는 쪽이 바뀌어요.' : ''}</div>
               </div>
             </Card>
           ) : item ? (
