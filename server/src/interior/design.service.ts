@@ -279,7 +279,9 @@ export class DesignService {
     });
     return {
       lines,
-      noMaterial: data.rooms.length * 3 - lines.length,
+      noMaterial:
+        data.rooms.length * 3 -
+        lines.filter((l) => l.surface !== 'opening').length,
       estimates: ests,
     };
   }
@@ -396,13 +398,14 @@ export class DesignService {
 
   private materialIds(d: DesignData) {
     return [
-      ...new Set(
-        d.rooms.flatMap((r) =>
+      ...new Set([
+        ...d.rooms.flatMap((r) =>
           [r.floor, r.wall, r.ceiling].flatMap((f) =>
             f.materialId ? [f.materialId] : [],
           ),
         ),
-      ),
+        ...d.openings.flatMap((o) => (o.materialId ? [o.materialId] : [])),
+      ]),
     ];
   }
 

@@ -1,15 +1,56 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { DESIGN_FURNITURE, roomQty, type DesignData } from '@the-besir/shared';
+import {
+  DESIGN_FURNITURE,
+  bbox,
+  labelPoint,
+  openingOnRoom,
+  roomQty,
+  snapToWall,
+  type DesignData,
+  type DesignOpening,
+  type DesignRoom,
+  type Pt,
+} from '@the-besir/shared';
 
 const SNAP = 50;
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
-type Drag = { id: string; mode: 'move' | 'size'; sx: number; sy: number; ox: number; oy: number; ow: number; od: number };
+type Drag =
+  | { kind: 'room'; id: string; sx: number; sy: number; pts: Pt[]; ops: DesignOpening[] }
+  | { kind: 'vertex'; id: string; i: number; pts: Pt[] }
+  | { kind: 'item'; id: string; mode: 'move' | 'size'; sx: number; sy: number; ox: number; oy: number; ow: number; od: number }
+  | { kind: 'opening'; id: string };
+
+/** 문 · 창이 붙은 벽의 방향 (단위 벡터) */
+export function openingDir(o: Pick<DesignOpening, 'x' | 'y' | 'w'>, rooms: DesignRoom[]): Pt {
+  for (const r of rooms) {
+    const at = openingOnRoom(o, r);
+    if (at) {
+      const a = r.pts[at.edge];
+      const b = r.pts[(at.edge + 1) % r.pts.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    }
+  }
+  return [1, 0];
+}
+
+/** 이 방의 가장 긴 변 가운데 (문 · 창 새로 놓을 자리) */
+export function longestEdgeMid(r: DesignRoom): Pt {
+  let best = { L: -1, p: r.pts[0] as Pt };
+  r.pts.forEach((a, i) => {
+    const b = r.pts[(i + 1) % r.pts.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L > best.L) best = { L, p: [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)] };
+  });
+  return best.p;
+}
 
 /**
- * 2D 평면: 방 · 가구를 끌어 옮기고, 오른쪽 아래 손잡이로 크기를 바꾼다(5cm 단위).
- * 화면 좌표 → mm 는 SVG getScreenCTM 으로. 손가락으로도 된다(pointer 이벤트).
+ * 2D 평면: 방(다각형) · 문 · 창 · 가구를 끌어 옮긴다(5cm 단위).
+ * 고른 방은 꼭짓점(동그라미)을 끌어 모양을 바꾸고 — 가로 · 세로 벽은 직각을 지킨다 —, 변 가운데 '+'를 끌면 꼭짓점이 늘어난다.
+ * 문 · 창은 끌면 가장 가까운 벽에 붙는다. 화면 좌표 → mm 는 SVG getScreenCTM 으로, 손가락으로도 된다(pointer 이벤트).
  */
 export function DesignPlan({
   data,
@@ -30,56 +71,91 @@ export function DesignPlan({
   const [drag, setDrag] = useState<Drag | null>(null);
   // 끄는 동안에는 보기 범위를 고정한다(방을 옮길 때 화면이 따라 움직이지 않게)
   const [frozen, setFrozen] = useState<[number, number, number, number] | null>(null);
-  // 실제 그려진 폭(px) — 글자 · 선 굵기를 화면 크기에 맞춘다
-  const [px, setPx] = useState(600);
+  const [px, setPx] = useState<[number, number]>([600, 480]);
   useEffect(() => {
     const el = svg.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setPx(el.clientWidth || 600));
+    const ro = new ResizeObserver(() => setPx([el.clientWidth || 600, el.clientHeight || 480]));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  const all = [...data.rooms, ...data.items.map((i) => ({ ...i, ...(i.rot === 90 ? { w: i.d, d: i.w } : {}) }))];
-  const box: [number, number, number, number] = all.length
-    ? [Math.min(...all.map((r) => r.x)), Math.min(...all.map((r) => r.y)), Math.max(...all.map((r) => r.x + r.w)), Math.max(...all.map((r) => r.y + r.d))]
-    : [0, 0, 10000, 8000];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const r of data.rooms) {
+    xs.push(r.x, r.x + r.w);
+    ys.push(r.y, r.y + r.d);
+  }
+  for (const i of data.items) {
+    xs.push(i.x, i.x + (i.rot === 90 ? i.d : i.w));
+    ys.push(i.y, i.y + (i.rot === 90 ? i.w : i.d));
+  }
+  const box: [number, number, number, number] = xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, 10000, 8000];
   const [x0, y0, x1, y1] = frozen ?? box;
-  const pad = 800;
+  const pad = 900;
   const vb = [x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2];
+  // 1px 이 몇 mm 인지 (viewBox 는 가로 · 세로 중 좁은 쪽에 맞춰진다)
+  const k = Math.max(vb[2] / px[0], vb[3] / px[1]);
 
-  const pt = (e: React.PointerEvent) => {
+  const pt = (e: React.PointerEvent): Pt => {
     const m = svg.current!.getScreenCTM()!.inverse();
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
-    return { x: p.x, y: p.y };
+    return [p.x, p.y];
   };
-  const start = (e: React.PointerEvent, id: string, mode: Drag['mode']) => {
+  const begin = (e: React.PointerEvent, id: string, d: Drag | null) => {
     e.stopPropagation();
     onSelect(id);
-    if (readOnly) return;
-    const t = data.rooms.find((r) => r.id === id) ?? data.items.find((i) => i.id === id);
-    if (!t) return;
+    if (readOnly || !d) return;
     (e.target as Element).setPointerCapture(e.pointerId);
-    const p = pt(e);
     setFrozen([x0, y0, x1, y1]);
-    setDrag({ id, mode, sx: p.x, sy: p.y, ox: t.x, oy: t.y, ow: t.w, od: t.d });
+    setDrag(d);
   };
+  const setRoom = (id: string, patch: Partial<DesignRoom>, ops = data.openings) =>
+    onChange({ ...data, openings: ops, rooms: data.rooms.map((r) => (r.id === id ? { ...r, ...patch, ...(patch.pts ? bbox(patch.pts) : {}) } : r)) });
+
   const move = (e: React.PointerEvent) => {
     if (!drag) return;
-    const p = pt(e);
-    const dx = p.x - drag.sx;
-    const dy = p.y - drag.sy;
-    const patch =
-      drag.mode === 'move'
-        ? { x: snap(drag.ox + dx), y: snap(drag.oy + dy) }
-        : { w: Math.max(drag.id.startsWith('f') ? 100 : 300, snap(drag.ow + dx)), d: Math.max(drag.id.startsWith('f') ? 100 : 300, snap(drag.od + dy)) };
-    const isItem = data.items.some((i) => i.id === drag.id);
-    if (isItem) {
+    const [x, y] = pt(e);
+    if (drag.kind === 'room') {
+      const dx = snap(x - drag.sx);
+      const dy = snap(y - drag.sy);
+      const pts = drag.pts.map(([a, b]) => [a + dx, b + dy] as Pt);
+      // 이 방 벽에 붙어 있던 문 · 창도 같이
+      const moved = new Map(drag.ops.map((o) => [o.id, { ...o, x: o.x + dx, y: o.y + dy }]));
+      setRoom(drag.id, { pts }, data.openings.map((o) => moved.get(o.id) ?? o));
+    } else if (drag.kind === 'vertex') {
+      const n = drag.pts.length;
+      const P = drag.pts;
+      const nx = snap(x);
+      const ny = snap(y);
+      const pts = P.map((p) => [...p] as Pt);
+      pts[drag.i] = [nx, ny];
+      // 직각 모서리(가로 변 + 세로 변)면 붙은 두 변을 그대로 가로 · 세로로. 일직선 위 점(새로 넣은 점)은 마음대로
+      const a = P[(drag.i - 1 + n) % n];
+      const c = P[(drag.i + 1) % n];
+      const v = P[drag.i];
+      const corner = (a[1] === v[1] && c[0] === v[0]) || (a[0] === v[0] && c[1] === v[1]);
+      if (corner)
+        for (const j of [(drag.i - 1 + n) % n, (drag.i + 1) % n]) {
+          if (P[j][1] === v[1]) pts[j] = [pts[j][0], ny];
+          else if (P[j][0] === v[0]) pts[j] = [nx, pts[j][1]];
+        }
+      setRoom(drag.id, { pts });
+    } else if (drag.kind === 'item') {
       const it = data.items.find((i) => i.id === drag.id)!;
-      // 돌린 가구는 화면의 가로 · 세로가 w · d 와 바뀐다
-      const fixed = drag.mode === 'size' && it.rot === 90 ? { w: (patch as { d: number }).d, d: (patch as { w: number }).w } : patch;
-      onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? { ...i, ...fixed } : i)) });
-    } else onChange({ ...data, rooms: data.rooms.map((r) => (r.id === drag.id ? { ...r, ...patch } : r)) });
+      const dx = x - drag.sx;
+      const dy = y - drag.sy;
+      const patch =
+        drag.mode === 'move'
+          ? { x: snap(drag.ox + dx), y: snap(drag.oy + dy) }
+          : it.rot === 90
+            ? { d: Math.max(100, snap(drag.od + dx)), w: Math.max(100, snap(drag.ow + dy)) }
+            : { w: Math.max(100, snap(drag.ow + dx)), d: Math.max(100, snap(drag.od + dy)) };
+      onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? { ...i, ...patch } : i)) });
+    } else {
+      const q = snapToWall([x, y], data.rooms);
+      if (q) onChange({ ...data, openings: data.openings.map((o) => (o.id === drag.id ? { ...o, x: q[0], y: q[1] } : o)) });
+    }
   };
   const end = () => {
     setDrag(null);
@@ -91,14 +167,8 @@ export function DesignPlan({
   const gy: number[] = [];
   for (let v = Math.floor(vb[0] / grid) * grid; v < vb[0] + vb[2]; v += grid) gx.push(v);
   for (let v = Math.floor(vb[1] / grid) * grid; v < vb[1] + vb[3]; v += grid) gy.push(v);
-  // 1px 이 몇 mm 인지 (viewBox 는 가로 · 세로 중 좁은 쪽에 맞춰지므로 둘 다 본다)
-  const ch = svg.current?.clientHeight || px * 0.8;
-  const k = Math.max(vb[2] / px, vb[3] / ch);
-  const handle = (x: number, y: number, id: string) =>
-    !readOnly && selected === id ? (
-      <rect key={`h-${id}`} x={x - 9 * k} y={y - 9 * k} width={18 * k} height={18 * k} rx={3 * k} fill="#3b82f6" stroke="#fff" strokeWidth={2 * k} style={{ cursor: 'nwse-resize' }} onPointerDown={(e) => start(e, id, 'size')} />
-    ) : null;
-  const sizeOf = (w: number, d: number) => `${(w / 1000).toFixed(2)} × ${(d / 1000).toFixed(2)}m`;
+  const sel = data.rooms.find((r) => r.id === selected);
+  const m = (v: number) => `${(v / 1000).toFixed(2)}m`;
 
   return (
     <svg
@@ -117,30 +187,38 @@ export function DesignPlan({
         <line key={`y${v}`} y1={v} y2={v} x1={vb[0]} x2={vb[0] + vb[2]} stroke="#e7e5e0" strokeWidth={k} />
       ))}
       {data.rooms.map((r) => {
-        const q = roomQty(r);
-        const sel = selected === r.id;
+        const on = selected === r.id;
         return (
-          <g key={r.id}>
-            <rect
-              x={r.x}
-              y={r.y}
-              width={r.w}
-              height={r.d}
-              fill={r.floor.color}
-              fillOpacity={0.35}
-              stroke={sel ? '#3b82f6' : '#4b4740'}
-              strokeWidth={(sel ? 4 : 2.5) * k}
-              style={{ cursor: readOnly ? 'pointer' : 'move' }}
-              onPointerDown={(e) => start(e, r.id, 'move')}
-            />
+          <polygon
+            key={r.id}
+            points={r.pts.map((p) => p.join(',')).join(' ')}
+            fill={r.floor.color}
+            fillOpacity={0.35}
+            stroke={on ? '#3b82f6' : '#4b4740'}
+            strokeWidth={(on ? 4 : 3) * k}
+            strokeLinejoin="round"
+            style={{ cursor: readOnly ? 'pointer' : 'move' }}
+            onPointerDown={(e) => {
+              const [sx, sy] = pt(e);
+              begin(e, r.id, { kind: 'room', id: r.id, sx, sy, pts: r.pts, ops: data.openings.filter((o) => openingOnRoom(o, r)) });
+            }}
+          />
+        );
+      })}
+      {data.rooms.map((r) => {
+        const q = roomQty(r, data.openings);
+        const [lx, ly] = labelPoint(r.pts);
+        const big = r.w / k > 110 && r.d / k > 44;
+        return (
+          <g key={`l-${r.id}`} pointerEvents="none">
             {r.w / k > 34 && r.d / k > 18 && (
-              <text x={r.x + r.w / 2} y={r.y + r.d / 2 - (r.w / k > 120 && r.d / k > 40 ? 4 : -4) * k} textAnchor="middle" fontSize={13 * k} fontWeight={700} fill="#2b2925" pointerEvents="none">
+              <text x={lx} y={ly + (big ? -4 : 4) * k} textAnchor="middle" fontSize={13 * k} fontWeight={700} fill="#2b2925">
                 {r.name}
               </text>
             )}
-            {r.w / k > 120 && r.d / k > 40 && (
-              <text x={r.x + r.w / 2} y={r.y + r.d / 2 + 13 * k} textAnchor="middle" fontSize={10 * k} fill="#6b665e" pointerEvents="none">
-                {q.floorM2}㎡ · {sizeOf(r.w, r.d)}
+            {big && (
+              <text x={lx} y={ly + 13 * k} textAnchor="middle" fontSize={10 * k} fill="#6b665e">
+                {q.floorM2}㎡ ({q.pyeong}평)
               </text>
             )}
           </g>
@@ -149,7 +227,7 @@ export function DesignPlan({
       {data.items.map((it) => {
         const w = it.rot === 90 ? it.d : it.w;
         const d = it.rot === 90 ? it.w : it.d;
-        const sel = selected === it.id;
+        const on = selected === it.id;
         return (
           <g key={it.id}>
             <rect
@@ -159,21 +237,124 @@ export function DesignPlan({
               height={d}
               rx={4 * k}
               fill={it.color}
-              stroke={sel ? '#3b82f6' : '#6b665e'}
-              strokeWidth={(sel ? 3.5 : 1.5) * k}
+              stroke={on ? '#3b82f6' : '#6b665e'}
+              strokeWidth={(on ? 3.5 : 1.5) * k}
               style={{ cursor: readOnly ? 'pointer' : 'move' }}
-              onPointerDown={(e) => start(e, it.id, 'move')}
+              onPointerDown={(e) => {
+                const [sx, sy] = pt(e);
+                begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y, ow: it.w, od: it.d });
+              }}
             />
             {Math.min(w, d) > 30 * k && (
               <text x={it.x + w / 2} y={it.y + d / 2 + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#3b3833" pointerEvents="none">
                 {DESIGN_FURNITURE[it.kind].label}
               </text>
             )}
+            {on && !readOnly && (
+              <rect
+                x={it.x + w - 8 * k}
+                y={it.y + d - 8 * k}
+                width={16 * k}
+                height={16 * k}
+                rx={3 * k}
+                fill="#3b82f6"
+                stroke="#fff"
+                strokeWidth={2 * k}
+                style={{ cursor: 'nwse-resize' }}
+                onPointerDown={(e) => {
+                  const [sx, sy] = pt(e);
+                  begin(e, it.id, { kind: 'item', id: it.id, mode: 'size', sx, sy, ox: it.x, oy: it.y, ow: it.w, od: it.d });
+                }}
+              />
+            )}
           </g>
         );
       })}
-      {data.rooms.map((r) => handle(r.x + r.w, r.y + r.d, r.id))}
-      {data.items.map((it) => handle(it.x + (it.rot === 90 ? it.d : it.w), it.y + (it.rot === 90 ? it.w : it.d), it.id))}
+      {data.openings.map((o) => {
+        const [ux, uy] = openingDir(o, data.rooms);
+        const a: Pt = [o.x - (ux * o.w) / 2, o.y - (uy * o.w) / 2];
+        const b: Pt = [o.x + (ux * o.w) / 2, o.y + (uy * o.w) / 2];
+        const on = selected === o.id;
+        const col = on ? '#3b82f6' : o.kind === 'door' ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
+        return (
+          <g key={o.id} style={{ cursor: readOnly ? 'pointer' : 'grab' }} onPointerDown={(e) => begin(e, o.id, { kind: 'opening', id: o.id })}>
+            {/* 벽을 지우는 흰 띠 + 표시 */}
+            <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#fbfbfa" strokeWidth={9 * k} />
+            {o.kind === 'door' ? (
+              <>
+                <line x1={a[0]} y1={a[1]} x2={a[0] - uy * o.w} y2={a[1] + ux * o.w} stroke={col} strokeWidth={2.5 * k} />
+                <path d={`M ${a[0] - uy * o.w} ${a[1] + ux * o.w} A ${o.w} ${o.w} 0 0 0 ${b[0]} ${b[1]}`} fill="none" stroke={col} strokeWidth={1.2 * k} strokeDasharray={`${4 * k} ${3 * k}`} />
+              </>
+            ) : o.kind === 'opening' ? (
+              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={col} strokeWidth={2 * k} strokeDasharray={`${5 * k} ${4 * k}`} />
+            ) : (
+              <>
+                <line x1={a[0] - uy * 3 * k} y1={a[1] + ux * 3 * k} x2={b[0] - uy * 3 * k} y2={b[1] + ux * 3 * k} stroke={col} strokeWidth={2 * k} />
+                <line x1={a[0] + uy * 3 * k} y1={a[1] - ux * 3 * k} x2={b[0] + uy * 3 * k} y2={b[1] - ux * 3 * k} stroke={col} strokeWidth={2 * k} />
+              </>
+            )}
+            {/* 잡기 쉬운 투명 띠 */}
+            <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="transparent" strokeWidth={18 * k} />
+          </g>
+        );
+      })}
+      {sel && (
+        <g>
+          {/* 변 길이 */}
+          {sel.pts.map((p, i) => {
+            const q = sel.pts[(i + 1) % sel.pts.length];
+            const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+            if (L / k < 40) return null;
+            const ux = (q[0] - p[0]) / L;
+            const uy = (q[1] - p[1]) / L;
+            const mx = (p[0] + q[0]) / 2 - uy * 14 * k;
+            const my = (p[1] + q[1]) / 2 + ux * 14 * k;
+            return (
+              <text key={`len${i}`} x={mx} y={my + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#1d4ed8" pointerEvents="none">
+                {m(L)}
+              </text>
+            );
+          })}
+          {!readOnly &&
+            sel.pts.map((p, i) => {
+              const q = sel.pts[(i + 1) % sel.pts.length];
+              const mid: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+              const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+              return (
+                <g key={`h${i}`}>
+                  {L / k > 70 && (
+                    <g
+                      style={{ cursor: 'copy' }}
+                      onPointerDown={(e) => {
+                        // 변 가운데에 꼭짓점을 넣고 바로 끈다
+                        const pts = [...sel.pts];
+                        pts.splice(i + 1, 0, [snap(mid[0]), snap(mid[1])]);
+                        setRoom(sel.id, { pts });
+                        begin(e, sel.id, { kind: 'vertex', id: sel.id, i: i + 1, pts });
+                      }}
+                    >
+                      <circle cx={mid[0]} cy={mid[1]} r={8 * k} fill="#fff" stroke="#3b82f6" strokeWidth={1.5 * k} />
+                      <text x={mid[0]} y={mid[1] + 4 * k} textAnchor="middle" fontSize={12 * k} fill="#3b82f6" pointerEvents="none">
+                        +
+                      </text>
+                    </g>
+                  )}
+                  <circle
+                    cx={p[0]}
+                    cy={p[1]}
+                    r={8 * k}
+                    fill="#3b82f6"
+                    stroke="#fff"
+                    strokeWidth={2 * k}
+                    style={{ cursor: 'grab' }}
+                    onPointerDown={(e) => begin(e, sel.id, { kind: 'vertex', id: sel.id, i, pts: sel.pts })}
+                    onDoubleClick={() => sel.pts.length > 3 && setRoom(sel.id, { pts: sel.pts.filter((_, j) => j !== i) })}
+                  />
+                </g>
+              );
+            })}
+        </g>
+      )}
     </svg>
   );
 }

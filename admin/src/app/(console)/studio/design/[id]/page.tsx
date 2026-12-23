@@ -3,28 +3,43 @@
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CATEGORY_PATTERN,
   DESIGN_FURNITURE,
   DESIGN_FURNITURE_KEYS,
   DESIGN_MAX_ITEMS,
+  DESIGN_MAX_OPENINGS,
   DESIGN_MAX_ROOMS,
   DESIGN_MAX_SHOTS,
+  DESIGN_OPENINGS,
+  DESIGN_OPENING_KEYS,
+  DESIGN_PATTERNS,
+  DESIGN_PATTERN_KEYS,
   DESIGN_ROOM_KINDS,
   DESIGN_ROOM_KIND_KEYS,
   DESIGN_SURFACES,
   DESIGN_SURFACE_KEYS,
   DESIGN_DEFAULT_H,
+  autoOpenings,
+  bbox,
+  defaultFinish,
   designQty,
+  lShape,
+  rectPts,
   roomQty,
   type DesignData,
   type DesignFinish,
   type DesignFurnitureKind,
+  type DesignOpening,
+  type DesignOpeningKind,
+  type DesignRoom,
   type DesignRoomKind,
   type DesignSurface,
 } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { Design3D, type Design3DHandle } from '@/components/design-3d';
-import { DesignPlan } from '@/components/design-plan';
+import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
+import { patternThumb } from '@/components/design-tex';
 import { uploadDesignShot } from '@/components/interior';
 
 export interface DesignMat {
@@ -52,10 +67,11 @@ const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toStri
 const n = (v: number) => v.toLocaleString('ko-KR');
 const matLabel = (m: DesignMat) => [m.brand, m.name].filter(Boolean).join(' ');
 /** 면마다 먼저 보여 줄 마감재 분류 */
-const SURFACE_CATS: Record<DesignSurface, string[]> = { floor: ['바닥', '타일'], wall: ['벽 · 도배', '타일'], ceiling: ['벽 · 도배', '조명'] };
-const SWATCH = ['#ffffff', '#f2efe9', '#e8e2d6', '#d9d4cc', '#c49a6c', '#b98b5e', '#8b6a4a', '#bdbab4', '#9f9b94', '#6b6f75', '#3f4449', '#dfe8e3', '#d8e2ec', '#efe2d9'];
+const SURFACE_CATS: Record<DesignSurface | 'opening', string[]> = { floor: ['바닥', '타일'], wall: ['벽 · 도배', '타일'], ceiling: ['벽 · 도배', '조명'], opening: ['도어 · 창호'] };
+const SWATCH = ['#ffffff', '#f2efe9', '#e8e2d6', '#d9d4cc', '#c49a6c', '#b98b5e', '#8b6a4a', '#5c4330', '#bdbab4', '#9f9b94', '#6b6f75', '#3f4449', '#dfe8e3', '#d8e2ec', '#efe2d9'];
+const isRect = (r: DesignRoom) => r.pts.length === 4 && r.pts.every((p) => (p[0] === r.x || p[0] === r.x + r.w) && (p[1] === r.y || p[1] === r.y + r.d));
 
-/** 3D 상담 스튜디오 편집 화면: 왼쪽 평면 · 3D, 오른쪽 고른 방 · 가구 속성, 아래 물량 · 캡처 */
+/** 3D 상담 스튜디오 편집 화면: 왼쪽 평면 · 3D, 오른쪽 고른 방 · 문 · 창 · 가구 속성, 아래 물량 · 캡처 */
 export default function DesignPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { me } = useMe();
@@ -69,7 +85,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [mode, setMode] = useState<'both' | 'plan' | '3d'>('both');
   const [low, setLow] = useState(true);
   const [mats, setMats] = useState<DesignMat[]>([]);
-  const [pick, setPick] = useState<DesignSurface | null>(null);
+  const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
   const view3d = useRef<Design3DHandle>(null);
 
@@ -135,16 +151,19 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   }
   const room = data.rooms.find((r) => r.id === sel) ?? null;
   const item = data.items.find((i) => i.id === sel) ?? null;
+  const opening = data.openings.find((o) => o.id === sel) ?? null;
   const q = designQty(data);
-  const setRoom = (patch: Partial<(typeof data.rooms)[number]>) => room && change({ ...data, rooms: data.rooms.map((r) => (r.id === room.id ? { ...r, ...patch } : r)) });
+  const setRoom = (patch: Partial<DesignRoom>) => room && change({ ...data, rooms: data.rooms.map((r) => (r.id === room.id ? { ...r, ...patch, ...(patch.pts ? bbox(patch.pts) : {}) } : r)) });
   const setItem = (patch: Partial<(typeof data.items)[number]>) => item && change({ ...data, items: data.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) });
+  const setOpening = (patch: Partial<DesignOpening>) => opening && change({ ...data, openings: data.openings.map((o) => (o.id === opening.id ? { ...o, ...patch } : o)) });
 
   const addRoom = () => {
     if (data.rooms.length >= DESIGN_MAX_ROOMS) return toast(`방은 ${DESIGN_MAX_ROOMS}개까지예요.`);
     const x1 = data.rooms.length ? Math.max(...data.rooms.map((r) => r.x + r.w)) : 0;
     const y0 = data.rooms.length ? Math.min(...data.rooms.map((r) => r.y)) : 0;
-    const k = DESIGN_ROOM_KINDS.bed;
-    const r = { id: uid('r'), name: `방${data.rooms.length + 1}`, kind: 'bed' as DesignRoomKind, x: x1 + 500, y: Math.max(0, y0), w: 3000, d: 3000, h: DESIGN_DEFAULT_H, floor: { materialId: null, color: k.floor }, wall: { materialId: null, color: k.wall }, ceiling: { materialId: null, color: '#ffffff' } };
+    const pts = rectPts(x1 + 500, Math.max(0, y0), 3000, 3000);
+    const kind: DesignRoomKind = 'bed';
+    const r: DesignRoom = { id: uid('r'), name: `방${data.rooms.length + 1}`, kind, pts, ...bbox(pts), h: DESIGN_DEFAULT_H, floor: defaultFinish(kind, 'floor'), wall: defaultFinish(kind, 'wall'), ceiling: defaultFinish(kind, 'ceiling') };
     change({ ...data, rooms: [...data.rooms, r] });
     setSel(r.id);
   };
@@ -158,9 +177,20 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     change({ ...data, items: [...data.items, it] });
     setSel(it.id);
   };
+  const addOpening = (kind: DesignOpeningKind) => {
+    if (!room) return;
+    if (data.openings.length >= DESIGN_MAX_OPENINGS) return toast(`문 · 창은 ${DESIGN_MAX_OPENINGS}개까지예요.`);
+    const [x, y] = longestEdgeMid(room);
+    const k = DESIGN_OPENINGS[kind];
+    const o: DesignOpening = { id: uid('o'), kind, x, y, w: k.w, h: k.h, sill: k.sill, materialId: null };
+    change({ ...data, openings: [...data.openings, o] });
+    setSel(o.id);
+    toast(`${k.label}을 가장 긴 벽에 놓았어요. 평면에서 끌어 옮겨요.`);
+  };
   const remove = () => {
     if (room) change({ ...data, rooms: data.rooms.filter((r) => r.id !== room.id) });
     if (item) change({ ...data, items: data.items.filter((i) => i.id !== item.id) });
+    if (opening) change({ ...data, openings: data.openings.filter((o) => o.id !== opening.id) });
     setSel(null);
   };
   const capture = async () => {
@@ -202,14 +232,11 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       toast((e as Error).message);
     }
   };
-  const setFinish = (s: DesignSurface, f: DesignFinish, m?: DesignMat) => {
-    if (m) setMats((ms) => merge(ms, [m]));
-    setRoom({ [s]: f });
-  };
 
   const showPlan = mode !== '3d';
   const show3d = mode !== 'plan';
   const vh = mode === 'both' ? 460 : 600;
+  const rq = room ? roomQty(room, data.openings) : null;
 
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -219,7 +246,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         </Link>
         <input value={name} disabled={!canWrite} onChange={(e) => (setName(e.target.value), setDirty(true))} style={{ maxWidth: 220, fontWeight: 700 }} aria-label="시안 이름" />
         <span className="sm mut">
-          집 {q.innerM2}㎡ ({q.innerPyeong}평) · 방 {data.rooms.length} · 가구 {data.items.length}
+          집 {q.innerM2}㎡ ({q.innerPyeong}평) · 방 {data.rooms.length} · 문 {q.doors} · 창 {q.windows} · 가구 {data.items.length}
         </span>
         <span className="grow" />
         <div className="seg">
@@ -268,13 +295,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} style={{ width: 'auto' }} />
                     벽 낮추기
                   </label>
-                  <span className="xs mut">끌어서 돌리기 · 두 손가락/휠로 확대 · 방이나 가구를 누르면 골라져요</span>
+                  <span className="xs mut">끌어서 돌리기 · 두 손가락/휠로 확대 · 방 · 문 · 가구를 누르면 골라져요</span>
                 </div>
               </div>
             )}
           </div>
+          {showPlan && canWrite && (
+            <div className="xs mut">
+              평면: 방을 끌어 옮기고, 고른 방의 파란 꼭짓점을 끌어 모양을 바꿔요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙어요.
+            </div>
+          )}
 
-          <Card title="물량 (문 · 창 면적은 빼지 않은 값)">
+          <Card title="물량 (벽은 문 · 창 면적을 뺀 값)">
             <div style={{ overflowX: 'auto' }}>
               <table className="tbl sm" style={{ width: '100%' }}>
                 <thead>
@@ -284,24 +316,28 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <th style={{ textAlign: 'right' }}>평</th>
                     <th style={{ textAlign: 'right' }}>벽 ㎡</th>
                     <th style={{ textAlign: 'right' }}>둘레 m</th>
+                    <th style={{ textAlign: 'right' }}>문 · 창</th>
                     <th style={{ textAlign: 'left' }}>마감</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.rooms.map((r) => {
-                    const rq = roomQty(r);
+                    const x = roomQty(r, data.openings);
                     return (
                       <tr key={r.id} onClick={() => setSel(r.id)} style={{ cursor: 'pointer', background: sel === r.id ? 'var(--hover, #f3f4f6)' : undefined }}>
                         <td>{r.name}</td>
-                        <td style={{ textAlign: 'right' }}>{rq.floorM2}</td>
-                        <td style={{ textAlign: 'right' }}>{rq.pyeong}</td>
-                        <td style={{ textAlign: 'right' }}>{rq.wallM2}</td>
-                        <td style={{ textAlign: 'right' }}>{rq.perimeterM}</td>
+                        <td style={{ textAlign: 'right' }}>{x.floorM2}</td>
+                        <td style={{ textAlign: 'right' }}>{x.pyeong}</td>
+                        <td style={{ textAlign: 'right' }}>{x.wallM2}</td>
+                        <td style={{ textAlign: 'right' }}>{x.perimeterM}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          {x.doors} · {x.windows}
+                        </td>
                         <td className="xs mut">
-                          {DESIGN_SURFACE_KEYS.flatMap((s) => {
-                            const m = mats.find((x) => x.id === r[s].materialId);
-                            return m ? [`${DESIGN_SURFACES[s]} ${matLabel(m)}`] : [];
-                          }).join(' · ') || '색만'}
+                          {DESIGN_SURFACE_KEYS.map((s) => {
+                            const m = mats.find((y) => y.id === r[s].materialId);
+                            return `${DESIGN_SURFACES[s]} ${m ? matLabel(m) : DESIGN_PATTERNS[r[s].pattern].label}`;
+                          }).join(' · ')}
                         </td>
                       </tr>
                     );
@@ -312,6 +348,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <td style={{ textAlign: 'right' }}>{Math.round((q.floorM2 / 3.3058) * 100) / 100}</td>
                     <td style={{ textAlign: 'right' }}>{q.wallM2}</td>
                     <td style={{ textAlign: 'right' }}>{q.perimeterM}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      {q.doors} · {q.windows}
+                    </td>
                     <td className="xs mut">발코니 빼고 {q.innerM2}㎡</td>
                   </tr>
                 </tbody>
@@ -338,6 +377,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <div key={s.id} className="col" style={{ gap: 4 }}>
                     {s.url ? (
                       <a href={s.url} target="_blank" rel="noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={s.url} alt={s.caption ?? '3D 캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }} />
                       </a>
                     ) : (
@@ -359,7 +399,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         </div>
 
         <div className="col" style={{ gap: 10 }}>
-          {room ? (
+          {room && rq ? (
             <Card title="방" right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
               <div className="col" style={{ gap: 8 }}>
                 <div className="row" style={{ gap: 6 }}>
@@ -369,7 +409,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     disabled={!canWrite}
                     onChange={(e) => {
                       const k = e.target.value as DesignRoomKind;
-                      setRoom({ kind: k, floor: room.floor.materialId ? room.floor : { materialId: null, color: DESIGN_ROOM_KINDS[k].floor }, wall: room.wall.materialId ? room.wall : { materialId: null, color: DESIGN_ROOM_KINDS[k].wall } });
+                      setRoom({ kind: k, floor: room.floor.materialId ? room.floor : defaultFinish(k, 'floor'), wall: room.wall.materialId ? room.wall : defaultFinish(k, 'wall') });
                     }}
                     style={{ width: 110 }}
                   >
@@ -381,34 +421,75 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   </select>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
-                  {(
-                    [
-                      ['w', '가로'],
-                      ['d', '세로'],
-                      ['h', '높이'],
-                    ] as const
-                  ).map(([k, l]) => (
-                    <MmInput key={k} label={l} value={room[k]} disabled={!canWrite} min={k === 'h' ? 1800 : 300} max={k === 'h' ? 6000 : 30000} onChange={(x) => setRoom({ [k]: x })} />
-                  ))}
+                  {isRect(room) && (
+                    <>
+                      <MmInput label="가로" value={room.w} disabled={!canWrite} min={300} max={30000} onChange={(x) => setRoom({ pts: rectPts(room.x, room.y, x, room.d) })} />
+                      <MmInput label="세로" value={room.d} disabled={!canWrite} min={300} max={30000} onChange={(x) => setRoom({ pts: rectPts(room.x, room.y, room.w, x) })} />
+                    </>
+                  )}
+                  <MmInput label="천장 높이" value={room.h} disabled={!canWrite} min={1800} max={6000} onChange={(x) => setRoom({ h: x })} />
                 </div>
                 <div className="xs mut">
-                  바닥 {roomQty(room).floorM2}㎡ ({roomQty(room).pyeong}평) · 벽 {roomQty(room).wallM2}㎡ · 둘레 {roomQty(room).perimeterM}m
+                  바닥 {rq.floorM2}㎡ ({rq.pyeong}평) · 벽 {rq.wallM2}㎡ · 둘레 {rq.perimeterM}m · 꼭짓점 {room.pts.length}
                 </div>
-                {DESIGN_SURFACE_KEYS.map((s) => {
-                  const f = room[s];
-                  const m = mats.find((x) => x.id === f.materialId);
-                  return (
-                    <button key={s} className="row" disabled={!canWrite} onClick={() => setPick(s)} style={{ gap: 8, padding: 8, border: '1px solid var(--line)', borderRadius: 10, background: 'none', textAlign: 'left', cursor: canWrite ? 'pointer' : 'default', width: '100%' }}>
-                      <span style={{ width: 34, height: 34, borderRadius: 8, flex: 'none', background: m?.photoUrl ? `center / cover url("${m.photoUrl}")` : f.color, border: '1px solid var(--line)' }} />
-                      <span className="col grow" style={{ gap: 0, minWidth: 0 }}>
-                        <b className="sm">{DESIGN_SURFACES[s]}</b>
-                        <span className="xs mut" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {m ? `${matLabel(m)} · ${n(m.price)}원/${m.unit}` : `색만 ${f.color}`}
-                        </span>
-                      </span>
+                {canWrite && (
+                  <div className="row wrap" style={{ gap: 4 }}>
+                    <span className="xs mut">모양</span>
+                    <button className="btn xs ghost" onClick={() => setRoom({ pts: rectPts(room.x, room.y, room.w, room.d) })}>
+                      □ 사각형
                     </button>
-                  );
-                })}
+                    {(
+                      [
+                        ['tr', '┐ 자르기'],
+                        ['tl', '┌ 자르기'],
+                        ['br', '┘ 자르기'],
+                        ['bl', '└ 자르기'],
+                      ] as const
+                    ).map(([c, l]) => (
+                      <button key={c} className="btn xs ghost" title="그 모서리를 가로 · 세로 반씩 잘라 ㄱ자로" onClick={() => setRoom({ pts: lShape(room, c) })}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {DESIGN_SURFACE_KEYS.map((s) => (
+                  <FinishRow key={s} label={DESIGN_SURFACES[s]} f={room[s]} mats={mats} disabled={!canWrite} onClick={() => setPick(s)} />
+                ))}
+                {canWrite && (
+                  <div className="row wrap" style={{ gap: 4 }}>
+                    {DESIGN_OPENING_KEYS.map((k) => (
+                      <button key={k} className="btn xs ghost" onClick={() => addOpening(k)}>
+                        + {DESIGN_OPENINGS[k].label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          ) : opening ? (
+            <Card title={DESIGN_OPENINGS[opening.kind].label} right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
+              <div className="col" style={{ gap: 8 }}>
+                <select value={opening.kind} disabled={!canWrite} onChange={(e) => setOpening({ kind: e.target.value as DesignOpeningKind })}>
+                  {DESIGN_OPENING_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {DESIGN_OPENINGS[k].label}
+                    </option>
+                  ))}
+                </select>
+                <div className="row" style={{ gap: 6 }}>
+                  <MmInput label="폭" value={opening.w} disabled={!canWrite} min={300} max={8000} onChange={(x) => setOpening({ w: x })} />
+                  <MmInput label="높이" value={opening.h} disabled={!canWrite} min={300} max={3000} onChange={(x) => setOpening({ h: x })} />
+                  <MmInput label="아래턱" value={opening.sill} disabled={!canWrite} min={0} max={2000} onChange={(x) => setOpening({ sill: x })} />
+                </div>
+                <FinishRow
+                  label="제품"
+                  f={{ materialId: opening.materialId, color: '#ffffff', pattern: 'plain', tile: 600 }}
+                  mats={mats}
+                  empty="고르면 견적에 개수로 들어가요"
+                  disabled={!canWrite}
+                  onClick={() => setPick('opening')}
+                />
+                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.</div>
               </div>
             </Card>
           ) : item ? (
@@ -444,18 +525,24 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   </button>
                 ))}
                 {!data.rooms.length && <div className="sm mut">아래 &lsquo;방 더하기&rsquo;로 시작해요.</div>}
-                <div className="xs mut" style={{ marginTop: 6 }}>
-                  평면에서 방을 끌어 옮기고, 고른 방의 파란 손잡이로 크기를 바꿔요(5cm 단위).
-                </div>
               </div>
             </Card>
           )}
           {canWrite && (
             <Card title="더하기">
               <div className="col" style={{ gap: 8 }}>
-                <button className="btn sm" onClick={addRoom}>
-                  + 방 더하기
-                </button>
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="btn sm grow" onClick={addRoom}>
+                    + 방 더하기
+                  </button>
+                  <button
+                    className="btn sm ghost"
+                    title="방이 맞닿은 벽에 문, 발코니 쪽 큰 창, 바깥 벽 창을 다시 놓아요"
+                    onClick={() => confirm('문 · 창을 모두 지우고 방 배치에 맞춰 다시 놓을까요? (고른 문 · 창 제품도 지워져요)') && change({ ...data, openings: autoOpenings(data.rooms) })}
+                  >
+                    문 · 창 다시 놓기
+                  </button>
+                </div>
                 <div className="row wrap" style={{ gap: 4 }}>
                   {DESIGN_FURNITURE_KEYS.map((k) => (
                     <button key={k} className="btn xs ghost" onClick={() => addItem(k)}>
@@ -463,22 +550,24 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     </button>
                   ))}
                 </div>
-                <div className="xs mut">가구는 고른 방(없으면 거실) 가운데에 놓여요.</div>
+                <div className="xs mut">가구는 고른 방(없으면 거실) 가운데에 놓여요. 문 · 창은 방을 고르고 방 칸에서 더해요.</div>
               </div>
             </Card>
           )}
         </div>
       </div>
 
-      {pick && room && (
+      {pick && (room || opening) && (
         <FinishPicker
           surface={pick}
-          current={room[pick]}
+          current={pick === 'opening' ? { materialId: opening?.materialId ?? null, color: '#ffffff', pattern: 'plain', tile: 600 } : room![pick]}
           known={mats}
           onClose={() => setPick(null)}
           onLoaded={(ms) => setMats((m) => merge(m, ms))}
           onPick={(f, m) => {
-            setFinish(pick, f, m);
+            if (m) setMats((ms) => merge(ms, [m]));
+            if (pick === 'opening') setOpening({ materialId: f.materialId });
+            else setRoom({ [pick]: f });
             setPick(null);
           }}
         />
@@ -493,6 +582,23 @@ function merge(a: DesignMat[], b: DesignMat[]) {
   const m = new Map(a.map((x) => [x.id, x]));
   for (const x of b) m.set(x.id, x);
   return [...m.values()];
+}
+
+/** 면 마감 한 줄 (그림 · 이름 · 단가) */
+function FinishRow({ label, f, mats, disabled, onClick, empty }: { label: string; f: DesignFinish; mats: DesignMat[]; disabled?: boolean; onClick: () => void; empty?: string }) {
+  const m = mats.find((x) => x.id === f.materialId);
+  const t = m?.photoUrl ?? patternThumb(f.pattern, f.color, f.tile);
+  return (
+    <button className="row" disabled={disabled} onClick={onClick} style={{ gap: 8, padding: 8, border: '1px solid var(--line)', borderRadius: 10, background: 'none', textAlign: 'left', cursor: disabled ? 'default' : 'pointer', width: '100%' }}>
+      <span style={{ width: 34, height: 34, borderRadius: 8, flex: 'none', background: t ? `center / cover url("${t}")` : f.color, border: '1px solid var(--line)' }} />
+      <span className="col grow" style={{ gap: 0, minWidth: 0 }}>
+        <b className="sm">{label}</b>
+        <span className="xs mut" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {m ? `${matLabel(m)} · ${n(m.price)}원/${m.unit}` : (empty ?? `${DESIGN_PATTERNS[f.pattern].label} · ${f.color}`)}
+        </span>
+      </span>
+    </button>
+  );
 }
 
 /** mm 를 cm 로 보여 주고 받는다 */
@@ -520,7 +626,7 @@ function FinishPicker({
   onLoaded,
   onPick,
 }: {
-  surface: DesignSurface;
+  surface: DesignSurface | 'opening';
   current: DesignFinish;
   known: DesignMat[];
   onClose: () => void;
@@ -530,6 +636,7 @@ function FinishPicker({
   const [all, setAll] = useState<DesignMat[] | null>(null);
   const [cat, setCat] = useState<string>(SURFACE_CATS[surface][0]);
   const [q, setQ] = useState('');
+  const [f, setF] = useState<DesignFinish>(current);
   useEffect(() => {
     api<DesignMat[]>('designs/materials')
       .then((ms) => {
@@ -539,27 +646,61 @@ function FinishPicker({
       .catch((e: Error) => toast(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const isOpening = surface === 'opening';
   const cats = [...new Set([...SURFACE_CATS[surface], ...(all ?? known).map((m) => m.category)])];
   const list = (all ?? []).filter((m) => (q.trim() ? `${m.brand ?? ''} ${m.name} ${m.spec ?? ''}`.includes(q.trim()) : m.category === cat));
+  const title = isOpening ? '문 · 창 제품' : `${DESIGN_SURFACES[surface]} 마감`;
   return (
     <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(760px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
+      <div className="box col" style={{ gap: 12, width: 'min(780px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
         <div className="row" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0 }}>{DESIGN_SURFACES[surface]} 마감</h2>
+          <h2 style={{ margin: 0 }}>{title}</h2>
           <span className="grow" />
+          {current.materialId && (
+            <button className="btn sm ghost" onClick={() => onPick({ ...f, materialId: null })}>
+              제품 빼기
+            </button>
+          )}
           <button className="btn sm ghost" onClick={onClose}>
             닫기
           </button>
         </div>
-        <div>
-          <div className="xs mut" style={{ marginBottom: 6 }}>색만 (견적에는 안 들어가요)</div>
-          <div className="row wrap" style={{ gap: 6 }}>
-            {SWATCH.map((c) => (
-              <button key={c} aria-label={c} onClick={() => onPick({ materialId: null, color: c })} style={{ width: 30, height: 30, borderRadius: 8, background: c, border: current.color === c && !current.materialId ? '2px solid #3b82f6' : '1px solid var(--line)', cursor: 'pointer' }} />
-            ))}
-            <input type="color" defaultValue={current.color} onChange={(e) => onPick({ materialId: null, color: e.target.value })} style={{ width: 44, height: 30, padding: 2 }} aria-label="다른 색" />
+        {!isOpening && (
+          <div className="col" style={{ gap: 8 }}>
+            <div className="xs mut">무늬 · 색 (라이브러리 품목을 안 고르면 견적에는 안 들어가요)</div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {DESIGN_PATTERN_KEYS.map((p) => {
+                const t = patternThumb(p, f.color, DESIGN_PATTERNS[p].tile);
+                return (
+                  <button
+                    key={p}
+                    onClick={() => setF({ ...f, pattern: p, tile: DESIGN_PATTERNS[p].tile })}
+                    className="col"
+                    style={{ gap: 2, alignItems: 'center', padding: 4, borderRadius: 8, background: 'none', border: f.pattern === p ? '2px solid #3b82f6' : '1px solid var(--line)', cursor: 'pointer' }}
+                  >
+                    <span style={{ width: 48, height: 48, borderRadius: 6, background: t ? `center / cover url("${t}")` : f.color }} />
+                    <span className="xs">{DESIGN_PATTERNS[p].label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {SWATCH.map((c) => (
+                <button key={c} aria-label={c} onClick={() => setF({ ...f, color: c })} style={{ width: 28, height: 28, borderRadius: 8, background: c, border: f.color === c ? '2px solid #3b82f6' : '1px solid var(--line)', cursor: 'pointer' }} />
+              ))}
+              <input type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} style={{ width: 44, height: 28, padding: 2 }} aria-label="다른 색" />
+              <label className="row xs" style={{ gap: 4, width: 'auto', margin: 0 }}>
+                {f.materialId ? '사진 한 장 크기' : '판 · 타일 크기'}
+                <input value={f.tile / 10} inputMode="decimal" onChange={(e) => setF({ ...f, tile: Math.max(3, Math.min(300, Number(e.target.value.replace(/[^\d.]/g, '')) || 0)) * 10 })} style={{ width: 64 }} />
+                cm
+              </label>
+              <span className="grow" />
+              <button className="btn sm acc" onClick={() => onPick({ ...f, materialId: null })}>
+                이 무늬 · 색으로
+              </button>
+            </div>
           </div>
-        </div>
+        )}
         <div className="row wrap" style={{ gap: 8 }}>
           <div className="seg">
             {cats.map((c) => (
@@ -581,7 +722,7 @@ function FinishPicker({
             {list.map((m) => (
               <button
                 key={m.id}
-                onClick={() => onPick({ materialId: m.id, color: current.color }, m)}
+                onClick={() => onPick({ ...f, materialId: m.id, pattern: m.photoUrl ? f.pattern : (CATEGORY_PATTERN[m.category] ?? f.pattern) }, m)}
                 className="col"
                 style={{ gap: 4, padding: 6, borderRadius: 10, border: current.materialId === m.id ? '2px solid #3b82f6' : '1px solid var(--line)', background: 'none', textAlign: 'left', cursor: 'pointer' }}
               >
@@ -642,7 +783,7 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
           <div className="col" style={{ gap: 10 }}>
             <div className="note">
               {done.no} 견적에 {done.added}줄을 넣었어요.
-              {done.guess ? ` 단위가 개 · 박스처럼 면적으로 셀 수 없는 ${done.guess}줄은 수량을 1로 넣었으니 견적에서 고쳐 주세요.` : ''}
+              {done.guess ? ` 단위가 박스처럼 면적 · 개수로 셀 수 없는 ${done.guess}줄은 수량을 1로 넣었으니 견적에서 고쳐 주세요.` : ''}
             </div>
             <Link className="btn sm acc" href={`/lead?open=${leadId}&tab=est&est=${done.estimateId}`} style={{ alignSelf: 'flex-start' }}>
               견적서 열기
@@ -651,7 +792,7 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
         ) : !r ? (
           <Empty>불러오는 중…</Empty>
         ) : r.lines.length === 0 ? (
-          <Empty>마감재를 고른 면이 없어요. 방을 누르고 바닥 · 벽 · 천장에 마감재 라이브러리 품목을 골라 주세요(색만 고른 면은 견적에 안 들어가요).</Empty>
+          <Empty>마감재를 고른 면 · 문이 없어요. 방을 누르고 바닥 · 벽 · 천장에 마감재 라이브러리 품목을 골라 주세요(무늬 · 색만 고른 면은 견적에 안 들어가요).</Empty>
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
@@ -688,7 +829,7 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
                 </tbody>
               </table>
             </div>
-            <div className="xs mut">면적은 문 · 창을 빼지 않은 값이에요. 로스(여유분)는 견적에서 더해 주세요. 마감재를 안 고른 면 {r.noMaterial}곳은 빠져요.</div>
+            <div className="xs mut">벽 면적은 문 · 창을 뺀 값이에요. 로스(여유분)는 견적에서 더해 주세요. 마감재를 안 고른 면 {r.noMaterial}곳은 빠져요.</div>
             <div className="row wrap" style={{ gap: 8 }}>
               <select value={target} onChange={(e) => setTarget(e.target.value)} style={{ maxWidth: 360 }}>
                 <option value="">새 견적 버전으로</option>

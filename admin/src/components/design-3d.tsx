@@ -3,7 +3,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { DesignData, DesignFinish } from '@the-besir/shared';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomOpenings, type DesignData, type DesignFinish } from '@the-besir/shared';
+import { patternImage } from './design-tex';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
@@ -16,10 +18,10 @@ const M = (mm: number) => mm / 1000;
 const WALL_T = 80;
 const LOW_WALL = 900;
 
-/** 마감재 사진 무늬 캐시. 못 읽으면(CORS 등) null 로 남겨 색만 쓴다 */
-const texCache = new Map<string, THREE.Texture | null | Promise<THREE.Texture | null>>();
-function loadTex(url: string): Promise<THREE.Texture | null> {
-  const hit = texCache.get(url);
+/** 마감재 사진 캐시. 못 읽으면(CORS 등) null 로 남겨 무늬 · 색으로 그린다 */
+const photoCache = new Map<string, THREE.Texture | null | Promise<THREE.Texture | null>>();
+function loadPhoto(url: string): Promise<THREE.Texture | null> {
+  const hit = photoCache.get(url);
   if (hit !== undefined) return Promise.resolve(hit);
   const loader = new THREE.TextureLoader();
   loader.setCrossOrigin('anonymous');
@@ -29,23 +31,36 @@ function loadTex(url: string): Promise<THREE.Texture | null> {
       (t) => {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.colorSpace = THREE.SRGBColorSpace;
-        texCache.set(url, t);
+        photoCache.set(url, t);
         ok(t);
       },
       undefined,
       () => {
-        texCache.set(url, null);
+        photoCache.set(url, null);
         ok(null);
       },
     ),
   );
-  texCache.set(url, p);
+  photoCache.set(url, p);
   return p;
+}
+const canvasCache = new Map<HTMLCanvasElement, THREE.CanvasTexture>();
+function canvasTex(c: HTMLCanvasElement) {
+  let t = canvasCache.get(c);
+  if (!t) {
+    t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    canvasCache.set(c, t);
+  }
+  return t;
 }
 
 /**
- * 3D 보기: 방마다 바닥 · 벽(방 안쪽으로 얇게, 붙은 방끼리 겹치지 않게) · 천장(아래에서만 보임) · 가구 상자.
- * 낮은 벽(lowWalls)이면 벽을 90cm 로 잘라 집 안이 위에서 보이게. 방 · 가구를 누르면 onPick.
+ * 3D 보기: 방(다각형)마다 바닥 · 천장(아래에서만 보임) · 벽(변마다 방 안쪽으로 얇게, 문 · 창 자리는 비우고 위아래만),
+ * 창에는 유리, 문에는 문짝, 가구 상자. 무늬는 마감재 사진 → 없으면 그린 무늬(나무 · 타일 · 대리석 …) → 색.
+ * 낮은 벽(lowWalls)이면 벽을 90cm 로 잘라 집 안이 위에서 보이게. 방 · 문 · 가구를 누르면 onPick.
  */
 export const Design3D = forwardRef<
   Design3DHandle,
@@ -83,23 +98,28 @@ export const Design3D = forwardRef<
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     el.appendChild(renderer.domElement);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.touchAction = 'none';
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#eef0f2');
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 500);
     camera.position.set(8, 12, 14);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
-    scene.add(new THREE.HemisphereLight('#ffffff', '#b9b4aa', 1.6));
-    const sun = new THREE.DirectionalLight('#ffffff', 1.4);
-    sun.position.set(6, 14, 8);
+    scene.add(new THREE.HemisphereLight('#ffffff', '#b9b4aa', 0.6));
+    const sun = new THREE.DirectionalLight('#fff6e8', 1.6);
+    sun.position.set(6, 14, -8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0004;
     sun.shadow.camera.left = sun.shadow.camera.bottom = -20;
     sun.shadow.camera.right = sun.shadow.camera.top = 20;
     scene.add(sun);
@@ -121,10 +141,10 @@ export const Design3D = forwardRef<
     controls.addEventListener('start', () => (touched.current = true));
     const ro = new ResizeObserver(resize);
     ro.observe(el);
-    resize();
 
     const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false };
     st.current = s;
+    resize();
     const loop = () => {
       controls.update();
       renderer.render(scene, camera);
@@ -153,6 +173,7 @@ export const Design3D = forwardRef<
       renderer.domElement.removeEventListener('pointerup', onUp);
       controls.dispose();
       disposeGroup(group);
+      pmrem.dispose();
       renderer.dispose();
       el.removeChild(renderer.domElement);
       st.current = null;
@@ -165,60 +186,114 @@ export const Design3D = forwardRef<
     if (!s) return;
     let alive = true;
     disposeGroup(s.group);
-    const mat = (f: DesignFinish, repeat: [number, number], tile: number, sel = false, side: THREE.Side = THREE.FrontSide) => {
+
+    /** 면 재질: 면의 가로 · 세로(m) 를 알면 무늬를 실제 크기로 반복 */
+    const mat = (f: DesignFinish, sizeM: [number, number], sel = false, side: THREE.Side = THREE.FrontSide) => {
       const m = new THREE.MeshStandardMaterial({ color: f.color, roughness: 0.85, side });
       if (sel) {
         m.emissive = new THREE.Color('#3b82f6');
-        m.emissiveIntensity = 0.25;
+        m.emissiveIntensity = 0.22;
+      }
+      const pat = patternImage(f.pattern, f.color, f.tile);
+      if (pat) {
+        const t = canvasTex(pat.canvas).clone();
+        t.needsUpdate = true;
+        t.repeat.set(sizeM[0] / M(pat.mmX), sizeM[1] / M(pat.mmY));
+        m.map = t;
+        m.color = new THREE.Color('#ffffff');
+        m.roughness = pat.roughness;
       }
       const url = f.materialId ? photos[f.materialId] : null;
       if (url)
-        void loadTex(url).then((t) => {
-          if (!alive || !t) return;
-          const c = t.clone();
-          c.needsUpdate = true;
-          c.repeat.set(repeat[0] / tile, repeat[1] / tile);
-          m.map = c;
+        void loadPhoto(url).then((p) => {
+          if (!alive || !p) return;
+          const t = p.clone();
+          t.needsUpdate = true;
+          t.repeat.set(sizeM[0] / M(f.tile), sizeM[1] / M(f.tile));
+          m.map = t;
           m.color = new THREE.Color('#ffffff');
           m.needsUpdate = true;
         });
       return m;
     };
+    const add = (o: THREE.Mesh, pick?: string, shadow = true) => {
+      o.castShadow = shadow;
+      o.receiveShadow = true;
+      if (pick) o.userData.pick = pick;
+      s.group.add(o);
+    };
+    const doorDone = new Set<string>();
+
     for (const r of data.rooms) {
       const sel = selected === r.id;
-      const cx = M(r.x + r.w / 2);
-      const cz = M(r.y + r.d / 2);
-      // 바닥
-      const floor = new THREE.Mesh(new THREE.PlaneGeometry(M(r.w), M(r.d)), mat(r.floor, [M(r.w), M(r.d)], 1.2, sel));
+      // 바닥 · 천장: (x, −y) 로 그린 모양을 눕힌다 → 평면 y 가 3D z. uv 는 좌표(m) 그대로라 무늬 반복은 1m 기준
+      const shape = new THREE.Shape(r.pts.map(([x, y]) => new THREE.Vector2(M(x), -M(y))));
+      const fg = new THREE.ShapeGeometry(shape);
+      const floor = new THREE.Mesh(fg, mat(r.floor, [1, 1], sel));
       floor.rotation.x = -Math.PI / 2;
-      floor.position.set(cx, 0.002, cz);
-      floor.receiveShadow = true;
-      floor.userData.pick = r.id;
-      s.group.add(floor);
-      // 천장 (아래에서만)
+      floor.position.y = 0.002;
+      add(floor, r.id, false);
       if (!lowWalls) {
-        const ceil = new THREE.Mesh(new THREE.PlaneGeometry(M(r.w), M(r.d)), mat(r.ceiling, [M(r.w), M(r.d)], 1.2, false, THREE.BackSide));
+        const ceil = new THREE.Mesh(fg.clone(), mat(r.ceiling, [1, 1], false, THREE.BackSide));
         ceil.rotation.x = -Math.PI / 2;
-        ceil.position.set(cx, M(r.h), cz);
+        ceil.position.y = M(r.h);
         s.group.add(ceil);
       }
-      // 벽 네 면 (방 안쪽)
-      const h = lowWalls ? Math.min(r.h, LOW_WALL) : r.h;
-      const t = WALL_T;
-      const walls: [number, number, number, number][] = [
-        [r.x + r.w / 2, r.y + t / 2, r.w, t],
-        [r.x + r.w / 2, r.y + r.d - t / 2, r.w, t],
-        [r.x + t / 2, r.y + r.d / 2, t, r.d - 2 * t],
-        [r.x + r.w - t / 2, r.y + r.d / 2, t, r.d - 2 * t],
-      ];
-      for (const [x, y, w, d] of walls) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(M(w), M(h), M(d)), mat(r.wall, [M(Math.max(w, d)), M(h)], 1.0, sel));
-        m.position.set(M(x), M(h) / 2, M(y));
-        m.castShadow = true;
-        m.receiveShadow = true;
-        m.userData.pick = r.id;
-        s.group.add(m);
-      }
+      // 벽: 변마다
+      const H = lowWalls ? Math.min(r.h, LOW_WALL) : r.h;
+      const ops = roomOpenings(r, data.openings);
+      r.pts.forEach((a, i) => {
+        const b = r.pts[(i + 1) % r.pts.length];
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const L = Math.hypot(dx, dy);
+        if (L < 1) return;
+        const ux = dx / L;
+        const uy = dy / L;
+        // 안쪽 법선 (넓이 양수 = 화면 시계 방향)
+        const nx = -uy;
+        const ny = ux;
+        const box = (t0: number, t1: number, z0: number, z1: number, o: { f?: DesignFinish; pick: string; color?: string; thick?: number; glass?: boolean }) => {
+          if (t1 - t0 < 5 || z1 - z0 < 5) return;
+          const thick = o.thick ?? WALL_T;
+          const len = t1 - t0;
+          const mid = (t0 + t1) / 2;
+          const geo = new THREE.BoxGeometry(M(len), M(z1 - z0), M(thick));
+          const m = o.glass
+            ? new THREE.MeshPhysicalMaterial({ color: '#cfe6f2', transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0 })
+            : o.f
+              ? mat(o.f, [M(len), M(z1 - z0)], sel)
+              : new THREE.MeshStandardMaterial({ color: o.color ?? '#ffffff', roughness: 0.6 });
+          const mesh = new THREE.Mesh(geo, m);
+          mesh.position.set(M(a[0] + ux * mid + nx * (thick / 2)), M((z0 + z1) / 2), M(a[1] + uy * mid + ny * (thick / 2)));
+          mesh.rotation.y = Math.atan2(-uy, ux);
+          add(mesh, o.pick, !o.glass);
+        };
+        // 이 변의 문 · 창 구간
+        const cuts = ops
+          .filter((x) => x.edge === i)
+          .map((x) => ({ o: x.o, t0: Math.max(0, x.t - x.o.w / 2), t1: Math.min(L, x.t + x.o.w / 2) }))
+          .sort((p, q) => p.t0 - q.t0);
+        let at = 0;
+        for (const c of cuts) {
+          if (c.t0 > at) box(at, c.t0, 0, H, { f: r.wall, pick: r.id });
+          const s0 = Math.max(at, c.t0);
+          const sill = Math.min(H, c.o.sill);
+          const top = Math.min(H, c.o.kind === 'opening' ? c.o.h : c.o.sill + c.o.h);
+          box(s0, c.t1, 0, sill, { f: r.wall, pick: r.id });
+          box(s0, c.t1, top, H, { f: r.wall, pick: r.id });
+          const osel = selected === c.o.id;
+          if (c.o.kind === 'window' || c.o.kind === 'slide') {
+            box(s0, c.t1, sill, top, { pick: c.o.id, glass: true, thick: 24 });
+            box(s0, c.t1, sill, Math.min(top, sill + 40), { pick: c.o.id, color: osel ? '#3b82f6' : '#f4f4f2', thick: WALL_T + 10 });
+          } else if (c.o.kind === 'door' && !doorDone.has(c.o.id)) {
+            doorDone.add(c.o.id);
+            box(s0 + 20, c.t1 - 20, 0, top, { pick: c.o.id, color: osel ? '#3b82f6' : '#a8865f', thick: 40 });
+          }
+          at = Math.max(at, c.t1);
+        }
+        if (at < L) box(at, L, 0, H, { f: r.wall, pick: r.id });
+      });
     }
     for (const it of data.items) {
       const w = it.rot === 90 ? it.d : it.w;
@@ -229,10 +304,7 @@ export const Design3D = forwardRef<
         new THREE.MeshStandardMaterial({ color: it.color, roughness: 0.7, emissive: sel ? new THREE.Color('#3b82f6') : undefined, emissiveIntensity: sel ? 0.35 : 0 }),
       );
       m.position.set(M(it.x + w / 2), M(it.h) / 2 + 0.003, M(it.y + d / 2));
-      m.castShadow = true;
-      m.receiveShadow = true;
-      m.userData.pick = it.id;
-      s.group.add(m);
+      add(m, it.id);
     }
     if (!s.fitted && data.rooms.length) {
       s.fitted = true;
@@ -276,9 +348,8 @@ function fit(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, mo
   const ht = vt * s.camera.aspect;
   const sx = M(x1 - x0);
   const sz = M(y1 - y0);
-  const top = Math.max(sz / (2 * vt), sx / (2 * ht)) * 1.04 + 1.2;
   s.controls.target.copy(c);
-  if (mode === 'top') s.camera.position.set(c.x, top, c.z + 0.01);
+  if (mode === 'top') s.camera.position.set(c.x, Math.max(sz / (2 * vt), sx / (2 * ht)) * 1.04 + 1.2, c.z + 0.01);
   else {
     // 비스듬히(약 55°)는 앞뒤가 짧아 보이니 가로 기준으로 조금 더 물러난다
     const d = Math.max((sz * 0.75) / (2 * vt), sx / (2 * ht)) * 1.1 + 1.2;
@@ -289,13 +360,15 @@ function fit(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, mo
 }
 
 function disposeGroup(g: THREE.Group) {
+  const keep = new Set<THREE.Texture>(canvasCache.values());
   for (const o of [...g.children]) {
     g.remove(o);
     if (o instanceof THREE.Mesh) {
       o.geometry.dispose();
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of ms) {
-        if (m instanceof THREE.MeshStandardMaterial && m.map) m.map.dispose();
+        // 캐시한 원본은 두고, 면마다 만든 복제 무늬만 버린다
+        if (m instanceof THREE.MeshStandardMaterial && m.map && !keep.has(m.map)) m.map.dispose();
         m.dispose();
       }
     }
