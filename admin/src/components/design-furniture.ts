@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { weaveRelief } from './design-tex';
 import { DESIGN_FURNITURE, type DesignFurnitureKind, type DesignItem } from '@the-besir/shared';
 
@@ -573,10 +574,98 @@ const BUILD: Record<DesignFurnitureKind, (g: THREE.Group, b: THREE.Material, W: 
   mirrorcab: mirrorCab,
 };
 
+// ───────────────────────── 실제 3D 모델 (Poly Haven, CC0 — public/models/LICENSE.txt)
+
+/**
+ * 조립 대신 실제 모델을 쓰는 가구. 모델은 가구 크기(폭 · 깊이 · 높이)에 맞춰 늘린다(uniform: 비율 그대로, 화분 같은 것).
+ * rot: 모델 앞면을 +Z 로 돌리는 각(도). tint: 색을 바꾸면 그 재질(이름에 포함)에 색을 곱한다.
+ */
+const MODELS: Partial<Record<DesignFurnitureKind, { file: string; rot?: number; uniform?: boolean; tint?: string }>> = {
+  armchair: { file: 'modern_arm_chair_01', tint: 'pillow' },
+  coffee: { file: 'modern_coffee_table_01', rot: 90, tint: 'table' },
+  sidetable: { file: 'side_table_01', tint: 'side_table' },
+  chair: { file: 'dining_chair_02', tint: 'chair' },
+  plant: { file: 'potted_plant_02', uniform: true },
+};
+type Tpl = { scene: THREE.Group; size: THREE.Vector3; center: THREE.Vector3; minY: number };
+const tpls = new Map<DesignFurnitureKind, Tpl>();
+let modelsP: Promise<void> | null = null;
+
+/** 실제 모델을 다 받아 둔다 (한 번만). 못 받은 것은 조립 가구로 그린다 */
+export function loadFurnitureModels(): Promise<void> {
+  if (modelsP) return modelsP;
+  const loader = new GLTFLoader();
+  modelsP = Promise.all(
+    (Object.entries(MODELS) as [DesignFurnitureKind, NonNullable<(typeof MODELS)[DesignFurnitureKind]>][]).map(async ([kind, m]) => {
+      try {
+        const g = await loader.loadAsync(`/models/${m.file}.glb`);
+        const scene = new THREE.Group();
+        const root = g.scene;
+        root.rotation.y = ((m.rot ?? 0) * Math.PI) / 180;
+        scene.add(root);
+        scene.updateMatrixWorld(true);
+        // 같이 쓰는 모양 · 무늬는 3D 화면이 다시 지을 때 버리지 않게
+        root.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.geometry.userData.keep = true;
+          for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+            mat.userData.keep = true;
+            for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) {
+              const t = (mat as THREE.MeshStandardMaterial)[k];
+              if (t) t.userData.keep = true;
+            }
+          }
+        });
+        const box = new THREE.Box3().setFromObject(scene);
+        tpls.set(kind, { scene, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()), minY: box.min.y });
+      } catch (e) {
+        console.warn(`가구 모델을 못 받았어요 (${kind}) → 조립 가구로`, e);
+      }
+    }),
+  ).then(() => {
+    modelsDone = true;
+  });
+  return modelsP;
+}
+let modelsDone = false;
+/** 실제 모델 받기가 끝났나 (못 받은 것 포함) */
+export const furnitureModelsReady = () => modelsDone;
+
+/** 모델을 가구 크기에 맞춰 g 에 넣는다. 모델이 없으면 false */
+function modelInto(g: THREE.Group, it: DesignItem, W: number, H: number, D: number) {
+  const m = MODELS[it.kind];
+  const t = tpls.get(it.kind);
+  if (!m || !t) return false;
+  const obj = t.scene.clone(true);
+  let sx = W / t.size.x;
+  let sy = H / t.size.y;
+  let sz = D / t.size.z;
+  // 화분처럼 비율을 지키는 것: 키에 맞추되 잎이 자리보다 1.6배 넘게 퍼지지 않게
+  if (m.uniform) sx = sy = sz = Math.min(sy, 1.6 * Math.min(sx, sz));
+  const wrap = new THREE.Group();
+  wrap.add(obj);
+  obj.position.set(-t.center.x, -t.minY, -t.center.z);
+  wrap.scale.set(sx, sy, sz);
+  // 색을 기본에서 바꿨으면 그 재질에 색을 곱한다 (무늬는 모델 것 그대로)
+  if (m.tint && it.color.toLowerCase() !== DESIGN_FURNITURE[it.kind].color.toLowerCase())
+    obj.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const src = o.material as THREE.MeshStandardMaterial;
+      if (!src.name?.includes(m.tint!)) return;
+      const c = src.clone();
+      c.userData = {};
+      c.color = new THREE.Color(it.color).multiplyScalar(1.6);
+      o.material = c;
+    });
+  g.add(wrap);
+  return true;
+}
+
 /** 가구 하나 → 평면 자리에 놓인 3D 그룹 (가운데 · 방향 · 반전 · 띄움까지). 모든 면에 pick = 가구 id */
 export function furnitureObject(it: DesignItem, body: THREE.Material, selected = false) {
   const inner = new THREE.Group();
-  BUILD[it.kind](inner, body, it.w / 1000, it.h / 1000, it.d / 1000);
+  if (!modelInto(inner, it, it.w / 1000, it.h / 1000, it.d / 1000)) BUILD[it.kind](inner, body, it.w / 1000, it.h / 1000, it.d / 1000);
+  else inner.userData.model = true;
   const outer = new THREE.Group();
   outer.add(inner);
   if (it.flip) inner.scale.x = -1;
@@ -593,6 +682,7 @@ export function furnitureObject(it: DesignItem, body: THREE.Material, selected =
     if (selected) {
       // 몸통 재질은 같이 쓰니 고른 표시는 복제한 재질에
       const m = (o.material as THREE.MeshStandardMaterial).clone();
+      m.userData = {};
       m.emissive = new THREE.Color('#3b82f6');
       m.emissiveIntensity = 0.28;
       o.material = m;
@@ -657,7 +747,7 @@ export function furnitureThumb(kind: DesignFurnitureKind, size = 160): string {
 export function disposeObject(o: THREE.Object3D, keep?: Set<THREE.Material>) {
   o.traverse((x) => {
     if (!(x instanceof THREE.Mesh)) return;
-    x.geometry.dispose();
-    for (const m of Array.isArray(x.material) ? x.material : [x.material]) if (!keep?.has(m)) m.dispose();
+    if (!x.geometry.userData.keep) x.geometry.dispose();
+    for (const m of Array.isArray(x.material) ? x.material : [x.material]) if (!keep?.has(m) && !m.userData.keep) m.dispose();
   });
 }

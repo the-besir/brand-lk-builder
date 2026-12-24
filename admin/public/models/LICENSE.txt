@@ -1,0 +1,3 @@
+3D furniture models from Poly Haven (https://polyhaven.com), CC0 1.0 (public domain).
+modern_arm_chair_01, modern_coffee_table_01, side_table_01, dining_chair_02, potted_plant_02
+Textures resized to 512px and packed as GLB with gltf-transform.

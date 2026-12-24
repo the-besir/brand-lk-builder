@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, itemCenter, isDoorKind, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { RELIEF, patternImage, plasterRelief, reliefOf, weaveRelief } from './design-tex';
-import { disposeObject, furnitureObject } from './design-furniture';
+import { disposeObject, furnitureModelsReady, furnitureObject, loadFurnitureModels } from './design-furniture';
 import { downlightSpots, LiveHq } from './design-hq';
 import { bakePano, panoSpot, type BakeOptions } from './design-pano';
 import { buildDoor } from './design-door';
@@ -166,6 +166,16 @@ export const Design3D = forwardRef<
   const [atPano, setAtPano] = useState(false);
   const [liveN, setLiveN] = useState<number | null>(null);
   const [walking, setWalking] = useState(false);
+  // 실제 가구 모델(소파 · 테이블 · 의자 · 화분)을 받으면 다시 짓는다. 360° 굽기는 모델로 지은 장면을 기다린다
+  const [modelsOn, setModelsOn] = useState(furnitureModelsReady());
+  const builtModels = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    void loadFurnitureModels().then(() => alive && setModelsOn(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
   const moveRef = useRef(onItemMove);
@@ -808,10 +818,11 @@ export const Design3D = forwardRef<
     }
     // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
     s.live?.update(data, !lowWalls);
+    builtModels.current = furnitureModelsReady();
     return () => {
       alive = false;
     };
-  }, [data, photos, selected, lowWalls, !!onItemResize]);
+  }, [data, photos, selected, lowWalls, !!onItemResize, modelsOn]);
 
   useImperativeHandle(ref, () => ({
     capture: () =>
@@ -844,6 +855,9 @@ export const Design3D = forwardRef<
       const r = d.rooms.find((x) => x.id === roomId);
       if (!r) throw new Error('방을 찾지 못했어요.');
       const spot = panoSpot(d, r);
+      // 실제 가구 모델로 다시 지은 뒤에 굽는다 (안 그러면 조립 가구로 구운 그림이 지문은 같아 그대로 남는다)
+      await loadFurnitureModels();
+      for (let i = 0; i < 100 && !builtModels.current; i++) await new Promise((ok) => setTimeout(ok, 100));
       const blob = await bakePano(s.scene, d, spot, s.renderer, o);
       return { ...spot, blob };
     },
@@ -1150,8 +1164,10 @@ function disposeGroup(g: THREE.Group) {
         return;
       }
       if (!(x instanceof THREE.Mesh)) return;
-      x.geometry.dispose();
+      // 실제 가구 모델의 원본 모양 · 재질 · 무늬는 같이 쓰니 두고 간다
+      if (!x.geometry.userData.keep) x.geometry.dispose();
       for (const m of Array.isArray(x.material) ? x.material : [x.material]) {
+        if (m.userData.keep) continue;
         // 캐시한 원본은 두고, 면마다 만든 복제 무늬만 버린다
         if (m instanceof THREE.MeshStandardMaterial) for (const t of [m.map, m.normalMap]) if (t && !keep.has(t) && !t.userData.keep) t.dispose();
         m.dispose();
