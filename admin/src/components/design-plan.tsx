@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useViewPose } from './design-view';
 import {
+  panoSpotList,
   designQty,
   DESIGN_FURNITURE,
   DESIGN_OPENINGS,
@@ -585,6 +586,7 @@ export function DesignPlan({
           const [sx, sy] = pt(e);
           begin(e, selItem.id, { kind: 'size', id: selItem.id, edges, sx, sy, orig: selItem });
         }} />}
+        {mini && <SpotDots data={data} k={k} />}
         {mini && <ViewFan k={k} />}
       </svg>
       {/* 왼쪽 위: 평면도 정보 (집 면적 · 방 종류별 개수 · 가구) */}
@@ -620,6 +622,18 @@ export function DesignPlan({
       </div>
       )}
     </div>
+  );
+}
+
+/** 작은 평면도: 360° 자리(로드뷰 화살표로 갈 수 있는 곳)를 작은 점으로 */
+function SpotDots({ data, k }: { data: DesignData; k: number }) {
+  const spots = useMemo(() => panoSpotList(data), [data]);
+  return (
+    <g pointerEvents="none">
+      {spots.map((p) => (
+        <circle key={p.key} cx={p.x} cy={p.y} r={5 * k} fill="#fff" stroke="#2563eb" strokeWidth={2 * k} opacity={0.9} />
+      ))}
+    </g>
   );
 }
 
