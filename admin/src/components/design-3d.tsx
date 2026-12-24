@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, isDoorKind, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
+import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, itemCenter, isDoorKind, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
 import { downlightSpots, LiveHq } from './design-hq';
@@ -127,8 +127,10 @@ export const Design3D = forwardRef<
     pano: THREE.Texture | null;
     /** 문 경첩 축 (열고 닫기) */
     doors: Map<string, { set: (e: number) => void }>;
-    /** 아이소메트릭 보기 중 (그릴 때만 1.2m 위를 자르고 바깥 경치를 숨긴다 — 360° 굽기는 따로 그려서 영향 없음) */
+    /** 아이소메트릭 보기 중 (그릴 때만 보이는 것을 바꾼다 — 360° 굽기는 따로 그려서 영향 없음) */
     iso: boolean;
+    /** 아이소메트릭으로 보는 방 (null 이면 집 전체) */
+    isoRoom: string | null;
     /** 바깥 경치 · 360° 자리 원 (아이소메트릭에서 숨김) */
     outdoor: THREE.Object3D[];
   } | null>(null);
@@ -203,7 +205,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { set: (e: number) => void }>(), iso: false, outdoor: [] as THREE.Object3D[] };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { set: (e: number) => void }>(), iso: false, isoRoom: null as string | null, outdoor: [] as THREE.Object3D[] };
     st.current = s;
     resize();
     // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
@@ -288,13 +290,8 @@ export const Design3D = forwardRef<
           renderer.render(panoScene, camera);
           renderer.toneMapping = tm;
         } else if (s.live) s.live.frame(now);
-        else if (s.iso) {
-          renderer.clippingPlanes = ISO_CUT;
-          for (const o of s.outdoor) o.visible = false;
-          renderer.render(scene, camera);
-          for (const o of s.outdoor) o.visible = true;
-          renderer.clippingPlanes = [];
-        } else renderer.render(scene, camera);
+        else if (s.iso) isoFrame(s, dataRef.current, renderer, scene, camera, controls.target);
+        else renderer.render(scene, camera);
         if (!!pano !== lastAt) setAtPano((lastAt = !!pano));
         // 평면도 부채꼴: 카메라 자리 · 바라보는 쪽 · 가로 화각 (3D x · z = 평면 x · y)
         camera.getWorldDirection(look3);
@@ -618,6 +615,7 @@ export const Design3D = forwardRef<
       const floor = new THREE.Mesh(fg, mat(r.floor, [1, 1], sel));
       floor.rotation.x = -Math.PI / 2;
       floor.position.y = 0.002;
+      floor.userData.floorRoom = r.id;
       add(floor, r.id, false);
       if (!lowWalls) {
         const ceil = new THREE.Mesh(fg.clone(), mat(r.ceiling, [1, 1], false, THREE.BackSide));
@@ -653,6 +651,9 @@ export const Design3D = forwardRef<
           const mesh = new THREE.Mesh(geo, m);
           mesh.position.set(M(a[0] + ux * mid + nx * (thick / 2)), M((z0 + z1) / 2), M(a[1] + uy * mid + ny * (thick / 2)));
           mesh.rotation.y = Math.atan2(-uy, ux);
+          // 아이소메트릭: 어느 방 벽인지 · 방 안쪽을 보는 방향 (안쪽 두 벽만 세우고 앞쪽 벽은 숨긴다)
+          mesh.userData.wallRoom = r.id;
+          mesh.userData.nIn = [nx, ny];
           add(mesh, o.pick, !o.glass);
         };
         // 이 변의 문 · 창 구간
@@ -683,6 +684,7 @@ export const Design3D = forwardRef<
       const d = buildDoor(o, data.rooms, { color: '#f2eee7', selected: selected === o.id, top });
       const st0 = doorState.current.get(o.id);
       if (st0) d.set(st0.a * st0.a * (3 - 2 * st0.a));
+      for (const x of d.objs) x.userData.openingId = o.id;
       s.group.add(...d.objs);
       s.doors.set(o.id, { set: d.set });
     }
@@ -690,11 +692,14 @@ export const Design3D = forwardRef<
     for (const o of data.openings) {
       if (o.kind !== 'window' && o.kind !== 'slide') continue;
       const H = Math.min(...data.rooms.filter((r) => roomOpenings(r, [o]).length).map((r) => r.h), 6000);
-      for (const obj of buildWindow(o, data.rooms, { selected: selected === o.id, sill: Math.min(H, o.sill), top: Math.min(H, o.sill + o.h) })) s.group.add(obj);
+      for (const obj of buildWindow(o, data.rooms, { selected: selected === o.id, sill: Math.min(H, o.sill), top: Math.min(H, o.sill + o.h) })) {
+        obj.userData.openingId = o.id;
+        s.group.add(obj);
+      }
     }
     // 바깥 경치 (하늘 · 산 · 아파트 단지 · 나무): 창 너머로 보이고, 실사에서는 바깥빛이 된다. 위에서 보는 낮은 벽 보기에는 안 둔다
     s.outdoor = lowWalls ? [] : buildScenery(data);
-    for (const obj of s.outdoor) s.group.add(obj);
+    for (const obj of s.outdoor) (obj.userData.isOutdoor = true), s.group.add(obj);
     // 천장 매입등 (천장이 있을 때). 아래를 보는 원판이라 위에서 내려다보면 안 보인다
     if (!lowWalls) {
       const glow = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff4e2'), emissiveIntensity: 2.5, side: THREE.FrontSide });
@@ -715,6 +720,7 @@ export const Design3D = forwardRef<
       const body = mat({ materialId: null, color: it.color, pattern: it.pattern, tile: DESIGN_PATTERNS[it.pattern].tile }, [0.6, 0.6]);
       body.roughness = Math.min(body.roughness, 0.7);
       const obj = furnitureObject(it, body, selected === it.id);
+      obj.userData.itemId = it.id;
       s.group.add(obj);
       s.items.set(it.id, { obj, body });
     }
@@ -813,6 +819,7 @@ export const Design3D = forwardRef<
       if (!st.current) return;
       const s = st.current;
       s.iso = mode === 'iso';
+      s.isoRoom = mode === 'iso' ? (roomId ?? null) : null;
       if (mode === 'walk') {
         s.walk = enterWalk(s.camera, data, roomId);
         s.controls.enabled = false;
@@ -995,10 +1002,62 @@ function eye(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, da
   s.controls.update();
 }
 
-/** 아이소메트릭 보기에서 자르는 높이: 1.2m 위(벽 윗부분 · 천장 · 등)는 안 그려 방 안이 보이게 */
+/** 집 전체 아이소메트릭에서 자르는 높이: 1.2m 위의 벽 · 천장 · 등은 안 그려 방 안이 보이게 (가구 · 가전은 자르지 않는다) */
 const ISO_CUT = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.2)];
 
-/** 아이소메트릭: 남동쪽 위(높이각 38°)에서 고른 방(없으면 집 전체)이 꽉 차게. 좁은 화각이라 평행 투영처럼 보인다. 끌면 돌리기 · 휠 확대 */
+/**
+ * 아이소메트릭 한 장 그리기 (그릴 때만 보이는 것을 바꾸고 되돌린다).
+ * 방 하나: 그 방 바닥 · 안쪽 두 벽(카메라 반대편, 천장 높이 그대로) · 그 벽의 문 · 창 · 방 안 가구만 — 앞쪽 벽 · 천장 · 다른 방은 없다 (육각형 모양).
+ * 집 전체: 벽 · 문 · 창은 1.2m 에서 자르고, 가구 · 가전은 자르지 않고 그 위에 한 번 더 그린다.
+ */
+function isoFrame(s: { group: THREE.Group; isoRoom: string | null }, data: DesignData, renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target: THREE.Vector3) {
+  const kids = s.group.children;
+  const was = kids.map((k) => k.visible);
+  const restore = () => kids.forEach((k, i) => (k.visible = was[i]!));
+  const room = s.isoRoom ? data.rooms.find((r) => r.id === s.isoRoom) : null;
+  if (room) {
+    // 카메라가 보는 쪽 (평면 x · y = 3D x · z). 방 안쪽을 보는 법선이 카메라 쪽을 향하는 벽 = 안쪽(뒤) 벽
+    const dx = target.x - camera.position.x;
+    const dz = target.z - camera.position.z;
+    const back = (n: [number, number]) => n[0] * dx + n[1] * dz < -1e-6;
+    // 뒤 벽에 난 문 · 창만
+    const ops = new Set<string>();
+    for (const x of roomOpenings(room, data.openings)) {
+      const a = room.pts[x.edge]!;
+      const b = room.pts[(x.edge + 1) % room.pts.length]!;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      if (back([-(b[1] - a[1]) / L, (b[0] - a[0]) / L])) ops.add(x.o.id);
+    }
+    const items = new Set(data.items.filter((it) => inPoly(itemCenter(it), room.pts)).map((it) => it.id));
+    for (const k of kids) {
+      const u = k.userData;
+      // 꼭 true / false 로 (undefined 를 넣으면 three 가 숨김으로 보지 않는다)
+      k.visible =
+        k.visible &&
+        !!(u.floorRoom === room.id || (u.wallRoom === room.id && back(u.nIn)) || (u.openingId && ops.has(u.openingId)) || (u.itemId && items.has(u.itemId)));
+    }
+    renderer.render(scene, camera);
+    restore();
+    return;
+  }
+  // 집 전체: ① 가구 빼고 1.2m 에서 잘라서 ② 가구 · 가전만 자르지 않고 그 위에 (깊이는 이어 써서 가려질 건 가려진다)
+  for (const k of kids) if (k.userData.itemId || k.userData.handle === 'spot' || k.userData.isOutdoor) k.visible = false;
+  renderer.clippingPlanes = ISO_CUT;
+  renderer.render(scene, camera);
+  renderer.clippingPlanes = [];
+  for (let i = 0; i < kids.length; i++) kids[i]!.visible = was[i]! && !!kids[i]!.userData.itemId;
+  // 배경색이 있으면 three 가 다시 지워 버려서 이 한 번은 배경 없이
+  const ac = renderer.autoClear;
+  const bg = scene.background;
+  renderer.autoClear = false;
+  scene.background = null;
+  renderer.render(scene, camera);
+  scene.background = bg;
+  renderer.autoClear = ac;
+  restore();
+}
+
+/** 아이소메트릭: 남동쪽 위(높이각 35°)에서. 방 하나면 그 방(벽 높이까지)이, 없으면 집 전체가 꽉 차게. 좁은 화각이라 평행 투영처럼 보인다. 끌면 돌리기 · 휠 확대 */
 function isoView(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, data: DesignData, roomId?: string | null) {
   const rs = data.rooms.filter((r) => !roomId || r.id === roomId);
   if (!rs.length) return;
@@ -1006,15 +1065,16 @@ function isoView(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }
   const y0 = Math.min(...rs.map((r) => r.y));
   const x1 = Math.max(...rs.map((r) => r.x + r.w));
   const y1 = Math.max(...rs.map((r) => r.y + r.d));
-  s.camera.fov = 24;
-  const c = new THREE.Vector3(M((x0 + x1) / 2), 0.4, M((y0 + y1) / 2));
-  // 보이는 크기: 바닥 대각선의 반 + 여유. 가로 · 세로 화각 중 좁은 쪽으로 맞춘다
-  const rad = Math.hypot(M(x1 - x0), M(y1 - y0)) / 2 + 0.6;
+  const h = roomId ? M(Math.max(...rs.map((r) => r.h))) : 1.2;
+  s.camera.fov = 20;
+  const c = new THREE.Vector3(M((x0 + x1) / 2), h * 0.4, M((y0 + y1) / 2));
+  // 보이는 크기: 바닥 대각선의 반 · 벽 높이. 가로 · 세로 화각 중 좁은 쪽으로 맞춘다
+  const rad = Math.max(Math.hypot(M(x1 - x0), M(y1 - y0)) / 2, h * 0.8) + (roomId ? 0.4 : 0.6);
   const vt = Math.tan((s.camera.fov * Math.PI) / 360);
   const t = Math.min(vt, vt * s.camera.aspect);
   // 비스듬히 보면 앞뒤가 줄어 보여서 대각선만큼 다 물러날 필요는 없다
-  const d = (rad * 0.78) / t;
-  const el = (38 * Math.PI) / 180;
+  const d = (rad * (roomId ? 0.95 : 0.78)) / t;
+  const el = (35 * Math.PI) / 180;
   const az = Math.PI / 4;
   s.controls.target.copy(c);
   s.camera.position.set(c.x + d * Math.cos(el) * Math.sin(az), c.y + d * Math.sin(el), c.z + d * Math.cos(el) * Math.cos(az));
