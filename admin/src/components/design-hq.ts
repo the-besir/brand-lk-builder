@@ -237,6 +237,8 @@ export class Finisher {
   private quad: FullScreenQuad | null = null;
   /** 안내 그림이 지금 시점 것인가 */
   hasGuide = false;
+  /** 넓게 펴기 (360° 굽기: 계산을 적게 하고 경계를 살린 채 세 번 넓혀 가며 편다) */
+  wide = false;
   constructor(private renderer: THREE.WebGLRenderer, private pt: WebGLPathTracer) {}
   /** 계산이 적을수록 더 넓게 지운다 */
   draw() {
@@ -254,11 +256,19 @@ export class Finisher {
       const sig = Math.max(1.2, 7 / Math.sqrt(Math.max(1, n / 2)));
       const gm = this.guided!.material as THREE.ShaderMaterial;
       gm.uniforms.px.value.set(1 / w, 1 / h);
-      gm.uniforms.sig.value = sig;
-      gm.uniforms.step.value = sig > 3 ? 2 : 1;
-      renderer.setRenderTarget(this.rt2);
-      this.guided!.render(renderer);
-      dm.map = this.rt2!.texture;
+      // 넓게: 1 · 2 · 4 칸 간격으로 세 번 (반경 24칸 남짓까지, 경계는 안내 그림이 막는다)
+      const steps = this.wide ? [1, 2, 4] : [sig > 3 ? 2 : 1];
+      let src = this.rt!;
+      let dst = this.rt2!;
+      for (const st of steps) {
+        gm.uniforms.map.value = src.texture;
+        gm.uniforms.step.value = st;
+        gm.uniforms.sig.value = this.wide ? 3 * st : sig;
+        renderer.setRenderTarget(dst);
+        this.guided!.render(renderer);
+        [src, dst] = [dst, src];
+      }
+      dm.map = src.texture;
       dm.sigma = 2;
       dm.threshold = 0.08;
     } else {

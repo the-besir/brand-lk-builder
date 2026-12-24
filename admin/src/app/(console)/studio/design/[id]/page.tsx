@@ -670,7 +670,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           <button
             className={`btn sm ${freshPanos.length >= data.rooms.length ? 'ghost' : bakeOn ? '' : 'acc'}`}
             style={{ marginLeft: 8 }}
-            title="방마다 360° 실사를 미리 구워 저장해요(방 하나 40초 남짓). 평면도를 보는 동안에도 계속 굽고, 다 구운 방은 3D 에서 계산 없이 바로 보여요. 굽는 중에 누르면 멈춰요"
+            title="방마다 360° 실사를 미리 구워 저장해요(방 하나 15초 남짓). 평면도를 보는 동안에도 계속 굽고, 다 구운 방은 3D 에서 계산 없이 바로 보여요. 굽는 중에 누르면 멈춰요"
             disabled={!bakeOn && freshPanos.length >= data.rooms.length}
             onClick={() => setBakeOn(!bakeOn)}
           >
@@ -745,7 +745,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                           {freshPanos.length}/{total}개 방 완료
                         </div>
                         <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
-                          방 하나에 40초 남짓 걸려요. 다 되면 바로 둘러볼 수 있어요.
+                          방 하나에 15초 남짓 걸려요. 다 되면 바로 둘러볼 수 있어요.
                           <br />
                           그동안 평면도에서 계속 작업해도 렌더링은 이어져요.
                         </div>
