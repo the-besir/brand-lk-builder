@@ -316,6 +316,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const nextRoom = todo.find((r) => r.id === curBake.current) ?? todo.find((r) => r.id === selRoom) ?? todo.find((r) => r.kind === 'living') ?? todo[0];
   const nextKey = canWrite && data && show3d && nextRoom ? `${nextRoom.id}:${panoHash(data, nextRoom)}` : '';
   const todoN = todo.length;
+  /** 실패하면 잠시 뒤 다시 (서버가 재시작 중이거나 인터넷이 잠깐 끊긴 경우 — 전에는 한 번 실패하면 렌더링이 아예 멈췄다) */
+  const [bakeRetry, setBakeRetry] = useState(0);
+  const bakeFails = useRef(0);
   useEffect(() => {
     if (!nextKey) {
       curBake.current = null;
@@ -324,6 +327,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     }
     const roomId = nextKey.slice(0, nextKey.indexOf(':'));
     const ac = new AbortController();
+    let retryT: ReturnType<typeof setTimeout> | undefined;
     // 방금 고쳤으면 2.5초 쉬었다가 (계속 고치는 중일 수 있어서), 아니면 바로
     const since = Date.now() - editedAt.current;
     const wait = since < 2500 ? 2500 - since : 0;
@@ -344,25 +348,33 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             if (k !== last) (last = k), setBaking({ room: room.name, left: todoN, pct });
           },
         });
-        const fileId = await uploadDesignPano(res.blob);
-        const rec = await api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId, x: res.x, y: res.y, hash } });
+        // 다 구운 그림은 아까우니 올리기는 몇 번 더 해 본다 (2 · 4 · 8초 뒤)
+        const rec = await again(ac.signal, async () => {
+          const fileId = await uploadDesignPano(res.blob);
+          return api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId, x: res.x, y: res.y, hash } });
+        });
         curBake.current = null;
+        bakeFails.current = 0;
         setPanos((ps) => [...ps.filter((p) => p.roomId !== roomId), rec]);
       } catch (e) {
-        if ((e as Error).name !== 'AbortError') {
-          curBake.current = null;
-          toast(`360° 실사를 굽지 못했어요: ${(e as Error).message}`);
-          setBaking(null);
-        }
+        if ((e as Error).name === 'AbortError') return;
+        bakeFails.current += 1;
+        const msg = (e as Error).message === 'Failed to fetch' ? '인터넷 연결이 잠깐 끊겼어요' : (e as Error).message;
+        // 같은 방을 15초 뒤 다시. 3번 넘게 잇달아 실패할 때만 알린다
+        if (bakeFails.current >= 3) toast(`360° 실사를 올리지 못하고 있어요 (${msg}). 15초마다 다시 해 볼게요.`);
+        console.warn('360° 굽기 실패', e);
+        setBaking({ room: `${room.name} 다시 시도 대기`, left: todoN, pct: 0 });
+        retryT = setTimeout(() => setBakeRetry((n) => n + 1), 15000);
       }
     }, wait);
     return () => {
       clearTimeout(t);
+      clearTimeout(retryT);
       ac.abort();
     };
     // nextKey 가 그대로면(같은 방 · 같은 그림) 다시 시작하지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nextKey, id]);
+  }, [nextKey, id, bakeRetry]);
   if (!v || !data) {
     return (
       <Card>
@@ -1421,4 +1433,19 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
       </div>
     </div>
   );
+}
+
+/** 네트워크 일을 몇 번 더 해 본다 (2 · 4 · 8초 쉬고). 서버 재시작 · 잠깐 끊김에 그림을 버리지 않게 */
+async function again<T>(signal: AbortSignal, fn: () => Promise<T>, tries = 4): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const st = (e as { status?: number }).status;
+      // 4xx(잘못된 요청 · 권한)은 다시 해도 같으니 바로
+      if (i >= tries - 1 || signal.aborted || (st && st >= 400 && st < 500 && st !== 408 && st !== 429)) throw e;
+      await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i));
+      if (signal.aborted) throw new DOMException('취소했어요.', 'AbortError');
+    }
+  }
 }
