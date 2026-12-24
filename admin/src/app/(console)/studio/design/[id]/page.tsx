@@ -272,8 +272,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
   }, [bakingNow]);
-  // 다 되기 전에 3D 에 있었으면(편집으로 바뀜 등) 그대로 두고, 들어가는 것만 막는다
+  // 다 되기 전에 3D 로 넘어가면 진행률 화면으로 덮어 두고, 다 되면 덮개를 걷어 바로 보여 준다
   const can3d = allBaked || !data?.rooms.length;
+  /** 3D 가 진행률 화면으로 덮여 기다리는 중: 만질 게 없으니 굽기를 쉬지 않는다 */
+  const waitBake = mode === '3d' && !can3d;
+  const blockedRef = useRef(false);
+  blockedRef.current = waitBake;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
   const has3d = show3d && !!data;
   useEffect(() => {
@@ -315,7 +319,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       try {
         const res = await view3d.current!.bake(first.id, {
           signal: ac.signal,
-          paused: () => performance.now() - lastInput.current < 800,
+          paused: () => !blockedRef.current && performance.now() - lastInput.current < 800,
           onProgress: (pct) => {
             const k = Math.floor(pct * 20);
             if (k !== last) (last = k), setBaking({ room: first.name, left: todo.length, pct });
@@ -645,8 +649,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <button
               key={k}
               className={mode === k ? 'on' : ''}
-              disabled={k === '3d' && mode !== '3d' && !can3d}
-              title={k === '3d' && !can3d ? '집 전체 실사 렌더링이 끝나면 3D 로 볼 수 있어요' : undefined}
               onClick={() => setMode(k)}
               style={{ minWidth: 64 }}
             >
@@ -721,6 +723,32 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           <div className="studio-pane" style={{ visibility: mode === '3d' ? 'visible' : 'hidden', zIndex: mode === '3d' ? 1 : 0 }}>
             <div style={{ position: 'relative', height: '100%' }}>
               <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} panos={freshPanos} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} onItemResize={canWrite ? resizeItem3d : undefined} height="100%" />
+              {waitBake && (
+                <div className="col" style={{ position: 'absolute', inset: 0, zIndex: 5, alignItems: 'center', justifyContent: 'center', gap: 14, background: 'rgba(17, 24, 39, 0.82)', color: '#fff', textAlign: 'center', padding: 24 }}>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(bakePct * 100)}%</div>
+                  <div style={{ width: 'min(420px, 80%)', height: 8, borderRadius: 4, background: 'rgba(255,255,255,0.2)' }}>
+                    <div style={{ width: `${Math.round(bakePct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
+                  </div>
+                  <div className="sm" style={{ opacity: 0.85 }}>
+                    {baking ? `${baking.room} 굽는 중 · ` : ''}
+                    {freshPanos.length}/{data.rooms.length}개 방 완료
+                  </div>
+                  <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
+                    {canWrite ? (
+                      <>
+                        방 하나에 15초 남짓 걸려요. 다 되면 바로 둘러볼 수 있어요.
+                        <br />
+                        그동안 평면도에서 계속 작업해도 렌더링은 이어져요.
+                      </>
+                    ) : (
+                      '편집 권한이 있는 사람이 이 시안을 열면 렌더링돼요.'
+                    )}
+                  </div>
+                  <button className="btn sm" onClick={() => setMode('plan')}>
+                    평면도 보면서 기다리기
+                  </button>
+                </div>
+              )}
               {data.rooms.length > 0 && (
                 <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 일반 3D 로 보여요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ position: 'absolute', left: 10, top: 10, padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
                   {`360° 실사 ${freshPanos.length}/${data.rooms.length}개 준비됨`}
@@ -745,15 +773,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               <div className="col" style={{ gap: 8 }}>
                 {mode === 'plan' && (
                   <button
-                    className={`btn sm ${can3d ? 'acc' : ''}`}
-                    disabled={!can3d}
-                    title="3D 를 이 방 360° 자리에서 시작해요. 렌더링은 집 전체를 다 해야 들어갈 수 있어요"
+                    className="btn sm acc"
+                    title="3D 를 이 방 360° 자리에서 시작해요. 집 전체 렌더링이 아직이면 진행률을 보여 주고, 다 되면 바로 보여요"
                     onClick={() => {
                       setMode('3d');
                       view3d.current?.view('walk', room.id);
                     }}
                   >
-                    {can3d ? '이 방 렌더링 보기' : `전체 렌더링 중 ${Math.round(bakePct * 100)}% · 다 되면 볼 수 있어요`}
+                    이 방 렌더링 보기
                   </button>
                 )}
                 <div className="row" style={{ gap: 6 }}>
