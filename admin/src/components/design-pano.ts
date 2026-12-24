@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { EquirectCamera } from 'three-gpu-pathtracer';
-import { inPoly, itemFoot, labelPoint, type DesignData, type DesignRoom } from '@the-besir/shared';
+import { cleanDesign, inPoly, itemFoot, labelPoint, type DesignData, type DesignRoom } from '@the-besir/shared';
 import { Finisher, makeStage, newTracer } from './design-hq';
 
 /**
@@ -18,7 +18,10 @@ export const PANO_W = 2560;
 const M = (mm: number) => mm / 1000;
 
 /** 방 하나의 360° 자리 (mm): 방 가운데에서 가까운 곳 중 가구(둘레 40cm)에 안 걸리는 곳 */
-export function panoSpot(data: DesignData, r: DesignRoom): { x: number; y: number } {
+export function panoSpot(data0: DesignData, r0: DesignRoom): { x: number; y: number } {
+  // 저장 전후(소수점 반올림)로 자리가 달라지지 않게 서버 모양으로
+  const data = canon(data0);
+  const r = data.rooms.find((x) => x.id === r0.id) ?? r0;
   const [cx, cy] = labelPoint(r.pts);
   const clear = (x: number, y: number) =>
     inPoly([x, y], r.pts) &&
@@ -57,11 +60,21 @@ function fnv(s: string) {
  * 다른 방 가구를 옮겨도 이 방 그림은 그대로 쓴다.
  */
 export function panoHash(data: DesignData, r: DesignRoom) {
-  const inRoom = data.items.filter((it) => {
+  // 서버에 저장하면 돌아오는 모양(cleanDesign)으로 맞춰서 지문을 낸다: 저장 전후로 칸 순서 · 빠진 기본값만 다른데 다시 굽지 않게
+  const c = canon(data);
+  const room = c.rooms.find((x) => x.id === r.id) ?? cleanDesign({ rooms: [r] }).rooms[0]!;
+  const inRoom = c.items.filter((it) => {
     const { fw, fd } = itemFoot(it);
-    return inPoly([it.x + fw / 2, it.y + fd / 2], r.pts);
+    return inPoly([it.x + fw / 2, it.y + fd / 2], room.pts);
   });
-  return 'v2' + fnv(JSON.stringify([data.rooms.map((x) => [x.pts, x.h]), data.openings, r, inRoom]));
+  return 'v3' + fnv(JSON.stringify([c.rooms.map((x) => [x.pts, x.h]), c.openings, room, inRoom]));
+}
+/** 같은 시안이면 한 번만 정리 (방마다 부르니까) */
+const canonCache = new WeakMap<DesignData, DesignData>();
+function canon(d: DesignData) {
+  let c = canonCache.get(d);
+  if (!c) canonCache.set(d, (c = cleanDesign(d)));
+  return c;
 }
 
 export interface BakeOptions {

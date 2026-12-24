@@ -29,6 +29,8 @@ export interface Design3DHandle {
   bake: (roomId: string, o?: BakeOptions) => Promise<{ x: number; y: number; blob: Blob }>;
   /** 지금 구운 360° 자리에 서서 그 그림을 보고 있나 */
   atPano: () => boolean;
+  /** 가장 가까운 구운 360° 자리로 바로 옮겨 그 그림이 뜰 때까지 기다린다 (roomId 를 주면 그 방). 못 하면 false */
+  toPano: (roomId?: string | null) => Promise<boolean>;
 }
 
 /** 미리 구운 360° 실사 (지금 시안과 지문이 같은 것만 넘긴다) */
@@ -812,6 +814,23 @@ export const Design3D = forwardRef<
     },
     liveSamples: () => (st.current?.live ? st.current.live.samples : 0),
     atPano: () => !!st.current?.pano,
+    toPano: async (roomId) => {
+      const s = st.current;
+      if (!s) return false;
+      if (!s.walk) s.walk = enterWalk(s.camera, dataRef.current, roomId ?? null);
+      const w = s.walk;
+      if (!w) return false;
+      const list = panosRef.current.filter((q) => !roomId || q.roomId === roomId);
+      const near = list.sort((a, b) => Math.hypot(w.x - M(a.x), w.z - M(a.y)) - Math.hypot(w.x - M(b.x), w.z - M(b.y)))[0];
+      if (!near) return false;
+      // 연 문은 닫는다 (구운 그림은 문이 닫힌 모습, 0.6초)
+      for (const d of doorState.current.values()) d.open = false;
+      w.anim = null;
+      w.x = M(near.x);
+      w.z = M(near.y);
+      for (let i = 0; i < 60 && !st.current?.pano; i++) await new Promise((ok) => setTimeout(ok, 50));
+      return !!st.current?.pano;
+    },
     bake: async (roomId, o) => {
       const s = st.current;
       if (!s) throw new Error('3D 화면이 아직 없어요.');
