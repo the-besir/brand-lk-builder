@@ -77,6 +77,10 @@ export function DesignPlan({
   // 끄는 동안에는 보기 범위를 고정한다(꼭짓점 · 가구를 끌 때 화면이 따라 움직이지 않게)
   const [frozen, setFrozen] = useState<[number, number, number, number] | null>(null);
   const [px, setPx] = useState<[number, number]>([600, 480]);
+  /** 확대해서 보는 범위 (가운데 · 너비 · 높이 mm). null 이면 집 전체에 맞춤 */
+  const [view, setView] = useState<{ cx: number; cy: number; w: number; h: number } | null>(null);
+  /** 빈 곳 · 방을 끌어 화면 옮기기 (안 움직이고 떼면 고르기) */
+  const pan = useRef<{ sx: number; sy: number; cx: number; cy: number; w: number; h: number; k: number; moved: boolean; id: string | null } | null>(null);
   useEffect(() => {
     const el = svg.current;
     if (!el) return;
@@ -99,7 +103,8 @@ export function DesignPlan({
   const box: [number, number, number, number] = xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, 10000, 8000];
   const [x0, y0, x1, y1] = frozen ?? box;
   const pad = 900;
-  const vb = [x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2];
+  const fit = [x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2];
+  const vb = view ? [view.cx - view.w / 2, view.cy - view.h / 2, view.w, view.h] : fit;
   // 1px 이 몇 mm 인지 (viewBox 는 가로 · 세로 중 좁은 쪽에 맞춰진다)
   const k = Math.max(vb[2] / px[0], vb[3] / px[1]);
 
@@ -108,10 +113,46 @@ export function DesignPlan({
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
     return [p.x, p.y];
   };
+  /** 지금 화면이 보여 주는 범위 (viewBox 가 화면 비율과 달라도 실제로 보이는 만큼) */
+  const shown = () => ({ cx: vb[0] + vb[2] / 2, cy: vb[1] + vb[3] / 2, w: px[0] * k, h: px[1] * k });
+  /** 화면 점(mm) 기준 f 배 확대 (f < 1 이면 축소). 너무 작게(1.5m) · 너무 크게(집 전체의 1.5배)는 막는다 */
+  const zoomAt = (f: number, at?: Pt) => {
+    const v = shown();
+    const maxW = Math.max(fit[2] / px[0], fit[3] / px[1]) * px[0] * 1.5;
+    const w = Math.min(maxW, Math.max(1500, v.w / f));
+    const g = w / v.w;
+    const [ax, ay] = at ?? [v.cx, v.cy];
+    setView({ cx: ax + (v.cx - ax) * g, cy: ay + (v.cy - ay) * g, w, h: v.h * g });
+  };
+  const zoomRef = useRef(zoomAt);
+  zoomRef.current = zoomAt;
+  // 휠 · 트랙패드 두 손가락(집기)으로 커서 자리 기준 확대 · 축소 (페이지는 안 움직이게 passive 끔)
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const m = el.getScreenCTM()?.inverse();
+      if (!m) return;
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoomRef.current(Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0012)), [p.x, p.y]);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+  const startPan = (e: React.PointerEvent, id: string | null) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    svg.current?.setPointerCapture(e.pointerId);
+    pan.current = { sx: e.clientX, sy: e.clientY, ...shown(), k, moved: false, id };
+  };
   const begin = (e: React.PointerEvent, id: string, d: Drag | null) => {
+    // 방은 눌러서 바로 고르지 않고, 끌면 화면 옮기기 · 그냥 떼면 고르기
+    if (!d) return startPan(e, id);
     e.stopPropagation();
     onSelect(id);
-    if (readOnly || !d) return;
+    if (readOnly) return;
     (e.target as Element).setPointerCapture(e.pointerId);
     setFrozen([x0, y0, x1, y1]);
     setDrag(d);
@@ -120,6 +161,15 @@ export function DesignPlan({
     onChange({ ...data, openings: ops, rooms: data.rooms.map((r) => (r.id === id ? { ...r, ...patch, ...(patch.pts ? bbox(patch.pts) : {}) } : r)) });
 
   const move = (e: React.PointerEvent) => {
+    const P = pan.current;
+    if (P) {
+      const dx = e.clientX - P.sx;
+      const dy = e.clientY - P.sy;
+      if (!P.moved && Math.hypot(dx, dy) < 4) return;
+      P.moved = true;
+      setView({ cx: P.cx - dx * P.k, cy: P.cy - dy * P.k, w: P.w, h: P.h });
+      return;
+    }
     if (!drag) return;
     const [x, y] = pt(e);
     if (drag.kind === 'vertex') {
@@ -158,6 +208,12 @@ export function DesignPlan({
     }
   };
   const end = () => {
+    const P = pan.current;
+    if (P) {
+      pan.current = null;
+      if (!P.moved) onSelect(P.id);
+      return;
+    }
     setDrag(null);
     setFrozen(null);
   };
@@ -172,196 +228,210 @@ export function DesignPlan({
   const m = (v: number) => `${(v / 1000).toFixed(2)}m`;
 
   return (
-    <svg
-      ref={svg}
-      viewBox={vb.join(' ')}
-      style={{ width: '100%', height, background: '#fbfbfa', borderRadius: 12, border: '1px solid var(--line)', touchAction: 'none', userSelect: 'none' }}
-      onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onPointerDown={() => onSelect(null)}
-    >
-      {gx.map((v) => (
-        <line key={`x${v}`} x1={v} x2={v} y1={vb[1]} y2={vb[1] + vb[3]} stroke="#e7e5e0" strokeWidth={k} />
-      ))}
-      {gy.map((v) => (
-        <line key={`y${v}`} y1={v} y2={v} x1={vb[0]} x2={vb[0] + vb[2]} stroke="#e7e5e0" strokeWidth={k} />
-      ))}
-      {data.rooms.map((r) => {
-        const on = selected === r.id;
-        return (
-          <polygon
-            key={r.id}
-            points={r.pts.map((p) => p.join(',')).join(' ')}
-            fill={r.floor.color}
-            fillOpacity={0.35}
-            stroke={on ? '#3b82f6' : '#4b4740'}
-            strokeWidth={(on ? 4 : 3) * k}
-            strokeLinejoin="round"
-            style={{ cursor: 'pointer' }}
-            onPointerDown={(e) => begin(e, r.id, null)}
-          />
-        );
-      })}
-      {data.rooms.map((r) => {
-        const q = roomQty(r, data.openings);
-        const [lx, ly] = labelPoint(r.pts);
-        const big = r.w / k > 110 && r.d / k > 44;
-        return (
-          <g key={`l-${r.id}`} pointerEvents="none">
-            {r.w / k > 34 && r.d / k > 18 && (
-              <text x={lx} y={ly + (big ? -4 : 4) * k} textAnchor="middle" fontSize={13 * k} fontWeight={700} fill="#2b2925">
-                {r.name}
-              </text>
-            )}
-            {big && (
-              <text x={lx} y={ly + 13 * k} textAnchor="middle" fontSize={10 * k} fill="#6b665e">
-                {q.floorM2}㎡ ({q.pyeong}평)
-              </text>
-            )}
-          </g>
-        );
-      })}
-      {data.items.map((it) => {
-        const { fw: w, fd: d } = itemFoot(it);
-        const on = selected === it.id;
-        // 앞면 쪽 변 (rot 0 = 아래, 90 = 왼쪽, 180 = 위, 270 = 오른쪽)
-        const front: [number, number, number, number] =
-          it.rot === 90 ? [it.x, it.y, it.x, it.y + d] : it.rot === 180 ? [it.x, it.y, it.x + w, it.y] : it.rot === 270 ? [it.x + w, it.y, it.x + w, it.y + d] : [it.x, it.y + d, it.x + w, it.y + d];
-        const upper = DESIGN_FURNITURE[it.kind].lift > 0;
-        return (
-          <g key={it.id}>
-            <rect
-              x={it.x}
-              y={it.y}
-              width={w}
-              height={d}
-              rx={4 * k}
-              fill={it.color}
-              fillOpacity={upper ? 0.55 : 1}
-              stroke={on ? '#3b82f6' : '#6b665e'}
-              strokeWidth={(on ? 3.5 : 1.5) * k}
-              strokeDasharray={upper ? `${6 * k} ${4 * k}` : undefined}
-              style={{ cursor: readOnly ? 'pointer' : 'move' }}
-              onPointerDown={(e) => {
-                const [sx, sy] = pt(e);
-                begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y });
-              }}
+    <div style={{ position: 'relative', height }}>
+      <svg
+        ref={svg}
+        viewBox={vb.join(' ')}
+        style={{ display: 'block', width: '100%', height: '100%', background: '#fbfbfa', borderRadius: 12, border: '1px solid var(--line)', touchAction: 'none', userSelect: 'none' }}
+        onPointerMove={move}
+        onPointerUp={end}
+        onPointerCancel={end}
+        onPointerDown={(e) => startPan(e, null)}
+      >
+        {gx.map((v) => (
+          <line key={`x${v}`} x1={v} x2={v} y1={vb[1]} y2={vb[1] + vb[3]} stroke="#e7e5e0" strokeWidth={k} />
+        ))}
+        {gy.map((v) => (
+          <line key={`y${v}`} y1={v} y2={v} x1={vb[0]} x2={vb[0] + vb[2]} stroke="#e7e5e0" strokeWidth={k} />
+        ))}
+        {data.rooms.map((r) => {
+          const on = selected === r.id;
+          return (
+            <polygon
+              key={r.id}
+              points={r.pts.map((p) => p.join(',')).join(' ')}
+              fill={r.floor.color}
+              fillOpacity={0.35}
+              stroke={on ? '#3b82f6' : '#4b4740'}
+              strokeWidth={(on ? 4 : 3) * k}
+              strokeLinejoin="round"
+              style={{ cursor: 'pointer' }}
+              onPointerDown={(e) => begin(e, r.id, null)}
             />
-            <line x1={front[0]} y1={front[1]} x2={front[2]} y2={front[3]} stroke={on ? '#3b82f6' : '#3b3833'} strokeWidth={4 * k} strokeLinecap="round" pointerEvents="none" />
-            {Math.min(w, d) > 30 * k && (
-              <text x={it.x + w / 2} y={it.y + d / 2 + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#3b3833" pointerEvents="none">
-                {DESIGN_FURNITURE[it.kind].label}
-              </text>
-            )}
-          </g>
-        );
-      })}
-      {data.openings.map((o) => {
-        const [ux, uy] = openingDir(o, data.rooms);
-        const a: Pt = [o.x - (ux * o.w) / 2, o.y - (uy * o.w) / 2];
-        const b: Pt = [o.x + (ux * o.w) / 2, o.y + (uy * o.w) / 2];
-        const on = selected === o.id;
-        const col = on ? '#3b82f6' : o.kind === 'door' ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
-        return (
-          <g
-            key={o.id}
-            style={{ cursor: readOnly ? 'pointer' : 'grab' }}
-            onPointerDown={(e) => begin(e, o.id, { kind: 'opening', id: o.id })}
-            // 문을 두 번 누르면 열리는 쪽(방 안 ↔ 밖)을 바꾼다
-            onDoubleClick={() => !readOnly && o.kind === 'door' && onChange({ ...data, openings: data.openings.map((x) => (x.id === o.id ? { ...x, swing: !x.swing } : x)) })}
-          >
-            {/* 벽을 지우는 흰 띠 + 표시 */}
-            <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#fbfbfa" strokeWidth={9 * k} />
-            {o.kind === 'door' ? (
-              (() => {
-                // 경첩(H)에서 문짝이 벽에 직각으로 열려 있고(T), 반대 끝(E)까지 호. swing 은 벽 반대편, hinge 는 경첩 끝 바꾸기
-                const [H, E] = o.hinge ? [b, a] : [a, b];
-                const sg = o.swing ? -1 : 1;
-                const T: Pt = [H[0] - uy * o.w * sg, H[1] + ux * o.w * sg];
-                const cross = (T[0] - H[0]) * (E[1] - H[1]) - (T[1] - H[1]) * (E[0] - H[0]);
-                return (
-                  <>
-                    <line x1={H[0]} y1={H[1]} x2={T[0]} y2={T[1]} stroke={col} strokeWidth={2.5 * k} />
-                    <path d={`M ${T[0]} ${T[1]} A ${o.w} ${o.w} 0 0 ${cross > 0 ? 1 : 0} ${E[0]} ${E[1]}`} fill="none" stroke={col} strokeWidth={1.2 * k} strokeDasharray={`${4 * k} ${3 * k}`} />
-                  </>
-                );
-              })()
-            ) : o.kind === 'opening' ? (
-              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={col} strokeWidth={2 * k} strokeDasharray={`${5 * k} ${4 * k}`} />
-            ) : (
-              <>
-                <line x1={a[0] - uy * 3 * k} y1={a[1] + ux * 3 * k} x2={b[0] - uy * 3 * k} y2={b[1] + ux * 3 * k} stroke={col} strokeWidth={2 * k} />
-                <line x1={a[0] + uy * 3 * k} y1={a[1] - ux * 3 * k} x2={b[0] + uy * 3 * k} y2={b[1] - ux * 3 * k} stroke={col} strokeWidth={2 * k} />
-              </>
-            )}
-            {/* 잡기 쉬운 투명 띠 */}
-            <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="transparent" strokeWidth={18 * k} />
-          </g>
-        );
-      })}
-      {sel && (
-        <g>
-          {/* 변 길이 */}
-          {sel.pts.map((p, i) => {
-            const q = sel.pts[(i + 1) % sel.pts.length];
-            const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
-            if (L / k < 40) return null;
-            const ux = (q[0] - p[0]) / L;
-            const uy = (q[1] - p[1]) / L;
-            const mx = (p[0] + q[0]) / 2 - uy * 14 * k;
-            const my = (p[1] + q[1]) / 2 + ux * 14 * k;
-            return (
-              <text key={`len${i}`} x={mx} y={my + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#1d4ed8" pointerEvents="none">
-                {m(L)}
-              </text>
-            );
-          })}
-          {!readOnly &&
-            sel.pts.map((p, i) => {
+          );
+        })}
+        {data.rooms.map((r) => {
+          const q = roomQty(r, data.openings);
+          const [lx, ly] = labelPoint(r.pts);
+          const big = r.w / k > 110 && r.d / k > 44;
+          return (
+            <g key={`l-${r.id}`} pointerEvents="none">
+              {r.w / k > 34 && r.d / k > 18 && (
+                <text x={lx} y={ly + (big ? -4 : 4) * k} textAnchor="middle" fontSize={13 * k} fontWeight={700} fill="#2b2925">
+                  {r.name}
+                </text>
+              )}
+              {big && (
+                <text x={lx} y={ly + 13 * k} textAnchor="middle" fontSize={10 * k} fill="#6b665e">
+                  {q.floorM2}㎡ ({q.pyeong}평)
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {data.items.map((it) => {
+          const { fw: w, fd: d } = itemFoot(it);
+          const on = selected === it.id;
+          // 앞면 쪽 변 (rot 0 = 아래, 90 = 왼쪽, 180 = 위, 270 = 오른쪽)
+          const front: [number, number, number, number] =
+            it.rot === 90 ? [it.x, it.y, it.x, it.y + d] : it.rot === 180 ? [it.x, it.y, it.x + w, it.y] : it.rot === 270 ? [it.x + w, it.y, it.x + w, it.y + d] : [it.x, it.y + d, it.x + w, it.y + d];
+          const upper = DESIGN_FURNITURE[it.kind].lift > 0;
+          return (
+            <g key={it.id}>
+              <rect
+                x={it.x}
+                y={it.y}
+                width={w}
+                height={d}
+                rx={4 * k}
+                fill={it.color}
+                fillOpacity={upper ? 0.55 : 1}
+                stroke={on ? '#3b82f6' : '#6b665e'}
+                strokeWidth={(on ? 3.5 : 1.5) * k}
+                strokeDasharray={upper ? `${6 * k} ${4 * k}` : undefined}
+                style={{ cursor: readOnly ? 'pointer' : 'move' }}
+                onPointerDown={(e) => {
+                  const [sx, sy] = pt(e);
+                  begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y });
+                }}
+              />
+              <line x1={front[0]} y1={front[1]} x2={front[2]} y2={front[3]} stroke={on ? '#3b82f6' : '#3b3833'} strokeWidth={4 * k} strokeLinecap="round" pointerEvents="none" />
+              {Math.min(w, d) > 30 * k && (
+                <text x={it.x + w / 2} y={it.y + d / 2 + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#3b3833" pointerEvents="none">
+                  {DESIGN_FURNITURE[it.kind].label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {data.openings.map((o) => {
+          const [ux, uy] = openingDir(o, data.rooms);
+          const a: Pt = [o.x - (ux * o.w) / 2, o.y - (uy * o.w) / 2];
+          const b: Pt = [o.x + (ux * o.w) / 2, o.y + (uy * o.w) / 2];
+          const on = selected === o.id;
+          const col = on ? '#3b82f6' : o.kind === 'door' ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
+          return (
+            <g
+              key={o.id}
+              style={{ cursor: readOnly ? 'pointer' : 'grab' }}
+              onPointerDown={(e) => begin(e, o.id, { kind: 'opening', id: o.id })}
+              // 문을 두 번 누르면 열리는 쪽(방 안 ↔ 밖)을 바꾼다
+              onDoubleClick={() => !readOnly && o.kind === 'door' && onChange({ ...data, openings: data.openings.map((x) => (x.id === o.id ? { ...x, swing: !x.swing } : x)) })}
+            >
+              {/* 벽을 지우는 흰 띠 + 표시 */}
+              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#fbfbfa" strokeWidth={9 * k} />
+              {o.kind === 'door' ? (
+                (() => {
+                  // 경첩(H)에서 문짝이 벽에 직각으로 열려 있고(T), 반대 끝(E)까지 호. swing 은 벽 반대편, hinge 는 경첩 끝 바꾸기
+                  const [H, E] = o.hinge ? [b, a] : [a, b];
+                  const sg = o.swing ? -1 : 1;
+                  const T: Pt = [H[0] - uy * o.w * sg, H[1] + ux * o.w * sg];
+                  const cross = (T[0] - H[0]) * (E[1] - H[1]) - (T[1] - H[1]) * (E[0] - H[0]);
+                  return (
+                    <>
+                      <line x1={H[0]} y1={H[1]} x2={T[0]} y2={T[1]} stroke={col} strokeWidth={2.5 * k} />
+                      <path d={`M ${T[0]} ${T[1]} A ${o.w} ${o.w} 0 0 ${cross > 0 ? 1 : 0} ${E[0]} ${E[1]}`} fill="none" stroke={col} strokeWidth={1.2 * k} strokeDasharray={`${4 * k} ${3 * k}`} />
+                    </>
+                  );
+                })()
+              ) : o.kind === 'opening' ? (
+                <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={col} strokeWidth={2 * k} strokeDasharray={`${5 * k} ${4 * k}`} />
+              ) : (
+                <>
+                  <line x1={a[0] - uy * 3 * k} y1={a[1] + ux * 3 * k} x2={b[0] - uy * 3 * k} y2={b[1] + ux * 3 * k} stroke={col} strokeWidth={2 * k} />
+                  <line x1={a[0] + uy * 3 * k} y1={a[1] - ux * 3 * k} x2={b[0] + uy * 3 * k} y2={b[1] - ux * 3 * k} stroke={col} strokeWidth={2 * k} />
+                </>
+              )}
+              {/* 잡기 쉬운 투명 띠 */}
+              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="transparent" strokeWidth={18 * k} />
+            </g>
+          );
+        })}
+        {sel && (
+          <g>
+            {/* 변 길이 */}
+            {sel.pts.map((p, i) => {
               const q = sel.pts[(i + 1) % sel.pts.length];
-              const mid: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
               const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+              if (L / k < 40) return null;
+              const ux = (q[0] - p[0]) / L;
+              const uy = (q[1] - p[1]) / L;
+              const mx = (p[0] + q[0]) / 2 - uy * 14 * k;
+              const my = (p[1] + q[1]) / 2 + ux * 14 * k;
               return (
-                <g key={`h${i}`}>
-                  {L / k > 70 && (
-                    <g
-                      style={{ cursor: 'copy' }}
-                      onPointerDown={(e) => {
-                        // 변 가운데에 꼭짓점을 넣고 바로 끈다
-                        const pts = [...sel.pts];
-                        pts.splice(i + 1, 0, [snap(mid[0]), snap(mid[1])]);
-                        setRoom(sel.id, { pts });
-                        begin(e, sel.id, { kind: 'vertex', id: sel.id, i: i + 1, pts });
-                      }}
-                    >
-                      <circle cx={mid[0]} cy={mid[1]} r={8 * k} fill="#fff" stroke="#3b82f6" strokeWidth={1.5 * k} />
-                      <text x={mid[0]} y={mid[1] + 4 * k} textAnchor="middle" fontSize={12 * k} fill="#3b82f6" pointerEvents="none">
-                        +
-                      </text>
-                    </g>
-                  )}
-                  <circle
-                    cx={p[0]}
-                    cy={p[1]}
-                    r={8 * k}
-                    fill="#3b82f6"
-                    stroke="#fff"
-                    strokeWidth={2 * k}
-                    style={{ cursor: 'grab' }}
-                    onPointerDown={(e) => begin(e, sel.id, { kind: 'vertex', id: sel.id, i, pts: sel.pts })}
-                    onDoubleClick={() => sel.pts.length > 3 && setRoom(sel.id, { pts: sel.pts.filter((_, j) => j !== i) })}
-                  />
-                </g>
+                <text key={`len${i}`} x={mx} y={my + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#1d4ed8" pointerEvents="none">
+                  {m(L)}
+                </text>
               );
             })}
-        </g>
-      )}
-      {selItem && <ItemSize it={selItem} k={k} readOnly={readOnly} grab={(e, edges) => {
-        const [sx, sy] = pt(e);
-        begin(e, selItem.id, { kind: 'size', id: selItem.id, edges, sx, sy, orig: selItem });
-      }} />}
-    </svg>
+            {!readOnly &&
+              sel.pts.map((p, i) => {
+                const q = sel.pts[(i + 1) % sel.pts.length];
+                const mid: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+                const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+                return (
+                  <g key={`h${i}`}>
+                    {L / k > 70 && (
+                      <g
+                        style={{ cursor: 'copy' }}
+                        onPointerDown={(e) => {
+                          // 변 가운데에 꼭짓점을 넣고 바로 끈다
+                          const pts = [...sel.pts];
+                          pts.splice(i + 1, 0, [snap(mid[0]), snap(mid[1])]);
+                          setRoom(sel.id, { pts });
+                          begin(e, sel.id, { kind: 'vertex', id: sel.id, i: i + 1, pts });
+                        }}
+                      >
+                        <circle cx={mid[0]} cy={mid[1]} r={8 * k} fill="#fff" stroke="#3b82f6" strokeWidth={1.5 * k} />
+                        <text x={mid[0]} y={mid[1] + 4 * k} textAnchor="middle" fontSize={12 * k} fill="#3b82f6" pointerEvents="none">
+                          +
+                        </text>
+                      </g>
+                    )}
+                    <circle
+                      cx={p[0]}
+                      cy={p[1]}
+                      r={8 * k}
+                      fill="#3b82f6"
+                      stroke="#fff"
+                      strokeWidth={2 * k}
+                      style={{ cursor: 'grab' }}
+                      onPointerDown={(e) => begin(e, sel.id, { kind: 'vertex', id: sel.id, i, pts: sel.pts })}
+                      onDoubleClick={() => sel.pts.length > 3 && setRoom(sel.id, { pts: sel.pts.filter((_, j) => j !== i) })}
+                    />
+                  </g>
+                );
+              })}
+          </g>
+        )}
+        {selItem && <ItemSize it={selItem} k={k} readOnly={readOnly} grab={(e, edges) => {
+          const [sx, sy] = pt(e);
+          begin(e, selItem.id, { kind: 'size', id: selItem.id, edges, sx, sy, orig: selItem });
+        }} />}
+      </svg>
+      {/* 확대 · 축소 · 전체 맞춤 (휠 · 두 손가락으로도, 빈 곳이나 방을 끌면 화면 옮기기) */}
+      <div className="row" style={{ position: 'absolute', right: 10, bottom: 10, gap: 4 }}>
+        <button type="button" className="btn sm" style={{ minWidth: 34 }} title="확대 (휠을 위로)" onClick={() => zoomAt(1.4)}>
+          ＋
+        </button>
+        <button type="button" className="btn sm" style={{ minWidth: 34 }} title="축소 (휠을 아래로)" onClick={() => zoomAt(1 / 1.4)}>
+          −
+        </button>
+        <button type="button" className="btn sm" disabled={!view} title="집 전체가 보이게" onClick={() => setView(null)}>
+          맞춤
+        </button>
+      </div>
+    </div>
   );
 }
 
