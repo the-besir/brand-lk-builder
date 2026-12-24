@@ -82,7 +82,7 @@ import { SiteLogService } from './site-log.service';
 import { EstimatesService } from './estimates.service';
 import { LeadsService } from './leads.service';
 import { ProjectsService } from './projects.service';
-import { BakeController, DesignController } from './design.controller';
+import { DesignController } from './design.controller';
 import { DesignService } from './design.service';
 import { DesignAiService } from './design-ai.service';
 import { AiModule } from '../ai/ai.module';
@@ -103,7 +103,6 @@ import { AiModule } from '../ai/ai.module';
     SurveyController,
     EstimatesController,
     DesignController,
-    BakeController,
     BillingController,
     ScheduleController,
     VendorsController,

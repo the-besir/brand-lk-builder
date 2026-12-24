@@ -53,6 +53,7 @@ import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
 import { panoHash, panoSpot } from '@/components/design-pano';
+import { uploadDesignPano } from '@/components/interior';
 
 type Menu = 'furn' | 'build' | 'rooms' | 'qty' | 'shots' | 'help' | 'source';
 
@@ -77,21 +78,7 @@ interface DesignView {
   source: { planUrl?: string | null; label?: string | null; complex?: string | null; note?: string; scaled?: number } | null;
   /** 방마다 미리 구운 360° 실사 */
   panos?: PanoRec[];
-  /** 맥미니 수집기의 360° 굽기 상태 (저장된 시안 기준) */
-  bake?: BakeStatus;
   updatedAt: string;
-}
-interface BakeStatus {
-  total: number;
-  /** 아직 안 구운(또는 바뀐) 방 수 */
-  left: number;
-  status: 'QUEUED' | 'LEASED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELED' | null;
-  /** 지금 굽는 방 · 그 방 진행률 */
-  room: string | null;
-  pct: number;
-  error: string | null;
-  /** 맥미니 수집기가 켜져 있나 (3분 안에 연락) */
-  online: boolean;
 }
 interface PanoRec {
   id: string;
@@ -167,8 +154,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   }, []);
   /** 방마다 구운 360° 실사 (서버에 저장된 것) */
   const [panos, setPanos] = useState<PanoRec[]>([]);
-  /** 맥미니 굽기 상태: 시안을 열거나 저장하면 서버가 맥미니에 굽기를 맡긴다 */
-  const [bake, setBake] = useState<BakeStatus | null>(null);
+  /** 지금 굽는 중인 방 (이 화면 브라우저가 굽는다) */
+  const [baking, setBaking] = useState<{ room: string; left: number; pct: number } | null>(null);
+  // 마우스 · 키보드를 쓰는 동안(그 뒤 0.8초)은 굽기를 쉬어 평면도 작업이 버벅이지 않게, 손을 놓으면 다시 전속력
+  const lastInput = useRef(0);
+  useEffect(() => {
+    const on = () => (lastInput.current = performance.now());
+    const evs = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const;
+    for (const e of evs) window.addEventListener(e, on, { capture: true, passive: true });
+    return () => {
+      for (const e of evs) window.removeEventListener(e, on, { capture: true });
+    };
+  }, []);
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
@@ -181,7 +178,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         setData(r.data);
         setName(r.name);
         setPanos(r.panos ?? []);
-        setBake(r.bake ?? null);
         setMats((m) => merge(m, r.materials));
         setDirty(false);
       })
@@ -206,8 +202,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       const r = await api<DesignView>(`designs/${id}`, { method: 'PUT', body: { name: name.trim() || v?.name, data } });
       setV(r);
       setData(r.data);
-      setPanos(r.panos ?? []);
-      setBake(r.bake ?? null);
       setDirty(false);
       toast('저장했어요.');
     } catch (e) {
@@ -266,23 +260,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         : [],
     [data, panos],
   );
-  // 모든 방이 지금 시안대로 구워져 있어야 3D 로 들어갈 수 있다 (맥미니가 다 구우면 바로 열린다)
+  // 모든 방이 지금 시안대로 구워져 있어야 3D 로 들어갈 수 있다 (다 구우면 바로 열린다)
   const allBaked = !!data && freshPanos.length >= data.rooms.length;
-  /** 전체 진행률 0~1 (다 구운 방 + 맥미니가 지금 굽는 방 진행) */
-  const bakePct = data?.rooms.length ? Math.min(1, (freshPanos.length + (bake?.status === 'RUNNING' ? bake.pct : 0)) / data.rooms.length) : 0;
-  // 굽는 동안은 4초마다 맥미니가 올린 360° 를 받아 온다 (편집 중인 평면은 그대로)
+  /** 전체 진행률 0~1 (다 구운 방 + 지금 굽는 방 진행) */
+  const bakePct = data?.rooms.length ? Math.min(1, (freshPanos.length + (baking?.pct ?? 0)) / data.rooms.length) : 0;
+  // 굽는 중에 나가면 한 번 묻는다 (다시 들어오면 남은 방부터 이어서 굽는다)
+  const bakingNow = !!baking;
   useEffect(() => {
-    if (allBaked || dirty || !v) return;
-    const t = setInterval(() => {
-      api<DesignView>(`designs/${id}`)
-        .then((r) => {
-          setPanos(r.panos ?? []);
-          setBake(r.bake ?? null);
-        })
-        .catch(() => undefined);
-    }, 4000);
-    return () => clearInterval(t);
-  }, [allBaked, dirty, id, v]);
+    if (!bakingNow) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [bakingNow]);
   // 다 되기 전에 3D 에 있었으면(편집으로 바뀜 등) 그대로 두고, 들어가는 것만 막는다
   const can3d = allBaked || !data?.rooms.length;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
@@ -300,6 +289,53 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   useEffect(() => {
     if (selRoom && show3d) view3d.current?.view('walk', selRoom);
   }, [selRoom, show3d]);
+  // 360° 굽기: 화면에 들어오면 바로, 아직 없는(또는 바뀐) 방을 하나씩 굽고 올린다 — 방 하나가 아니라 집 전체.
+  // 고른 방부터 굽고, 편집하면 하던 것은 멈추고 2.5초 쉰 뒤 바뀐 방만 다시
+  const editedAt = useRef(0);
+  useEffect(() => {
+    editedAt.current = Date.now();
+  }, [data]);
+  useEffect(() => {
+    if (!canWrite || !data || !show3d) {
+      setBaking(null);
+      return;
+    }
+    const todo = data.rooms.filter((r) => !freshPanos.some((f) => f.roomId === r.id));
+    if (!todo.length) {
+      setBaking(null);
+      return;
+    }
+    const first = todo.find((r) => r.id === selRoom) ?? todo.find((r) => r.kind === 'living') ?? todo[0]!;
+    const ac = new AbortController();
+    const wait = Math.max(300, 2500 - (Date.now() - editedAt.current));
+    const t = setTimeout(async () => {
+      const hash = panoHash(data, first);
+      let last = -1;
+      setBaking({ room: first.name, left: todo.length, pct: 0 });
+      try {
+        const res = await view3d.current!.bake(first.id, {
+          signal: ac.signal,
+          paused: () => performance.now() - lastInput.current < 800,
+          onProgress: (pct) => {
+            const k = Math.floor(pct * 20);
+            if (k !== last) (last = k), setBaking({ room: first.name, left: todo.length, pct });
+          },
+        });
+        const fileId = await uploadDesignPano(res.blob);
+        const rec = await api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId: first.id, x: res.x, y: res.y, hash } });
+        setPanos((ps) => [...ps.filter((p) => p.roomId !== first.id), rec]);
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+          toast(`360° 실사를 굽지 못했어요: ${(e as Error).message}`);
+          setBaking(null);
+        }
+      }
+    }, wait);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [data, freshPanos, canWrite, show3d, id, selRoom]);
   if (!v || !data) {
     return (
       <Card>
@@ -610,7 +646,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               key={k}
               className={mode === k ? 'on' : ''}
               disabled={k === '3d' && mode !== '3d' && !can3d}
-              title={k === '3d' && !can3d ? (dirty ? '저장하면 맥미니가 실사 렌더링을 해요. 다 되면 3D 로 볼 수 있어요' : '맥미니가 실사 렌더링을 하는 중이에요. 다 되면 3D 로 볼 수 있어요') : undefined}
+              title={k === '3d' && !can3d ? '집 전체 실사 렌더링이 끝나면 3D 로 볼 수 있어요' : undefined}
               onClick={() => setMode(k)}
               style={{ minWidth: 64 }}
             >
@@ -621,20 +657,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         {data.rooms.length > 0 && (
           <span
             className="sm"
-            title={bake?.error ?? '방마다 360° 실사를 맥미니 수집기가 미리 구워 둬요(방 하나 10~15초). 시안을 열거나 저장하면 바뀐 방만 다시 굽고, 다 되면 3D 로 들어가 바로 볼 수 있어요. 이 화면을 나가도 계속 구워요'}
+            title="방마다 360° 실사를 이 화면에서 미리 구워 둬요(방 하나 15초 남짓). 평면도를 만지는 동안은 잠깐 쉬어 버벅이지 않고, 고친 방만 다시 구워요. 다 되면 3D 로 들어가 바로 볼 수 있어요"
             style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: allBaked ? 'transparent' : '#eff6ff', color: allBaked ? 'var(--muted)' : '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap' }}
           >
             {allBaked
               ? `실사 렌더링 완료 ${freshPanos.length}/${data.rooms.length}`
-              : dirty
-                ? `저장하면 실사 렌더링 (${data.rooms.length - freshPanos.length}개 방)`
-                : bake && !bake.online
-                  ? `맥미니 수집기가 꺼져 있어요 · ${data.rooms.length - freshPanos.length}개 방 남음`
-                  : bake?.error || (bake && bake.left > 0 && (bake.status === 'DONE' || bake.status === 'FAILED'))
-                    ? '실사 렌더링을 못 했어요 (저장하면 다시 해요)'
-                    : bake?.status === 'RUNNING' || bake?.status === 'LEASED'
-                      ? `실사 렌더링 중 ${Math.round(bakePct * 100)}% · ${freshPanos.length}/${data.rooms.length}개 방${bake.room ? ` · ${bake.room}` : ''}`
-                      : `실사 렌더링 대기 중 · ${data.rooms.length - freshPanos.length}개 방`}
+              : !canWrite
+                ? `실사 렌더링 ${freshPanos.length}/${data.rooms.length}개 방`
+                : `실사 렌더링 중 ${Math.round(bakePct * 100)}% · ${freshPanos.length}/${data.rooms.length}개 방${baking ? ` · ${baking.room}` : ''}`}
           </span>
         )}
         <span className="grow" />
@@ -654,7 +684,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           style={{ textDecoration: 'none' }}
           title={`${v.lead.name}님 화면으로 나가요`}
           onClick={(e) => {
-            if (dirty && !confirm('저장하지 않은 변경이 있어요. 저장하지 않고 나갈까요?')) e.preventDefault();
+            const why = [dirty && '저장하지 않은 변경이 있어요.', baking && '실사 렌더링 중이에요. 나가면 멈추고, 다시 들어오면 남은 방부터 이어서 구워요.'].filter(Boolean).join('\n');
+            if (why && !confirm(`${why}\n그래도 나갈까요?`)) e.preventDefault();
           }}
         >
           나가기
@@ -712,6 +743,19 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           {room && rq ? (
             <Card title="방" right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
               <div className="col" style={{ gap: 8 }}>
+                {mode === 'plan' && (
+                  <button
+                    className={`btn sm ${can3d ? 'acc' : ''}`}
+                    disabled={!can3d}
+                    title="3D 를 이 방 360° 자리에서 시작해요. 렌더링은 집 전체를 다 해야 들어갈 수 있어요"
+                    onClick={() => {
+                      setMode('3d');
+                      view3d.current?.view('walk', room.id);
+                    }}
+                  >
+                    {can3d ? '이 방 렌더링 보기' : `전체 렌더링 중 ${Math.round(bakePct * 100)}% · 다 되면 볼 수 있어요`}
+                  </button>
+                )}
                 <div className="row" style={{ gap: 6 }}>
                   <input value={room.name} disabled={!canWrite} maxLength={20} onChange={(e) => setRoom({ name: e.target.value })} aria-label="방 이름" />
                   <select

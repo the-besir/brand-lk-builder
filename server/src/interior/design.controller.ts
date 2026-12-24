@@ -9,11 +9,9 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { CurrentUser, Menu, Public } from '../auth/auth.decorators';
+import { CurrentUser, Menu } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
 import {
-  BakeProgressDto,
-  BakeUploadDto,
   CreateDesignDto,
   DesignFromPlanDto,
   DesignLandDto,
@@ -167,50 +165,5 @@ export class DesignController {
     @Body() d: DesignToEstimateDto,
   ) {
     return this.designs.toEstimate(u, id, d);
-  }
-}
-
-/**
- * 맥미니 굽기 페이지(admin /bake) 전용. 로그인 대신 design.pano 작업마다 만든 열쇠(?key=)로,
- * 그 작업이 진행 중일 때만 시안을 읽고 360° 그림을 올린다.
- */
-@Controller('api/v1/bake')
-@Public()
-export class BakeController {
-  constructor(private readonly designs: DesignService) {}
-
-  @Get(':jobId')
-  read(@Param('jobId') jobId: string, @Query('key') key: string) {
-    return this.designs.bakeRead(jobId, key);
-  }
-
-  @Post(':jobId/progress')
-  @HttpCode(200)
-  progress(
-    @Param('jobId') jobId: string,
-    @Query('key') key: string,
-    @Body() d: BakeProgressDto,
-  ) {
-    return this.designs.bakeProgress(jobId, key, d.room, d.pct);
-  }
-
-  @Post(':jobId/upload')
-  @HttpCode(200)
-  upload(
-    @Param('jobId') jobId: string,
-    @Query('key') key: string,
-    @Body() d: BakeUploadDto,
-  ) {
-    return this.designs.bakeUpload(jobId, key, d.size);
-  }
-
-  @Post(':jobId/pano')
-  @HttpCode(200)
-  pano(
-    @Param('jobId') jobId: string,
-    @Query('key') key: string,
-    @Body() d: DesignPanoDto,
-  ) {
-    return this.designs.bakePano(jobId, key, d);
   }
 }

@@ -46,17 +46,6 @@ export class DesignPanoDto {
   @IsString() @Length(1, 40) hash!: string;
 }
 
-/** 맥미니 굽기 페이지: 지금 굽는 방 · 그 방 진행률(0~1) */
-export class BakeProgressDto {
-  @IsString() @Length(0, 40) room!: string;
-  @IsNumber() @Min(0) @Max(1) pct!: number;
-}
-
-/** 맥미니 굽기 페이지: 올릴 그림 크기 (byte) */
-export class BakeUploadDto {
-  @IsInt() @Min(1) @Max(20 * 1024 * 1024) size!: number;
-}
-
 export class DesignToEstimateDto {
   /** 없으면 새 버전을 만든다 */
   @IsOptional() @IsString() estimateId?: string;
