@@ -780,31 +780,15 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         {/* 오른쪽 상세 칸은 늘 자리를 지킨다 (골랐다 풀 때마다 평면도 폭 · 위치가 바뀌지 않게) */}
         {(
           <aside className={`col studio-props${room || opening || item ? '' : ' empty'}`}>
-            <div className="row" style={{ justifyContent: 'flex-end', padding: '6px 6px 0', minHeight: 30 }}>
-              {(room || opening || item) && (
-                <button className="btn xs ghost" title="고르기 풀기" onClick={() => setSel(null)}>
-                  ✕
-                </button>
-              )}
-            </div>
-            <div className="col" style={{ gap: 10, padding: '0 10px 12px' }}>
           {room && rq ? (
-            <Card title="방" right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
-              <div className="col" style={{ gap: 8 }}>
-                {mode === 'plan' && (
-                  <button
-                    className="btn sm acc"
-                    title="3D 를 이 방 360° 자리에서 시작해요. 집 전체 렌더링이 아직이면 진행률을 보여 주고, 다 되면 바로 보여요"
-                    onClick={() => {
-                      setMode('3d');
-                      view3d.current?.view('walk', room.id);
-                    }}
-                  >
-                    이 방 렌더링 보기
-                  </button>
-                )}
+            <div className="pp">
+              <div className="pp-head">
+                <span className="pp-kind">방</span>
+                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)}>✕</button>
+              </div>
+              <div className="pp-sec">
                 <div className="row" style={{ gap: 6 }}>
-                  <input value={room.name} disabled={!canWrite} maxLength={20} onChange={(e) => setRoom({ name: e.target.value })} aria-label="방 이름" />
+                  <input value={room.name} disabled={!canWrite} maxLength={20} onChange={(e) => setRoom({ name: e.target.value })} aria-label="방 이름" style={{ flex: 1, minWidth: 0 }} />
                   <select
                     value={room.kind}
                     disabled={!canWrite}
@@ -821,6 +805,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     ))}
                   </select>
                 </div>
+                {mode === 'plan' && (
+                  <button
+                    className="pb pri wide"
+                    title="3D 를 이 방 360° 자리에서 시작해요. 집 전체 렌더링이 아직이면 진행률을 보여 주고, 다 되면 바로 보여요"
+                    onClick={() => {
+                      setMode('3d');
+                      view3d.current?.view('walk', room.id);
+                    }}
+                  >
+                    이 방 3D 로 보기
+                  </button>
+                )}
+              </div>
+              <div className="pp-sec">
+                <div className="pp-t">크기</div>
                 <div className="row" style={{ gap: 6 }}>
                   {isRect(room) && (
                     <>
@@ -831,88 +830,139 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <MmInput label="천장 높이" value={room.h} disabled={!canWrite} min={1800} max={6000} onChange={(x) => setRoom({ h: x })} />
                 </div>
                 <div className="xs mut">
-                  바닥 {rq.floorM2}㎡ ({rq.pyeong}평) · 벽 {rq.wallM2}㎡ · 둘레 {rq.perimeterM}m · 꼭짓점 {room.pts.length}
+                  바닥 {rq.floorM2}㎡ ({rq.pyeong}평) · 벽 {rq.wallM2}㎡ · 둘레 {rq.perimeterM}m
                 </div>
-                {canWrite && (
-                  <div className="row wrap" style={{ gap: 4 }}>
-                    <span className="xs mut">모양</span>
-                    <button className="btn xs ghost" onClick={() => setRoom({ pts: rectPts(room.x, room.y, room.w, room.d) })}>
-                      □ 사각형
+              </div>
+              {canWrite && (
+                <div className="pp-sec">
+                  <div className="pp-t">모양</div>
+                  <div className="pp-grid c5">
+                    <button className={`pb tile${isRect(room) ? ' on' : ''}`} title="네모로 되돌리기" onClick={() => setRoom({ pts: rectPts(room.x, room.y, room.w, room.d) })}>
+                      <span className="pb-ic">□</span>네모
                     </button>
                     {(
                       [
-                        ['tr', '┐ 자르기'],
-                        ['tl', '┌ 자르기'],
-                        ['br', '┘ 자르기'],
-                        ['bl', '└ 자르기'],
+                        ['tl', '┌', '왼쪽 위'],
+                        ['tr', '┐', '오른쪽 위'],
+                        ['bl', '└', '왼쪽 아래'],
+                        ['br', '┘', '오른쪽 아래'],
                       ] as const
-                    ).map(([c, l]) => (
-                      <button key={c} className="btn xs ghost" title="그 모서리를 가로 · 세로 반씩 잘라 ㄱ자로" onClick={() => setRoom({ pts: lShape(room, c) })}>
-                        {l}
+                    ).map(([c, g, l]) => (
+                      <button key={c} className="pb tile" title={`${l} 모서리를 가로 · 세로 반씩 잘라 ㄱ자로`} onClick={() => setRoom({ pts: lShape(room, c) })}>
+                        <span className="pb-ic">{g}</span>
+                        {l.replace('쪽 ', '')}
                       </button>
                     ))}
                   </div>
-                )}
+                  <div className="xs mut">ㄱ자 버튼은 그 모서리를 잘라 내요. 꼭짓점은 평면에서 끌어 옮겨요.</div>
+                </div>
+              )}
+              <div className="pp-sec">
+                <div className="pp-t">마감</div>
                 {DESIGN_SURFACE_KEYS.map((s) => (
                   <FinishRow key={s} label={DESIGN_SURFACES[s]} f={room[s]} mats={mats} disabled={!canWrite} onClick={() => setPick(s)} />
                 ))}
-                {canWrite && (
-                  <div className="row wrap" style={{ gap: 4 }}>
+              </div>
+              {canWrite && (
+                <div className="pp-sec">
+                  <div className="pp-t">문 · 창 더하기</div>
+                  <div className="pp-grid c2">
                     {DESIGN_OPENING_KEYS.map((k) => (
-                      <button key={k} className="btn xs ghost" onClick={() => addOpening(k)}>
-                        + {DESIGN_OPENINGS[k].label}
+                      <button key={k} className="pb" onClick={() => addOpening(k)}>
+                        <span className="pb-plus">+</span>
+                        {DESIGN_OPENINGS[k].label}
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
-            </Card>
+                </div>
+              )}
+              {canWrite && (
+                <div className="pp-sec">
+                  <button className="pb dan wide" onClick={() => confirm(`'${room.name}' 방을 지울까요?`) && remove()}>
+                    이 방 지우기
+                  </button>
+                </div>
+              )}
+            </div>
           ) : opening ? (
-            <Card title={DESIGN_OPENINGS[opening.kind].label} right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
-              <div className="col" style={{ gap: 8 }}>
-                <select value={opening.kind} disabled={!canWrite} onChange={(e) => {
-                    // 종류를 바꾸면 그 종류의 기본 크기로 (문 → 폴딩 도어면 폭 2.4m 등)
-                    const kk = e.target.value as DesignOpeningKind;
-                    const d = DESIGN_OPENINGS[kk];
-                    setOpening({ kind: kk, w: d.w, h: d.h, sill: d.sill });
-                  }}>
+            <div className="pp">
+              <div className="pp-head">
+                <span className="pp-kind">{DESIGN_OPENINGS[opening.kind].label}</span>
+                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)}>✕</button>
+              </div>
+              <div className="pp-sec">
+                <div className="pp-t">종류</div>
+                <div className="pp-grid c2">
                   {DESIGN_OPENING_KEYS.map((k) => (
-                    <option key={k} value={k}>
+                    <button
+                      key={k}
+                      className={`pb${opening.kind === k ? ' on' : ''}`}
+                      disabled={!canWrite}
+                      onClick={() => {
+                        // 종류를 바꾸면 그 종류의 기본 크기로 (문 → 폴딩 도어면 폭 2.4m 등)
+                        if (k === opening.kind) return;
+                        const d = DESIGN_OPENINGS[k];
+                        setOpening({ kind: k, w: d.w, h: d.h, sill: d.sill });
+                      }}
+                    >
                       {DESIGN_OPENINGS[k].label}
-                    </option>
+                    </button>
                   ))}
-                </select>
+                </div>
+              </div>
+              <div className="pp-sec">
+                <div className="pp-t">크기</div>
                 <div className="row" style={{ gap: 6 }}>
                   <MmInput label="폭" value={opening.w} disabled={!canWrite} min={300} max={8000} onChange={(x) => setOpening({ w: x })} />
                   <MmInput label="높이" value={opening.h} disabled={!canWrite} min={300} max={3000} onChange={(x) => setOpening({ h: x })} />
-                  <MmInput label="아래턱" value={opening.sill} disabled={!canWrite} min={0} max={2000} onChange={(x) => setOpening({ sill: x })} />
+                  <MmInput label="바닥에서" value={opening.sill} disabled={!canWrite} min={0} max={2000} onChange={(x) => setOpening({ sill: x })} />
                 </div>
-                {isDoorKind(opening.kind) && (
-                  <div className="row" style={{ gap: 6 }}>
-                    <button className="btn sm ghost" style={{ flex: 1 }} disabled={!canWrite} onClick={() => setOpening({ swing: !opening.swing })}>
-                      {opening.kind === 'sliding' ? '붙는 벽 면 바꾸기 (안 ↔ 밖)' : '열리는 쪽 바꾸기 (안 ↔ 밖)'}
+              </div>
+              {isDoorKind(opening.kind) && (
+                <div className="pp-sec">
+                  <div className="pp-t">여는 방향</div>
+                  <div className="pp-grid c2">
+                    <button className="pb" disabled={!canWrite} onClick={() => setOpening({ swing: !opening.swing })}>
+                      <span className="pb-ic">⇅</span>
+                      {opening.kind === 'sliding' ? '붙는 면 안 ↔ 밖' : '열리는 쪽 안 ↔ 밖'}
                     </button>
                     {opening.kind !== 'double' && (
-                      <button className="btn sm ghost" style={{ flex: 1 }} disabled={!canWrite} onClick={() => setOpening({ hinge: !opening.hinge })}>
-                        {opening.kind === 'sliding' ? '여는 방향 좌우 바꾸기' : opening.kind === 'folding' ? '접히는 끝 좌우 바꾸기' : '경첩 좌우 바꾸기'}
+                      <button className="pb" disabled={!canWrite} onClick={() => setOpening({ hinge: !opening.hinge })}>
+                        <span className="pb-ic">⇄</span>
+                        {opening.kind === 'sliding' ? '여는 쪽 좌 ↔ 우' : opening.kind === 'folding' ? '접히는 끝 좌 ↔ 우' : '경첩 좌 ↔ 우'}
                       </button>
                     )}
                   </div>
-                )}
+                </div>
+              )}
+              <div className="pp-sec">
+                <div className="pp-t">제품</div>
                 <FinishRow
-                  label="제품"
+                  label="제품 고르기"
                   f={{ materialId: opening.materialId, color: '#ffffff', pattern: 'plain', tile: 600 }}
                   mats={mats}
                   empty="고르면 견적에 개수로 들어가요"
                   disabled={!canWrite}
                   onClick={() => setPick('opening')}
                 />
-                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.{isDoorKind(opening.kind) ? ' 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.' : ''}</div>
+                <div className="xs mut">평면에서 끌면 가까운 벽에 붙고, 양 끝 점을 끌면 폭이 바뀌어요.</div>
               </div>
-            </Card>
+              {canWrite && (
+                <div className="pp-sec">
+                  <button className="pb dan wide" onClick={remove}>
+                    이 {DESIGN_OPENINGS[opening.kind].label} 지우기
+                  </button>
+                </div>
+              )}
+            </div>
           ) : item ? (
-            <Card title={DESIGN_FURNITURE[item.kind].label} right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
-              <div className="col" style={{ gap: 10 }}>
+            <div className="pp">
+              <div className="pp-head">
+                <span className="pp-kind">{DESIGN_FURNITURE[item.kind].label}</span>
+                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)}>✕</button>
+              </div>
+              <div className="pp-sec">
+                <div className="pp-t">크기</div>
                 <div className="row" style={{ gap: 6 }}>
                   {(
                     [
@@ -921,63 +971,63 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       ['h', '높이'],
                     ] as const
                   ).map(([k, l]) => (
-                    <div key={k} className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
-                      <MmInput label={l} value={item[k]} live disabled={!canWrite} min={k === 'h' ? 50 : 100} max={k === 'h' ? 4000 : 10000} onChange={(x) => sizeItem(k, x)} />
-                      {canWrite && (
-                        <div className="row" style={{ gap: 2 }}>
-                          {[-100, -10, 10, 100].map((dv) => (
-                            <button key={dv} className="btn xs ghost" style={{ flex: 1, padding: '2px 0', minWidth: 0 }} title={`${dv > 0 ? '+' : '−'}${Math.abs(dv) / 10}cm`} onClick={() => sizeItem(k, item[k] + dv)}>
-                              {dv < 0 ? (dv === -100 ? '−−' : '−') : dv === 100 ? '++' : '+'}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    <MmInput key={k} label={l} value={item[k]} live disabled={!canWrite} min={k === 'h' ? 50 : 100} max={k === 'h' ? 4000 : 10000} onChange={(x) => sizeItem(k, x)} />
                   ))}
                 </div>
-                <div className="row wrap" style={{ gap: 6 }}>
-                  <button className="btn sm" disabled={!canWrite} title="R 키" onClick={() => setItem(rotateItem(item))}>
-                    90° 돌리기
-                  </button>
-                  <button className="btn sm" disabled={!canWrite} onClick={() => setItem({ flip: !item.flip })}>
-                    좌우 반전
-                  </button>
-                  <button className="btn sm" disabled={!canWrite} title="가장 가까운 벽에 등을 대고 붙여요" onClick={() => setItem(fitToWall(item, data.rooms))}>
-                    벽에 붙이기
-                  </button>
-                  <button className="btn sm ghost" disabled={!canWrite} onClick={copyItem}>
-                    복사
-                  </button>
-                </div>
-                <div className="col" style={{ gap: 4 }}>
-                  <span className="xs mut">마감</span>
-                  <div className="row wrap" style={{ gap: 6 }}>
-                    {FURN_FINISHES.map((f) => {
-                      const on = item.color === f.color && item.pattern === f.pattern;
-                      const thumb = f.pattern === 'plain' ? null : patternThumb(f.pattern, f.color, DESIGN_PATTERNS[f.pattern].tile);
-                      return (
-                        <button
-                          key={f.label}
-                          title={f.label}
-                          disabled={!canWrite}
-                          onClick={() => setItem({ color: f.color, pattern: f.pattern })}
-                          style={{ width: 30, height: 30, borderRadius: 8, padding: 0, cursor: 'pointer', border: on ? '2px solid #3b82f6' : '1px solid var(--line)', background: thumb ? `url(${thumb}) center/cover` : f.color }}
-                        />
-                      );
-                    })}
-                    <input type="color" value={item.color} disabled={!canWrite} title="다른 색" onChange={(e) => setItem({ color: e.target.value })} style={{ width: 34, height: 30, padding: 2 }} aria-label="색" />
+              </div>
+              {canWrite && (
+                <div className="pp-sec">
+                  <div className="pp-t">놓기</div>
+                  <div className="pp-grid c2">
+                    <button className="pb" title="R 키" onClick={() => setItem(rotateItem(item))}>
+                      <span className="pb-ic">↻</span>90° 돌리기
+                    </button>
+                    <button className="pb" onClick={() => setItem({ flip: !item.flip })}>
+                      <span className="pb-ic">⇋</span>좌우 뒤집기
+                    </button>
+                    <button className="pb" title="가장 가까운 벽에 등을 대고 붙여요" onClick={() => setItem(fitToWall(item, data.rooms))}>
+                      <span className="pb-ic">⊣</span>벽에 붙이기
+                    </button>
+                    <button className="pb" onClick={copyItem}>
+                      <span className="pb-ic">⧉</span>복사하기
+                    </button>
                   </div>
                 </div>
-                <div className="xs mut">숫자는 치는 대로 바로 바뀌어요(− · + 1cm, −− · ++ 10cm). 평면의 흰 손잡이 · 3D 의 파란 점(폭 · 깊이) · 초록 점(높이)을 끌어도 돼요. 깊이는 벽 쪽을 그대로 두고 앞으로 늘어요. 굵은 선이 앞면이에요.</div>
+              )}
+              <div className="pp-sec">
+                <div className="pp-t">마감</div>
+                <div className="row wrap" style={{ gap: 6 }}>
+                  {FURN_FINISHES.map((f) => {
+                    const on = item.color === f.color && item.pattern === f.pattern;
+                    const thumb = f.pattern === 'plain' ? null : patternThumb(f.pattern, f.color, DESIGN_PATTERNS[f.pattern].tile);
+                    return (
+                      <button
+                        key={f.label}
+                        title={f.label}
+                        disabled={!canWrite}
+                        onClick={() => setItem({ color: f.color, pattern: f.pattern })}
+                        style={{ width: 32, height: 32, borderRadius: 8, padding: 0, cursor: 'pointer', border: on ? '2px solid #3b82f6' : '1px solid var(--line)', background: thumb ? `url(${thumb}) center/cover` : f.color }}
+                      />
+                    );
+                  })}
+                  <input type="color" value={item.color} disabled={!canWrite} title="다른 색" onChange={(e) => setItem({ color: e.target.value })} style={{ width: 36, height: 32, padding: 2 }} aria-label="색" />
+                </div>
+                <div className="xs mut">평면의 흰 손잡이나 3D 의 점을 끌어도 크기가 바뀌어요. 굵은 선이 앞면이에요.</div>
               </div>
-            </Card>
+              {canWrite && (
+                <div className="pp-sec">
+                  <button className="pb dan wide" onClick={remove}>
+                    이 {DESIGN_FURNITURE[item.kind].label} 지우기
+                  </button>
+                </div>
+              )}
+            </div>
               ) : (
-                <div className="col" style={{ gap: 6, padding: '40px 12px', textAlign: 'center', color: 'var(--tx2, #888)' }}>
+                <div className="col" style={{ gap: 6, padding: '60px 16px', textAlign: 'center', color: 'var(--tx2, #888)' }}>
                   <b style={{ fontSize: 14 }}>고른 것이 없어요</b>
                   <div className="xs mut">평면도나 3D 에서 방 · 벽 · 문 · 창 · 가구를 누르면 여기에 자세히 나와요.</div>
                 </div>
               )}
-            </div>
           </aside>
         )}
       </div>
@@ -1016,6 +1066,32 @@ const STUDIO_CSS = `
 .studio-pill-c { font-size: 10px; opacity: .6; }
 .studio-drop { position: absolute; top: calc(100% + 4px); max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); }
 .studio-props { flex: none; width: 330px; min-height: 0; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bgs, var(--bg)); }
+.pp { display: flex; flex-direction: column; }
+.pp-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 12px; background: var(--bgs, var(--bg)); border-bottom: 1px solid var(--line); }
+.pp-kind { font-size: 16px; font-weight: 700; }
+.pp-x { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: inherit; cursor: pointer; font-size: 13px; }
+.pp-x:hover { background: var(--bg2, #f2f4f6); }
+.pp-sec { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
+.pp-sec:last-child { border-bottom: 0; }
+.pp-t { font-size: 12px; font-weight: 700; color: var(--muted, #6b7280); }
+.pp-sec input:not([type=color]), .pp-sec select { height: 36px; }
+.pp-grid { display: grid; gap: 6px; }
+.pp-grid.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pp-grid.c5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pb { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line2, #d6d9de); background: var(--bg, #fff); color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: center; line-height: 1.25; transition: background .12s, border-color .12s; }
+.pb:hover:not(:disabled) { background: var(--bg2, #f2f4f6); border-color: #9ca3af; }
+.pb:active:not(:disabled) { transform: scale(.98); }
+.pb:disabled { opacity: .45; cursor: not-allowed; }
+.pb.on { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+.pb.wide { width: 100%; }
+.pb.pri { background: #2563eb; border-color: #2563eb; color: #fff; }
+.pb.pri:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
+.pb.dan { color: #dc2626; border-color: #fecaca; background: #fff5f5; }
+.pb.dan:hover:not(:disabled) { background: #fee2e2; border-color: #f87171; }
+.pb.tile { flex-direction: column; gap: 2px; min-height: 54px; padding: 6px 2px; font-size: 11px; font-weight: 600; }
+.pb-ic { font-size: 16px; line-height: 1; }
+.pb.tile .pb-ic { font-size: 18px; }
+.pb-plus { font-size: 15px; font-weight: 700; color: #2563eb; }
 .studio-pane { position: absolute; inset: 0; padding: 12px; }
 .studio-nav { gap: 8px; width: 100%; padding: 14px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; cursor: pointer; color: inherit; }
 .studio-nav:hover { background: var(--bg2); }
