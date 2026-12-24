@@ -44,8 +44,6 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
     await new Promise((ok) => setTimeout(ok, 200));
   }
   const next = (f: () => void) => (o.timer ? setTimeout(f, 0) : requestAnimationFrame(f));
-  const target = o.samples ?? 24;
-  const maxMs = o.maxMs ?? 40_000;
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.setSize(PANO_W, PANO_W / 2, false);
@@ -75,6 +73,10 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
   const fin = new Finisher(renderer, pt);
   // AI 노이즈 지우기(WebGPU)가 되면 그쪽에 맡기고, 안 되면 평소 3D 경계를 따라 넓게 펴서 지운다
   const unet = await oidnReady();
+  // AI 노이즈 지우기가 있으면 적게 계산해도 깨끗하다
+  // (거실 기준 24번 22초 → 12번 12초, 화질은 거의 같음. 8번부터는 어두운 벽에 얼룩)
+  const target = o.samples ?? (unet ? 12 : 24);
+  const maxMs = o.maxMs ?? (unet ? 20_000 : 40_000);
   fin.raw = !!unet;
   fin.wide = !unet;
   // AI 쪽은 끝에 방마다 밝기를 맞추니, 하얗게 날아가지 않게 조금 어둡게 굽는다
