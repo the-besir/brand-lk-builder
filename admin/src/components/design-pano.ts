@@ -12,8 +12,8 @@ import { Finisher, makeStage, newTracer } from './design-hq';
 
 /** 눈높이 m (걷기 보기와 같다) */
 export const PANO_EYE = 1.55;
-/** 360° 그림 가로 픽셀 (세로는 반). 화면 72° 에 600px 남짓 */
-export const PANO_W = 3072;
+/** 360° 그림 가로 픽셀 (세로는 반). 화면 72° 에 500px 남짓 */
+export const PANO_W = 2560;
 
 const M = (mm: number) => mm / 1000;
 
@@ -73,11 +73,11 @@ export interface BakeOptions {
 
 /**
  * 360° 실사 한 장 굽기. 화면 렌더러와 따로(보이지 않는 캔버스) 굽고, 장면은 복사본을 쓴다 (화면은 그대로 쓸 수 있다).
- * 한 프레임에 6x6 조각 하나씩만 계산해 화면이 버벅이지 않게.
+ * 한 프레임에 4x4 조각 하나씩 계산해 화면이 버벅이지 않게 (맥미니에서 방 하나 40초 남짓).
  */
 export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: number; y: number }, base: THREE.WebGLRenderer, o: BakeOptions = {}): Promise<Blob> {
-  const target = o.samples ?? 48;
-  const maxMs = o.maxMs ?? 150_000;
+  const target = o.samples ?? 40;
+  const maxMs = o.maxMs ?? 100_000;
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.setSize(PANO_W, PANO_W / 2, false);
@@ -99,7 +99,7 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
   stage.relight();
   stage.on();
 
-  const pt = newTracer(renderer, 6);
+  const pt = newTracer(renderer, 4);
   pt.renderToCanvas = false;
   const fin = new Finisher(renderer, pt);
   const cubeRt = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType });
