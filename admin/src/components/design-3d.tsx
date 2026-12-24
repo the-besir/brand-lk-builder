@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, itemCenter, isDoorKind, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
-import { patternImage } from './design-tex';
+import { RELIEF, patternImage, plasterRelief, reliefOf, weaveRelief } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
 import { downlightSpots, LiveHq } from './design-hq';
 import { bakePano, panoSpot, type BakeOptions } from './design-pano';
@@ -84,6 +84,31 @@ function canvasTex(c: HTMLCanvasElement) {
   }
   return t;
 }
+/** 요철(노멀 맵) 캔버스 → 텍스처 (색이 아니라 방향이라 색 공간 변환 없이) */
+const normalCache = new Map<HTMLCanvasElement, THREE.CanvasTexture>();
+function normalTex(c: HTMLCanvasElement) {
+  let t = normalCache.get(c);
+  if (!t) {
+    t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = 4;
+    normalCache.set(c, t);
+  }
+  return t;
+}
+/** 재질에 요철을 단다. repeat 는 색 무늬와 같게 (k: 세기) */
+function setRelief(m: THREE.MeshStandardMaterial, c: HTMLCanvasElement | null, repeat: [number, number], k: number) {
+  if (!c || k <= 0) return;
+  const t = normalTex(c).clone();
+  t.needsUpdate = true;
+  t.repeat.set(repeat[0], repeat[1]);
+  m.normalMap = t;
+  m.normalScale.set(k, k);
+  m.needsUpdate = true;
+}
+/** 천 씌운 가구 (몸통이 무늬 없는 색이면 패브릭 짜임) */
+const FABRIC = new Set(['sofa', 'lsofa', 'bed', 'curtain']);
 
 /**
  * 3D 보기: 방(다각형)마다 바닥 · 천장(아래에서만 보임) · 벽(변마다 방 안쪽으로 얇게, 문 · 창 자리는 비우고 위아래만),
@@ -586,7 +611,8 @@ export const Design3D = forwardRef<
         m.map = t;
         m.color = new THREE.Color('#ffffff');
         m.roughness = pat.roughness;
-      }
+        setRelief(m, reliefOf(pat.canvas), [t.repeat.x, t.repeat.y], RELIEF[f.pattern]);
+      } else setRelief(m, plasterRelief(), [sizeM[0] / 0.4, sizeM[1] / 0.4], RELIEF.plain);
       const url = f.materialId ? photos[f.materialId] : null;
       if (url)
         void loadPhoto(url).then((p) => {
@@ -596,6 +622,9 @@ export const Design3D = forwardRef<
           t.repeat.set(sizeM[0] / M(f.tile), sizeM[1] / M(f.tile));
           m.map = t;
           m.color = new THREE.Color('#ffffff');
+          // 사진 밝기로 요철 (줄눈 · 결). 사진은 무늬보다 약하게
+          const rel = p.image ? reliefOf(p.image as HTMLImageElement, 256) : null;
+          if (rel) setRelief(m, rel, [t.repeat.x, t.repeat.y], Math.min(0.8, RELIEF[f.pattern] * 0.7 + 0.2));
           m.needsUpdate = true;
         });
       return m;
@@ -719,6 +748,10 @@ export const Design3D = forwardRef<
       // 몸통: 색 + 무늬(원목 등). 가구 면마다 크기가 달라 무늬는 1m 기준으로 반복
       const body = mat({ materialId: null, color: it.color, pattern: it.pattern, tile: DESIGN_PATTERNS[it.pattern].tile }, [0.6, 0.6]);
       body.roughness = Math.min(body.roughness, 0.7);
+      if (FABRIC.has(it.kind) && it.pattern === 'plain') {
+        body.roughness = 0.95;
+        setRelief(body, weaveRelief(), [30, 30], 0.6);
+      }
       const obj = furnitureObject(it, body, selected === it.id);
       obj.userData.itemId = it.id;
       s.group.add(obj);
@@ -1107,7 +1140,7 @@ function fit(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, mo
 }
 
 function disposeGroup(g: THREE.Group) {
-  const keep = new Set<THREE.Texture>(canvasCache.values());
+  const keep = new Set<THREE.Texture>([...canvasCache.values(), ...normalCache.values()]);
   for (const o of [...g.children]) {
     g.remove(o);
     o.traverse((x) => {
@@ -1120,7 +1153,7 @@ function disposeGroup(g: THREE.Group) {
       x.geometry.dispose();
       for (const m of Array.isArray(x.material) ? x.material : [x.material]) {
         // 캐시한 원본은 두고, 면마다 만든 복제 무늬만 버린다
-        if (m instanceof THREE.MeshStandardMaterial && m.map && !keep.has(m.map)) m.map.dispose();
+        if (m instanceof THREE.MeshStandardMaterial) for (const t of [m.map, m.normalMap]) if (t && !keep.has(t) && !t.userData.keep) t.dispose();
         m.dispose();
       }
     });

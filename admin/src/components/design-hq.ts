@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { DenoiseMaterial, GradientEquirectTexture, WebGLPathTracer } from 'three-gpu-pathtracer';
-import { inPoly, type DesignData } from '@the-besir/shared';
+import { inPoly, openingOnRoom, type DesignData } from '@the-besir/shared';
 
 /**
  * 고화질 렌더: 지금 3D 장면을 그대로 빛 계산(경로 추적, three-gpu-pathtracer)으로 한 장 그린다.
@@ -32,6 +32,39 @@ export function downlightSpots(data: DesignData) {
     for (const [x, y] of pts.slice(0, 9)) out.push({ x: M(x), y: M(r.h) - 0.01, z: M(y) });
   }
   return out.slice(0, 120);
+}
+
+/**
+ * 햇빛 방향: 창(미닫이 포함)이 바깥을 보는 쪽을 폭만큼 더해, 창이 가장 많은 쪽에서 들어오게.
+ * 높이 32° · 옆으로 25° 비스듬히 → 바닥에 창 모양 햇살이 길게 떨어진다. 창이 없으면 null
+ */
+export function sunDir(data: DesignData): THREE.Vector3 | null {
+  let sx = 0;
+  let sz = 0;
+  const inside = (x: number, y: number) => data.rooms.some((r) => inPoly([x, y], r.pts));
+  for (const o of data.openings) {
+    if (o.kind !== 'window' && o.kind !== 'slide') continue;
+    for (const r of data.rooms) {
+      const e = openingOnRoom(o, r);
+      if (!e) continue;
+      const a = r.pts[e.edge];
+      const b = r.pts[(e.edge + 1) % r.pts.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      // 변의 두 법선 중 방 밖(어느 방에도 안 든 쪽)
+      const nx = -(b[1] - a[1]) / L;
+      const ny = (b[0] - a[0]) / L;
+      const out = !inside(o.x + nx * 300, o.y + ny * 300) ? 1 : !inside(o.x - nx * 300, o.y - ny * 300) ? -1 : 0;
+      sx += nx * out * o.w;
+      sz += ny * out * o.w;
+      break;
+    }
+  }
+  const l = Math.hypot(sx, sz);
+  if (l < 1) return null;
+  const az = Math.atan2(sz, sx) + (25 * Math.PI) / 180;
+  const el = (32 * Math.PI) / 180;
+  // 해가 있는 쪽 (빛은 이 방향에서 원점 쪽으로)
+  return new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
 }
 
 /** 방마다 가운데에 가까운 등부터 돌아가며 골라 n 개 */
@@ -117,10 +150,25 @@ export function makeStage(s: Ctx, data: DesignData, ceilings: boolean, around = 
   scene.add(extra);
   // 하늘빛: 위는 밝은 하늘, 아래는 따뜻한 땅. 창 · 열린 벽으로 들어온다
   const sky = new GradientEquirectTexture(128);
-  sky.topColor.set('#dde8f4');
+  sky.topColor.set('#cfe0f5');
   sky.bottomColor.set('#b9ad9c');
   sky.exponent = 1.5;
   sky.update();
+  // 햇빛: 창이 많은 쪽에서 비스듬히. 집 가운데를 비추고, 그림자는 경로 추적이 알아서 (창틀 · 창살 모양 햇살)
+  const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+  sun.userData.stageSun = true;
+  const placeSun = () => {
+    const d = sunDir(stage.data);
+    sun.visible = !!d;
+    if (!d) return;
+    const xs = stage.data.rooms.flatMap((r) => r.pts.map((p) => p[0]));
+    const ys = stage.data.rooms.flatMap((r) => r.pts.map((p) => p[1]));
+    const cx = M((Math.min(...xs) + Math.max(...xs)) / 2);
+    const cz = M((Math.min(...ys) + Math.max(...ys)) / 2);
+    sun.target.position.set(cx, 0, cz);
+    sun.position.set(cx + d.x * 30, d.y * 30, cz + d.z * 30);
+  };
+  extra.add(sun, sun.target);
   let hidden: THREE.Object3D[] = [];
   let on = false;
   const stage = {
@@ -129,7 +177,11 @@ export function makeStage(s: Ctx, data: DesignData, ceilings: boolean, around = 
     get isOn() {
       return on;
     },
-    relight: () => placeLights(extra, camera, stage.data, stage.ceilings, around),
+    relight: () => {
+      placeLights(extra, camera, stage.data, stage.ceilings, around);
+      extra.add(sun, sun.target);
+      placeSun();
+    },
     on: () => {
       if (on) return;
       on = true;
@@ -226,6 +278,8 @@ export class Finisher {
   hasGuide = false;
   /** 넓게 펴기 (360° 굽기: 계산을 적게 하고 경계를 살린 채 세 번 넓혀 가며 편다) */
   wide = false;
+  /** 펴지 않고 그대로 (튀는 점만 누른다): 뒤에서 AI 노이즈 지우기가 맡을 때 */
+  raw = false;
   constructor(private renderer: THREE.WebGLRenderer, private pt: WebGLPathTracer) {}
   /** 계산이 적을수록 더 넓게 지운다 */
   draw() {
@@ -278,7 +332,7 @@ export class Finisher {
     const list: { quad: FullScreenQuad; target: THREE.WebGLRenderTarget | null; setup: () => void }[] = [{ quad: this.clamp!, target: this.rt, setup: () => undefined }];
     const dm = this.quad!.material as DenoiseMaterial;
     let last = this.rt!;
-    if (this.hasGuide) {
+    if (this.hasGuide && !this.raw) {
       // 계산이 적을수록 넓게 편다 (1번 ≈ 반경 12칸, 100번 이상 ≈ 2칸)
       const sig = Math.max(1.2, 7 / Math.sqrt(Math.max(1, n / 2)));
       const gm = this.guided!.material as THREE.ShaderMaterial;
@@ -304,12 +358,14 @@ export class Finisher {
     }
     const fin = last;
     const guided = this.hasGuide;
+    const raw = this.raw;
     list.push({
       quad: this.quad!,
       target: null,
       setup: () => {
         dm.map = fin.texture;
-        dm.sigma = guided ? 2 : 5;
+        // raw: 반경 0 (그대로 통과, 색 보정만)
+        dm.sigma = raw ? 0.4 : guided ? 2 : 5;
         dm.threshold = guided ? 0.08 : 0.1;
         dm.kSigma = 1;
       },

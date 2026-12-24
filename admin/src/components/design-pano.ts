@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EquirectCamera } from 'three-gpu-pathtracer';
 import type { DesignData } from '@the-besir/shared';
 import { Finisher, makeStage, newTracer } from './design-hq';
+import { auxImages, grade, oidnDenoise, oidnReady } from './design-oidn';
 
 /**
  * 방마다 360° 실사(로드뷰 한 지점)를 미리 구워 두고, 그 자리에 서면 계산 없이 바로 보여 준다.
@@ -72,8 +73,12 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
   pt.bounces = 2;
   pt.renderToCanvas = false;
   const fin = new Finisher(renderer, pt);
-  // 계산은 24번만 하고, 평소 3D 경계를 따라 넓게 펴서 자글자글함을 지운다
-  fin.wide = true;
+  // AI 노이즈 지우기(WebGPU)가 되면 그쪽에 맡기고, 안 되면 평소 3D 경계를 따라 넓게 펴서 지운다
+  const unet = await oidnReady();
+  fin.raw = !!unet;
+  fin.wide = !unet;
+  // AI 쪽은 끝에 방마다 밝기를 맞추니, 하얗게 날아가지 않게 조금 어둡게 굽는다
+  if (unet) renderer.toneMappingExposure = 0.6;
   const cubeRt = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType });
   try {
     pt.setScene(sc, cam);
@@ -125,14 +130,41 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
       };
       step();
     });
-    // 마무리(넓게 펴기)도 띠로 나눠 한 프레임에 하나씩, 손을 놓고 있을 때만
-    return await fin.blob(async () => {
+    const idle = async () => {
       mark();
       do {
         if (o.signal?.aborted) throw new DOMException('취소했어요.', 'AbortError');
         await new Promise<void>((ok) => next(ok));
       } while (o.paused?.() || gpuBusy());
-    });
+    };
+    if (unet) {
+      try {
+        // 튀는 점만 누른 그림 + 같은 자리의 재질 색 · 면 방향 → AI 가 얼룩을 지운다
+        await idle();
+        fin.draw();
+        const W = PANO_W;
+        const H = PANO_W / 2;
+        const c2 = document.createElement('canvas');
+        c2.width = W;
+        c2.height = H;
+        const g = c2.getContext('2d', { willReadFrequently: true })!;
+        g.drawImage(renderer.domElement, 0, 0, W, H);
+        const color = g.getImageData(0, 0, W, H);
+        await idle();
+        const { albedo, normal } = auxImages(renderer, sc, cam.position, W, H);
+        await idle();
+        const out = await oidnDenoise(unet, color, albedo, normal, o.signal);
+        g.putImageData(grade(out), 0, 0);
+        return await new Promise<Blob>((ok, no) => c2.toBlob((b) => (b ? ok(b) : no(new Error('그림을 저장하지 못했어요.'))), 'image/jpeg', 0.92));
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e;
+        console.warn('AI 노이즈 지우기 실패 → 예전 방식으로 펴요', e);
+        fin.raw = false;
+        fin.wide = true;
+      }
+    }
+    // 마무리(넓게 펴기)도 띠로 나눠 한 프레임에 하나씩, 손을 놓고 있을 때만
+    return await fin.blob(idle);
   } finally {
     fin.dispose();
     pt.dispose();

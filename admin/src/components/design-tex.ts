@@ -191,3 +191,125 @@ export function patternThumb(pattern: DesignPattern, color: string, tile: number
   const p = patternImage(pattern, color, tile);
   return p ? p.canvas.toDataURL('image/jpeg', 0.7) : null;
 }
+
+// ───────────────────────── 요철 (노멀 맵): 무늬 · 사진의 밝기를 높낮이로 보고 빛이 비스듬히 닿으면 결 · 줄눈이 도드라지게
+
+/** 무늬마다 요철 세기 (줄눈 · 판 이음매는 깊게, 대리석은 거의 매끈) */
+export const RELIEF: Record<DesignPattern, number> = { plain: 0.25, wood: 0.9, herring: 0.9, tile: 1.4, marble: 0.25, concrete: 0.7, paper: 0.6, stripe: 0.2 };
+
+const reliefCache = new WeakMap<object, HTMLCanvasElement>();
+
+/**
+ * 그림(무늬 캔버스 · 마감재 사진) → 노멀 맵 캔버스. 밝기 = 높이(어두운 줄눈 · 결은 들어간다).
+ * 가장자리는 이어 붙는다(반복 무늬). 사진은 256px 로 줄여서 계산 (요철은 세밀하지 않아도 된다)
+ */
+export function reliefOf(src: HTMLCanvasElement | HTMLImageElement | ImageBitmap, max = 512): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const hit = reliefCache.get(src);
+  if (hit) return hit;
+  const sw = 'naturalWidth' in src ? src.naturalWidth : src.width;
+  const sh = 'naturalHeight' in src ? src.naturalHeight : src.height;
+  if (!sw || !sh) return null;
+  const k = Math.min(1, max / Math.max(sw, sh));
+  const w = Math.max(8, Math.round(sw * k));
+  const h = Math.max(8, Math.round(sh * k));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  try {
+    g.drawImage(src, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h);
+    const H = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) H[i] = (0.299 * px.data[i * 4] + 0.587 * px.data[i * 4 + 1] + 0.114 * px.data[i * 4 + 2]) / 255;
+    // 살짝 펴기 (3x3) → 자잘한 노이즈 대신 큰 결 · 줄눈만 남게
+    const B = new Float32Array(w * h);
+    const at = (a: Float32Array, x: number, y: number) => a[((y + h) % h) * w + ((x + w) % w)];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += at(H, x + dx, y + dy);
+        B[y * w + x] = s / 9;
+      }
+    // 그림 크기와 상관없이 비슷한 기울기가 되게 (512px 기준)
+    const amp = 6 * (w / 512);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const dx = (at(B, x + 1, y - 1) + 2 * at(B, x + 1, y) + at(B, x + 1, y + 1) - at(B, x - 1, y - 1) - 2 * at(B, x - 1, y) - at(B, x - 1, y + 1)) * amp;
+        const dy = (at(B, x - 1, y + 1) + 2 * at(B, x, y + 1) + at(B, x + 1, y + 1) - at(B, x - 1, y - 1) - 2 * at(B, x, y - 1) - at(B, x + 1, y - 1)) * amp;
+        const nx = -dx;
+        const ny = dy; // 캔버스 y 는 아래로, 노멀 맵 초록은 위로
+        const l = Math.hypot(nx, ny, 1);
+        const i = (y * w + x) * 4;
+        px.data[i] = Math.round((nx / l * 0.5 + 0.5) * 255);
+        px.data[i + 1] = Math.round((ny / l * 0.5 + 0.5) * 255);
+        px.data[i + 2] = Math.round((1 / l * 0.5 + 0.5) * 255);
+        px.data[i + 3] = 255;
+      }
+    g.putImageData(px, 0, 0);
+  } catch {
+    // 다른 도메인 사진(서명 URL 에 CORS 가 없으면)은 읽을 수 없다 → 요철 없이
+    return null;
+  }
+  reliefCache.set(src, c);
+  return c;
+}
+
+let plaster: HTMLCanvasElement | null = null;
+/** 무늬 없는 면(칠 · 도장 · 무지 도배)의 아주 옅은 울퉁불퉁함. 한 장이 40cm 를 덮는다 */
+export function plasterRelief(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (plaster) return plaster;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const R = rng(12345);
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 900; k++) {
+    g.fillStyle = `rgba(${R() > 0.5 ? '255,255,255' : '0,0,0'},${R() * 0.08})`;
+    const r = 2 + R() * 9;
+    const x = R() * S;
+    const y = R() * S;
+    // 가장자리 이어 붙게 네 번
+    for (const ox of [-S, 0, S])
+      for (const oy of [-S, 0, S]) {
+        g.beginPath();
+        g.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+        g.fill();
+      }
+  }
+  plaster = reliefOf(c, 256);
+  return plaster;
+}
+
+let weave: HTMLCanvasElement | null = null;
+/** 패브릭 짜임 (소파 · 침구 · 쿠션 · 커튼). 한 장 = 약 2cm */
+export function weaveRelief(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (weave) return weave;
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const R = rng(777);
+  const n = 8;
+  const cell = S / n;
+  g.fillStyle = '#606060';
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      // 바둑판처럼 가로실 · 세로실이 번갈아 위로
+      const over = (i + j) % 2 === 0;
+      const grd = over ? g.createLinearGradient(i * cell, 0, (i + 1) * cell, 0) : g.createLinearGradient(0, j * cell, 0, (j + 1) * cell);
+      const v = 150 + R() * 40;
+      grd.addColorStop(0, 'rgb(90,90,90)');
+      grd.addColorStop(0.5, `rgb(${v},${v},${v})`);
+      grd.addColorStop(1, 'rgb(90,90,90)');
+      g.fillStyle = grd;
+      g.fillRect(i * cell + 0.5, j * cell + 0.5, cell - 1, cell - 1);
+    }
+  weave = reliefOf(c, 128);
+  return weave;
+}

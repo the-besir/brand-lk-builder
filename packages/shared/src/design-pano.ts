@@ -55,8 +55,8 @@ export function panoHash(data: DesignData, r: DesignRoom) {
     const { fw, fd } = itemFoot(it);
     return inPoly([it.x + fw / 2, it.y + fd / 2], room.pts);
   });
-  // v4: 창(창틀 · 두 겹 창짝 · 유리) · 바깥 경치가 생겨 예전 그림은 다시 굽는다
-  return 'v4' + fnv(JSON.stringify([c.rooms.map((x) => [x.pts, x.h]), c.openings, room, inRoom]));
+  // v5: 질감 요철 · 햇빛 · AI 노이즈 지우기 · 밝기 맞추기로 예전 그림은 다시 굽는다
+  return 'v5' + fnv(JSON.stringify([c.rooms.map((x) => [x.pts, x.h]), c.openings, room, inRoom]));
 }
 /** 같은 시안이면 한 번만 정리 (방마다 부르니까) */
 const canonCache = new WeakMap<DesignData, DesignData>();

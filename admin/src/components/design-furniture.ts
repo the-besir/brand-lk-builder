@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { weaveRelief } from './design-tex';
 import { DESIGN_FURNITURE, type DesignFurnitureKind, type DesignItem } from '@the-besir/shared';
 
 /**
@@ -15,7 +16,30 @@ type Range = [number, number];
 const T = 0.018; // 판 두께
 const GAP = 0.003; // 문짝 사이
 
-const std = (color: string, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+/** 천(침구 · 쿠션 · 매트리스) 짜임 요철: 모든 천 부품이 같이 쓴다 */
+let weaveTex: THREE.CanvasTexture | null = null;
+function weaveMap() {
+  if (weaveTex) return weaveTex;
+  const c = weaveRelief();
+  if (!c) return null;
+  weaveTex = new THREE.CanvasTexture(c);
+  weaveTex.wrapS = weaveTex.wrapT = THREE.RepeatWrapping;
+  weaveTex.colorSpace = THREE.NoColorSpace;
+  weaveTex.repeat.set(16, 16);
+  // 3D 화면이 다시 지을 때 버리지 않게
+  weaveTex.userData.keep = true;
+  return weaveTex;
+}
+/** 거칠기 0.9 이상은 천으로 보고 짜임 요철을 단다 */
+const std = (color: string, roughness = 0.6, metalness = 0) => {
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const w = roughness >= 0.9 ? weaveMap() : null;
+  if (w) {
+    m.normalMap = w;
+    m.normalScale.set(0.5, 0.5);
+  }
+  return m;
+};
 const metal = () => std('#b8babd', 0.3, 0.85);
 const dark = () => std('#2b2b2d', 0.5);
 

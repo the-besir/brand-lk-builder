@@ -13,6 +13,7 @@
     "@the-besir/ui": "workspace:*",
     "@the-besir/web": "workspace:*",
     "next": "16.2.2",
+    "oidn-web": "0.5.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "three": "^0.180.0",
