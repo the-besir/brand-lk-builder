@@ -19,7 +19,7 @@ export const PANO_W = 2048;
 const M = (mm: number) => mm / 1000;
 
 // 자리 · 지문 계산은 서버 · 맥미니 굽기 페이지와 같이 쓰려고 shared 로 옮겼다
-export { panoHash, panoSpot } from '@the-besir/shared';
+export { panoHash, panoSpot, panoSpotList, panoSpots } from '@the-besir/shared';
 
 export interface BakeOptions {
   samples?: number;

@@ -1,19 +1,14 @@
-import { cleanDesign, inPoly, itemFoot, labelPoint, type DesignData, type DesignRoom } from './design';
+import { cleanDesign, inPoly, itemFoot, labelPoint, polyArea, type DesignData, type DesignRoom } from './design';
 
 /**
  * 방마다 미리 굽는 360° 실사(로드뷰 한 지점)의 자리와 지문. 화면(admin) · 서버 · 맥미니 굽기 페이지가 같은 계산을 쓴다.
  * 지문이 지금 시안과 같은 그림만 쓰고, 다르면 그 방만 다시 굽는다.
  */
 
-/** 방 하나의 360° 자리 (mm): 방 가운데에서 가까운 곳 중 가구(둘레 40cm)에 안 걸리는 곳 */
-export function panoSpot(data0: DesignData, r0: DesignRoom): { x: number; y: number } {
-  // 저장 전후(소수점 반올림)로 자리가 달라지지 않게 서버 모양으로
-  const data = canon(data0);
-  const r = data.rooms.find((x) => x.id === r0.id) ?? r0;
-  const [cx, cy] = labelPoint(r.pts);
-  const clear = (x: number, y: number) =>
+/** 이 자리에 설 수 있나: 방 안, 벽에서 40cm, 가구(둘레 40cm)에 안 걸림 */
+function clearAt(data: DesignData, r: DesignRoom, x: number, y: number) {
+  return (
     inPoly([x, y], r.pts) &&
-    // 벽에서 40cm 는 떨어지게
     [
       [400, 0],
       [-400, 0],
@@ -23,12 +18,62 @@ export function panoSpot(data0: DesignData, r0: DesignRoom): { x: number; y: num
     !data.items.some((it) => {
       const { fw, fd } = itemFoot(it);
       return x > it.x - 400 && x < it.x + fw + 400 && y > it.y - 400 && y < it.y + fd + 400;
-    });
+    })
+  );
+}
+/** (cx, cy) 에서 가까운 설 수 있는 곳 (방 꼭짓점 쪽으로 조금씩 옮겨 가며). 없으면 (cx, cy) 그대로 */
+function nearClear(data: DesignData, r: DesignRoom, cx: number, cy: number): { x: number; y: number } {
   const cands: [number, number][] = [[cx, cy]];
   for (const k of [0.2, 0.35, 0.5, 0.65]) for (const p of r.pts) cands.push([cx + (p[0] - cx) * k, cy + (p[1] - cy) * k]);
-  const hit = cands.find(([x, y]) => clear(x, y));
+  const hit = cands.find(([x, y]) => clearAt(data, r, x, y));
   const [x, y] = hit ?? [cx, cy];
   return { x: Math.round(x), y: Math.round(y) };
+}
+
+/** 방 하나의 360° 자리 (mm): 방 가운데에서 가까운 곳 중 가구(둘레 40cm)에 안 걸리는 곳 */
+export function panoSpot(data0: DesignData, r0: DesignRoom): { x: number; y: number } {
+  // 저장 전후(소수점 반올림)로 자리가 달라지지 않게 서버 모양으로
+  const data = canon(data0);
+  const r = data.rooms.find((x) => x.id === r0.id) ?? r0;
+  const [cx, cy] = labelPoint(r.pts);
+  return nearClear(data, r, cx, cy);
+}
+
+/**
+ * 방 하나의 360° 자리들 (로드뷰식: 자리에서 자리로 옮겨 다닌다). 첫 자리는 panoSpot.
+ * 14㎡ 이하는 한 곳, 그보다 크면 긴 쪽을 따라 두 곳(30㎡ 넘으면 세 곳). 서로 1.2m 안쪽이면 하나로
+ */
+export function panoSpots(data0: DesignData, r0: DesignRoom): { x: number; y: number }[] {
+  const data = canon(data0);
+  const r = data.rooms.find((x) => x.id === r0.id) ?? r0;
+  const first = panoSpot(data, r);
+  const area = Math.abs(polyArea(r.pts)) / 1e6;
+  const n = area > 30 ? 3 : area > 14 ? 2 : 1;
+  if (n === 1) return [first];
+  const xs = r.pts.map((p) => p[0]);
+  const ys = r.pts.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const y0 = Math.min(...ys);
+  const y1 = Math.max(...ys);
+  const long = x1 - x0 >= y1 - y0;
+  const out = [first];
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const cx = long ? x0 + (x1 - x0) * t : (x0 + x1) / 2;
+    const cy = long ? (y0 + y1) / 2 : y0 + (y1 - y0) * t;
+    if (!inPoly([cx, cy], r.pts)) continue;
+    const p = nearClear(data, r, cx, cy);
+    if (!clearAt(data, r, p.x, p.y)) continue;
+    if (out.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1200)) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+/** 집 전체 360° 자리 목록. key 는 저장 이름(첫 자리는 방 id, 그다음은 방id#1 · #2) */
+export function panoSpotList(data: DesignData): { key: string; roomId: string; x: number; y: number }[] {
+  return data.rooms.flatMap((r) => panoSpots(data, r).map((p, i) => ({ key: i ? `${r.id}#${i}` : r.id, roomId: r.id, ...p })));
 }
 
 /** 문자열 지문 (FNV-1a 32비트 둘) */

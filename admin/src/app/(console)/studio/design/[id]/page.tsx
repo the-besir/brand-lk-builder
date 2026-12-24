@@ -52,7 +52,7 @@ import { Design3D, type Design3DHandle } from '@/components/design-3d';
 import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
-import { panoHash, panoSpot } from '@/components/design-pano';
+import { panoHash, panoSpotList } from '@/components/design-pano';
 import { uploadDesignPano } from '@/components/interior';
 
 type Menu = 'furn' | 'build' | 'rooms' | 'qty' | 'shots' | 'help' | 'source';
@@ -267,23 +267,24 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const photos = useMemo(() => Object.fromEntries(mats.map((m) => [m.id, m.photoUrl])), [mats]);
   // 3D 는 평면도를 볼 때도 숨겨서 띄워 둔다 (위치 부채꼴 · 360° 굽기). 실사 계산은 3D 를 볼 때만
   const show3d = true;
+  // 로드뷰식 360° 자리 (큰 방은 2~3곳). 저장 이름(key)은 첫 자리 방 id, 그다음 방id#1 · #2
+  const spots = useMemo(() => (data ? panoSpotList(data) : []), [data]);
+  const roomHash = useMemo(() => new Map((data?.rooms ?? []).map((r) => [r.id, panoHash(data!, r)])), [data]);
   // 지금 시안과 맞는 360° 만 (방 · 그 방 가구 · 마감이 바뀐 방은 다시 굽는다)
-  const freshPanos = useMemo(
+  const fresh = useMemo(
     () =>
-      data
-        ? data.rooms.flatMap((r) => {
-            const h = panoHash(data, r);
-            const sp = panoSpot(data, r);
-            const p = panos.find((q) => q.roomId === r.id && q.hash === h && q.x === sp.x && q.y === sp.y);
-            return p?.url ? [{ roomId: r.id, x: p.x, y: p.y, url: p.url }] : [];
-          })
-        : [],
-    [data, panos],
+      spots.flatMap((sp) => {
+        const h = roomHash.get(sp.roomId);
+        const p = panos.find((q) => q.roomId === sp.key && q.hash === h && q.x === sp.x && q.y === sp.y);
+        return p?.url ? [{ key: sp.key, roomId: sp.roomId, x: p.x, y: p.y, url: p.url }] : [];
+      }),
+    [spots, roomHash, panos],
   );
-  // 모든 방이 지금 시안대로 구워져 있어야 3D 로 들어갈 수 있다 (다 구우면 바로 열린다)
-  const allBaked = !!data && freshPanos.length >= data.rooms.length;
-  /** 전체 진행률 0~1 (다 구운 방 + 지금 굽는 방 진행) */
-  const bakePct = data?.rooms.length ? Math.min(1, (freshPanos.length + (baking?.pct ?? 0)) / data.rooms.length) : 0;
+  const freshPanos = fresh;
+  // 모든 자리가 지금 시안대로 구워져 있어야 3D 로 들어갈 수 있다 (다 구우면 바로 열린다)
+  const allBaked = !!data && freshPanos.length >= spots.length;
+  /** 전체 진행률 0~1 (다 구운 자리 + 지금 굽는 자리 진행) */
+  const bakePct = spots.length ? Math.min(1, (freshPanos.length + (baking?.pct ?? 0)) / spots.length) : 0;
   // 굽는 중에 나가면 한 번 묻는다 (다시 들어오면 남은 방부터 이어서 굽는다)
   const bakingNow = !!baking;
   useEffect(() => {
@@ -325,9 +326,11 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   }, [data]);
   const bakeData = useRef(data);
   bakeData.current = data;
-  const todo = data ? data.rooms.filter((r) => !freshPanos.some((f) => f.roomId === r.id)) : [];
-  const nextRoom = todo.find((r) => r.id === curBake.current) ?? todo.find((r) => r.id === selRoom) ?? todo.find((r) => r.kind === 'living') ?? todo[0];
-  const nextKey = canWrite && data && show3d && nextRoom ? `${nextRoom.id}:${panoHash(data, nextRoom)}` : '';
+  const todo = spots.filter((sp) => !freshPanos.some((f) => f.key === sp.key));
+  const livingId = data?.rooms.find((r) => r.kind === 'living')?.id;
+  const nextSpot = todo.find((sp) => sp.key === curBake.current) ?? todo.find((sp) => sp.roomId === selRoom) ?? todo.find((sp) => sp.roomId === livingId) ?? todo[0];
+  // 자리 · 그 방 지문이 그대로면 다시 시작하지 않는다 (자리 좌표도 넣는다: 가구를 옮겨 자리가 바뀌면 다시)
+  const nextKey = canWrite && data && show3d && nextSpot ? `${nextSpot.key}|${nextSpot.x},${nextSpot.y}|${roomHash.get(nextSpot.roomId)}` : '';
   const todoN = todo.length;
   /** 실패하면 잠시 뒤 다시 (서버가 재시작 중이거나 인터넷이 잠깐 끊긴 경우 — 전에는 한 번 실패하면 렌더링이 아예 멈췄다) */
   const [bakeRetry, setBakeRetry] = useState(0);
@@ -338,7 +341,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       setBaking(null);
       return;
     }
-    const roomId = nextKey.slice(0, nextKey.indexOf(':'));
+    const spotKey = nextKey.slice(0, nextKey.indexOf('|'));
     const ac = new AbortController();
     let retryT: ReturnType<typeof setTimeout> | undefined;
     // 방금 고쳤으면 2.5초 쉬었다가 (계속 고치는 중일 수 있어서), 아니면 바로
@@ -346,9 +349,11 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     const wait = since < 2500 ? 2500 - since : 0;
     const t = setTimeout(async () => {
       const d = bakeData.current;
-      const room = d?.rooms.find((r) => r.id === roomId);
-      if (!d || !room) return;
-      curBake.current = roomId;
+      const sp = d ? panoSpotList(d).find((q) => q.key === spotKey) : undefined;
+      const room = sp && d?.rooms.find((r) => r.id === sp.roomId);
+      if (!d || !sp || !room) return;
+      const roomId = room.id;
+      curBake.current = spotKey;
       const hash = panoHash(d, room);
       let last = -1;
       setBaking({ room: room.name, left: todoN, pct: 0 });
@@ -371,18 +376,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             const k = Math.floor(pct * 50);
             if (k !== last) (last = k), setBaking({ room: pct >= 1 ? `${room.name} 마무리 중` : room.name, left: todoN, pct });
           },
-        });
+        }, { x: sp.x, y: sp.y });
         setBaking({ room: `${room.name} 올리는 중`, left: todoN, pct: 1 });
         // 다 구운 그림은 아까우니 올리기는 몇 번 더 해 본다 (2 · 4 · 8초 뒤)
         const rec = await again(ac.signal, async () => {
           stage = '파일 올리기';
           const fileId = await uploadDesignPano(res.blob);
           stage = '저장';
-          return api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId, x: res.x, y: res.y, hash } });
+          return api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId: spotKey, x: res.x, y: res.y, hash } });
         });
         curBake.current = null;
         bakeFails.current = 0;
-        setPanos((ps) => [...ps.filter((p) => p.roomId !== roomId), rec]);
+        setPanos((ps) => [...ps.filter((p) => p.roomId !== spotKey), rec]);
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
         bakeFails.current += 1;
@@ -724,9 +729,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: allBaked ? 'transparent' : '#eff6ff', color: allBaked ? 'var(--muted)' : '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap' }}
           >
             {allBaked
-              ? `실사 렌더링 완료 ${freshPanos.length}/${data.rooms.length}`
+              ? `실사 렌더링 완료`
               : !canWrite
-                ? `실사 렌더링 ${freshPanos.length}/${data.rooms.length}개 방`
+                ? `실사 렌더링 ${Math.round(bakePct * 100)}%`
                 : `실사 렌더링 중 ${Math.round(bakePct * 100)}%`}
           </span>
         )}
@@ -830,7 +835,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   </div>
                   {look === 'pano' && (
                     <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 일반 3D 로 보여요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
-                      {`360° 실사 ${freshPanos.length}/${data.rooms.length}개 준비됨`}
+                      {`360° 실사 ${freshPanos.length}/${spots.length}곳 준비됨`}
                     </div>
                   )}
                 </div>
