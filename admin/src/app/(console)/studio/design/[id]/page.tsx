@@ -120,6 +120,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [busy, setBusy] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [mode, setMode] = useState<'plan' | '3d'>('plan');
+  /** 3D 보는 방식: 360° 실사(방 안 눈높이, 미리 구운 그림) · 아이소메트릭(위에서 비스듬히, 굽기 없이 바로) */
+  const [look, setLook] = useState<'pano' | 'iso'>('pano');
   /** 위 라벨 바에서 열린 판 (한 번에 하나). 가구 판에서 고른 분류 */
   const [menu, setMenu] = useState<Menu | null>(null);
   const [furnGroup, setFurnGroup] = useState<DesignFurnitureGroup | null>(null);
@@ -284,7 +286,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   // 다 되기 전에 3D 로 넘어가면 진행률 화면으로 덮어 두고, 다 되면 덮개를 걷어 바로 보여 준다
   const can3d = allBaked || !data?.rooms.length;
   /** 3D 가 진행률 화면으로 덮여 기다리는 중: 만질 게 없으니 굽기를 쉬지 않는다 */
-  const waitBake = mode === '3d' && !can3d;
+  const waitBake = mode === '3d' && look === 'pano' && !can3d;
   const blockedRef = useRef(false);
   blockedRef.current = waitBake;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
@@ -297,11 +299,13 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     return () => clearTimeout(t);
   }, [has3d]);
   // 움직일 때마다 실사를 다시 계산하지는 않는다 (버벅인다). 실사는 미리 구운 360° 자리에서만 보여 준다
-  // 평면에서 방을 고르면 3D 도 그 방 360° 자리로
+  // 평면에서 방을 고르면 3D 도 그 방으로: 실사면 그 방 360° 자리, 아이소메트릭이면 그 방을 위에서(고르기를 풀면 집 전체)
   const selRoom = data?.rooms.some((r) => r.id === sel) ? sel : null;
   useEffect(() => {
-    if (selRoom && show3d) view3d.current?.view('walk', selRoom);
-  }, [selRoom, show3d]);
+    if (!show3d) return;
+    if (look === 'iso') view3d.current?.view('iso', selRoom);
+    else if (selRoom) view3d.current?.view('walk', selRoom);
+  }, [selRoom, show3d, look]);
   // 360° 굽기: 화면에 들어오면 바로, 아직 없는(또는 바뀐) 방을 하나씩 굽고 올린다 — 방 하나가 아니라 집 전체.
   // 굽던 방은 그 방 그림이 바뀔 때(지문이 바뀔 때)만 다시 시작한다. 방을 고르거나 다른 방 가구를 옮겨도 하던 것은 그대로 이어 간다
   // (예전에는 고를 때마다 · 고칠 때마다 처음부터 다시 굽어서 평면도에 다녀오면 0% 로 돌아갔다)
@@ -788,8 +792,32 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 </div>
               )}
               {data.rooms.length > 0 && (
-                <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 일반 3D 로 보여요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ position: 'absolute', left: 10, top: 10, padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
-                  {`360° 실사 ${freshPanos.length}/${data.rooms.length}개 준비됨`}
+                <div className="row" style={{ position: 'absolute', left: 10, top: 10, zIndex: 6, gap: 8, alignItems: 'center' }}>
+                  <div className="seg" style={{ background: 'rgba(255,255,255,.94)' }}>
+                    {(
+                      [
+                        ['pano', '360° 실사'],
+                        ['iso', '아이소메트릭'],
+                      ] as const
+                    ).map(([k, l]) => (
+                      <button
+                        key={k}
+                        className={look === k ? 'on' : ''}
+                        title={k === 'iso' ? '위에서 비스듬히 (고른 방, 없으면 집 전체). 끌면 돌리기 · 휠 확대' : '방 안 눈높이로 미리 구운 360° 실사'}
+                        onClick={() => {
+                          setLook(k);
+                          if (k === 'pano') view3d.current?.view('walk', selRoom);
+                        }}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  {look === 'pano' && (
+                    <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 일반 3D 로 보여요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
+                      {`360° 실사 ${freshPanos.length}/${data.rooms.length}개 준비됨`}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -826,11 +854,25 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     className="pb pri wide"
                     title="3D 를 이 방 360° 자리에서 시작해요. 집 전체 렌더링이 아직이면 진행률을 보여 주고, 다 되면 바로 보여요"
                     onClick={() => {
+                      setLook('pano');
                       setMode('3d');
                       view3d.current?.view('walk', room.id);
                     }}
                   >
                     이 방 3D 로 보기
+                  </button>
+                )}
+                {mode === 'plan' && (
+                  <button
+                    className="pb wide"
+                    title="이 방을 위에서 비스듬히 내려다봐요(1.2m 위는 잘라 방 안이 보이게). 실사 렌더링을 기다리지 않고 바로 보여요"
+                    onClick={() => {
+                      setLook('iso');
+                      setMode('3d');
+                      view3d.current?.view('iso', room.id);
+                    }}
+                  >
+                    아이소메트릭으로 보기
                   </button>
                 )}
               </div>

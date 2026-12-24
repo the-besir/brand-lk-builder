@@ -18,7 +18,8 @@ export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
   capture: () => Promise<Blob>;
   /** 카메라를 집 전체가 보이게 (위에서 / 비스듬히), 또는 방 안 눈높이(eye: 고른 방, 없으면 거실) */
-  view: (mode: 'top' | 'angle' | 'eye' | 'walk', roomId?: string | null) => void;
+  /** iso: 아이소메트릭(위에서 비스듬히, 1.2m 위를 잘라 집 안이 보이게). 방을 주면 그 방, 없으면 집 전체 */
+  view: (mode: 'top' | 'angle' | 'eye' | 'walk' | 'iso', roomId?: string | null) => void;
   /** 걷기 보기(방 안에 서서 둘러보기) 중인지 */
   walking: () => boolean;
   /** 실사로 보기 켜기 · 끄기 (멈춰 있으면 그 자리에서 실사 계산이 점점 쌓인다) */
@@ -126,6 +127,10 @@ export const Design3D = forwardRef<
     pano: THREE.Texture | null;
     /** 문 경첩 축 (열고 닫기) */
     doors: Map<string, { set: (e: number) => void }>;
+    /** 아이소메트릭 보기 중 (그릴 때만 1.2m 위를 자르고 바깥 경치를 숨긴다 — 360° 굽기는 따로 그려서 영향 없음) */
+    iso: boolean;
+    /** 바깥 경치 · 360° 자리 원 (아이소메트릭에서 숨김) */
+    outdoor: THREE.Object3D[];
   } | null>(null);
   /** 문마다 열림 (open: 목표, a: 0 닫힘 ~ 1 열림). 다시 지어도 그대로 */
   const doorState = useRef(new Map<string, { open: boolean; a: number }>());
@@ -198,7 +203,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { set: (e: number) => void }>() };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { set: (e: number) => void }>(), iso: false, outdoor: [] as THREE.Object3D[] };
     st.current = s;
     resize();
     // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
@@ -283,7 +288,13 @@ export const Design3D = forwardRef<
           renderer.render(panoScene, camera);
           renderer.toneMapping = tm;
         } else if (s.live) s.live.frame(now);
-        else renderer.render(scene, camera);
+        else if (s.iso) {
+          renderer.clippingPlanes = ISO_CUT;
+          for (const o of s.outdoor) o.visible = false;
+          renderer.render(scene, camera);
+          for (const o of s.outdoor) o.visible = true;
+          renderer.clippingPlanes = [];
+        } else renderer.render(scene, camera);
         if (!!pano !== lastAt) setAtPano((lastAt = !!pano));
         // 평면도 부채꼴: 카메라 자리 · 바라보는 쪽 · 가로 화각 (3D x · z = 평면 x · y)
         camera.getWorldDirection(look3);
@@ -682,7 +693,8 @@ export const Design3D = forwardRef<
       for (const obj of buildWindow(o, data.rooms, { selected: selected === o.id, sill: Math.min(H, o.sill), top: Math.min(H, o.sill + o.h) })) s.group.add(obj);
     }
     // 바깥 경치 (하늘 · 산 · 아파트 단지 · 나무): 창 너머로 보이고, 실사에서는 바깥빛이 된다. 위에서 보는 낮은 벽 보기에는 안 둔다
-    if (!lowWalls) for (const obj of buildScenery(data)) s.group.add(obj);
+    s.outdoor = lowWalls ? [] : buildScenery(data);
+    for (const obj of s.outdoor) s.group.add(obj);
     // 천장 매입등 (천장이 있을 때). 아래를 보는 원판이라 위에서 내려다보면 안 보인다
     if (!lowWalls) {
       const glow = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff4e2'), emissiveIntensity: 2.5, side: THREE.FrontSide });
@@ -753,6 +765,7 @@ export const Design3D = forwardRef<
       mk.position.set(p.x, 0.012, p.z);
       mk.userData.handle = 'spot';
       s.group.add(mk);
+      s.outdoor.push(mk);
     }
     // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
     s.live?.update(data, !lowWalls);
@@ -799,6 +812,7 @@ export const Design3D = forwardRef<
       touched.current = mode !== 'angle';
       if (!st.current) return;
       const s = st.current;
+      s.iso = mode === 'iso';
       if (mode === 'walk') {
         s.walk = enterWalk(s.camera, data, roomId);
         s.controls.enabled = false;
@@ -813,6 +827,7 @@ export const Design3D = forwardRef<
         setWalking(false);
       }
       if (mode === 'eye') eye(st.current, data, roomId);
+      else if (mode === 'iso') isoView(st.current, data, roomId);
       else fit(st.current, mode, data);
     },
   }));
@@ -976,6 +991,33 @@ function eye(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, da
   s.camera.fov = 68;
   s.camera.position.set(M(px), 1.5, M(py));
   s.controls.target.set(M(cx - (far[0] - cx) * 0.3), 1.15, M(cy - (far[1] - cy) * 0.3));
+  s.camera.updateProjectionMatrix();
+  s.controls.update();
+}
+
+/** 아이소메트릭 보기에서 자르는 높이: 1.2m 위(벽 윗부분 · 천장 · 등)는 안 그려 방 안이 보이게 */
+const ISO_CUT = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.2)];
+
+/** 아이소메트릭: 남동쪽 위(높이각 38°)에서 고른 방(없으면 집 전체)이 꽉 차게. 좁은 화각이라 평행 투영처럼 보인다. 끌면 돌리기 · 휠 확대 */
+function isoView(s: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, data: DesignData, roomId?: string | null) {
+  const rs = data.rooms.filter((r) => !roomId || r.id === roomId);
+  if (!rs.length) return;
+  const x0 = Math.min(...rs.map((r) => r.x));
+  const y0 = Math.min(...rs.map((r) => r.y));
+  const x1 = Math.max(...rs.map((r) => r.x + r.w));
+  const y1 = Math.max(...rs.map((r) => r.y + r.d));
+  s.camera.fov = 24;
+  const c = new THREE.Vector3(M((x0 + x1) / 2), 0.4, M((y0 + y1) / 2));
+  // 보이는 크기: 바닥 대각선의 반 + 여유. 가로 · 세로 화각 중 좁은 쪽으로 맞춘다
+  const rad = Math.hypot(M(x1 - x0), M(y1 - y0)) / 2 + 0.6;
+  const vt = Math.tan((s.camera.fov * Math.PI) / 360);
+  const t = Math.min(vt, vt * s.camera.aspect);
+  // 비스듬히 보면 앞뒤가 줄어 보여서 대각선만큼 다 물러날 필요는 없다
+  const d = (rad * 0.78) / t;
+  const el = (38 * Math.PI) / 180;
+  const az = Math.PI / 4;
+  s.controls.target.copy(c);
+  s.camera.position.set(c.x + d * Math.cos(el) * Math.sin(az), c.y + d * Math.sin(el), c.z + d * Math.cos(el) * Math.cos(az));
   s.camera.updateProjectionMatrix();
   s.controls.update();
 }
