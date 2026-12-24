@@ -141,6 +141,24 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   useEffect(() => {
     if (mode === '3d') setBakeOn(true);
   }, [mode]);
+  // 한 번 굽기를 시작한 시안은 다시 들어와도 남은 방부터 자동으로 이어서 굽는다
+  const bakeKey = `pano-bake:${id}`;
+  useEffect(() => {
+    if (localStorage.getItem(bakeKey)) setBakeOn(true);
+  }, [bakeKey]);
+  useEffect(() => {
+    if (bakeOn) localStorage.setItem(bakeKey, '1');
+  }, [bakeOn, bakeKey]);
+  // 마우스 · 키보드를 쓰는 동안(그 뒤 0.8초)은 굽기를 쉬어 화면이 버벅이지 않게, 손을 놓으면 다시 전속력
+  const lastInput = useRef(0);
+  useEffect(() => {
+    const on = () => (lastInput.current = performance.now());
+    const evs = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const;
+    for (const e of evs) window.addEventListener(e, on, { capture: true, passive: true });
+    return () => {
+      for (const e of evs) window.removeEventListener(e, on, { capture: true });
+    };
+  }, []);
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
@@ -238,11 +256,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   );
   // 처음 다 구울 때까지는 3D 를 덮고 진행률만 보여 준다 (한 번 다 되면 뒤로는 고친 방만 뒤에서 다시 굽고 덮지 않는다)
   const allBaked = !!data && freshPanos.length >= data.rooms.length;
+  /** 지금 굽는 중 (나갈 때 한 번 묻는다) */
+  const bakingNow = !!baking;
+  useEffect(() => {
+    if (!bakingNow) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [bakingNow]);
   const [readyOnce, setReadyOnce] = useState(false);
   useEffect(() => {
     if (allBaked) setReadyOnce(true);
   }, [allBaked]);
   const waitBake = canWrite && !!data && data.rooms.length > 0 && bakeOn && !allBaked && !readyOnce;
+  const blockedRef = useRef(false);
+  blockedRef.current = mode === '3d' && waitBake;
   /** 전체 진행률 0~1 (다 구운 방 + 지금 굽는 방 진행) — 위 버튼과 3D 덮개가 같은 숫자를 보여 준다 */
   const bakePct = data?.rooms.length ? Math.min(1, (freshPanos.length + (baking?.pct ?? 0)) / data.rooms.length) : 0;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
@@ -286,6 +314,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       try {
         const res = await view3d.current!.bake(first.id, {
           signal: ac.signal,
+          // 3D 가 진행률 화면으로 덮여 기다리는 중이면 쉬지 않는다 (만질 게 없으니)
+          paused: () => !blockedRef.current && performance.now() - lastInput.current < 800,
           onProgress: (pct) => {
             const k = Math.floor(pct * 20);
             if (k !== last) (last = k), setBaking({ room: first.name, left: todo.length, pct });
@@ -710,7 +740,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           href={`/lead?open=${v.lead.id}&tab=3d`}
           style={{ textDecoration: 'none' }}
           title={`${v.lead.name}님 화면으로 나가요`}
-          onClick={(e) => dirty && !confirm('저장하지 않은 변경이 있어요. 저장하지 않고 나갈까요?') && e.preventDefault()}
+          onClick={(e) => {
+            const why = [dirty && '저장하지 않은 변경이 있어요.', baking && '실사 렌더링 중이에요. 나가면 멈추고, 다시 들어오면 남은 방부터 이어서 구워요.'].filter(Boolean).join('\n');
+            if (why && !confirm(`${why}\n그래도 나갈까요?`)) e.preventDefault();
+          }}
         >
           나가기
         </Link>

@@ -242,44 +242,92 @@ export class Finisher {
   constructor(private renderer: THREE.WebGLRenderer, private pt: WebGLPathTracer) {}
   /** 계산이 적을수록 더 넓게 지운다 */
   draw() {
-    const { renderer, pt } = this;
+    const prev = this.renderer.getRenderTarget();
+    for (const p of this.passes()) this.pass(p, 0, 1);
+    this.renderer.setRenderTarget(prev);
+  }
+  /**
+   * draw 와 같지만 화면을 가로 띠(strips 개)로 나눠 한 프레임에 띠 하나씩 그린다.
+   * 넓게 펴기는 그림 전체를 한 번에 하면 1초 가까이 화면이 멈춰서 (360° 굽기 마무리용). 띠 사이마다 wait() 를 기다린다
+   */
+  async drawAsync(wait: () => Promise<void>, strips = 8) {
+    for (const p of this.passes())
+      for (let i = 0; i < strips; i++) {
+        await wait();
+        const prev = this.renderer.getRenderTarget();
+        this.pass(p, i / strips, (i + 1) / strips);
+        this.renderer.setRenderTarget(prev);
+      }
+  }
+  /** 한 단계를 그림 세로 a~b(0~1) 부분만 그린다 */
+  private pass(p: { quad: FullScreenQuad; target: THREE.WebGLRenderTarget | null; setup: () => void }, a: number, b: number) {
+    const { renderer } = this;
+    const w = this.pt.target.width;
+    const h = this.pt.target.height;
+    const y0 = Math.floor(h * a);
+    const hh = Math.floor(h * b) - y0;
+    const part = hh < h;
+    p.setup();
+    if (p.target) {
+      p.target.scissor.set(0, y0, w, hh);
+      p.target.scissorTest = part;
+      renderer.setRenderTarget(p.target);
+    } else {
+      renderer.setRenderTarget(null);
+      renderer.setScissor(0, y0, w, hh);
+      renderer.setScissorTest(part);
+    }
+    p.quad.render(renderer);
+    if (p.target) p.target.scissorTest = false;
+    else renderer.setScissorTest(false);
+  }
+  /** 마무리 단계들: 튀는 점 누르기 → (안내 그림이 있으면) 경계 살려 펴기 → 가볍게 지우며 캔버스에 */
+  private passes() {
+    const { pt } = this;
     const w = pt.target.width;
     const h = pt.target.height;
     this.ensure(w, h);
     const n = pt.samples;
-    const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.rt);
-    this.clamp!.render(renderer);
+    const list: { quad: FullScreenQuad; target: THREE.WebGLRenderTarget | null; setup: () => void }[] = [{ quad: this.clamp!, target: this.rt, setup: () => undefined }];
     const dm = this.quad!.material as DenoiseMaterial;
+    let last = this.rt!;
     if (this.hasGuide) {
       // 계산이 적을수록 넓게 편다 (1번 ≈ 반경 12칸, 100번 이상 ≈ 2칸)
       const sig = Math.max(1.2, 7 / Math.sqrt(Math.max(1, n / 2)));
       const gm = this.guided!.material as THREE.ShaderMaterial;
-      gm.uniforms.px.value.set(1 / w, 1 / h);
       // 넓게: 1 · 2 · 4 칸 간격으로 세 번 (반경 24칸 남짓까지, 경계는 안내 그림이 막는다)
       const steps = this.wide ? [1, 2, 4] : [sig > 3 ? 2 : 1];
       let src = this.rt!;
       let dst = this.rt2!;
       for (const st of steps) {
-        gm.uniforms.map.value = src.texture;
-        gm.uniforms.step.value = st;
-        gm.uniforms.sig.value = this.wide ? 3 * st : sig;
-        renderer.setRenderTarget(dst);
-        this.guided!.render(renderer);
+        const from = src;
+        list.push({
+          quad: this.guided!,
+          target: dst,
+          setup: () => {
+            gm.uniforms.px.value.set(1 / w, 1 / h);
+            gm.uniforms.map.value = from.texture;
+            gm.uniforms.step.value = st;
+            gm.uniforms.sig.value = this.wide ? 3 * st : sig;
+          },
+        });
+        last = dst;
         [src, dst] = [dst, src];
       }
-      dm.map = src.texture;
-      dm.sigma = 2;
-      dm.threshold = 0.08;
-    } else {
-      dm.map = this.rt!.texture;
-      dm.sigma = 5;
-      dm.threshold = 0.1;
     }
-    dm.kSigma = 1;
-    renderer.setRenderTarget(null);
-    this.quad!.render(renderer);
-    renderer.setRenderTarget(prev);
+    const fin = last;
+    const guided = this.hasGuide;
+    list.push({
+      quad: this.quad!,
+      target: null,
+      setup: () => {
+        dm.map = fin.texture;
+        dm.sigma = guided ? 2 : 5;
+        dm.threshold = guided ? 0.08 : 0.1;
+        dm.kSigma = 1;
+      },
+    });
+    return list;
   }
   private ensure(w: number, h: number) {
     if (this.rt && this.rt.width === w && this.rt.height === h) return;
@@ -327,8 +375,10 @@ export class Finisher {
     this.renderer.setRenderTarget(prev);
     this.hasGuide = true;
   }
-  async blob(): Promise<Blob> {
-    this.draw();
+  /** 지금 그림을 JPEG 로. wait 를 주면 마무리를 띠로 나눠 화면이 안 멈추게 */
+  async blob(wait?: () => Promise<void>): Promise<Blob> {
+    if (wait) await this.drawAsync(wait);
+    else this.draw();
     return await new Promise<Blob>((ok, no) => this.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error('그림을 저장하지 못했어요.'))), 'image/jpeg', 0.92));
   }
   dispose() {

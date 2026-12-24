@@ -82,13 +82,21 @@ export interface BakeOptions {
   maxMs?: number;
   signal?: AbortSignal;
   onProgress?: (done: number) => void;
+  /** 참이면 이번 프레임은 계산을 쉰다 (사람이 마우스 · 키보드를 쓰는 중이면 화면이 안 버벅이게) */
+  paused?: () => boolean;
 }
 
 /**
  * 360° 실사 한 장 굽기. 화면 렌더러와 따로(보이지 않는 캔버스) 굽고, 장면은 복사본을 쓴다 (화면은 그대로 쓸 수 있다).
- * 2048×1024 · 24번 · 빛 튕김 2번 · 한 프레임에 2x2 조각 하나씩, 마지막에 경계를 살려 넓게 펴기 (맥미니에서 방 하나 13초 남짓).
+ * 2048×1024 · 24번 · 빛 튕김 2번 · 3x3 조각 하나씩(그래픽카드가 앞 조각을 끝내야 다음), 마지막에 경계를 살려 넓게 펴기(띠 8개로 나눠).
+ * paused() 가 참(마우스 · 키보드 쓰는 중)이면 쉰다 → 화면은 늘 부드럽고(가장 긴 멈춤 50ms 안쪽), 가만히 있으면 방 하나 13~16초.
  */
 export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: number; y: number }, base: THREE.WebGLRenderer, o: BakeOptions = {}): Promise<Blob> {
+  // 장면 준비(복사 · 빛 계산 구조 만들기)가 한 번에 무거우니 손을 놓고 있을 때 시작한다
+  while (o.paused?.()) {
+    if (o.signal?.aborted) throw new DOMException('취소했어요.', 'AbortError');
+    await new Promise((ok) => setTimeout(ok, 200));
+  }
   const target = o.samples ?? 24;
   const maxMs = o.maxMs ?? 40_000;
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -112,7 +120,7 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
   stage.relight();
   stage.on();
 
-  const pt = newTracer(renderer, 2);
+  const pt = newTracer(renderer, 3);
   // 방 안은 빛 튕김 2번이면 충분히 밝다 (3번보다 20% 빠름)
   pt.bounces = 2;
   pt.renderToCanvas = false;
@@ -130,19 +138,54 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
     cc.position.copy(cam.position);
     cc.update(renderer, sc);
     fin.setGuideCube(cubeRt.texture);
-    const t0 = performance.now();
+    // 그래픽카드가 앞 조각을 다 끝냈는지 (울타리). 끝나기 전에 또 맡기면 일이 밀려 쌓여서,
+    // 손을 대는 순간 밀린 일이 끝날 때까지 화면이 1초 넘게 멈춘다. 그래서 한 번에 한 조각만 맡긴다
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    let fence: WebGLSync | null = null;
+    const mark = () => {
+      if (fence) gl.deleteSync(fence);
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+    };
+    const gpuBusy = () => {
+      if (!fence) return false;
+      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+      gl.deleteSync(fence);
+      fence = null;
+      return false;
+    };
+    // 최대 시간은 실제로 계산한 시간만 센다 (쉰 시간은 빼고)
+    let spent = 0;
+    let prev = 0;
     await new Promise<void>((ok, no) => {
       const step = () => {
         if (o.signal?.aborted) return no(new DOMException('취소했어요.', 'AbortError'));
+        const now = performance.now();
+        if (o.paused?.()) {
+          prev = 0;
+          return void requestAnimationFrame(step);
+        }
+        // 앞 프레임도 계산했으면 그 사이 시간을 센다 (GPU 는 따로 돌아서 부른 시간만 재면 적게 나온다)
+        if (prev) spent += Math.min(500, now - prev);
+        prev = now;
+        if (gpuBusy()) return void requestAnimationFrame(step);
         pt.renderSample();
-        const done = Math.min(1, Math.max(pt.samples / target, (performance.now() - t0) / maxMs));
+        mark();
+        const done = Math.min(1, Math.max(pt.samples / target, spent / maxMs));
         o.onProgress?.(done);
         if (done >= 1) return ok();
         requestAnimationFrame(step);
       };
       step();
     });
-    return await fin.blob();
+    // 마무리(넓게 펴기)도 띠로 나눠 한 프레임에 하나씩, 손을 놓고 있을 때만
+    return await fin.blob(async () => {
+      mark();
+      do {
+        if (o.signal?.aborted) throw new DOMException('취소했어요.', 'AbortError');
+        await new Promise((ok) => requestAnimationFrame(ok));
+      } while (o.paused?.() || gpuBusy());
+    });
   } finally {
     fin.dispose();
     pt.dispose();
