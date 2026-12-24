@@ -96,10 +96,17 @@ export class StorageService {
     );
     const j = r.j as { url?: unknown };
     const url = typeof j?.url === 'string' ? j.url : null;
-    if (!r.ok || !url)
-      throw new ServiceUnavailableException(
-        `저장소에 올릴 주소를 만들지 못했어요 (${r.status})`,
+    if (!r.ok || !url) {
+      // 저장소가 준 이유(용량 초과 · 키 · 버킷 등)를 그대로 남기고 보여 준다
+      const e = r.j as { message?: unknown; error?: unknown; statusCode?: unknown };
+      const why = String(e?.message ?? e?.error ?? '').slice(0, 160);
+      this.logger.warn(
+        `올릴 주소 서명 실패 ${r.status} ${bucket}/${key}: ${JSON.stringify(r.j).slice(0, 300)}`,
       );
+      throw new ServiceUnavailableException(
+        `저장소에 올릴 주소를 만들지 못했어요 (${r.status}${why ? ` · ${why}` : ''})`,
+      );
+    }
     return `${this.base}/storage/v1${url}`;
   }
 
