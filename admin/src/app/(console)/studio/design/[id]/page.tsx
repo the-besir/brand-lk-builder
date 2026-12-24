@@ -165,12 +165,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     const on = () => (lastInput.current = performance.now());
     const down = () => ((pressed.current = true), on());
     const up = () => ((pressed.current = false), on());
+    // 떼는 신호를 놓쳐도(오른쪽 클릭 메뉴 · 창 밖에서 떼기) 움직이는 순간 실제 버튼 상태로 바로잡는다 — 전에는 '누르는 중'이 남아 마무리에서 영원히 쉬었다
+    const move = (e: PointerEvent) => {
+      if (pressed.current && e.buttons === 0) pressed.current = false;
+    };
+    const reset = () => (pressed.current = false);
     const evs = ['wheel', 'keydown'] as const;
     for (const e of evs) window.addEventListener(e, on, { capture: true, passive: true });
     window.addEventListener('pointerdown', down, { capture: true, passive: true });
     window.addEventListener('pointerup', up, { capture: true, passive: true });
     window.addEventListener('pointercancel', up, { capture: true, passive: true });
+    window.addEventListener('pointermove', move, { capture: true, passive: true });
+    window.addEventListener('blur', reset);
     return () => {
+      window.removeEventListener('pointermove', move, { capture: true });
+      window.removeEventListener('blur', reset);
       for (const e of evs) window.removeEventListener(e, on, { capture: true });
       window.removeEventListener('pointerdown', down, { capture: true });
       window.removeEventListener('pointerup', up, { capture: true });
@@ -345,15 +354,25 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       setBaking({ room: room.name, left: todoN, pct: 0 });
       /** 어느 단계에서 실패했는지 알림에 같이 보여 준다 (굽기 · 파일 올리기 · 저장) */
       let stage = '굽기';
+      let pauseAt = 0;
       try {
         const res = await view3d.current!.bake(roomId, {
           signal: ac.signal,
-          paused: () => !blockedRef.current && (pressed.current || performance.now() - lastInput.current < 400),
+          paused: () => {
+            const now = performance.now();
+            const p = !blockedRef.current && (pressed.current || now - lastInput.current < 400);
+            if (!p) return (pauseAt = 0), false;
+            // 3초 넘게 쉬면 한 번은 지나가게 (계속 만지고 있어도 조금씩은 진행, 멈춰 서 있지 않게)
+            if (!pauseAt) pauseAt = now;
+            if (now - pauseAt > 3000) return (pauseAt = 0), false;
+            return true;
+          },
           onProgress: (pct) => {
             const k = Math.floor(pct * 50);
-            if (k !== last) (last = k), setBaking({ room: room.name, left: todoN, pct });
+            if (k !== last) (last = k), setBaking({ room: pct >= 1 ? `${room.name} 마무리 중` : room.name, left: todoN, pct });
           },
         });
+        setBaking({ room: `${room.name} 올리는 중`, left: todoN, pct: 1 });
         // 다 구운 그림은 아까우니 올리기는 몇 번 더 해 본다 (2 · 4 · 8초 뒤)
         const rec = await again(ac.signal, async () => {
           stage = '파일 올리기';
@@ -772,7 +791,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <div style={{ width: `${Math.round(bakePct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
                   </div>
                   <div className="sm" style={{ opacity: 0.85 }}>
-                    {baking ? `${baking.room} 굽는 중 · ` : ''}
+                    {baking ? `${baking.room}${baking.room.endsWith('중') ? '' : ' 굽는 중'} · ` : ''}
                     {freshPanos.length}/{data.rooms.length}개 방 완료
                   </div>
                   <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
@@ -1488,7 +1507,14 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
 async function again<T>(signal: AbortSignal, fn: () => Promise<T>, tries = 4): Promise<T> {
   for (let i = 0; ; i++) {
     try {
-      return await fn();
+      // 응답 없이 매달려 있으면 1분에 끊고 다시 (전에는 끝없이 기다려 진행률이 멈춰 보였다)
+      let t: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, no) => (t = setTimeout(() => no(new Error('응답이 1분 넘게 없어요')), 60000)));
+      try {
+        return await Promise.race([fn(), timeout]);
+      } finally {
+        clearTimeout(t);
+      }
     } catch (e) {
       const st = (e as { status?: number }).status;
       // 4xx(잘못된 요청 · 권한)은 다시 해도 같으니 바로
