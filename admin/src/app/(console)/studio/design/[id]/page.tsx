@@ -727,7 +727,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               ? `실사 렌더링 완료 ${freshPanos.length}/${data.rooms.length}`
               : !canWrite
                 ? `실사 렌더링 ${freshPanos.length}/${data.rooms.length}개 방`
-                : `실사 렌더링 중 ${Math.round(bakePct * 100)}% · ${freshPanos.length}/${data.rooms.length}개 방${baking ? ` · ${baking.room}` : ''}`}
+                : `실사 렌더링 중 ${Math.round(bakePct * 100)}%`}
           </span>
         )}
         <span className="grow" />
@@ -789,10 +789,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(bakePct * 100)}%</div>
                   <div style={{ width: 'min(420px, 80%)', height: 8, borderRadius: 4, background: 'rgba(255,255,255,0.2)' }}>
                     <div style={{ width: `${Math.round(bakePct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
-                  </div>
-                  <div className="sm" style={{ opacity: 0.85 }}>
-                    {baking ? `${baking.room}${baking.room.endsWith('중') ? '' : ' 굽는 중'} · ` : ''}
-                    {freshPanos.length}/{data.rooms.length}개 방 완료
                   </div>
                   <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
                     {canWrite ? (
