@@ -368,8 +368,29 @@ async function uploadFile(file: File, path: string, raw = false): Promise<string
     const fd = new FormData();
     fd.append('cacheControl', '3600');
     fd.append('', file, file.name);
-    const up = await fetch(r.uploadUrl, { method: 'PUT', body: fd });
-    if (!up.ok) throw new Error(`파일을 올리지 못했어요 (저장소 ${up.status})`);
+    let up: Response;
+    try {
+      up = await fetch(r.uploadUrl, { method: 'PUT', body: fd });
+    } catch (e) {
+      // 저장소에 닿지도 못함 (연결 끊김 · 막힘)
+      void reportUploadFail(r.id, 0, String((e as Error).message));
+      throw new Error(`파일을 올리지 못했어요 (저장소에 닿지 않음: ${(e as Error).message})`);
+    }
+    if (!up.ok) {
+      // 저장소가 준 이유를 화면 · 서버 기록에 같이 (이 올리기는 서버를 거치지 않아 원래는 흔적이 없다)
+      const body = (await up.text().catch(() => '')).slice(0, 400);
+      console.warn('저장소 올리기 실패', up.status, body);
+      void reportUploadFail(r.id, up.status, body);
+      const why = (() => {
+        try {
+          const j = JSON.parse(body) as { message?: string; error?: string };
+          return j.message ?? j.error ?? '';
+        } catch {
+          return body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+        }
+      })();
+      throw new Error(`파일을 올리지 못했어요 (저장소 ${up.status}${why ? ` · ${why}` : ''})`);
+    }
     return r.id;
   }
   let blob: Blob = file;
@@ -581,3 +602,11 @@ export const AS_TONE: Record<AsStatusKey, string> = {
   CANCELED: '',
 };
 
+/** 브라우저 → 저장소 올리기 실패를 서버 기록에 남긴다 (실패해도 조용히) */
+async function reportUploadFail(id: string, status: number, body: string) {
+  try {
+    await api(`files/${id}/failed`, { body: { status, body: body.slice(0, 500) } });
+  } catch {
+    // 기록 실패는 무시
+  }
+}

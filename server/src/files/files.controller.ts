@@ -1,13 +1,19 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { CurrentUser, Menu } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
-import { DocUploadDto, SnsUploadDto, UploadDto } from './files.dto';
+import { DocUploadDto, SnsUploadDto, UploadDto, UploadFailedDto } from './files.dto';
 import { FilesService } from './files.service';
 
 /** 파일 올리기: 현장 사진(현장 관리 권한) · 지출 첨부(발주 · 지출 권한) · 마감재 사진(마감재 권한) */
 @Controller('api/v1/files')
 export class FilesController {
   constructor(private readonly files: FilesService) {}
+
+  /** 브라우저가 저장소에 바로 올리다 실패하면 알려 온다 → 서버 기록에 남김 (그 올리기는 서버를 거치지 않아 원래는 흔적이 없다) */
+  @Post(':id/failed')
+  failed(@CurrentUser() actor: AuthUser, @Param('id') id: string, @Body() d: UploadFailedDto) {
+    return this.files.uploadFailed(actor, id, d.status, d.body ?? '');
+  }
 
   @Get('status')
   @Menu('proj', 'READ')

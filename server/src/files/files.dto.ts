@@ -1,12 +1,4 @@
-import {
-  IsIn,
-  IsInt,
-  IsOptional,
-  IsString,
-  Length,
-  Max,
-  Min,
-} from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
 
 export const IMAGE_MIME = [
   'image/jpeg',
@@ -64,4 +56,10 @@ export class SnsUploadDto {
   size!: number;
   @IsOptional() @IsInt() width?: number;
   @IsOptional() @IsInt() height?: number;
+}
+
+/** 브라우저가 서명된 주소로 저장소에 올리다 실패했을 때 알려 오는 것 (서버 기록에 남기려고) */
+export class UploadFailedDto {
+  @IsInt() @Min(0) @Max(999) status!: number;
+  @IsOptional() @IsString() @MaxLength(500) body?: string;
 }

@@ -28,6 +28,19 @@ export class StorageService {
   get enabled() {
     return !!(this.base && this.key);
   }
+  /** 저장소 주소의 호스트 (어느 Supabase 프로젝트인지 기록용, 비밀 아님) */
+  get host() {
+    try {
+      return new URL(this.base).host;
+    } catch {
+      return '(없음)';
+    }
+  }
+
+  /** 켤 때 어느 저장소 · 버킷을 쓰는지 남긴다 (대시보드에서 보는 프로젝트와 같은지 맞춰 보기) */
+  onModuleInit() {
+    this.logger.log(this.enabled ? `파일 저장소 ${this.host} · 버킷 ${this.bucket}` : '파일 저장소 꺼짐 (SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY 없음)');
+  }
 
   /** 연결 화면용: 저장소에 닿는지, 버킷이 있는지 (4초 안에) */
   async check(): Promise<{ ok: boolean; message: string }> {
