@@ -713,15 +713,12 @@ function ItemSize({ it, k, readOnly, grab }: { it: DesignItem; k: number; readOn
   );
 }
 
-/** 평면도 왼쪽 위 정보: 집 면적(발코니 뺀 전용) · 방 종류별 개수(침실은 '방', 욕실은 '화장실') · 가구 수 */
+/** 평면도 왼쪽 위 정보: 집 면적(발코니 뺀 전용) · 방 종류별 개수(침실은 '방', 욕실은 '화장실'). 현관 · 드레스룸 · 발코니 · 가구 수는 안 보인다 */
 const INFO_KINDS: [DesignRoom['kind'], string][] = [
   ['bed', '방'],
   ['living', '거실'],
   ['kitchen', '주방'],
   ['bath', '화장실'],
-  ['entry', '현관'],
-  ['dress', '드레스룸'],
-  ['balcony', '발코니'],
   ['etc', '기타'],
 ];
 function PlanInfo({ data }: { data: DesignData }) {
@@ -735,7 +732,7 @@ function PlanInfo({ data }: { data: DesignData }) {
       <b>
         집 {q.innerM2}㎡ ({q.innerPyeong}평)
       </b>
-      <span style={{ color: 'var(--muted)' }}>{[...parts, `가구 ${data.items.length}`].join(' · ')}</span>
+      <span style={{ color: 'var(--muted)' }}>{parts.join(' · ')}</span>
     </div>
   );
 }
