@@ -28,7 +28,8 @@ type Drag =
   | { kind: 'edge'; id: string; i: number; sx: number; sy: number; rooms: DesignRoom[]; ops: DesignOpening[] }
   | { kind: 'item'; id: string; mode: 'move'; sx: number; sy: number; ox: number; oy: number }
   | { kind: 'size'; id: string; edges: ItemEdge[]; sx: number; sy: number; orig: DesignItem }
-  | { kind: 'opening'; id: string };
+  | { kind: 'opening'; id: string }
+  | { kind: 'owidth'; id: string; fixed: Pt; u: Pt };
 
 /** 문 · 창이 붙은 벽의 방향 (단위 벡터) */
 export function openingDir(o: Pick<DesignOpening, 'x' | 'y' | 'w'>, rooms: DesignRoom[]): Pt {
@@ -241,6 +242,12 @@ export function DesignPlan({
       let next = drag.orig;
       for (const e of drag.edges) next = resizeItem(next, e, e === 'r' ? fw + dx : e === 'l' ? fw - dx : e === 'b' ? fd + dy : fd - dy);
       onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? { ...next, id: i.id } : i)) });
+    } else if (drag.kind === 'owidth') {
+      // 문 · 창 한쪽 끝을 끌어 폭 바꾸기 (반대쪽 끝은 그대로, 10mm 단위, 30cm ~ 6m)
+      const t = (x - drag.fixed[0]) * drag.u[0] + (y - drag.fixed[1]) * drag.u[1];
+      const w = Math.min(6000, Math.max(300, Math.round(t / 10) * 10));
+      const c: Pt = [Math.round(drag.fixed[0] + (drag.u[0] * w) / 2), Math.round(drag.fixed[1] + (drag.u[1] * w) / 2)];
+      onChange({ ...data, openings: data.openings.map((o) => (o.id === drag.id ? { ...o, w, x: c[0], y: c[1] } : o)) });
     } else {
       const q = snapToWall([x, y], data.rooms);
       if (q) onChange({ ...data, openings: data.openings.map((o) => (o.id === drag.id ? { ...o, x: q[0], y: q[1] } : o)) });
@@ -318,6 +325,30 @@ export function DesignPlan({
             </g>
           );
         })}
+        {/* 벽 잡기: 어느 방이든 벽을 끌면 그 방을 고르고 벽이 직각으로 밀려 크기가 바뀐다 (고른 방 벽이 맨 위) */}
+        {!readOnly &&
+          [...data.rooms.filter((r) => r.id !== selected), ...data.rooms.filter((r) => r.id === selected)].map((r) =>
+            r.pts.map((p, i) => {
+              const q = r.pts[(i + 1) % r.pts.length];
+              const cur = p[1] === q[1] ? 'ns-resize' : p[0] === q[0] ? 'ew-resize' : 'move';
+              return (
+                <line
+                  key={`e${r.id}-${i}`}
+                  x1={p[0]}
+                  y1={p[1]}
+                  x2={q[0]}
+                  y2={q[1]}
+                  stroke="transparent"
+                  strokeWidth={10 * k}
+                  style={{ cursor: cur }}
+                  onPointerDown={(e) => {
+                    const [sx, sy] = pt(e);
+                    begin(e, r.id, { kind: 'edge', id: r.id, i, sx, sy, rooms: data.rooms, ops: data.openings });
+                  }}
+                />
+              );
+            }),
+          )}
         {data.items.map((it) => {
           const { fw: w, fd: d } = itemFoot(it);
           const on = selected === it.id;
@@ -398,6 +429,44 @@ export function DesignPlan({
             </g>
           );
         })}
+        {(() => {
+          const o = data.openings.find((x) => x.id === selected);
+          if (!o) return null;
+          const [ux, uy] = openingDir(o, data.rooms);
+          const a: Pt = [o.x - (ux * o.w) / 2, o.y - (uy * o.w) / 2];
+          const b: Pt = [o.x + (ux * o.w) / 2, o.y + (uy * o.w) / 2];
+          const t = `${Math.round(o.w / 10)}cm`;
+          const tx = o.x + uy * 22 * k;
+          const ty = o.y - ux * 22 * k;
+          const cur = Math.abs(ux) > Math.abs(uy) ? 'ew-resize' : 'ns-resize';
+          return (
+            <g>
+              <g transform={`translate(${tx} ${ty})`} pointerEvents="none">
+                <rect x={-(t.length * 3.6 + 6) * k} y={-8 * k} width={(t.length * 7.2 + 12) * k} height={16 * k} rx={4 * k} fill="#3b82f6" />
+                <text x={0} y={4 * k} textAnchor="middle" fontSize={11 * k} fontWeight={700} fill="#fff">
+                  {t}
+                </text>
+              </g>
+              {!readOnly &&
+                ([
+                  [a, b, [-ux, -uy]],
+                  [b, a, [ux, uy]],
+                ] as [Pt, Pt, Pt][]).map(([end, fixed, u], j) => (
+                  <circle
+                    key={j}
+                    cx={end[0]}
+                    cy={end[1]}
+                    r={5 * k}
+                    fill="#fff"
+                    stroke="#3b82f6"
+                    strokeWidth={1.8 * k}
+                    style={{ cursor: cur }}
+                    onPointerDown={(e) => begin(e, o.id, { kind: 'owidth', id: o.id, fixed, u })}
+                  />
+                ))}
+            </g>
+          );
+        })()}
         {sel && (
           <g>
             {/* 변 길이 */}
@@ -415,28 +484,6 @@ export function DesignPlan({
                 </text>
               );
             })}
-            {/* 벽 잡기: 끌면 그 벽이 직각으로 밀려 방 크기가 바뀐다 */}
-            {!readOnly &&
-              sel.pts.map((p, i) => {
-                const q = sel.pts[(i + 1) % sel.pts.length];
-                const cur = p[1] === q[1] ? 'ns-resize' : p[0] === q[0] ? 'ew-resize' : 'move';
-                return (
-                  <line
-                    key={`e${i}`}
-                    x1={p[0]}
-                    y1={p[1]}
-                    x2={q[0]}
-                    y2={q[1]}
-                    stroke="transparent"
-                    strokeWidth={12 * k}
-                    style={{ cursor: cur }}
-                    onPointerDown={(e) => {
-                      const [sx, sy] = pt(e);
-                      begin(e, sel.id, { kind: 'edge', id: sel.id, i, sx, sy, rooms: data.rooms, ops: data.openings });
-                    }}
-                  />
-                );
-              })}
             {!readOnly &&
               sel.pts.map((p, i) => {
                 const q = sel.pts[(i + 1) % sel.pts.length];
@@ -488,7 +535,7 @@ export function DesignPlan({
         const op = data.openings.find((o) => o.id === selected);
         const what = sel ? `방 · ${sel.name}` : selItem ? `가구 · ${DESIGN_FURNITURE[selItem.kind].label}` : op ? DESIGN_OPENINGS[op.kind].label : null;
         if (!what) return null;
-        const tip = sel ? '벽을 끌면 크기, 점을 끌면 모양' : selItem ? '끌어서 옮기기, 바깥 점으로 크기' : '벽을 따라 끌어 옮기기';
+        const tip = sel ? '벽을 끌면 크기, 점을 끌면 모양' : selItem ? '끌어서 옮기기, 바깥 점으로 크기' : '벽을 따라 끌어 옮기기, 양 끝 점으로 폭';
         return (
           <div style={{ position: 'absolute', left: 10, top: 10, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 6px 6px 12px', borderRadius: 999, background: '#2563eb', color: '#fff', fontSize: 13, boxShadow: '0 2px 8px rgba(0,0,0,.15)' }}>
             <b>{what}</b>

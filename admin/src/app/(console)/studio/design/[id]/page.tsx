@@ -512,7 +512,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </div>
           )}
               <div className="xs mut">
-                평면: 방을 누르면 파랗게 골라져요. 고른 방의 벽을 끌면 크기가, 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.
+                평면: 방을 누르면 파랗게 골라져요. 벽을 끌면 방 크기가, 고른 방의 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 고른 문 · 창의 양 끝 점을 끌면 폭이 바뀌고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.
               </div>
             </div>
           </>
@@ -807,12 +807,15 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </div>
           </div>
         </div>
-        {(room || opening || item) && (
-          <aside className="col studio-props">
-            <div className="row" style={{ justifyContent: 'flex-end', padding: '6px 6px 0' }}>
-              <button className="btn xs ghost" title="닫기 (고르기 풀기)" onClick={() => setSel(null)}>
-                ✕
-              </button>
+        {/* 오른쪽 상세 칸은 늘 자리를 지킨다 (골랐다 풀 때마다 평면도 폭 · 위치가 바뀌지 않게) */}
+        {(
+          <aside className={`col studio-props${room || opening || item ? '' : ' empty'}`}>
+            <div className="row" style={{ justifyContent: 'flex-end', padding: '6px 6px 0', minHeight: 30 }}>
+              {(room || opening || item) && (
+                <button className="btn xs ghost" title="고르기 풀기" onClick={() => setSel(null)}>
+                  ✕
+                </button>
+              )}
             </div>
             <div className="col" style={{ gap: 10, padding: '0 10px 12px' }}>
           {room && rq ? (
@@ -979,7 +982,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 <div className="xs mut">숫자는 치는 대로 바로 바뀌어요(− · + 1cm, −− · ++ 10cm). 평면의 흰 손잡이 · 3D 의 파란 점(폭 · 깊이) · 초록 점(높이)을 끌어도 돼요. 깊이는 벽 쪽을 그대로 두고 앞으로 늘어요. 굵은 선이 앞면이에요.</div>
               </div>
             </Card>
-              ) : null}
+              ) : (
+                <div className="col" style={{ gap: 6, padding: '40px 12px', textAlign: 'center', color: 'var(--tx2, #888)' }}>
+                  <b style={{ fontSize: 14 }}>고른 것이 없어요</b>
+                  <div className="xs mut">평면도나 3D 에서 방 · 벽 · 문 · 창 · 가구를 누르면 여기에 자세히 나와요.</div>
+                </div>
+              )}
             </div>
           </aside>
         )}
@@ -1026,7 +1034,7 @@ const STUDIO_CSS = `
 .studio-pane { position: absolute; inset: 0; padding: 12px; }
 .studio-nav { gap: 8px; width: 100%; padding: 14px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; cursor: pointer; color: inherit; }
 .studio-nav:hover { background: var(--bg2); }
-@media (max-width: 900px) { .studio-stat { display: none; } .studio-props { position: absolute; right: 0; top: 54px; bottom: 0; z-index: 5; box-shadow: -10px 0 30px rgba(0,0,0,.15); } }
+@media (max-width: 900px) { .studio-props.empty { display: none; } .studio-stat { display: none; } .studio-props { position: absolute; right: 0; top: 54px; bottom: 0; z-index: 5; box-shadow: -10px 0 30px rgba(0,0,0,.15); } }
 `;
 
 function merge(a: DesignMat[], b: DesignMat[]) {
