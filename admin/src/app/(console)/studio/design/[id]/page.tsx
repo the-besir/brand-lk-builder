@@ -799,23 +799,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)}>✕</button>
               </div>
               <div className="pp-sec">
-                <div className="row" style={{ gap: 6 }}>
-                  <input value={room.name} disabled={!canWrite} maxLength={20} onChange={(e) => setRoom({ name: e.target.value })} aria-label="방 이름" style={{ flex: 1, minWidth: 0 }} />
-                  <select
-                    value={room.kind}
-                    disabled={!canWrite}
-                    onChange={(e) => {
-                      const k = e.target.value as DesignRoomKind;
-                      setRoom({ kind: k, floor: room.floor.materialId ? room.floor : defaultFinish(k, 'floor'), wall: room.wall.materialId ? room.wall : defaultFinish(k, 'wall') });
-                    }}
-                    style={{ width: 110 }}
-                  >
-                    {DESIGN_ROOM_KIND_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {DESIGN_ROOM_KINDS[k].label}
-                      </option>
-                    ))}
-                  </select>
+                <div className="pp-t">이름</div>
+                <input value={room.name} disabled={!canWrite} maxLength={20} onChange={(e) => setRoom({ name: e.target.value })} aria-label="방 이름" />
+                <div className="pp-t">종류</div>
+                {/* 드롭다운 대신 한눈에 보이는 라벨 — 누르면 바로 바뀐다 */}
+                <div className="pp-chips">
+                  {DESIGN_ROOM_KIND_KEYS.map((k) => (
+                    <button
+                      key={k}
+                      className={`pp-chip${room.kind === k ? ' on' : ''}`}
+                      disabled={!canWrite}
+                      onClick={() => room.kind !== k && setRoom({ kind: k, floor: room.floor.materialId ? room.floor : defaultFinish(k, 'floor'), wall: room.wall.materialId ? room.wall : defaultFinish(k, 'wall') })}
+                    >
+                      {DESIGN_ROOM_KINDS[k].label}
+                    </button>
+                  ))}
                 </div>
                 {mode === 'plan' && (
                   <button
@@ -848,25 +846,23 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               {canWrite && (
                 <div className="pp-sec">
                   <div className="pp-t">모양</div>
+                  {/* 누르면 그 모양이 된다 (방 바깥 네모 크기는 그대로). 그림 = 바뀐 뒤 모양 */}
                   <div className="pp-grid c5">
-                    <button className={`pb tile${isRect(room) ? ' on' : ''}`} title="네모로 되돌리기" onClick={() => setRoom({ pts: rectPts(room.x, room.y, room.w, room.d) })}>
-                      <span className="pb-ic">□</span>네모
-                    </button>
-                    {(
-                      [
-                        ['tl', '┌', '왼쪽 위'],
-                        ['tr', '┐', '오른쪽 위'],
-                        ['bl', '└', '왼쪽 아래'],
-                        ['br', '┘', '오른쪽 아래'],
-                      ] as const
-                    ).map(([c, g, l]) => (
-                      <button key={c} className="pb tile" title={`${l} 모서리를 가로 · 세로 반씩 잘라 ㄱ자로`} onClick={() => setRoom({ pts: lShape(room, c) })}>
-                        <span className="pb-ic">{g}</span>
-                        {l.replace('쪽 ', '')}
-                      </button>
-                    ))}
+                    {(['rect', 'tl', 'tr', 'bl', 'br'] as const).map((c) => {
+                      const box = { x: room.x, y: room.y, w: room.w, d: room.d };
+                      const pts = c === 'rect' ? rectPts(box.x, box.y, box.w, box.d) : lShape(box, c);
+                      const on = JSON.stringify(pts) === JSON.stringify(room.pts);
+                      const ic = (c === 'rect' ? rectPts(0, 0, 24, 24) : lShape({ x: 0, y: 0, w: 2400, d: 2400 }, c).map(([px, py]) => [px / 100, py / 100])).map((q) => q.join(',')).join(' ');
+                      return (
+                        <button key={c} className={`pb tile${on ? ' on' : ''}`} title={c === 'rect' ? '네모 방' : 'ㄱ자 방'} onClick={() => !on && setRoom({ pts })}>
+                          <svg width="26" height="26" viewBox="-2 -2 28 28">
+                            <polygon points={ic} fill={on ? '#bfdbfe' : '#e5e7eb'} stroke={on ? '#2563eb' : '#6b7280'} strokeWidth="2" strokeLinejoin="round" />
+                          </svg>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="xs mut">ㄱ자 버튼은 그 모서리를 잘라 내요. 꼭짓점은 평면에서 끌어 옮겨요.</div>
+                  <div className="xs mut">누르면 그 모양으로 바뀌어요. 꼭짓점은 평면에서 끌어 옮겨요.</div>
                 </div>
               )}
               <div className="pp-sec">
@@ -1087,6 +1083,11 @@ const STUDIO_CSS = `
 .pp-sec:last-child { border-bottom: 0; }
 .pp-t { font-size: 12px; font-weight: 700; color: var(--muted, #6b7280); }
 .pp-sec input:not([type=color]), .pp-sec select { height: 36px; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pp-chip { height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line2, #d6d9de); background: var(--bg, #fff); color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pp-chip:hover:not(:disabled) { background: var(--bg2, #f2f4f6); }
+.pp-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.pp-chip:disabled { opacity: .45; cursor: not-allowed; }
 .pp-grid { display: grid; gap: 6px; }
 .pp-grid.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pp-grid.c5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
