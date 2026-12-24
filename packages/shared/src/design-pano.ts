@@ -1,4 +1,4 @@
-import { cleanDesign, inPoly, itemFoot, labelPoint, polyArea, type DesignData, type DesignRoom } from './design';
+import { cleanDesign, inPoly, itemFoot, labelPoint, type DesignData, type DesignRoom } from './design';
 
 /**
  * 방마다 미리 굽는 360° 실사(로드뷰 한 지점)의 자리와 지문. 화면(admin) · 서버 · 맥미니 굽기 페이지가 같은 계산을 쓴다.
@@ -39,33 +39,43 @@ export function panoSpot(data0: DesignData, r0: DesignRoom): { x: number; y: num
   return nearClear(data, r, cx, cy);
 }
 
+/** 로드뷰 자리 간격 (mm): 사람이 한두 걸음 걷는 만큼 */
+export const PANO_STEP = 1000;
+/** 방 하나에 자리 최대 개수 (아주 큰 방에서 굽는 시간이 끝없이 늘지 않게) */
+const ROOM_MAX = 30;
+
 /**
- * 방 하나의 360° 자리들 (로드뷰식: 자리에서 자리로 옮겨 다닌다). 첫 자리는 panoSpot.
- * 14㎡ 이하는 한 곳, 그보다 크면 긴 쪽을 따라 두 곳(30㎡ 넘으면 세 곳). 서로 1.2m 안쪽이면 하나로
+ * 방 하나의 360° 자리들 (로드뷰식: 화살표로 자리에서 자리로 걷는다). 첫 자리는 panoSpot.
+ * 그다음은 방 안을 1m 간격 바둑판으로 찍어 설 수 있는 곳만 (첫 자리 가까운 순서, 서로 60cm 안쪽이면 하나로)
  */
 export function panoSpots(data0: DesignData, r0: DesignRoom): { x: number; y: number }[] {
   const data = canon(data0);
   const r = data.rooms.find((x) => x.id === r0.id) ?? r0;
   const first = panoSpot(data, r);
-  const area = Math.abs(polyArea(r.pts)) / 1e6;
-  const n = area > 30 ? 3 : area > 14 ? 2 : 1;
-  if (n === 1) return [first];
   const xs = r.pts.map((p) => p[0]);
   const ys = r.pts.map((p) => p[1]);
   const x0 = Math.min(...xs);
   const x1 = Math.max(...xs);
   const y0 = Math.min(...ys);
   const y1 = Math.max(...ys);
-  const long = x1 - x0 >= y1 - y0;
+  // 바둑판은 방 한가운데에 맞춘다 (벽 쪽 남는 폭이 양쪽 같게)
+  const nx = Math.floor((x1 - x0) / PANO_STEP);
+  const ny = Math.floor((y1 - y0) / PANO_STEP);
+  const sx = (x0 + x1) / 2 - (nx / 2) * PANO_STEP;
+  const sy = (y0 + y1) / 2 - (ny / 2) * PANO_STEP;
+  const cands: { x: number; y: number }[] = [];
+  for (let i = 0; i <= nx; i++)
+    for (let j = 0; j <= ny; j++) {
+      const x = Math.round(sx + i * PANO_STEP);
+      const y = Math.round(sy + j * PANO_STEP);
+      if (clearAt(data, r, x, y)) cands.push({ x, y });
+    }
+  // 첫 자리에서 가까운 순서 (같은 거리면 좌표 순서라 늘 같은 순서 · 같은 저장 이름)
+  cands.sort((a, b) => Math.hypot(a.x - first.x, a.y - first.y) - Math.hypot(b.x - first.x, b.y - first.y) || a.x - b.x || a.y - b.y);
   const out = [first];
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n;
-    const cx = long ? x0 + (x1 - x0) * t : (x0 + x1) / 2;
-    const cy = long ? (y0 + y1) / 2 : y0 + (y1 - y0) * t;
-    if (!inPoly([cx, cy], r.pts)) continue;
-    const p = nearClear(data, r, cx, cy);
-    if (!clearAt(data, r, p.x, p.y)) continue;
-    if (out.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1200)) continue;
+  for (const p of cands) {
+    if (out.length >= ROOM_MAX) break;
+    if (out.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < PANO_STEP * 0.6)) continue;
     out.push(p);
   }
   return out;

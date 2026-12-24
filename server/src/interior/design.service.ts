@@ -292,7 +292,7 @@ export class DesignService {
   }
 
   /**
-   * 360° 실사 한 자리를 저장 (같은 자리의 예전 것은 지운다). roomId 는 자리 이름: 첫 자리는 방 id, 그다음은 방id#1 · #2. 3D 화면이 알아서 굽고 올린다.
+   * 360° 실사 한 자리를 저장 (같은 자리의 예전 것은 지운다). roomId 는 자리 이름: 첫 자리는 방 id, 그다음은 방id#1 · #2 …(1m 간격). 3D 화면이 알아서 굽고 올린다.
    * hash 는 구울 때의 시안 지문: 평면 · 가구 · 마감이 바뀌면 화면이 다시 굽는다.
    */
   async putPano(u: AuthUser, id: string, d: DesignPanoDto) {
@@ -304,9 +304,9 @@ export class DesignService {
       select: { fileId: true, caption: true },
     });
     const drop = old.filter((o) => panoMeta(o.caption)?.room === d.roomId);
-    // 로드뷰식: 큰 방은 자리가 2~3곳이라 (예전 자리 그림이 남아 있을 수도 있어) 넉넉히
-    if (old.length - drop.length >= 80)
-      throw new BadRequestException('360° 실사는 시안마다 80장까지예요.');
+    // 로드뷰식: 방마다 1m 간격으로 자리가 여럿이라 (예전 자리 그림이 남아 있을 수도 있어) 넉넉히
+    if (old.length - drop.length >= 300)
+      throw new BadRequestException('360° 실사는 시안마다 300장까지예요.');
     const meta: PanoMeta = { room: d.roomId, x: d.x, y: d.y, hash: d.hash };
     await this.prisma.designShot.create({
       data: {

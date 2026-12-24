@@ -165,6 +165,9 @@ export const Design3D = forwardRef<
   const panosRef = useRef(panos);
   panosRef.current = panos;
   const [atPano, setAtPano] = useState(false);
+  // 로드뷰 화살표 틀 · 누르면 그 이웃 자리로 (장면 쪽에서 채운다)
+  const navRef = useRef<HTMLDivElement>(null);
+  const navGo = useRef<((i: number) => void) | null>(null);
   const [liveN, setLiveN] = useState<number | null>(null);
   const [walking, setWalking] = useState(false);
   // 실제 가구 모델(소파 · 테이블 · 의자 · 화분)을 받으면 다시 짓는다. 360° 굽기는 모델로 지은 장면을 기다린다
@@ -244,12 +247,6 @@ export const Design3D = forwardRef<
     const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { set: (e: number) => void }>(), iso: false, isoRoom: null as string | null, outdoor: [] as THREE.Object3D[] };
     st.current = s;
     resize();
-    // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.23, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.visible = false;
-    ring.userData.handle = 'ring';
-    scene.add(ring);
     // 360° 보기: 구운 그림을 배경으로만 그리는 장면
     const panoScene = new THREE.Scene();
     let lastAt = false;
@@ -288,27 +285,49 @@ export const Design3D = forwardRef<
       return (w && list.find((q) => passable(w.x, w.z, q.x, q.z, dataRef.current) || roomIdx(q.x, q.z, dataRef.current) === roomIdx(x, z, dataRef.current))) ?? list[0];
     };
     /**
-     * 방향(바라보는 쪽 기준 각 rel: 0 앞 · π 뒤 · −π/2 왼쪽 · π/2 오른쪽)으로 다음 자리.
-     * 그쪽 ±60° 안에서 가깝고 덜 꺾인 곳, 벽을 지나지 않는 곳을 먼저 (8m 까지)
+     * 지금 자리에서 갈 수 있는 이웃 자리 (화살표): 가까운 순서로, 이미 고른 쪽과 40° 이상 벌어진 것만 (최대 8개 · 3.5m 까지).
+     * 벽을 지나는 자리는 빼고, 자리가 바뀔 때만 다시 센다
      */
-    const stepSpot = (rel: number) => {
-      const w = s.walk;
-      if (!w || w.anim) return;
-      const dir = w.yaw + Math.PI - rel;
-      const dx = Math.sin(dir);
-      const dz = Math.cos(dir);
-      let best: { q: (typeof s.spots)[number]; sc: number } | null = null;
-      for (const q of s.spots) {
-        const vx = q.x - w.x;
-        const vz = q.z - w.z;
-        const d = Math.hypot(vx, vz);
-        if (d < 0.3 || d > 8) continue;
-        const cos = (vx * dx + vz * dz) / d;
-        if (cos < 0.5) continue;
-        const sc = d * (2 - cos) + (passable(w.x, w.z, q.x, q.z, dataRef.current) ? 0 : 4);
-        if (!best || sc < best.sc) best = { q, sc };
+    let navAt = '';
+    let nav: { x: number; z: number; a: number }[] = [];
+    const neighbors = (w: Walk) => {
+      const key = `${w.x.toFixed(3)},${w.z.toFixed(3)},${s.spots.length}`;
+      if (key === navAt) return nav;
+      navAt = key;
+      const list = s.spots
+        .map((q) => ({ x: q.x, z: q.z, d: Math.hypot(q.x - w.x, q.z - w.z), a: Math.atan2(q.x - w.x, q.z - w.z) }))
+        .filter((q) => q.d > 0.3 && q.d < 3.5)
+        .sort((p, q) => p.d - q.d);
+      const out: { x: number; z: number; a: number }[] = [];
+      for (const q of list) {
+        if (out.length >= 8) break;
+        if (out.some((o) => Math.abs(Math.atan2(Math.sin(o.a - q.a), Math.cos(o.a - q.a))) < (40 * Math.PI) / 180)) continue;
+        if (!passable(w.x, w.z, q.x, q.z, dataRef.current)) continue;
+        out.push(q);
       }
-      if (best) goTo(best.q);
+      return (nav = out);
+    };
+    /** 화살표 그리기: 바라보는 쪽 기준 각도로 돌려 놓는다 (DOM 을 직접, 매 장면마다 상태를 바꾸지 않게) */
+    const drawNav = (w: Walk | null) => {
+      const box = navRef.current;
+      if (!box) return;
+      const show = !!w && !w.anim;
+      box.style.display = show ? '' : 'none';
+      if (!w || !show) return;
+      const list = neighbors(w);
+      const btns = box.querySelectorAll<HTMLButtonElement>('button');
+      btns.forEach((b, i) => {
+        const q = list[i];
+        b.style.display = q ? '' : 'none';
+        if (!q) return;
+        // 앞 = (−sin yaw, −cos yaw). 화면에서 위가 앞, 시계 방향 각
+        const rel = Math.atan2(Math.sin(q.a - (w.yaw + Math.PI)), Math.cos(q.a - (w.yaw + Math.PI)));
+        b.style.transform = `translate(-50%, -50%) rotate(${-rel}rad) translateY(-62px)`;
+      });
+    };
+    navGo.current = (i: number) => {
+      const q = nav[i];
+      if (q) goTo(q);
     };
     const keys = new Set<string>();
     const look3 = new THREE.Vector3();
@@ -321,7 +340,7 @@ export const Design3D = forwardRef<
       if (!s.paused) {
         const w = s.walk;
         if (w) {
-          // ← → 로 돌기. 앞뒤 · 옆은 로드뷰처럼 다음 자리로 (키를 누를 때 한 번, onKey)
+          // ← → 로 돌기. 옮겨 가기는 화살표 · 바닥 누르기로만 (로드뷰처럼 자리에서 자리로)
           const turn = (keys.has('arrowleft') ? 1 : 0) - (keys.has('arrowright') ? 1 : 0);
           w.yaw += turn * 1.6 * dt;
           if (w.anim) {
@@ -360,6 +379,7 @@ export const Design3D = forwardRef<
         else if (s.iso) isoFrame(s, dataRef.current, renderer, scene, camera, controls.target);
         else renderer.render(scene, camera);
         if (!!pano !== lastAt) setAtPano((lastAt = !!pano));
+        drawNav(w);
         // 평면도 부채꼴: 카메라 자리 · 바라보는 쪽 · 가로 화각 (3D x · z = 평면 x · y)
         camera.getWorldDirection(look3);
         const hl = Math.hypot(look3.x, look3.z);
@@ -448,11 +468,10 @@ export const Design3D = forwardRef<
         if (look) {
           s.walk.yaw = look.yaw + (e.clientX - look.x) * 0.0032;
           s.walk.pitch = Math.max(-1.2, Math.min(1.2, look.pitch + (e.clientY - look.y) * 0.0032));
-          ring.visible = false;
           renderer.domElement.style.cursor = 'grabbing';
           return;
         }
-        // 바닥 위면 이동할 곳 고리
+        // 바닥 위면 손가락 (누르면 가까운 자리로)
         aim(e);
         const p = new THREE.Vector3();
         floor.constant = 0;
@@ -461,11 +480,8 @@ export const Design3D = forwardRef<
         renderer.domElement.style.cursor = hit?.object.userData.door ? 'pointer' : 'grab';
         const onItem = hit && (hit.object.userData.door || dataRef.current.items.some((i) => i.id === hit.object.userData.pick));
         const onFloor = !onItem && ray.ray.intersectPlane(floor, p) && (!hit || hit.distance >= p.distanceTo(ray.ray.origin) - 0.05);
-        // 고리는 갈 자리(누른 곳에서 가장 가까운 360° 자리) 위에
         const tgt = onFloor && s.spots.length ? nearestSpot(p.x, p.z) : null;
         const ok = !!tgt && Math.hypot(tgt.x - s.walk.x, tgt.z - s.walk.z) > 0.03;
-        ring.visible = ok;
-        if (ok) ring.position.set(tgt.x, 0.012, tgt.z);
         renderer.domElement.style.cursor = onItem ? 'pointer' : ok ? 'pointer' : 'grab';
         return;
       }
@@ -563,17 +579,6 @@ export const Design3D = forwardRef<
       if (hit?.object.userData.doorHandle) return toggleDoor(hit.object.userData.door as string);
       pickRef.current((hit?.object.userData.pick as string) ?? null);
     };
-    let wheelAt = 0;
-    // 휠: 걷기 보기에서는 앞뒤 자리로
-    const onWheel = (e: WheelEvent) => {
-      if (!s.walk) return;
-      e.preventDefault();
-      // 휠 한 번에 앞 · 뒤 자리로 (트랙패드는 조금씩 여러 번 와서 0.6초에 한 번만)
-      const now = performance.now();
-      if (Math.abs(e.deltaY) < 4 || now - wheelAt < 600) return;
-      wheelAt = now;
-      stepSpot(e.deltaY < 0 ? 0 : Math.PI);
-    };
     const typing = (e: KeyboardEvent) => {
       const t = (e.target as HTMLElement | null)?.tagName;
       return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT';
@@ -583,12 +588,6 @@ export const Design3D = forwardRef<
       const k = keyName(e);
       if (!k) return;
       e.preventDefault();
-      // 앞뒤 · 옆: 누를 때 한 번 다음 자리로 (꾹 누르고 있으면 닿을 때마다 이어서)
-      const rel = { w: 0, arrowup: 0, s: Math.PI, arrowdown: Math.PI, a: -Math.PI / 2, d: Math.PI / 2 }[k as 'w'];
-      if (rel !== undefined) {
-        if (!e.repeat || !s.walk?.anim) stepSpot(rel);
-        return;
-      }
       keys.add(k);
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -599,8 +598,6 @@ export const Design3D = forwardRef<
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
-    renderer.domElement.addEventListener('pointerleave', () => (ring.visible = false));
-    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -618,12 +615,10 @@ export const Design3D = forwardRef<
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
-      renderer.domElement.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
-      ring.geometry.dispose();
-      (ring.material as THREE.Material).dispose();
+      navGo.current = null;
       controls.dispose();
       disposeGroup(group);
       pmrem.dispose();
@@ -842,16 +837,8 @@ export const Design3D = forwardRef<
       s.fitted = true;
       fit(s, 'angle', data);
     }
-    // 방마다 360° 자리 + 바닥 표시 (누르면 그 자리로, 실사 계산 때는 숨김)
+    // 방마다 360° 자리 (1m 간격). 바닥에 표시는 없고, 걷기 보기 화살표가 이웃 자리를 가리킨다
     s.spots = panoSpotList(data).map((p) => ({ roomId: p.roomId, x: M(p.x), z: M(p.y) }));
-    for (const p of s.spots) {
-      const mk = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshBasicMaterial({ color: '#3b82f6', transparent: true, opacity: 0.35, depthWrite: false }));
-      mk.rotation.x = -Math.PI / 2;
-      mk.position.set(p.x, 0.012, p.z);
-      mk.userData.handle = 'spot';
-      s.group.add(mk);
-      s.outdoor.push(mk);
-    }
     // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
     s.live?.update(data, !lowWalls);
     builtModels.current = furnitureModelsReady();
@@ -939,7 +926,28 @@ export const Design3D = forwardRef<
       {walking && <DesignMiniMap data={data} />}
       {walking && (
         <div className="xs" style={{ position: 'absolute', left: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none', lineHeight: 1.5 }}>
-          끌어서 둘러보기 · 바닥(파란 원) 누르면 그 자리로 · 휠 · W S A D 로 다음 자리 · ← → 돌기
+          끌어서 둘러보기 · 화살표 누르면 그쪽으로 한 걸음
+        </div>
+      )}
+      {walking && (
+        // 로드뷰 화살표: 아래 가운데 눕힌 원판 위, 이웃 자리 쪽을 가리킨다 (각도는 그리기 고리에서 직접)
+        <div ref={navRef} style={{ position: 'absolute', left: '50%', bottom: 18, width: 200, height: 200, marginLeft: -100, perspective: 420, pointerEvents: 'none' }}>
+          <div style={{ position: 'absolute', inset: 0, transform: 'rotateX(58deg)', transformStyle: 'preserve-3d' }}>
+            <div style={{ position: 'absolute', left: '50%', top: '50%', width: 84, height: 84, margin: -42, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.55)', boxShadow: '0 0 0 1px rgba(0,0,0,0.15)' }} />
+            {Array.from({ length: 8 }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label="그쪽으로 가기"
+                onClick={() => navGo.current?.(i)}
+                style={{ display: 'none', position: 'absolute', left: '50%', top: '50%', width: 58, height: 58, padding: 0, border: 0, background: 'transparent', cursor: 'pointer', pointerEvents: 'auto' }}
+              >
+                <svg viewBox="0 0 46 46" width="58" height="58" style={{ display: 'block', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.45))' }}>
+                  <path d="M23 6 L40 30 L30 30 L30 40 L16 40 L16 30 L6 30 Z" fill="#fff" stroke="rgba(17,24,39,0.35)" strokeWidth="1.5" strokeLinejoin="round" />
+                </svg>
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -947,11 +955,10 @@ export const Design3D = forwardRef<
 });
 
 /**
- * 걷기 키: 글자(e.key) 대신 자판 자리(e.code)로 본다. 한글 자판이어도 W(ㅈ) · A(ㅁ) · S(ㄴ) · D(ㅇ)가 그대로 먹게.
- * e.code 가 없는 옛 브라우저면 글자로 (영문 · 한글 둘 다)
+ * 걷기 키: ← → 로 돌기만 (옮겨 가기는 화살표 · 바닥 누르기). e.code 가 없는 옛 브라우저면 글자로
  */
-const KEY_BY_CODE: Record<string, string> = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
-const KEY_BY_CHAR: Record<string, string> = { w: 'w', a: 'a', s: 's', d: 'd', ㅈ: 'w', ㅁ: 'a', ㄴ: 's', ㅇ: 'd', arrowup: 'arrowup', arrowdown: 'arrowdown', arrowleft: 'arrowleft', arrowright: 'arrowright' };
+const KEY_BY_CODE: Record<string, string> = { ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
+const KEY_BY_CHAR: Record<string, string> = { arrowleft: 'arrowleft', arrowright: 'arrowright' };
 function keyName(e: KeyboardEvent) {
   return KEY_BY_CODE[e.code] ?? KEY_BY_CHAR[e.key.toLowerCase()] ?? null;
 }
