@@ -10,19 +10,6 @@ import { inPoly, type DesignData } from '@the-besir/shared';
  * 빛이 벽 · 천장에 튕겨 퍼지고 구석이 부드럽게 어두워져 사진처럼 보인다. 브라우저 GPU 로 1분 안쪽 (중간에 '여기까지 저장' 가능).
  * 그리는 동안만: 천장 매입등(천장이 있을 때, 방마다 1.2~1.5m 간격) · 하늘빛(창으로 들어오는 빛) · 큰 해상도. 끝나면 원래대로.
  */
-export interface HqOptions {
-  /** 목표 샘플 수 (많을수록 깨끗하고 오래 걸린다) */
-  samples?: number;
-  /** 이 시간이 지나면 거기까지로 끝낸다 ms */
-  maxMs?: number;
-  /** 가로 픽셀 */
-  width?: number;
-  onProgress?: (done: number, samples: number) => void;
-  /** true 를 돌려주면 지금까지 계산한 것으로 끝내고 저장한다 ('여기까지 저장') */
-  enough?: () => boolean;
-  signal?: AbortSignal;
-}
-
 const M = (mm: number) => mm / 1000;
 
 /** 방마다 천장 매입등 자리 (방 다각형 안, 벽에서 60cm 띄워 고르게) */
@@ -390,55 +377,6 @@ export class Finisher {
     this.rt = this.rt2 = this.guideRt = null;
     this.clamp = this.guided = this.quad = null;
     this.hasGuide = false;
-  }
-}
-
-/** 고화질 렌더 한 장: 큰 해상도로 끝까지(또는 '여기까지 저장'까지) 계산해 저장 */
-export async function renderHq(s: Ctx & { camera: THREE.PerspectiveCamera }, data: DesignData, ceilings: boolean, o: HqOptions = {}): Promise<Blob> {
-  const { renderer, scene, camera } = s;
-  const target = o.samples ?? 200;
-  const maxMs = o.maxMs ?? 60_000;
-  const prev = { ratio: renderer.getPixelRatio(), size: renderer.getSize(new THREE.Vector2()) };
-  const stage = makeStage(s, data, ceilings);
-  stage.relight();
-  stage.on();
-  // 큰 해상도로 (화면 비율 그대로). 화면에는 줄여서 보인다
-  const W = o.width ?? 1280;
-  renderer.setPixelRatio(1);
-  renderer.setSize(W, Math.round(W / camera.aspect), false);
-  const pt = newTracer(renderer, 5);
-  try {
-    // 장면 준비(BVH)는 한 번에 한다. 그 전에 한 프레임 쉬어 '준비 중' 표시가 먼저 보이게
-    o.onProgress?.(0, 0);
-    await new Promise((ok) => requestAnimationFrame(() => ok(null)));
-    pt.setScene(scene, camera);
-    // 안내 그림 크기를 맞추려고 한 번 돌려 크기를 정한 뒤 그린다
-    pt.renderSample();
-    pt.reset();
-    const f = new Finisher(renderer, pt);
-    f.makeGuide(scene, camera);
-    const t0 = performance.now();
-    await new Promise<void>((ok, no) => {
-      const step = () => {
-        if (o.signal?.aborted) return no(new DOMException('취소했어요.', 'AbortError'));
-        pt.renderSample();
-        const done = Math.min(1, Math.max(pt.samples / target, (performance.now() - t0) / maxMs));
-        o.onProgress?.(done, pt.samples);
-        if (done >= 1 || (pt.samples >= 8 && o.enough?.())) return ok();
-        requestAnimationFrame(step);
-      };
-      step();
-    });
-    try {
-      return await f.blob();
-    } finally {
-      f.dispose();
-    }
-  } finally {
-    pt.dispose();
-    stage.dispose();
-    renderer.setPixelRatio(prev.ratio);
-    renderer.setSize(prev.size.x, prev.size.y, false);
   }
 }
 

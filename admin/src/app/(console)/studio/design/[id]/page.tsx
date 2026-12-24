@@ -52,9 +52,9 @@ import { Design3D, type Design3DHandle } from '@/components/design-3d';
 import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
-import { useDesignTasks, type DesignAiStatus } from '@/components/design-import';
-import { uploadDesignShot } from '@/components/interior';
 import { panoHash, panoSpot } from '@/components/design-pano';
+
+type Menu = 'furn' | 'build' | 'rooms' | 'qty' | 'shots' | 'help' | 'source';
 
 export interface DesignMat {
   id: string;
@@ -133,9 +133,28 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [busy, setBusy] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [mode, setMode] = useState<'plan' | '3d'>('plan');
-  /** 왼쪽 칸: 들어간 단계 (빈 배열이 첫 화면) */
-  const [nav, setNav] = useState<string[]>([]);
-  const [side, setSide] = useState(true);
+  /** 위 라벨 바에서 열린 판 (한 번에 하나). 가구 판에서 고른 분류 */
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [furnGroup, setFurnGroup] = useState<DesignFurnitureGroup | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  /** 열린 판의 왼쪽 자리 (누른 알약 아래) */
+  const [dropX, setDropX] = useState(12);
+  // 판 바깥을 누르거나 Esc 면 닫기
+  useEffect(() => {
+    if (!menu) return;
+    const down = (e: PointerEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) setMenu(null);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null);
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key);
+    };
+  }, [menu]);
   /** 전체화면은 body 에 띄운다 (관리자 위 머리줄 · 메뉴보다 위) */
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -153,7 +172,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
-  const [rendering, setRendering] = useState(false);
   const view3d = useRef<Design3DHandle>(null);
 
   const load = useCallback(() => {
@@ -170,14 +188,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       .catch((e: Error) => toast(e.message));
   }, [id]);
   useEffect(load, [load]);
-  // AI 렌더링이 끝나면 캡처만 다시 받는다 (편집 중인 평면은 그대로)
-  const reloadShots = useCallback(() => {
-    api<DesignView>(`designs/${id}`)
-      .then((r) => setV((x) => (x ? { ...x, shots: r.shots } : r)))
-      .catch(() => undefined);
-  }, [id]);
-  const { tasks, reload: reloadTasks } = useDesignTasks(`designId=${id}`, reloadShots);
-  const renderingNow = tasks.filter((t) => t.kind === 'render' && t.status === 'running').length;
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -362,31 +372,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     setSel(null);
   };
   removeRef.current = remove;
-  /** 고화질 렌더: 미리 구운 360° 실사에서 지금 보는 방향 그대로 한 장 → 캡처 칸에 저장 (계산 없이 바로) */
-  const renderHqShot = async () => {
-    if (v.shots.length >= DESIGN_MAX_SHOTS) return toast(`캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지워 주세요.`);
-    const h = view3d.current;
-    if (!h) return toast('3D 화면이 아직 없어요.');
-    if (!freshPanos.length) return toast('아직 실사 렌더링이 된 방이 없어요. 맥미니가 다 구우면 찍을 수 있어요.');
-    setBusy('고화질 저장 중…');
-    try {
-      // 360° 자리가 아니면 가장 가까운 구운 자리로 옮겨서 (고른 방이 구워졌으면 그 방)
-      if (!h.atPano()) {
-        const want = selRoom && freshPanos.some((p) => p.roomId === selRoom) ? selRoom : null;
-        if (!(await h.toPano(want))) throw new Error('실사 그림을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.');
-      }
-      const blob = await h.hq();
-      const fileId = await uploadDesignShot(blob);
-      const caption = [room?.name, '고화질'].filter(Boolean).join(' ');
-      const r = await api<DesignView>(`designs/${id}/shots`, { body: { fileId, caption } });
-      setV({ ...r, data, name: v.name });
-      toast('고화질 렌더를 캡처 칸에 저장했어요.');
-    } catch (e) {
-      toast((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
   const share = async (on: boolean) => {
     try {
       const r = await api<DesignView>(`designs/${id}`, { method: 'PUT', body: { shared: on } });
@@ -407,10 +392,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   };
 
   const rq = room ? roomQty(room, data.openings) : null;
-  const top = nav[nav.length - 1] ?? '';
-  const go = (k: string) => setNav((x) => [...x, k]);
-  const back = () => setNav((x) => x.slice(0, -1));
-  const navTitle: Record<string, string> = { furn: '가구 · 가전 더하기', build: '방 · 문 · 창', rooms: '방 목록', qty: '물량', shots: '캡처' };
   const navRow = (key: string, label: string, sub: string | undefined, onClick: () => void) => (
     <button key={key} className="row studio-nav" onClick={onClick}>
       <span className="sm grow" style={{ fontWeight: 600 }}>
@@ -420,30 +401,28 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       <span className="mut">›</span>
     </button>
   );
-
+  /** 라벨 바 알약 (누르면 아래로 판이 열리고, 다시 누르면 닫힘) */
+  const pills: [Menu, string, string][] = [
+    ...(canWrite ? ([['furn', '가구 · 가전', `${data.items.length}`], ['build', '방 · 문 · 창', `${data.rooms.length}·${q.doors}·${q.windows}`]] as [Menu, string, string][]) : []),
+    ['rooms', '방 목록', `${data.rooms.length}`],
+    ['qty', '물량', `${q.innerM2}㎡`],
+    ['shots', '캡처', `${v.shots.length}/${DESIGN_MAX_SHOTS}`],
+    ['help', '사용법', ''],
+  ];
+  const top = menu;
   const sidebar = (
-    <div className="col" style={{ gap: 0, minHeight: 0, flex: 1 }}>
-      {top && (
+    <div className="col" style={{ gap: 0, minHeight: 0 }}>
+      {top === 'furn' && furnGroup && (
         <div className="row" style={{ gap: 6, padding: '8px 10px', borderBottom: '1px solid var(--line)' }}>
-          <button className="btn sm ghost" onClick={back}>
-            ‹ 뒤로
+          <button className="btn sm ghost" onClick={() => setFurnGroup(null)}>
+            ‹ 분류
           </button>
-          <b className="sm grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {top.startsWith('furn/') ? top.slice(5) : navTitle[top]}
-          </b>
+          <b className="sm grow">{furnGroup}</b>
         </div>
       )}
-      <div className="col" style={{ gap: 0, overflowY: 'auto', flex: 1, minHeight: 0 }}>
-        {!top && (
-          <>
-            {canWrite && navRow('furn', '가구 · 가전 더하기', `${data.items.length}개 놓임`, () => go('furn'))}
-            {canWrite && navRow('build', '방 · 문 · 창', `방 ${data.rooms.length} · 문 ${q.doors} · 창 ${q.windows}`, () => go('build'))}
-            {navRow('rooms', '방 목록', `${data.rooms.length}개`, () => go('rooms'))}
-            {navRow('qty', '물량', `${q.innerM2}㎡`, () => go('qty'))}
-            {navRow('shots', '캡처', `${v.shots.length}/${DESIGN_MAX_SHOTS}`, () => go('shots'))}
-            <div className="col" style={{ gap: 8, padding: 12 }}>
-          {v.source && (
-            <div className="note xs">
+      <div className="col" style={{ gap: 0 }}>
+        {top === 'source' && v.source && (
+            <div className="note xs" style={{ margin: 12 }}>
               {v.source.label ?? v.source.complex ?? '평면도'}에서 Claude 가 읽어 만든 시안이에요{v.source.scaled && v.source.scaled !== 1 ? ` (전용면적에 맞춰 ${v.source.scaled}배)` : ''}. 치수는 실측으로 확인해 주세요.
               {v.source.note ? ` 읽은 메모: ${v.source.note}` : ''}{' '}
               {v.source.planUrl && (
@@ -452,22 +431,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 </a>
               )}
             </div>
-          )}
-              <div className="xs mut">
-                평면: 방을 누르면 파랗게 골라져요. 벽을 끌면 방 크기가, 고른 방의 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 고른 문 · 창의 양 끝 점을 끌면 폭이 바뀌고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.
-              </div>
-            </div>
-          </>
         )}
-        {top === 'furn' && (
+        {top === 'help' && (
+              <div className="xs mut" style={{ padding: 14, lineHeight: 1.6 }}>
+                평면: 방을 누르면 파랗게 골라져요. 벽을 끌면 방 크기가, 고른 방의 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 고른 문 · 창의 양 끝 점을 끌면 폭이 바뀌고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요. 위 판은 바깥을 누르거나 Esc 로 닫혀요.
+              </div>
+        )}
+        {top === 'furn' && !furnGroup && (
           <>
-            {DESIGN_FURNITURE_GROUPS.map((g) => navRow(g, g, `${DESIGN_FURNITURE_KEYS.filter((k) => DESIGN_FURNITURE[k].group === g).length}종`, () => go(`furn/${g}`)))}
+            {DESIGN_FURNITURE_GROUPS.map((g) => navRow(g, g, `${DESIGN_FURNITURE_KEYS.filter((k) => DESIGN_FURNITURE[k].group === g).length}종`, () => setFurnGroup(g)))}
             <div className="xs mut" style={{ padding: 12 }}>
               가구는 고른 방(없으면 거실)에 놓이고, 장 · 침대 · 소파처럼 벽에 대는 가구는 가장 가까운 벽에 붙어요.
             </div>
           </>
         )}
-        {top.startsWith('furn/') && <FurnitureGrid group={top.slice(5) as DesignFurnitureGroup} onAdd={addItem} />}
+        {top === 'furn' && furnGroup && <FurnitureGrid group={furnGroup} onAdd={addItem} />}
         {top === 'build' && (
           <div className="col" style={{ gap: 8, padding: 12 }}>
             <button className="btn sm" onClick={addRoom}>
@@ -567,13 +545,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         {top === 'shots' && (
           <div style={{ padding: 8 }}>
           <Card
-            title={`캡처 ${v.shots.length}/${DESIGN_MAX_SHOTS}${renderingNow ? ` · AI 렌더링 중 ${renderingNow}장…` : ''}`}
+            title={`캡처 ${v.shots.length}/${DESIGN_MAX_SHOTS}`}
             right={
               canWrite ? (
                 <div className="row" style={{ gap: 8 }}>
-                  <button className="btn xs" disabled={!v.shots.some((s) => s.kind !== 'render')} title={v.shots.some((s) => s.kind !== 'render') ? '' : '먼저 3D 캡처를 찍어 주세요'} onClick={() => setRendering(true)}>
-                    AI 렌더링
-                  </button>
                   <label className="row sm" style={{ gap: 6, width: 'auto', margin: 0 }}>
                     <input type="checkbox" checked={v.shared} onChange={(e) => share(e.target.checked)} style={{ width: 'auto' }} />
                     손님 견적 링크에 보이기
@@ -582,14 +557,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               ) : undefined
             }
           >
-            {tasks
-              .filter((t) => t.kind === 'render' && t.status === 'failed' && Date.now() - Date.parse(t.createdAt) < 3_600_000)
-              .slice(0, 2)
-              .map((t) => (
-                <div key={t.id} className="note xs" style={{ marginBottom: 8 }}>
-                  AI 렌더링 실패: {t.error}
-                </div>
-              ))}
             {v.shots.length === 0 ? (
               <div className="sm mut">3D 화면을 보기 좋게 돌린 뒤 &lsquo;3D 캡처&rsquo;를 누르면 여기에 모여요. 손님 견적 링크에 &lsquo;3D 시안&rsquo;으로 보여 줄 수 있어요.</div>
             ) : (
@@ -627,9 +594,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const tree = (
     <div className="studio-full">
       <div className="row studio-top" style={{ gap: 8 }}>
-        <button className="btn sm ghost" title={side ? '왼쪽 칸 접기' : '왼쪽 칸 펴기'} onClick={() => setSide((x) => !x)}>
-          ☰
-        </button>
         <input value={name} disabled={!canWrite} onChange={(e) => (setName(e.target.value), setDirty(true))} style={{ maxWidth: 200, fontWeight: 700 }} aria-label="시안 이름" />
         <span className="sm mut studio-stat">
           집 {q.innerM2}㎡ ({q.innerPyeong}평) · 방 {data.rooms.length} · 가구 {data.items.length}
@@ -676,18 +640,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         <span className="grow" />
         {canWrite && (
           <>
-            <button
-              className="btn sm"
-              disabled={!!busy}
-              title="미리 구운 360° 실사에서 지금 보는 방향 그대로 사진 한 장을 캡처 칸에 저장해요(바로). 360° 자리(파란 원)가 아니면 가장 가까운 구운 자리로 옮겨 찍어요"
-              onClick={() => {
-                if (!can3d) return toast('실사 렌더링이 다 되면 찍을 수 있어요.');
-                setMode('3d');
-                void renderHqShot();
-              }}
-            >
-              고화질 렌더
-            </button>
             <button className="btn sm" disabled={!!busy} onClick={() => (dirty ? toast('먼저 저장해 주세요.') : setToEst(true))}>
               견적에 넣기
             </button>
@@ -708,12 +660,28 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           나가기
         </Link>
       </div>
-      <div className="row" style={{ flex: 1, minHeight: 0, gap: 0, alignItems: 'stretch' }}>
-        {side && (
-          <aside className="col studio-side" style={{ width: top === 'qty' ? 560 : 300 }}>
-            {sidebar}
-          </aside>
+      {/* 라벨 바: 알약을 누르면 아래로 판이 떠서 열린다 (평면도 · 3D 크기는 그대로) */}
+      <div ref={barRef} className="row studio-bar">
+        {pills.map(([k, l, n]) => (
+          <button key={k} type="button" className={`studio-pill${menu === k ? ' on' : ''}`} onClick={(e) => (setDropX(e.currentTarget.offsetLeft), setMenu((x) => (x === k ? null : k)))}>
+            {l}
+            {n && <span className="studio-pill-n">{n}</span>}
+            <span className="studio-pill-c">▾</span>
+          </button>
+        ))}
+        <span className="grow" />
+        {v.source && (
+          <button type="button" className={`studio-pill${menu === 'source' ? ' on' : ''}`} title="Claude 가 평면도를 읽어 만든 시안" onClick={() => setMenu((x) => (x === 'source' ? null : 'source'))}>
+            ⓘ 평면도에서 만든 시안
+          </button>
         )}
+        {menu && (
+          <div className="studio-drop" style={menu === 'source' ? { right: 12, width: 360 } : { left: dropX, width: menu === 'qty' ? 560 : menu === 'shots' ? 420 : 340 }}>
+            {sidebar}
+          </div>
+        )}
+      </div>
+      <div className="row" style={{ flex: 1, minHeight: 0, gap: 0, alignItems: 'stretch' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
           {/* 평면도 · 3D 는 둘 다 띄워 두고 보이는 것만 바꾼다 (3D 위치 · 360° 굽기가 이어지게, 평면도엔 3D 위치 부채꼴) */}
           <div className="studio-pane" style={{ visibility: mode === 'plan' ? 'visible' : 'hidden', zIndex: mode === 'plan' ? 1 : 0 }}>
@@ -939,17 +907,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         />
       )}
       {toEst && <EstimateDialog designId={id} leadId={v.lead.id} onClose={() => setToEst(false)} />}
-      {rendering && (
-        <RenderDialog
-          designId={id}
-          shots={v.shots.filter((s) => s.kind !== 'render')}
-          onClose={() => setRendering(false)}
-          onStarted={() => {
-            setRendering(false);
-            reloadTasks();
-          }}
-        />
-      )}
       <style>{STUDIO_CSS}</style>
     </div>
   );
@@ -959,12 +916,19 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
 const STUDIO_CSS = `
 .studio-full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg); color: var(--tx); }
 .studio-top { flex: none; height: 54px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bgs, var(--bg)); }
-.studio-side { flex: none; min-height: 0; border-right: 1px solid var(--line); background: var(--bgs, var(--bg)); transition: width .15s; }
+.studio-bar { flex: none; position: relative; gap: 6px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--bgs, var(--bg)); z-index: 20; }
+.studio-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.studio-pill:hover { background: var(--bg2); }
+.studio-pill.on { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+.studio-pill-n { font-weight: 500; color: var(--muted, #888); }
+.studio-pill.on .studio-pill-n { color: #1d4ed8; }
+.studio-pill-c { font-size: 10px; opacity: .6; }
+.studio-drop { position: absolute; top: calc(100% + 4px); max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); }
 .studio-props { flex: none; width: 330px; min-height: 0; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bgs, var(--bg)); }
 .studio-pane { position: absolute; inset: 0; padding: 12px; }
 .studio-nav { gap: 8px; width: 100%; padding: 14px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; cursor: pointer; color: inherit; }
 .studio-nav:hover { background: var(--bg2); }
-@media (max-width: 900px) { .studio-props.empty { display: none; } .studio-stat { display: none; } .studio-props { position: absolute; right: 0; top: 54px; bottom: 0; z-index: 5; box-shadow: -10px 0 30px rgba(0,0,0,.15); } }
+@media (max-width: 900px) { .studio-props.empty { display: none; } .studio-stat { display: none; } .studio-props { position: absolute; right: 0; top: 100px; bottom: 0; z-index: 5; box-shadow: -10px 0 30px rgba(0,0,0,.15); } }
 `;
 
 function merge(a: DesignMat[], b: DesignMat[]) {
@@ -1287,73 +1251,6 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
             </div>
           </>
         )}
-      </div>
-    </div>
-  );
-}
-
-/** 3D 캡처 한 장 → AI 렌더링 (그림 모델이 실사처럼 다시 그림, 1~2분) */
-function RenderDialog({ designId, shots, onClose, onStarted }: { designId: string; shots: DesignView['shots']; onClose: () => void; onStarted: () => void }) {
-  const [st, setSt] = useState<DesignAiStatus | null>(null);
-  const [shot, setShot] = useState(shots[shots.length - 1]?.id ?? '');
-  const [style, setStyle] = useState('natural');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api<DesignAiStatus>('designs/ai/status')
-      .then(setSt)
-      .catch((e: Error) => toast(e.message));
-  }, []);
-  const go = async () => {
-    setBusy(true);
-    try {
-      await api(`designs/${designId}/render`, { body: { shotId: shot, style, note: note.trim() || undefined } });
-      toast('AI 렌더링을 시작했어요. 1~2분 뒤 캡처 칸에 생겨요.');
-      onStarted();
-    } catch (e) {
-      toast((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const ready = !!st?.render.provider && st.render.left > 0;
-  return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(720px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
-        <div className="row" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0 }}>AI 렌더링</h2>
-          <span className="grow" />
-          <button className="btn sm ghost" onClick={onClose}>
-            닫기
-          </button>
-        </div>
-        <div className="xs mut">
-          3D 캡처 구도 · 방 배치 · 마감 색을 그대로 두고 실사처럼 다시 그려요. 손님에게는 &lsquo;AI 예시 이미지&rsquo;로 보여요. 방 안 장면은 3D 아래 &lsquo;들어가 보기&rsquo;로 둘러본 뒤 캡처하면 좋아요.
-        </div>
-        {st && !st.render.provider && <div className="note xs">서버에 그림 모델 키가 없어요. Cloudtype 환경변수에 GEMINI_API_KEY (또는 OPENAI_API_KEY)를 넣으면 켜져요.</div>}
-        {st?.render.provider && <div className="xs mut">오늘 {st.render.left}장 남음 · {st.render.provider === 'gemini' ? 'Google Gemini' : 'OpenAI'}</div>}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
-          {shots.map((s) => (
-            <button key={s.id} onClick={() => setShot(s.id)} style={{ padding: 3, borderRadius: 10, border: shot === s.id ? '2px solid #3b82f6' : '1px solid var(--line)', background: 'none', cursor: 'pointer' }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {s.url ? <img src={s.url} alt={s.caption ?? '캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 7 }} /> : <span className="xs mut">사진 없음</span>}
-            </button>
-          ))}
-        </div>
-        <div className="seg">
-          {(st?.styles ?? []).map((x) => (
-            <button key={x.key} className={style === x.key ? 'on' : ''} onClick={() => setStyle(x.key)}>
-              {x.label}
-            </button>
-          ))}
-        </div>
-        <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="더 바라는 점 (예: 소파는 베이지 패브릭, 간접조명 넣기)" />
-        <div className="row" style={{ gap: 8 }}>
-          <span className="grow" />
-          <button className="btn sm acc" disabled={busy || !ready || !shot} onClick={go}>
-            {busy ? '보내는 중…' : '렌더링 시작'}
-          </button>
-        </div>
       </div>
     </div>
   );
