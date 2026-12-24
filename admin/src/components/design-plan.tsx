@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useViewPose } from './design-view';
 import {
   DESIGN_FURNITURE,
   DESIGN_OPENINGS,
@@ -66,6 +67,7 @@ export function DesignPlan({
   onChange,
   readOnly,
   height = 520,
+  mini,
 }: {
   data: DesignData;
   selected: string | null;
@@ -73,6 +75,8 @@ export function DesignPlan({
   onChange: (d: DesignData) => void;
   readOnly?: boolean;
   height?: number | string;
+  /** 3D 구석의 작은 평면도: 만질 수 없고, 버튼 · 고른 것 표시 대신 3D 에서 지금 서 있는 자리 · 바라보는 쪽을 그린다 */
+  mini?: boolean;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -263,7 +267,7 @@ export function DesignPlan({
   const m = (v: number) => `${(v / 1000).toFixed(2)}m`;
 
   return (
-    <div style={{ position: 'relative', height }}>
+    <div style={{ position: 'relative', height, pointerEvents: mini ? 'none' : undefined }}>
       <svg
         ref={svg}
         viewBox={vb.join(' ')}
@@ -477,9 +481,10 @@ export function DesignPlan({
           const [sx, sy] = pt(e);
           begin(e, selItem.id, { kind: 'size', id: selItem.id, edges, sx, sy, orig: selItem });
         }} />}
+        {mini && <ViewFan k={k} />}
       </svg>
       {/* 지금 고른 것 */}
-      {(() => {
+      {!mini && (() => {
         const op = data.openings.find((o) => o.id === selected);
         const what = sel ? `방 · ${sel.name}` : selItem ? `가구 · ${DESIGN_FURNITURE[selItem.kind].label}` : op ? DESIGN_OPENINGS[op.kind].label : null;
         if (!what) return null;
@@ -495,6 +500,7 @@ export function DesignPlan({
         );
       })()}
       {/* 확대 · 축소 · 전체 맞춤 (휠 · 두 손가락으로도, 빈 곳이나 방을 끌면 화면 옮기기) */}
+      {!mini && (
       <div className="row" style={{ position: 'absolute', right: 10, bottom: 10, gap: 4 }}>
         <button type="button" className="btn sm" style={{ minWidth: 34 }} title="확대 (휠을 위로)" onClick={() => zoomAt(1.4)}>
           ＋
@@ -506,7 +512,37 @@ export function DesignPlan({
           맞춤
         </button>
       </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * 3D 에서 지금 서 있는 자리(점)와 바라보는 쪽 · 화각(부채꼴). 작은 평면도(mini)에서만 그린다.
+ * 3D 가 그릴 때마다 이것만 다시 그린다.
+ */
+function ViewFan({ k }: { k: number }) {
+  const v = useViewPose();
+  if (!v) return null;
+  const R = Math.max(1600, 80 * k);
+  const c = '#2563eb';
+  const base = Math.atan2(v.dy, v.dx);
+  const half = Math.min(v.fov, Math.PI * 0.95) / 2;
+  const a = [v.x + R * Math.cos(base - half), v.y + R * Math.sin(base - half)];
+  const b = [v.x + R * Math.cos(base + half), v.y + R * Math.sin(base + half)];
+  const dir = v.dx || v.dy;
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <radialGradient id="view-fan" gradientUnits="userSpaceOnUse" cx={v.x} cy={v.y} r={R}>
+          <stop offset="0" stopColor={c} stopOpacity={0.6} />
+          <stop offset="1" stopColor={c} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      {dir ? <path d={`M ${v.x} ${v.y} L ${a[0]} ${a[1]} A ${R} ${R} 0 0 1 ${b[0]} ${b[1]} Z`} fill="url(#view-fan)" /> : null}
+      <circle cx={v.x} cy={v.y} r={11 * k} fill={c} stroke="#fff" strokeWidth={3.5 * k} />
+      {dir ? <line x1={v.x} y1={v.y} x2={v.x + v.dx * 22 * k} y2={v.y + v.dy * 22 * k} stroke="#fff" strokeWidth={3 * k} strokeLinecap="round" /> : null}
+    </g>
   );
 }
 

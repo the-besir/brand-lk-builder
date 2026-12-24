@@ -1,48 +1,43 @@
 'use client';
 
-import { inPoly, type DesignData } from '@the-besir/shared';
+import { inPoly, itemFoot, type DesignData } from '@the-besir/shared';
+import { DesignPlan } from './design-plan';
 import { useViewPose } from './design-view';
 
+/** 작은 평면도를 실제로 그리는 크기(px)와 화면에 보이는 크기. 평면도 화면을 그대로 그려 줄인다 (글자 · 선 굵기 비율이 같게) */
+const DRAW_W = 560;
+const SHOW_W = 280;
+
 /**
- * 3D 오른쪽 위 작은 평면도: 방 윤곽 위에 지금 서 있는 자리(점)와 바라보는 쪽(부채꼴).
- * 지금 있는 방은 진하게, 아래에 방 이름. 3D 가 그릴 때마다 이것만 다시 그린다.
+ * 3D 오른쪽 위 작은 평면도: 평면도 화면 그대로(방 · 문 · 창 · 가구)를 줄여서 보여 주고,
+ * 그 위에 지금 서 있는 자리(점)와 바라보는 쪽(부채꼴), 아래에 지금 있는 방 이름.
  */
-export function DesignMiniMap({ data, width = 180 }: { data: DesignData; width?: number }) {
+export function DesignMiniMap({ data }: { data: DesignData }) {
   const v = useViewPose();
-  if (!v || !data.rooms.length) return null;
-  const xs = data.rooms.flatMap((r) => r.pts.map((p) => p[0]));
-  const ys = data.rooms.flatMap((r) => r.pts.map((p) => p[1]));
-  const pad = 400;
-  const x0 = Math.min(...xs) - pad;
-  const y0 = Math.min(...ys) - pad;
-  const w = Math.max(...xs) - x0 + pad;
-  const h = Math.max(...ys) - y0 + pad;
-  // 평면 mm 를 화면 px 로: 1px 이 몇 mm
-  const k = w / width;
-  const here = data.rooms.find((r) => inPoly([v.x, v.y], r.pts));
-  const R = Math.max(1400, 34 * k);
-  const base = Math.atan2(v.dy, v.dx);
-  const half = Math.min(v.fov, Math.PI * 0.95) / 2;
-  const a = [v.x + R * Math.cos(base - half), v.y + R * Math.sin(base - half)];
-  const b = [v.x + R * Math.cos(base + half), v.y + R * Math.sin(base + half)];
-  const dir = v.dx || v.dy;
+  if (!data.rooms.length) return null;
+  // 평면도 화면과 같은 범위 (방 · 가구 둘레 + 900mm)
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const r of data.rooms) xs.push(r.x, r.x + r.w), ys.push(r.y, r.y + r.d);
+  for (const i of data.items) {
+    const { fw, fd } = itemFoot(i);
+    xs.push(i.x, i.x + fw);
+    ys.push(i.y, i.y + fd);
+  }
+  const w = Math.max(...xs) - Math.min(...xs) + 1800;
+  const h = Math.max(...ys) - Math.min(...ys) + 1800;
+  const drawH = Math.round(Math.min(DRAW_W * 1.4, (DRAW_W * h) / w));
+  const s = SHOW_W / DRAW_W;
+  const here = v ? data.rooms.find((r) => inPoly([v.x, v.y], r.pts)) : undefined;
   return (
-    <div style={{ position: 'absolute', right: 10, top: 10, padding: 8, borderRadius: 10, background: 'rgba(255, 255, 255, 0.9)', boxShadow: '0 2px 10px rgba(0,0,0,0.18)', pointerEvents: 'none' }}>
-      <svg width={width} height={(width * h) / w} viewBox={`${x0} ${y0} ${w} ${h}`} style={{ display: 'block' }}>
-        <defs>
-          <radialGradient id="mini-fan" gradientUnits="userSpaceOnUse" cx={v.x} cy={v.y} r={R}>
-            <stop offset="0" stopColor="#2563eb" stopOpacity={0.55} />
-            <stop offset="1" stopColor="#2563eb" stopOpacity={0} />
-          </radialGradient>
-        </defs>
-        {data.rooms.map((r) => (
-          <polygon key={r.id} points={r.pts.map((p) => p.join(',')).join(' ')} fill={r === here ? '#dbeafe' : '#f1f2f4'} stroke={r === here ? '#2563eb' : '#9ca3af'} strokeWidth={(r === here ? 1.6 : 1) * k} strokeLinejoin="round" />
-        ))}
-        {dir ? <path d={`M ${v.x} ${v.y} L ${a[0]} ${a[1]} A ${R} ${R} 0 0 1 ${b[0]} ${b[1]} Z`} fill="url(#mini-fan)" /> : null}
-        <circle cx={v.x} cy={v.y} r={4.5 * k} fill="#2563eb" stroke="#fff" strokeWidth={1.8 * k} />
-      </svg>
+    <div style={{ position: 'absolute', right: 10, top: 10, padding: 6, borderRadius: 12, background: 'rgba(255, 255, 255, 0.94)', boxShadow: '0 2px 12px rgba(0,0,0,0.2)', pointerEvents: 'none' }}>
+      <div style={{ width: SHOW_W, height: drawH * s, overflow: 'hidden', borderRadius: 8 }}>
+        <div style={{ width: DRAW_W, height: drawH, transform: `scale(${s})`, transformOrigin: '0 0' }}>
+          <DesignPlan data={data} selected={null} onSelect={() => undefined} onChange={() => undefined} readOnly mini height={drawH} />
+        </div>
+      </div>
       <div className="xs" style={{ marginTop: 4, textAlign: 'center', fontWeight: 600, color: '#1f2937' }}>
-        {here ? here.name : '집 밖'}
+        {here ? `지금 ${here.name}` : '집 밖'}
       </div>
     </div>
   );
