@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { EquirectCamera } from 'three-gpu-pathtracer';
-import { cleanDesign, inPoly, itemFoot, labelPoint, type DesignData, type DesignRoom } from '@the-besir/shared';
+import type { DesignData } from '@the-besir/shared';
 import { Finisher, makeStage, newTracer } from './design-hq';
 
 /**
@@ -17,65 +17,8 @@ export const PANO_W = 2048;
 
 const M = (mm: number) => mm / 1000;
 
-/** 방 하나의 360° 자리 (mm): 방 가운데에서 가까운 곳 중 가구(둘레 40cm)에 안 걸리는 곳 */
-export function panoSpot(data0: DesignData, r0: DesignRoom): { x: number; y: number } {
-  // 저장 전후(소수점 반올림)로 자리가 달라지지 않게 서버 모양으로
-  const data = canon(data0);
-  const r = data.rooms.find((x) => x.id === r0.id) ?? r0;
-  const [cx, cy] = labelPoint(r.pts);
-  const clear = (x: number, y: number) =>
-    inPoly([x, y], r.pts) &&
-    // 벽에서 40cm 는 떨어지게
-    [
-      [400, 0],
-      [-400, 0],
-      [0, 400],
-      [0, -400],
-    ].every(([dx, dy]) => inPoly([x + dx, y + dy], r.pts)) &&
-    !data.items.some((it) => {
-      const { fw, fd } = itemFoot(it);
-      return x > it.x - 400 && x < it.x + fw + 400 && y > it.y - 400 && y < it.y + fd + 400;
-    });
-  const cands: [number, number][] = [[cx, cy]];
-  for (const k of [0.2, 0.35, 0.5, 0.65]) for (const p of r.pts) cands.push([cx + (p[0] - cx) * k, cy + (p[1] - cy) * k]);
-  const hit = cands.find(([x, y]) => clear(x, y));
-  const [x, y] = hit ?? [cx, cy];
-  return { x: Math.round(x), y: Math.round(y) };
-}
-
-/** 문자열 지문 (FNV-1a 32비트 둘) */
-function fnv(s: string) {
-  let a = 0x811c9dc5;
-  let b = 0x01000193;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193) >>> 0;
-    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
-  }
-  return a.toString(36) + b.toString(36);
-}
-
-/**
- * 방 하나의 지문: 모든 방 모양(벽은 옆 방에도 보인다) · 문창 · 이 방 마감 · 이 방 안(가운데 기준) 가구.
- * 다른 방 가구를 옮겨도 이 방 그림은 그대로 쓴다.
- */
-export function panoHash(data: DesignData, r: DesignRoom) {
-  // 서버에 저장하면 돌아오는 모양(cleanDesign)으로 맞춰서 지문을 낸다: 저장 전후로 칸 순서 · 빠진 기본값만 다른데 다시 굽지 않게
-  const c = canon(data);
-  const room = c.rooms.find((x) => x.id === r.id) ?? cleanDesign({ rooms: [r] }).rooms[0]!;
-  const inRoom = c.items.filter((it) => {
-    const { fw, fd } = itemFoot(it);
-    return inPoly([it.x + fw / 2, it.y + fd / 2], room.pts);
-  });
-  return 'v3' + fnv(JSON.stringify([c.rooms.map((x) => [x.pts, x.h]), c.openings, room, inRoom]));
-}
-/** 같은 시안이면 한 번만 정리 (방마다 부르니까) */
-const canonCache = new WeakMap<DesignData, DesignData>();
-function canon(d: DesignData) {
-  let c = canonCache.get(d);
-  if (!c) canonCache.set(d, (c = cleanDesign(d)));
-  return c;
-}
+// 자리 · 지문 계산은 서버 · 맥미니 굽기 페이지와 같이 쓰려고 shared 로 옮겼다
+export { panoHash, panoSpot } from '@the-besir/shared';
 
 export interface BakeOptions {
   samples?: number;
@@ -84,6 +27,8 @@ export interface BakeOptions {
   onProgress?: (done: number) => void;
   /** 참이면 이번 프레임은 계산을 쉰다 (사람이 마우스 · 키보드를 쓰는 중이면 화면이 안 버벅이게) */
   paused?: () => boolean;
+  /** 화면 새로 고침(requestAnimationFrame) 대신 타이머로 돌린다 (맥미니 굽기 페이지: 창이 가려져도 멈추지 않게) */
+  timer?: boolean;
 }
 
 /**
@@ -97,6 +42,7 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
     if (o.signal?.aborted) throw new DOMException('취소했어요.', 'AbortError');
     await new Promise((ok) => setTimeout(ok, 200));
   }
+  const next = (f: () => void) => (o.timer ? setTimeout(f, 0) : requestAnimationFrame(f));
   const target = o.samples ?? 24;
   const maxMs = o.maxMs ?? 40_000;
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -120,7 +66,8 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
   stage.relight();
   stage.on();
 
-  const pt = newTracer(renderer, 3);
+  // 사람이 보는 화면이면 3x3 조각(부드럽게), 맥미니 굽기 페이지면 2x2(더 빨리)
+  const pt = newTracer(renderer, o.timer ? 2 : 3);
   // 방 안은 빛 튕김 2번이면 충분히 밝다 (3번보다 20% 빠름)
   pt.bounces = 2;
   pt.renderToCanvas = false;
@@ -163,18 +110,18 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
         const now = performance.now();
         if (o.paused?.()) {
           prev = 0;
-          return void requestAnimationFrame(step);
+          return void next(step);
         }
         // 앞 프레임도 계산했으면 그 사이 시간을 센다 (GPU 는 따로 돌아서 부른 시간만 재면 적게 나온다)
         if (prev) spent += Math.min(500, now - prev);
         prev = now;
-        if (gpuBusy()) return void requestAnimationFrame(step);
+        if (gpuBusy()) return void next(step);
         pt.renderSample();
         mark();
         const done = Math.min(1, Math.max(pt.samples / target, spent / maxMs));
         o.onProgress?.(done);
         if (done >= 1) return ok();
-        requestAnimationFrame(step);
+        next(step);
       };
       step();
     });
@@ -183,7 +130,7 @@ export async function bakePano(scene: THREE.Scene, data: DesignData, spot: { x: 
       mark();
       do {
         if (o.signal?.aborted) throw new DOMException('취소했어요.', 'AbortError');
-        await new Promise((ok) => requestAnimationFrame(ok));
+        await new Promise<void>((ok) => next(ok));
       } while (o.paused?.() || gpuBusy());
     });
   } finally {

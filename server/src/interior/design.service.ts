@@ -14,13 +14,16 @@ import {
   designQty,
   presetDesign,
   presetForPyeong,
+  staleRooms,
   type DesignData,
   type DesignMaterial,
   type DesignPreset,
 } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { FilesService } from '../files/files.service';
+import { JobsService } from '../jobs/jobs.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { EstimateItemDto } from './estimate.dto';
 import { EstimatesService } from './estimates.service';
@@ -34,6 +37,8 @@ import type {
 
 /** 방마다 미리 구운 360° 실사(kind 'pano')는 캡처 목록 · 개수 · 손님 링크에서 뺀다 */
 const NOT_PANO = { kind: { not: 'pano' } } as const;
+/** 360° 실사 굽기 (맥미니 수집기) */
+const PANO_KIND = 'design.pano';
 
 /** pano 캡션에 넣는 정보: 어느 방 · 눈 자리(mm) · 구울 때의 시안 지문 */
 interface PanoMeta {
@@ -79,6 +84,7 @@ export class DesignService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly estimates: EstimatesService,
+    private readonly jobs: JobsService,
   ) {}
 
   async list(leadId?: string) {
@@ -134,6 +140,16 @@ export class DesignService {
     });
     if (!d) throw new NotFoundException('3D 시안을 찾지 못했어요.');
     const data = cleanDesign(d.data);
+    const panoList = d.shots.flatMap((s) => {
+      const m = s.kind === 'pano' ? panoMeta(s.caption) : null;
+      return m ? [{ s, m }] : [];
+    });
+    const bake = await this.bakeState(
+      d.id,
+      d.updatedAt,
+      data,
+      panoList.map(({ m }) => ({ roomId: m.room, x: m.x, y: m.y, hash: m.hash })),
+    );
     const used = this.materialIds(data);
     const mats = used.length
       ? await this.prisma.material.findMany({
@@ -163,15 +179,131 @@ export class DesignService {
           url: urls[s.file.id] ?? null,
           createdAt: s.createdAt.toISOString(),
         })),
-      panos: d.shots.flatMap((s) => {
-        const m = s.kind === 'pano' ? panoMeta(s.caption) : null;
+      panos: panoList.flatMap(({ s, m }) => {
         const url = urls[s.file.id];
-        return m && url
+        return url
           ? [{ id: s.id, roomId: m.room, x: m.x, y: m.y, hash: m.hash, url }]
           : [];
       }),
+      bake,
       updatedAt: d.updatedAt.toISOString(),
     };
+  }
+
+  /**
+   * 360° 실사 굽기 상태. 저장된 시안에 다시 구울 방이 있으면 맥미니 수집기(design.pano)에 맡긴다.
+   * 같은 저장본이면 한 번만 맡기고, 끝났는데도 남은 방이 있으면(실패 · 도중에 바뀜) 저장본마다 3번까지 다시 맡긴다.
+   */
+  private async bakeState(
+    id: string,
+    updatedAt: Date,
+    data: DesignData,
+    panos: { roomId: string; x: number; y: number; hash: string }[],
+  ) {
+    const stale = staleRooms(data, panos);
+    const base = `${PANO_KIND}:${id}:${updatedAt.getTime()}`;
+    let job = await this.prisma.job.findFirst({
+      where: { dedupeKey: { startsWith: base } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (stale.length) {
+      const open = job && ['QUEUED', 'LEASED', 'RUNNING'].includes(job.status);
+      const tries = open
+        ? 0
+        : await this.prisma.job.count({
+            where: { dedupeKey: { startsWith: base } },
+          });
+      if (!open && tries < 3)
+        job = await this.jobs.enqueue(
+          PANO_KIND,
+          {
+            designId: id,
+            // 굽기 페이지가 이 작업 하나에만 쓰는 열쇠 (로그인 없이 시안을 읽고 그림을 올린다)
+            key: randomBytes(18).toString('hex'),
+            adminUrl: (process.env.ADMIN_URL || 'http://localhost:15001').replace(/\/+$/, ''),
+          },
+          { dedupeKey: tries ? `${base}:${tries}` : base, maxAttempts: 2, priority: 3 },
+        );
+    }
+    const seen = await this.prisma.setting.findUnique({
+      where: { key: 'agent.lastSeen' },
+    });
+    const lastSeen = typeof seen?.value === 'string' ? Date.parse(seen.value) : 0;
+    const p = (job?.status === 'RUNNING' ? job.result : null) as {
+      room?: string;
+      pct?: number;
+    } | null;
+    return {
+      total: data.rooms.length,
+      left: stale.length,
+      status: stale.length ? (job?.status ?? null) : 'DONE',
+      room: p?.room ?? null,
+      pct: typeof p?.pct === 'number' ? p.pct : 0,
+      error: stale.length && job?.status === 'FAILED' ? job.error : null,
+      // 수집기는 20초마다 일을 물으러 온다. 3분 넘게 소식이 없으면 꺼진 것으로
+      online: Date.now() - lastSeen < 3 * 60_000,
+    };
+  }
+
+  /** 굽기 페이지(맥미니)가 받은 열쇠가 맡긴 작업의 것인지 (작업이 진행 중일 때만) */
+  private async bakeJob(jobId: string, key: string) {
+    const job = await this.prisma.job.findUnique({ where: { id: jobId } });
+    const p = (job?.params ?? {}) as { designId?: string; key?: string };
+    const a = Buffer.from(p.key ?? '');
+    const b = Buffer.from(key ?? '');
+    if (
+      !job ||
+      job.kind !== PANO_KIND ||
+      !['LEASED', 'RUNNING'].includes(job.status) ||
+      a.length < 16 ||
+      a.length !== b.length ||
+      !timingSafeEqual(a, b) ||
+      !p.designId
+    )
+      throw new NotFoundException('굽기 작업을 찾지 못했어요.');
+    return { job, designId: p.designId };
+  }
+
+  /** 굽기 페이지: 시안 · 마감재 사진 · 이미 구운 360° */
+  async bakeRead(jobId: string, key: string) {
+    const { designId } = await this.bakeJob(jobId, key);
+    const v = await this.get(designId);
+    return {
+      designId,
+      data: v.data,
+      photos: Object.fromEntries(v.materials.map((m) => [m.id, m.photoUrl])),
+      panos: v.panos.map(({ roomId, x, y, hash }) => ({ roomId, x, y, hash })),
+    };
+  }
+
+  /** 굽기 페이지: 지금 굽는 방 · 진행률. 알릴 때마다 작업 시간을 10분 늘린다 */
+  async bakeProgress(jobId: string, key: string, room: string, pct: number) {
+    const { job } = await this.bakeJob(jobId, key);
+    await this.prisma.job.update({
+      where: { id: job.id },
+      data: {
+        status: 'RUNNING',
+        result: { room: room.slice(0, 40), pct: Math.max(0, Math.min(1, pct)) },
+        leaseUntil: new Date(Date.now() + 10 * 60_000),
+      },
+    });
+    return { ok: true };
+  }
+
+  /** 굽기 페이지: 그림 올릴 자리 (저장소에 바로 올린다) */
+  async bakeUpload(jobId: string, key: string, size: number) {
+    await this.bakeJob(jobId, key);
+    return this.files.uploadAs(
+      `bake:${jobId}`,
+      { name: 'pano.jpg', mime: 'image/jpeg', size },
+      'design',
+    );
+  }
+
+  /** 굽기 페이지: 다 구운 방 하나 저장 */
+  async bakePano(jobId: string, key: string, d: DesignPanoDto) {
+    const { designId } = await this.bakeJob(jobId, key);
+    return this.putPano({ id: `bake:${jobId}` } as AuthUser, designId, d);
   }
 
   /** 고를 마감재 (사용 중인 것, 판매 단가 · 사진 — 원가는 안 보낸다) */

@@ -12,6 +12,7 @@ import { bakePano, panoSpot, type BakeOptions } from './design-pano';
 import { buildDoor } from './design-door';
 import { setViewPose } from './design-view';
 import { DesignMiniMap } from './design-minimap';
+import { buildScenery, buildWindow } from './design-window';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
@@ -71,6 +72,10 @@ function loadPhoto(url: string): Promise<THREE.Texture | null> {
   );
   photoCache.set(url, p);
   return p;
+}
+/** 마감재 사진을 미리 다 받아 둔다 (맥미니 굽기 페이지: 사진이 다 붙은 장면으로 굽게) */
+export function preloadPhotos(urls: string[]) {
+  return Promise.all(urls.map(loadPhoto));
 }
 const canvasCache = new Map<HTMLCanvasElement, THREE.CanvasTexture>();
 function canvasTex(c: HTMLCanvasElement) {
@@ -191,6 +196,7 @@ export const Design3D = forwardRef<
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
       camera.aspect = w / h;
+      if (st.current?.walk) camera.fov = walkFov(camera.aspect);
       camera.updateProjectionMatrix();
       if (st.current && st.current.fitted && !touched.current) fit(st.current, 'angle', dataRef.current);
     };
@@ -660,11 +666,7 @@ export const Design3D = forwardRef<
           const top = Math.min(H, c.o.kind === 'opening' ? c.o.h : c.o.sill + c.o.h);
           box(s0, c.t1, 0, sill, { f: r.wall, pick: r.id });
           box(s0, c.t1, top, H, { f: r.wall, pick: r.id });
-          const osel = selected === c.o.id;
-          if (c.o.kind === 'window' || c.o.kind === 'slide') {
-            box(s0, c.t1, sill, top, { pick: c.o.id, glass: true, thick: 24 });
-            box(s0, c.t1, sill, Math.min(top, sill + 40), { pick: c.o.id, color: osel ? '#3b82f6' : '#f4f4f2', thick: WALL_T + 10 });
-          }
+          // 창(창틀 · 두 겹 창짝 · 유리)은 벽마다가 아니라 창마다 한 번 아래에서 짓는다
           at = Math.max(at, c.t1);
         }
         if (at < L) box(at, L, 0, H, { f: r.wall, pick: r.id });
@@ -685,6 +687,14 @@ export const Design3D = forwardRef<
       s.group.add(d.frame, d.pivot);
       s.doors.set(o.id, { pivot: d.pivot, yaw0: d.yaw0, yaw1: d.yaw1 });
     }
+    // 창: 흰 PVC 창틀 + 안 · 밖 두 겹 미서기 창짝 + 유리 (+ 창대). 높이는 그 창이 있는 방들 중 낮은 천장에 맞춘다
+    for (const o of data.openings) {
+      if (o.kind !== 'window' && o.kind !== 'slide') continue;
+      const H = Math.min(...data.rooms.filter((r) => roomOpenings(r, [o]).length).map((r) => r.h), 6000);
+      for (const obj of buildWindow(o, data.rooms, { selected: selected === o.id, sill: Math.min(H, o.sill), top: Math.min(H, o.sill + o.h) })) s.group.add(obj);
+    }
+    // 바깥 경치 (하늘 · 산 · 아파트 단지 · 나무): 창 너머로 보이고, 실사에서는 바깥빛이 된다. 위에서 보는 낮은 벽 보기에는 안 둔다
+    if (!lowWalls) for (const obj of buildScenery(data)) s.group.add(obj);
     // 천장 매입등 (천장이 있을 때). 아래를 보는 원판이라 위에서 내려다보면 안 보인다
     if (!lowWalls) {
       const glow = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: new THREE.Color('#fff4e2'), emissiveIntensity: 2.5, side: THREE.FrontSide });
@@ -949,6 +959,15 @@ function step(w: Walk, fwd: number, side: number, data: DesignData) {
   else if (passable(w.x, w.z, w.x + dx, w.z, data)) w.x += dx;
   else if (passable(w.x, w.z, w.x, w.z + dz, data)) w.z += dz;
 }
+/**
+ * 걷기 보기 세로 화각(도): 화면 비율과 상관없이 가로로 110° 남짓 보이게 (방이 넓게 · 실제 로드뷰처럼).
+ * 세로가 너무 넓으면 가장자리가 늘어나 보여서 75° ~ 95° 사이로
+ */
+function walkFov(aspect: number) {
+  const v = (2 * Math.atan(Math.tan((110 * Math.PI) / 360) / Math.max(0.5, aspect)) * 180) / Math.PI;
+  return Math.max(75, Math.min(95, v));
+}
+
 /** 걷기 보기 시작: 고른 방(없으면 거실) 구석 쪽에 서서 방 가운데를 본다 */
 function enterWalk(camera: THREE.PerspectiveCamera, data: DesignData, roomId?: string | null): Walk | null {
   const r = data.rooms.find((x) => x.id === roomId) ?? data.rooms.find((x) => x.kind === 'living') ?? data.rooms[0];
@@ -959,7 +978,7 @@ function enterWalk(camera: THREE.PerspectiveCamera, data: DesignData, roomId?: s
   const x = M(sp.x);
   const z = M(sp.y);
   const yaw = Math.atan2(-(M(far[0]) - x), -(M(far[1]) - z));
-  camera.fov = 72;
+  camera.fov = walkFov(camera.aspect);
   camera.updateProjectionMatrix();
   return { x, z, yaw, pitch: 0.02, anim: null };
 }
