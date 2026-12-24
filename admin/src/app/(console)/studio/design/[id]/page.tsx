@@ -339,6 +339,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       const hash = panoHash(d, room);
       let last = -1;
       setBaking({ room: room.name, left: todoN, pct: 0 });
+      /** 어느 단계에서 실패했는지 알림에 같이 보여 준다 (굽기 · 파일 올리기 · 저장) */
+      let stage = '굽기';
       try {
         const res = await view3d.current!.bake(roomId, {
           signal: ac.signal,
@@ -350,7 +352,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         });
         // 다 구운 그림은 아까우니 올리기는 몇 번 더 해 본다 (2 · 4 · 8초 뒤)
         const rec = await again(ac.signal, async () => {
+          stage = '파일 올리기';
           const fileId = await uploadDesignPano(res.blob);
+          stage = '저장';
           return api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId, x: res.x, y: res.y, hash } });
         });
         curBake.current = null;
@@ -359,10 +363,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
         bakeFails.current += 1;
-        const msg = (e as Error).message === 'Failed to fetch' ? '인터넷 연결이 잠깐 끊겼어요' : (e as Error).message;
-        // 같은 방을 15초 뒤 다시. 3번 넘게 잇달아 실패할 때만 알린다
-        if (bakeFails.current >= 3) toast(`360° 실사를 올리지 못하고 있어요 (${msg}). 15초마다 다시 해 볼게요.`);
-        console.warn('360° 굽기 실패', e);
+        const st = (e as { status?: number }).status;
+        const raw = (e as Error).message;
+        const msg = `${stage}${st ? ` ${st}` : ''}: ${raw === 'Failed to fetch' ? '연결이 끊겼어요(Failed to fetch)' : raw}`;
+        // 같은 방을 15초 뒤 다시. 처음 실패는 바로 알리고(원인 확인용), 그 뒤로는 3번마다
+        if (bakeFails.current === 1 || bakeFails.current % 3 === 0) toast(`360° 실사 ${room.name} 실패 — ${msg}. 15초 뒤 다시 해 볼게요.`);
+        console.warn('360° 굽기 실패', stage, st, e);
         setBaking({ room: `${room.name} 다시 시도 대기`, left: todoN, pct: 0 });
         retryT = setTimeout(() => setBakeRetry((n) => n + 1), 15000);
       }
