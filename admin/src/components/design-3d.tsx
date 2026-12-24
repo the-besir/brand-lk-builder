@@ -11,6 +11,7 @@ import { downlightSpots, LiveHq, renderHq, type HqOptions } from './design-hq';
 import { bakePano, panoSpot, type BakeOptions } from './design-pano';
 import { buildDoor } from './design-door';
 import { setViewPose } from './design-view';
+import { DesignMiniMap } from './design-minimap';
 
 export interface Design3DHandle {
   /** 지금 보이는 화면을 jpeg 로 */
@@ -506,12 +507,15 @@ export const Design3D = forwardRef<
     };
     const onKey = (e: KeyboardEvent) => {
       if (!s.walk || typing(e) || e.metaKey || e.ctrlKey) return;
-      const k = e.key.toLowerCase();
-      if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) return;
+      const k = keyName(e);
+      if (!k) return;
       e.preventDefault();
       keys.add(k);
     };
-    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = keyName(e);
+      if (k) keys.delete(k);
+    };
     const onBlur = () => keys.clear();
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointermove', onMove);
@@ -877,6 +881,7 @@ export const Design3D = forwardRef<
           {liveN > 0 ? `실사 계산 ${liveN}번${liveN >= 60 ? ' · 저장해도 좋아요' : ''}` : '멈추면 그 자리부터 실사로 그려요'}
         </div>
       )}
+      {walking && <DesignMiniMap data={data} />}
       {walking && (
         <div className="xs" style={{ position: 'absolute', left: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none', lineHeight: 1.5 }}>
           끌어서 둘러보기 · 바닥 누르면 그 자리로 · 휠 · W S 앞뒤 · A D 옆 · ← → 돌기
@@ -885,6 +890,16 @@ export const Design3D = forwardRef<
     </div>
   );
 });
+
+/**
+ * 걷기 키: 글자(e.key) 대신 자판 자리(e.code)로 본다. 한글 자판이어도 W(ㅈ) · A(ㅁ) · S(ㄴ) · D(ㅇ)가 그대로 먹게.
+ * e.code 가 없는 옛 브라우저면 글자로 (영문 · 한글 둘 다)
+ */
+const KEY_BY_CODE: Record<string, string> = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
+const KEY_BY_CHAR: Record<string, string> = { w: 'w', a: 'a', s: 's', d: 'd', ㅈ: 'w', ㅁ: 'a', ㄴ: 's', ㅇ: 'd', arrowup: 'arrowup', arrowdown: 'arrowdown', arrowleft: 'arrowleft', arrowright: 'arrowright' };
+function keyName(e: KeyboardEvent) {
+  return KEY_BY_CODE[e.code] ?? KEY_BY_CHAR[e.key.toLowerCase()] ?? null;
+}
 
 /** 걷기 보기 눈높이 m */
 const EYE = 1.55;

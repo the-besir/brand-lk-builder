@@ -758,7 +758,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 </div>
               )}
               {data.rooms.length > 0 && (
-                <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 일반 3D 로 보여요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ position: 'absolute', right: 10, top: 10, padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
+                <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 일반 3D 로 보여요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ position: 'absolute', left: 10, top: 10, padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
                   {baking ? `360° 실사 굽는 중: ${baking.room} ${Math.round(baking.pct * 100)}%${baking.left > 1 ? ` · 남은 방 ${baking.left - 1}` : ''}` : `360° 실사 ${freshPanos.length}/${data.rooms.length}개 준비됨${freshPanos.length < data.rooms.length && !bakeOn ? ' · 위 \'실사 렌더링 시작\'' : ''}`}
                 </div>
               )}
