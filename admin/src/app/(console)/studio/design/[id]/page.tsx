@@ -156,14 +156,23 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [panos, setPanos] = useState<PanoRec[]>([]);
   /** 지금 굽는 중인 방 (이 화면 브라우저가 굽는다) */
   const [baking, setBaking] = useState<{ room: string; left: number; pct: number } | null>(null);
-  // 마우스 · 키보드를 쓰는 동안(그 뒤 0.8초)은 굽기를 쉬어 평면도 작업이 버벅이지 않게, 손을 놓으면 다시 전속력
+  // 끌고 있는 동안 · 휠 · 키를 누른 뒤 0.4초만 굽기를 쉬어 평면도 작업이 버벅이지 않게 (마우스를 그냥 움직이는 것으로는 안 쉰다 — 그러면 평면도에서 거의 안 구워졌다)
   const lastInput = useRef(0);
+  const pressed = useRef(false);
   useEffect(() => {
     const on = () => (lastInput.current = performance.now());
-    const evs = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const;
+    const down = () => ((pressed.current = true), on());
+    const up = () => ((pressed.current = false), on());
+    const evs = ['wheel', 'keydown'] as const;
     for (const e of evs) window.addEventListener(e, on, { capture: true, passive: true });
+    window.addEventListener('pointerdown', down, { capture: true, passive: true });
+    window.addEventListener('pointerup', up, { capture: true, passive: true });
+    window.addEventListener('pointercancel', up, { capture: true, passive: true });
     return () => {
       for (const e of evs) window.removeEventListener(e, on, { capture: true });
+      window.removeEventListener('pointerdown', down, { capture: true });
+      window.removeEventListener('pointerup', up, { capture: true });
+      window.removeEventListener('pointercancel', up, { capture: true });
     };
   }, []);
   const [mats, setMats] = useState<DesignMat[]>([]);
@@ -294,42 +303,54 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     if (selRoom && show3d) view3d.current?.view('walk', selRoom);
   }, [selRoom, show3d]);
   // 360° 굽기: 화면에 들어오면 바로, 아직 없는(또는 바뀐) 방을 하나씩 굽고 올린다 — 방 하나가 아니라 집 전체.
-  // 고른 방부터 굽고, 편집하면 하던 것은 멈추고 2.5초 쉰 뒤 바뀐 방만 다시
+  // 굽던 방은 그 방 그림이 바뀔 때(지문이 바뀔 때)만 다시 시작한다. 방을 고르거나 다른 방 가구를 옮겨도 하던 것은 그대로 이어 간다
+  // (예전에는 고를 때마다 · 고칠 때마다 처음부터 다시 굽어서 평면도에 다녀오면 0% 로 돌아갔다)
+  const curBake = useRef<string | null>(null);
   const editedAt = useRef(0);
   useEffect(() => {
     editedAt.current = Date.now();
   }, [data]);
+  const bakeData = useRef(data);
+  bakeData.current = data;
+  const todo = data ? data.rooms.filter((r) => !freshPanos.some((f) => f.roomId === r.id)) : [];
+  const nextRoom = todo.find((r) => r.id === curBake.current) ?? todo.find((r) => r.id === selRoom) ?? todo.find((r) => r.kind === 'living') ?? todo[0];
+  const nextKey = canWrite && data && show3d && nextRoom ? `${nextRoom.id}:${panoHash(data, nextRoom)}` : '';
+  const todoN = todo.length;
   useEffect(() => {
-    if (!canWrite || !data || !show3d) {
+    if (!nextKey) {
+      curBake.current = null;
       setBaking(null);
       return;
     }
-    const todo = data.rooms.filter((r) => !freshPanos.some((f) => f.roomId === r.id));
-    if (!todo.length) {
-      setBaking(null);
-      return;
-    }
-    const first = todo.find((r) => r.id === selRoom) ?? todo.find((r) => r.kind === 'living') ?? todo[0]!;
+    const roomId = nextKey.slice(0, nextKey.indexOf(':'));
     const ac = new AbortController();
-    const wait = Math.max(300, 2500 - (Date.now() - editedAt.current));
+    // 방금 고쳤으면 2.5초 쉬었다가 (계속 고치는 중일 수 있어서), 아니면 바로
+    const since = Date.now() - editedAt.current;
+    const wait = since < 2500 ? 2500 - since : 0;
     const t = setTimeout(async () => {
-      const hash = panoHash(data, first);
+      const d = bakeData.current;
+      const room = d?.rooms.find((r) => r.id === roomId);
+      if (!d || !room) return;
+      curBake.current = roomId;
+      const hash = panoHash(d, room);
       let last = -1;
-      setBaking({ room: first.name, left: todo.length, pct: 0 });
+      setBaking({ room: room.name, left: todoN, pct: 0 });
       try {
-        const res = await view3d.current!.bake(first.id, {
+        const res = await view3d.current!.bake(roomId, {
           signal: ac.signal,
-          paused: () => !blockedRef.current && performance.now() - lastInput.current < 800,
+          paused: () => !blockedRef.current && (pressed.current || performance.now() - lastInput.current < 400),
           onProgress: (pct) => {
-            const k = Math.floor(pct * 20);
-            if (k !== last) (last = k), setBaking({ room: first.name, left: todo.length, pct });
+            const k = Math.floor(pct * 50);
+            if (k !== last) (last = k), setBaking({ room: room.name, left: todoN, pct });
           },
         });
         const fileId = await uploadDesignPano(res.blob);
-        const rec = await api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId: first.id, x: res.x, y: res.y, hash } });
-        setPanos((ps) => [...ps.filter((p) => p.roomId !== first.id), rec]);
+        const rec = await api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId, x: res.x, y: res.y, hash } });
+        curBake.current = null;
+        setPanos((ps) => [...ps.filter((p) => p.roomId !== roomId), rec]);
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {
+          curBake.current = null;
           toast(`360° 실사를 굽지 못했어요: ${(e as Error).message}`);
           setBaking(null);
         }
@@ -339,7 +360,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       clearTimeout(t);
       ac.abort();
     };
-  }, [data, freshPanos, canWrite, show3d, id, selRoom]);
+    // nextKey 가 그대로면(같은 방 · 같은 그림) 다시 시작하지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextKey, id]);
   if (!v || !data) {
     return (
       <Card>
