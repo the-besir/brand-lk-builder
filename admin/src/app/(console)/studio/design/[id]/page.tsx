@@ -222,12 +222,20 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [save, canWrite]);
-  // 가구를 고른 채 R(한글 자판 ㄱ): 시계 방향 90°. 글자 칸에 쓰는 중이면 무시
+  // 가구를 고른 채 R(한글 자판 ㄱ): 시계 방향 90°. 고른 것은 Backspace · Delete 로 지우기(방은 한 번 묻는다). 글자 칸에 쓰는 중이면 무시
+  const removeRef = useRef<() => void>(() => {});
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (!canWrite || !data || !sel || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        const r = data.rooms.find((x) => x.id === sel);
+        if (r && !confirm(`'${r.name}' 방을 지울까요?`)) return;
+        removeRef.current();
+        return;
+      }
       if (e.key !== 'r' && e.key !== 'R' && e.key !== 'ㄱ') return;
       if (!data.items.some((i) => i.id === sel)) return;
       e.preventDefault();
@@ -408,6 +416,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     if (opening) change({ ...data, openings: data.openings.filter((o) => o.id !== opening.id) });
     setSel(null);
   };
+  removeRef.current = remove;
   /** 고화질 렌더: 미리 구운 360° 실사에서 지금 보는 방향 그대로 한 장 → 캡처 칸에 저장 (계산 없이 바로) */
   const renderHqShot = async () => {
     if (v.shots.length >= DESIGN_MAX_SHOTS) return toast(`캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지워 주세요.`);
@@ -503,7 +512,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </div>
           )}
               <div className="xs mut">
-                평면: 방을 누르면 파랗게 골라져요. 고른 방의 벽을 끌면 크기가, 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 문을 두 번 누르면 열리는 쪽이 바뀌어요.
+                평면: 방을 누르면 파랗게 골라져요. 고른 방의 벽을 끌면 크기가, 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.
               </div>
             </div>
           </>
@@ -906,7 +915,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   disabled={!canWrite}
                   onClick={() => setPick('opening')}
                 />
-                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.{opening.kind === 'door' ? ' 문을 두 번 누르면 열리는 쪽이 바뀌어요.' : ''}</div>
+                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.{opening.kind === 'door' ? ' 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.' : ''}</div>
               </div>
             </Card>
           ) : item ? (
