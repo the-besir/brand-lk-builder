@@ -635,9 +635,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     <div className="studio-full">
       <div className="row studio-top" style={{ gap: 8 }}>
         <input value={name} disabled={!canWrite} onChange={(e) => (setName(e.target.value), setDirty(true))} style={{ maxWidth: 200, fontWeight: 700 }} aria-label="시안 이름" />
-        <span className="sm mut studio-stat">
-          집 {q.innerM2}㎡ ({q.innerPyeong}평) · 방 {data.rooms.length} · 가구 {data.items.length}
-        </span>
         <span className="grow" />
         <div className="seg">
           {(

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useViewPose } from './design-view';
 import {
+  designQty,
   DESIGN_FURNITURE,
   DESIGN_OPENINGS,
   isDoorKind,
@@ -586,14 +587,16 @@ export function DesignPlan({
         }} />}
         {mini && <ViewFan k={k} />}
       </svg>
-      {/* 지금 고른 것 */}
+      {/* 왼쪽 위: 평면도 정보 (집 면적 · 방 종류별 개수 · 가구) */}
+      {!mini && data.rooms.length > 0 && <PlanInfo data={data} />}
+      {/* 오른쪽 위: 지금 고른 것 */}
       {!mini && (() => {
         const op = data.openings.find((o) => o.id === selected);
         const what = sel ? `방 · ${sel.name}` : selItem ? `가구 · ${DESIGN_FURNITURE[selItem.kind].label}` : op ? DESIGN_OPENINGS[op.kind].label : null;
         if (!what) return null;
         const tip = sel ? '벽을 끌면 크기, 점을 끌면 모양' : selItem ? '끌어서 옮기기, 바깥 점으로 크기' : '벽을 따라 끌어 옮기기, 양 끝 점으로 폭';
         return (
-          <div style={{ position: 'absolute', left: 10, top: 10, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 6px 6px 12px', borderRadius: 999, background: '#2563eb', color: '#fff', fontSize: 13, boxShadow: '0 2px 8px rgba(0,0,0,.15)' }}>
+          <div style={{ position: 'absolute', right: 10, top: 10, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 6px 6px 12px', borderRadius: 999, background: '#2563eb', color: '#fff', fontSize: 13, boxShadow: '0 2px 8px rgba(0,0,0,.15)' }}>
             <b>{what}</b>
             {!readOnly && <span style={{ opacity: 0.8, fontSize: 12 }}>{tip}</span>}
             <button type="button" onClick={() => onSelect(null)} title="고르기 풀기" style={{ border: 0, background: 'rgba(255,255,255,.2)', color: '#fff', borderRadius: 999, width: 22, height: 22, cursor: 'pointer', lineHeight: '22px', padding: 0 }}>
@@ -707,5 +710,32 @@ function ItemSize({ it, k, readOnly, grab }: { it: DesignItem; k: number; readOn
           />
         ))}
     </g>
+  );
+}
+
+/** 평면도 왼쪽 위 정보: 집 면적(발코니 뺀 전용) · 방 종류별 개수(침실은 '방', 욕실은 '화장실') · 가구 수 */
+const INFO_KINDS: [DesignRoom['kind'], string][] = [
+  ['bed', '방'],
+  ['living', '거실'],
+  ['kitchen', '주방'],
+  ['bath', '화장실'],
+  ['entry', '현관'],
+  ['dress', '드레스룸'],
+  ['balcony', '발코니'],
+  ['etc', '기타'],
+];
+function PlanInfo({ data }: { data: DesignData }) {
+  const q = designQty(data);
+  const parts = INFO_KINDS.flatMap(([k, l]) => {
+    const n = data.rooms.filter((r) => r.kind === k).length;
+    return n ? [`${l} ${n}`] : [];
+  });
+  return (
+    <div style={{ position: 'absolute', left: 10, top: 10, display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', borderRadius: 999, background: 'rgba(255,255,255,.94)', border: '1px solid var(--line)', fontSize: 13, boxShadow: '0 2px 8px rgba(0,0,0,.06)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+      <b>
+        집 {q.innerM2}㎡ ({q.innerPyeong}평)
+      </b>
+      <span style={{ color: 'var(--muted)' }}>{[...parts, `가구 ${data.items.length}`].join(' · ')}</span>
+    </div>
   );
 }
