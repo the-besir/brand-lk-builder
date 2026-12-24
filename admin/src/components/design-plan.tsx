@@ -5,6 +5,7 @@ import { useViewPose } from './design-view';
 import {
   DESIGN_FURNITURE,
   DESIGN_OPENINGS,
+  isDoorKind,
   bbox,
   itemFoot,
   resizeItem,
@@ -390,19 +391,74 @@ export function DesignPlan({
           const a: Pt = [o.x - (ux * o.w) / 2, o.y - (uy * o.w) / 2];
           const b: Pt = [o.x + (ux * o.w) / 2, o.y + (uy * o.w) / 2];
           const on = selected === o.id;
-          const col = on ? '#3b82f6' : o.kind === 'door' ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
+          const door = isDoorKind(o.kind);
+          const col = on ? '#3b82f6' : o.kind === 'entry' ? '#3f444b' : door ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
           return (
             <g
               key={o.id}
               style={{ cursor: readOnly ? 'pointer' : 'grab' }}
               onPointerDown={(e) => begin(e, o.id, { kind: 'opening', id: o.id })}
               // 문을 두 번 누르면 열리는 쪽(방 안 ↔ 밖)을 바꾼다
-              onDoubleClick={() => !readOnly && o.kind === 'door' && onChange({ ...data, openings: data.openings.map((x) => (x.id === o.id ? { ...x, swing: !x.swing } : x)) })}
+              onDoubleClick={() => !readOnly && door && onChange({ ...data, openings: data.openings.map((x) => (x.id === o.id ? { ...x, swing: !x.swing } : x)) })}
             >
               {on && <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#3b82f6" strokeOpacity={0.3} strokeWidth={22 * k} strokeLinecap="round" />}
               {/* 벽을 지우는 흰 띠 + 표시 */}
               <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#fbfbfa" strokeWidth={9 * k} />
-              {o.kind === 'door' ? (
+              {o.kind === 'double' ? (
+                (() => {
+                  // 양쪽 여닫이: 두 끝에서 가운데로 반 폭 문짝 두 개
+                  const sg = o.swing ? -1 : 1;
+                  const mid: Pt = [o.x, o.y];
+                  const r = o.w / 2;
+                  return ([
+                    [a, mid],
+                    [b, mid],
+                  ] as [Pt, Pt][]).map(([H, E], j) => {
+                    const T: Pt = [H[0] - uy * r * sg, H[1] + ux * r * sg];
+                    const cross = (T[0] - H[0]) * (E[1] - H[1]) - (T[1] - H[1]) * (E[0] - H[0]);
+                    return (
+                      <g key={j}>
+                        <line x1={H[0]} y1={H[1]} x2={T[0]} y2={T[1]} stroke={col} strokeWidth={2.5 * k} />
+                        <path d={`M ${T[0]} ${T[1]} A ${r} ${r} 0 0 ${cross > 0 ? 1 : 0} ${E[0]} ${E[1]}`} fill="none" stroke={col} strokeWidth={1.2 * k} strokeDasharray={`${4 * k} ${3 * k}`} />
+                      </g>
+                    );
+                  });
+                })()
+              ) : o.kind === 'sliding' ? (
+                (() => {
+                  // 미닫이: 벽 한쪽 면에 붙은 문짝(조금 더 길게) + 여는 방향 화살표
+                  const sg = o.swing ? -1 : 1;
+                  const off = 110;
+                  const nx = -uy * sg * off;
+                  const ny = ux * sg * off;
+                  const dir = o.hinge ? -1 : 1;
+                  const ax = o.x + nx + ux * dir * o.w * 0.25;
+                  const ay = o.y + ny + uy * dir * o.w * 0.25;
+                  const hx = ux * dir * 9 * k;
+                  const hy = uy * dir * 9 * k;
+                  return (
+                    <>
+                      <line x1={a[0] - ux * 30 + nx} y1={a[1] - uy * 30 + ny} x2={b[0] + ux * 30 + nx} y2={b[1] + uy * 30 + ny} stroke={col} strokeWidth={4 * k} strokeLinecap="round" />
+                      <line x1={ax - hx * 2} y1={ay - hy * 2} x2={ax + hx} y2={ay + hy} stroke={col} strokeWidth={1.4 * k} />
+                      <path d={`M ${ax + hx} ${ay + hy} L ${ax - hy * 0.6} ${ay + hx * 0.6} M ${ax + hx} ${ay + hy} L ${ax + hy * 0.6} ${ay - hx * 0.6}`} stroke={col} strokeWidth={1.4 * k} fill="none" />
+                    </>
+                  );
+                })()
+              ) : o.kind === 'folding' ? (
+                (() => {
+                  // 폴딩: 접힌 문짝 지그재그 (여는 쪽으로)
+                  const sg = o.swing ? -1 : 1;
+                  const n = Math.max(2, Math.round(o.w / 600 / 2) * 2);
+                  const amp = (o.w / n) * 0.4;
+                  const [H, E] = o.hinge ? [b, a] : [a, b];
+                  const pts = Array.from({ length: n + 1 }, (_, i) => {
+                    const t = i / n;
+                    const z = i % 2 ? amp : 0;
+                    return `${H[0] + (E[0] - H[0]) * t - uy * z * sg},${H[1] + (E[1] - H[1]) * t + ux * z * sg}`;
+                  });
+                  return <polyline points={pts.join(' ')} fill="none" stroke={col} strokeWidth={2.2 * k} strokeLinejoin="round" />;
+                })()
+              ) : door ? (
                 (() => {
                   // 경첩(H)에서 문짝이 벽에 직각으로 열려 있고(T), 반대 끝(E)까지 호. swing 은 벽 반대편, hinge 는 경첩 끝 바꾸기
                   const [H, E] = o.hinge ? [b, a] : [a, b];
@@ -411,7 +467,7 @@ export function DesignPlan({
                   const cross = (T[0] - H[0]) * (E[1] - H[1]) - (T[1] - H[1]) * (E[0] - H[0]);
                   return (
                     <>
-                      <line x1={H[0]} y1={H[1]} x2={T[0]} y2={T[1]} stroke={col} strokeWidth={2.5 * k} />
+                      <line x1={H[0]} y1={H[1]} x2={T[0]} y2={T[1]} stroke={col} strokeWidth={(o.kind === 'entry' ? 4 : 2.5) * k} />
                       <path d={`M ${T[0]} ${T[1]} A ${o.w} ${o.w} 0 0 ${cross > 0 ? 1 : 0} ${E[0]} ${E[1]}`} fill="none" stroke={col} strokeWidth={1.2 * k} strokeDasharray={`${4 * k} ${3 * k}`} />
                     </>
                   );

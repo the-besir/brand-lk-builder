@@ -41,12 +41,19 @@ export const CATEGORY_PATTERN: Record<string, DesignPattern> = { 바닥: 'wood',
 
 export const DESIGN_OPENINGS = {
   door: { label: '문', w: 900, h: 2100, sill: 0 },
+  entry: { label: '현관문', w: 1000, h: 2100, sill: 0 },
+  double: { label: '양쪽 여닫이 문', w: 1600, h: 2100, sill: 0 },
+  sliding: { label: '미닫이 문', w: 900, h: 2100, sill: 0 },
+  folding: { label: '폴딩 도어', w: 2400, h: 2100, sill: 0 },
   window: { label: '창', w: 1500, h: 1200, sill: 900 },
   slide: { label: '큰 창 · 발코니 문', w: 2400, h: 2100, sill: 0 },
   opening: { label: '뚫린 곳', w: 1200, h: 2100, sill: 0 },
 } as const;
 export type DesignOpeningKind = keyof typeof DESIGN_OPENINGS;
 export const DESIGN_OPENING_KEYS = Object.keys(DESIGN_OPENINGS) as DesignOpeningKind[];
+/** 문 종류 (물량의 '문' 개수 · 평면도 문 그림 · 3D 문짝) */
+export const DESIGN_DOOR_KINDS: DesignOpeningKind[] = ['door', 'entry', 'double', 'sliding', 'folding'];
+export const isDoorKind = (k: DesignOpeningKind) => DESIGN_DOOR_KINDS.includes(k);
 
 /** 가구 목록 묶음 (3D 스튜디오 가구 카드 탭) */
 export const DESIGN_FURNITURE_GROUPS = ['맞춤가구', '주방', '가전', '가구', '소품 · 조명', '욕실 · 설비'] as const;
@@ -547,7 +554,7 @@ export function roomQty(r: Pick<DesignRoom, 'pts' | 'h'>, openings: DesignOpenin
     wallM2: r2(Math.max(0, (perimeter * r.h) / 1000 - cut)),
     perimeterM: r2(perimeter),
     pyeong: r2(floor / 3.3058),
-    doors: ops.filter((x) => x.o.kind === 'door').length,
+    doors: ops.filter((x) => isDoorKind(x.o.kind)).length,
     windows: ops.filter((x) => x.o.kind === 'window' || x.o.kind === 'slide').length,
   };
 }
@@ -564,7 +571,7 @@ export function designQty(d: DesignData) {
     perimeterM: sum('perimeterM'),
     innerM2: Math.round(inner * 100) / 100,
     innerPyeong: Math.round((inner / 3.3058) * 10) / 10,
-    doors: d.openings.filter((o) => o.kind === 'door').length,
+    doors: d.openings.filter((o) => isDoorKind(o.kind)).length,
     windows: d.openings.filter((o) => o.kind === 'window' || o.kind === 'slide').length,
   };
 }
@@ -708,7 +715,7 @@ export function autoOpenings(rooms: DesignRoom[]): DesignOpening[] {
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const touch = rooms.some((o) => o.id !== r.id && o.pts.some((a, j) => projectOnSeg(mid, a, o.pts[(j + 1) % o.pts.length]).dist < 60));
       if (touch || len < 1200) return;
-      if (r.kind === 'entry') add('door', mid[0], mid[1], 1000);
+      if (r.kind === 'entry') add('entry', mid[0], mid[1]);
       else if (r.kind === 'balcony') add('window', mid[0], mid[1], Math.min(Math.round((len - 600) / 100) * 100, 6000));
       else if (r.kind !== 'bath' && r.kind !== 'dress') add('window', mid[0], mid[1], Math.min(1500, Math.round((len - 600) / 100) * 100));
     });

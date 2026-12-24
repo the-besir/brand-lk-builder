@@ -14,6 +14,7 @@ import {
   DESIGN_MAX_SHOTS,
   DESIGN_OPENINGS,
   DESIGN_OPENING_KEYS,
+  isDoorKind,
   DESIGN_PATTERNS,
   DESIGN_PATTERN_KEYS,
   DESIGN_ROOM_KINDS,
@@ -810,7 +811,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           ) : opening ? (
             <Card title={DESIGN_OPENINGS[opening.kind].label} right={canWrite ? <button className="btn xs ghost" onClick={remove}>지우기</button> : undefined}>
               <div className="col" style={{ gap: 8 }}>
-                <select value={opening.kind} disabled={!canWrite} onChange={(e) => setOpening({ kind: e.target.value as DesignOpeningKind })}>
+                <select value={opening.kind} disabled={!canWrite} onChange={(e) => {
+                    // 종류를 바꾸면 그 종류의 기본 크기로 (문 → 폴딩 도어면 폭 2.4m 등)
+                    const kk = e.target.value as DesignOpeningKind;
+                    const d = DESIGN_OPENINGS[kk];
+                    setOpening({ kind: kk, w: d.w, h: d.h, sill: d.sill });
+                  }}>
                   {DESIGN_OPENING_KEYS.map((k) => (
                     <option key={k} value={k}>
                       {DESIGN_OPENINGS[k].label}
@@ -822,14 +828,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <MmInput label="높이" value={opening.h} disabled={!canWrite} min={300} max={3000} onChange={(x) => setOpening({ h: x })} />
                   <MmInput label="아래턱" value={opening.sill} disabled={!canWrite} min={0} max={2000} onChange={(x) => setOpening({ sill: x })} />
                 </div>
-                {opening.kind === 'door' && (
+                {isDoorKind(opening.kind) && (
                   <div className="row" style={{ gap: 6 }}>
                     <button className="btn sm ghost" style={{ flex: 1 }} disabled={!canWrite} onClick={() => setOpening({ swing: !opening.swing })}>
-                      열리는 쪽 바꾸기 (안 ↔ 밖)
+                      {opening.kind === 'sliding' ? '붙는 벽 면 바꾸기 (안 ↔ 밖)' : '열리는 쪽 바꾸기 (안 ↔ 밖)'}
                     </button>
-                    <button className="btn sm ghost" style={{ flex: 1 }} disabled={!canWrite} onClick={() => setOpening({ hinge: !opening.hinge })}>
-                      경첩 좌우 바꾸기
-                    </button>
+                    {opening.kind !== 'double' && (
+                      <button className="btn sm ghost" style={{ flex: 1 }} disabled={!canWrite} onClick={() => setOpening({ hinge: !opening.hinge })}>
+                        {opening.kind === 'sliding' ? '여는 방향 좌우 바꾸기' : opening.kind === 'folding' ? '접히는 끝 좌우 바꾸기' : '경첩 좌우 바꾸기'}
+                      </button>
+                    )}
                   </div>
                 )}
                 <FinishRow
@@ -840,7 +848,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   disabled={!canWrite}
                   onClick={() => setPick('opening')}
                 />
-                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.{opening.kind === 'door' ? ' 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.' : ''}</div>
+                <div className="xs mut">평면에서 끌면 가까운 벽에 붙어요. 두 방 사이 벽이면 양쪽 방이 같이 써요.{isDoorKind(opening.kind) ? ' 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요.' : ''}</div>
               </div>
             </Card>
           ) : item ? (

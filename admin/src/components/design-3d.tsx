@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
+import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, isDoorKind, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { patternImage } from './design-tex';
 import { disposeObject, furnitureObject } from './design-furniture';
 import { downlightSpots, LiveHq, renderHq, type HqOptions } from './design-hq';
@@ -131,7 +131,7 @@ export const Design3D = forwardRef<
     /** 지금 보여 주는 360° (없으면 null) */
     pano: THREE.Texture | null;
     /** 문 경첩 축 (열고 닫기) */
-    doors: Map<string, { pivot: THREE.Group; yaw0: number; yaw1: number }>;
+    doors: Map<string, { set: (e: number) => void }>;
   } | null>(null);
   /** 문마다 열림 (open: 목표, a: 0 닫힘 ~ 1 열림). 다시 지어도 그대로 */
   const doorState = useRef(new Map<string, { open: boolean; a: number }>());
@@ -204,7 +204,7 @@ export const Design3D = forwardRef<
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { pivot: THREE.Group; yaw0: number; yaw1: number }>() };
+    const s = { renderer, scene, camera, controls, group, raf: 0, fitted: false, items: new Map<string, { obj: THREE.Object3D; body: THREE.Material }>(), label: null as THREE.Object3D | null, paused: false, walk: null as Walk | null, live: null as LiveHq | null, spots: [] as { roomId: string; x: number; z: number }[], pano: null as THREE.Texture | null, doors: new Map<string, { set: (e: number) => void }>() };
     st.current = s;
     resize();
     // 걷기 보기: 바닥에 이동할 곳 표시 (고화질 렌더 때는 숨김: userData.handle)
@@ -273,10 +273,7 @@ export const Design3D = forwardRef<
           if (d.a === goal) continue;
           d.a = goal > d.a ? Math.min(1, d.a + dt / 0.6) : Math.max(0, d.a - dt / 0.6);
           const dd = s.doors.get(id);
-          if (dd) {
-            const e = d.a * d.a * (3 - 2 * d.a);
-            dd.pivot.rotation.y = dd.yaw0 + (dd.yaw1 - dd.yaw0) * e;
-          }
+          if (dd) dd.set(d.a * d.a * (3 - 2 * d.a));
           swung = true;
           // 다 열리거나 닫히면 실사 계산이 바뀐 장면을 다시 읽게
           if (d.a === goal) s.live?.update(dataRef.current, true);
@@ -675,17 +672,14 @@ export const Design3D = forwardRef<
     // 문: 문틀 · 문선 · 패널 문짝 · 손잡이 · 경첩. 문짝은 경첩 축에 달려 열고 닫힌다 (열림 상태는 다시 지어도 그대로)
     s.doors.clear();
     for (const o of data.openings) {
-      if (o.kind !== 'door') continue;
+      if (!isDoorKind(o.kind)) continue;
       const rh = Math.max(...data.rooms.map((r) => r.h), 2300);
       const top = Math.min(rh, o.sill + o.h);
       const d = buildDoor(o, data.rooms, { color: '#f2eee7', selected: selected === o.id, top });
       const st0 = doorState.current.get(o.id);
-      if (st0) {
-        const e = st0.a * st0.a * (3 - 2 * st0.a);
-        d.pivot.rotation.y = d.yaw0 + (d.yaw1 - d.yaw0) * e;
-      }
-      s.group.add(d.frame, d.pivot);
-      s.doors.set(o.id, { pivot: d.pivot, yaw0: d.yaw0, yaw1: d.yaw1 });
+      if (st0) d.set(st0.a * st0.a * (3 - 2 * st0.a));
+      s.group.add(...d.objs);
+      s.doors.set(o.id, { set: d.set });
     }
     // 창: 흰 PVC 창틀 + 안 · 밖 두 겹 미서기 창짝 + 유리 (+ 창대). 높이는 그 창이 있는 방들 중 낮은 천장에 맞춘다
     for (const o of data.openings) {
