@@ -121,6 +121,7 @@ import {
   CreateSnsPostDto,
   SnsCaptionsDto,
   SnsReplyDto,
+  SnsReplySettingsDto,
   UpdateSnsPostDto,
 } from './sns.dto';
 import { SnsService } from './sns.service';
@@ -1915,6 +1916,22 @@ export class SnsController {
     @Query('channel') channel?: string,
   ) {
     return this.sns.comments({ status, channel });
+  }
+
+  /** 댓글 답글 설정 (말투 · 자동 답글). 자동 답글은 기본 꺼짐 */
+  @Get('comments/settings')
+  @Menu('insta', 'READ')
+  replySettings() {
+    return this.sns.replySettings();
+  }
+
+  @Put('comments/settings')
+  @Menu('insta', 'WRITE')
+  saveReplySettings(
+    @CurrentUser() u: AuthUser,
+    @Body() d: SnsReplySettingsDto,
+  ) {
+    return this.sns.saveReplySettings(u, d);
   }
 
   /** 지금 댓글 가져오기 (+ AI 초안) */

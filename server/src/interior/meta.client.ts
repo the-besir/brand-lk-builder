@@ -366,6 +366,17 @@ export async function thReplies(c: MetaCred, postId: string) {
   return j.data ?? [];
 }
 
+/** 내 계정이 그 댓글에 이미 단 답글 본문 (앱에서 직접 단 경우). 없으면 null */
+export async function ownReply(c: MetaCred, commentId: string) {
+  const j = await get<{ data?: MetaComment[] }>(
+    `${c.base}/${encodeURIComponent(commentId)}/replies?fields=id,text,username&access_token=${tk(c)}`,
+  );
+  const me = (c.username ?? '').toLowerCase();
+  if (!me) return null;
+  const r = (j.data ?? []).find((x) => (x.username ?? '').toLowerCase() === me);
+  return r ? (r.text ?? '') : null;
+}
+
 /** 연장할 때가 됐는지 (라이트 shouldRefresh 와 같음) */
 export function shouldRefresh(
   o: {
