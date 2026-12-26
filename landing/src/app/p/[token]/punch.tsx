@@ -72,8 +72,8 @@ function Item({ i }: { i: SharePunch['items'][number] }) {
             .map((ph) => (
               <a key={ph.id} href={ph.url!} target="_blank" rel="noreferrer" style={{ position: 'relative' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={ph.url!} alt={`${ph.kind} 사진`} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} />
-                <span style={{ position: 'absolute', left: 4, top: 4, fontSize: 11, padding: '0 5px', borderRadius: 6, color: '#fff', background: ph.kind === '후' ? '#2f7d4a' : 'rgba(0,0,0,.6)' }}>
+                <img src={ph.url!} alt={`${ph.kind} 사진`} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 12 }} />
+                <span style={{ position: 'absolute', left: 4, top: 4, fontSize: 12, padding: '0 5px', borderRadius: 12, color: '#fff', background: ph.kind === '후' ? 'var(--tb-success-text)' : 'rgba(0,0,0,.6)' }}>
                   {ph.kind === '후' ? '처리 후' : '처리 전'}
                 </span>
               </a>
@@ -132,17 +132,17 @@ function PunchForm({ token }: { token: string }) {
     });
   };
 
-  const input = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 15, background: 'var(--bg)', color: 'inherit' } as const;
+  const input = { width: '100%', padding: '10px 12px', borderRadius: 12, border: '1px solid var(--line)', fontSize: 15, background: 'var(--bg)', color: 'inherit' } as const;
 
   if (!open)
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {done && (
-          <div style={{ padding: 12, borderRadius: 10, background: 'color-mix(in srgb, var(--acc, #2f5d2a) 12%, transparent)', fontSize: 14 }}>
+          <div style={{ padding: 12, borderRadius: 12, background: 'color-mix(in srgb, var(--acc) 12%, transparent)', fontSize: 14 }}>
             <b>#{done}</b> 로 남겼어요. 담당자가 확인하고 처리할게요.
           </div>
         )}
-        <button className="btn" onClick={() => setOpen(true)} style={{ padding: 12, fontSize: 15, fontWeight: 700 }}>
+        <button className="btn" onClick={() => setOpen(true)} style={{ padding: 12, fontSize: 15, fontWeight: 600 }}>
           손볼 곳 남기기
         </button>
       </div>
@@ -181,7 +181,7 @@ function PunchForm({ token }: { token: string }) {
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => pick(e.target.files)} />
         {photos.map((p) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={p.id} src={p.preview} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8 }} />
+          <img key={p.id} src={p.preview} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 12 }} />
         ))}
         {photos.length < 5 && (
           <button type="button" className="btn" onClick={() => fileRef.current?.click()} disabled={uploading} style={{ padding: '8px 14px' }}>
@@ -193,7 +193,7 @@ function PunchForm({ token }: { token: string }) {
         <button className="btn" onClick={() => setOpen(false)} style={{ flex: 1, padding: 12 }}>
           닫기
         </button>
-        <button className="btn" onClick={submit} disabled={busy || uploading} style={{ flex: 2, padding: 12, fontWeight: 700 }}>
+        <button className="btn acc" onClick={submit} disabled={busy || uploading} style={{ flex: 2, minHeight: 48, fontWeight: 600 }}>
           {busy ? '보내는 중' : '남기기'}
         </button>
       </div>

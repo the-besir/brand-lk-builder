@@ -1,0 +1,723 @@
+/* =====================================================================
+ * Krea 무드 · 디자인시스템 층 (사용자 선택: 쿨 그레이, 옅은 선 없음 · 2026-12-19)
+ * html[data-mood='krea'] 인 화면에만 걸린다. 화면을 하나씩 옮길 때 그 화면이 표시를 단다
+ * (지금은 대시보드). 규칙 문서: design-references/krea-mood/components.md
+ *
+ *  K1 선 대신 면 — 덩어리는 테두리 · 그림자 없이 옅은 면(--tb-block)으로 나눈다
+ *  K2 모서리 네 단계 — 덩어리 24 · 카드와 모달 16 · 버튼과 입력 12 · 칩은 알약
+ *  K3 포인트 하나 — 주홍 면 버튼은 한 화면(한 모달)에 하나. 나머지는 회색 면
+ *  K4 큰 제목 · 작은 보조 — 화면 제목 32, 덩어리 제목 18, 보조 13
+ *  K5 넉넉한 숨 — 덩어리 사이 32, 덩어리 안 28
+ *  K6 면이 반대로 — 흰 바탕 위 조작은 회색 면, 회색 덩어리 위 조작은 흰 면
+ *  K7 버튼 자리 — 모달 · 폼 아래는 오른쪽 정렬 [보조][주], 덩어리 동작은 제목 줄 오른쪽
+ * 색은 Figma 팔레트(cool · vermilion · 상태 색)만. 글자 · 여백은 정수 px, 여백 4의 배수.
+ * ===================================================================== */
+
+/* ---------- 토큰 ---------- */
+html[data-mood='krea'] {
+  --tb-bg: var(--white);
+  --tb-surface: var(--white);
+  --tb-sunken: var(--tb-ctl-bg);
+  --tb-hover: var(--tb-ctl-bg);
+  --tb-r-m: 12px;
+  --tb-r-l: 16px;
+  --tb-shadow-panel: none;
+  --tb-ctl: var(--tb-btn-h-m);
+}
+
+/* ---------- 틀: 메뉴와 본문이 한 장의 흰 바탕 ---------- */
+html[data-mood='krea'] body {
+  background: var(--white) !important;
+}
+html[data-mood='krea'] .tb-main {
+  margin: 0;
+  padding: 32px 48px 96px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-mood='krea'] .tb-top {
+  top: 34px;
+  padding-right: 48px;
+}
+html[data-mood='krea'] .tb .tb-side-brand .tb-seg {
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'] .tb-side .tb-nav {
+  border-radius: var(--tb-r-m);
+}
+html[data-mood='krea'] .tb-side .tb-nav:hover,
+html[data-mood='krea'] .tb-side .tb-nav[aria-current='page'] {
+  background: var(--tb-ctl-bg);
+  box-shadow: none;
+}
+html[data-mood='krea'] .tb-side .tb-nav[aria-current='page'] {
+  font-weight: 600;
+}
+
+/* ---------- 왼쪽 메뉴 판 krea_side (2026-12-19 사용자 '배경도 없앤 거 같은데 Krea 랑 같게 하든지 다른 시안') ----------
+ * 셋 다 공통: 메뉴 글자 · 아이콘은 진한 색(Krea 는 메뉴에 주홍을 쓰지 않는다), 지금 위치 굵기 600.
+ * A 회색 기둥 · B Krea 그대로(흰 바탕) · C 회색 바탕 + 흰 본문 */
+html[data-mood='krea'][data-kside] .tb-side .tb-nav {
+  color: var(--tb-text);
+}
+html[data-mood='krea'][data-kside] .tb-side .tb-nav svg,
+html[data-mood='krea'][data-kside] .tb-side .tb-nav[aria-current='page'] > svg,
+html[data-mood='krea'][data-kside] .tb-side .tb-nav.is-trail > svg:first-child {
+  color: var(--tb-text);
+}
+html[data-mood='krea'][data-kside] .tb-side .tb-nav-sub {
+  color: var(--tb-text-2);
+}
+html[data-mood='krea'][data-kside] .tb-side .tb-nav-sub[aria-current='page'] {
+  color: var(--tb-text);
+}
+
+/* A 회색 기둥: 회색(cool 100, Krea 기둥 #f1f1f1 에 맞춤 · cool 50 은 흰 바탕과 구분이 안 됐다) 기둥이
+ * 위 · 아래 · 왼쪽에서 8 떨어져 뜬다. 지금 위치 = 흰 면 + 옅은 그림자, 마우스 = 한 단 진한 회색 */
+html[data-mood='krea'][data-kside='a'] .tb-side {
+  top: 8px;
+  height: calc(100vh - 16px);
+  margin: 8px 0 8px 8px;
+  border-radius: var(--tb-r-xl);
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'][data-kside='a'] .tb-side .tb-nav:hover {
+  background: var(--tb-onblock-bg);
+}
+html[data-mood='krea'][data-kside='a'] .tb-side .tb-nav[aria-current='page'],
+html[data-mood='krea'][data-kside='a'] .tb-side .tb-nav-sub[aria-current='page'] {
+  background: var(--white);
+  box-shadow: var(--tb-shadow-lift);
+}
+html[data-mood='krea'][data-kside='a'] .tb .tb-side-brand .tb-seg {
+  background: var(--tb-onblock-bg);
+}
+
+/* B Krea 그대로: 흰 바탕 · 줄 40 · 지금 위치는 회색 면(그림자 없음). 아이콘 20 */
+html[data-mood='krea'][data-kside='b'] .tb-side .tb-nav:not(.tb-nav-sub):not(.tb-side-fold) {
+  height: 40px;
+  font: 500 15px/24px var(--tb-font);
+}
+html[data-mood='krea'][data-kside='b'] .tb-side .tb-nav:not(.tb-nav-sub):not(.tb-side-fold) > svg:first-child {
+  width: 20px;
+  height: 20px;
+}
+html[data-mood='krea'][data-kside='b'] .tb-side .tb-nav:hover {
+  background: var(--cool-25);
+}
+html[data-mood='krea'][data-kside='b'] .tb-side .tb-nav[aria-current='page'],
+html[data-mood='krea'][data-kside='b'] .tb-side .tb-nav-sub[aria-current='page'] {
+  background: var(--tb-ctl-bg);
+}
+
+/* C 회색 바탕 + 흰 본문: 바탕은 --tb-block, 본문만 흰 판(모서리 24)이 위 · 오른쪽 · 아래 8 띄워 뜬다 */
+html[data-mood='krea'][data-kside='c'] body {
+  background: var(--tb-ctl-bg) !important; /* cool 100. cool 50 은 흰 본문과 구분이 안 됐다 */
+}
+html[data-mood='krea'][data-kside='c'] .tb-main {
+  margin: 8px 8px 8px 0;
+  border-radius: var(--tb-r-xl);
+  background: var(--white);
+}
+html[data-mood='krea'][data-kside='c'] .tb-side .tb-nav:hover {
+  background: var(--tb-onblock-bg);
+}
+html[data-mood='krea'][data-kside='c'] .tb-side .tb-nav[aria-current='page'],
+html[data-mood='krea'][data-kside='c'] .tb-side .tb-nav-sub[aria-current='page'] {
+  background: var(--white);
+  box-shadow: var(--tb-shadow-lift);
+}
+html[data-mood='krea'][data-kside='c'] .tb .tb-side-brand .tb-seg {
+  background: var(--tb-onblock-bg);
+}
+
+/* ---------- 오른쪽 위: 화면 버튼 + 알림 · 내 정보 krea_top (2026-12-19 사용자 '우측 상단 레이아웃이 이상하다') ----------
+ * 전: 화면 버튼은 제목 줄 아래(가운데 78), 아이콘은 고정 자리(가운데 58) → 20 어긋남, 높이 40 · 36.
+ * 공통: 화면 버튼을 제목(높이 40)과 같은 줄 맨 위에 붙인다 → 가운데가 제목 가운데와 같다.
+ * 알림 · 내 정보 칸은 40 · 모서리 12 · 진한 아이콘. 본문 판이 8 내려간 메뉴 판 C 에서는 같이 8 내린다 */
+html[data-mood='krea'][data-ktop] .tb-page-a {
+  align-self: flex-start;
+}
+html[data-mood='krea'][data-ktop] .tb-top {
+  top: 32px;
+  height: 40px;
+  gap: 4px;
+}
+html[data-mood='krea'][data-ktop][data-kside='c'] .tb-top {
+  top: 40px;
+  padding-right: 56px;
+}
+html[data-mood='krea'][data-ktop] .tb-top .avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--tb-r-m);
+  color: var(--tb-text);
+}
+html[data-mood='krea'][data-ktop] .tb-top .avatar:hover,
+html[data-mood='krea'][data-ktop] .tb-top .avatar[aria-expanded='true'] {
+  background: var(--tb-ctl-bg);
+}
+/* 알림 · 내 정보(40 + 4 + 40) + 버튼과의 사이 16 만큼 제목 줄 오른쪽을 비운다 */
+html[data-mood='krea'][data-ktop] .tb-page-h {
+  padding-right: 100px;
+}
+
+/* B 아이콘 회색 묶음: 두 칸을 회색 길 하나에 담는다 (탭 길과 같은 면) */
+html[data-mood='krea'][data-ktop='b'] .tb-top {
+  gap: 0;
+}
+html[data-mood='krea'][data-ktop='b'] .tb-top > .nbell {
+  margin-left: auto;
+  border-radius: var(--tb-r-m) 0 0 var(--tb-r-m);
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'][data-ktop='b'] .tb-top > .profile {
+  border-radius: 0 var(--tb-r-m) var(--tb-r-m) 0;
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'][data-ktop='b'] .tb-top .avatar:hover,
+html[data-mood='krea'][data-ktop='b'] .tb-top .avatar[aria-expanded='true'] {
+  background: var(--tb-onblock-bg);
+}
+html[data-mood='krea'][data-ktop='b'] .tb-page-h {
+  padding-right: 96px; /* 묶음 80 + 사이 16 */
+}
+/* 묶음 밖으로 삐져나오지 않게 알림 숫자를 칸 안쪽으로 */
+html[data-mood='krea'][data-ktop='b'] .tb-top .nbell-n {
+  top: 2px;
+  right: 2px;
+}
+
+/* C 왼쪽 메뉴 맨 위로: 로고 줄(높이 32) 오른쪽 끝에 32 칸 둘. 메뉴 안쪽 오른쪽 끝(228)에 맞춘다.
+ * 메뉴를 접으면 자리가 없어서 A 자리 그대로 */
+html[data-mood='krea'][data-ktop='c']:not(:has(.tb-app.is-collapsed)) .tb-top {
+  position: fixed;
+  top: 12px;
+  right: auto;
+  left: 160px;
+  z-index: 60;
+  height: 32px;
+  padding: 0;
+}
+html[data-mood='krea'][data-ktop='c'][data-kside='a']:not(:has(.tb-app.is-collapsed)) .tb-top {
+  top: 20px;
+}
+html[data-mood='krea'][data-ktop='c']:not(:has(.tb-app.is-collapsed)) .tb-top .avatar {
+  width: 32px;
+  height: 32px;
+}
+html[data-mood='krea'][data-ktop='c'][data-kside='a']:not(:has(.tb-app.is-collapsed)) .tb-top .avatar:hover,
+html[data-mood='krea'][data-ktop='c'][data-kside='a']:not(:has(.tb-app.is-collapsed)) .tb-top .avatar[aria-expanded='true'],
+html[data-mood='krea'][data-ktop='c'][data-kside='c']:not(:has(.tb-app.is-collapsed)) .tb-top .avatar:hover,
+html[data-mood='krea'][data-ktop='c'][data-kside='c']:not(:has(.tb-app.is-collapsed)) .tb-top .avatar[aria-expanded='true'] {
+  background: var(--tb-onblock-bg); /* 회색 기둥 · 회색 바탕 위에서는 한 단 진하게 */
+}
+/* 알림 목록은 메뉴 쪽에서 오른쪽으로 펼친다 (왼쪽으로 펼치면 화면 밖) */
+html[data-mood='krea'][data-ktop='c']:not(:has(.tb-app.is-collapsed)) .tb-top .profile-pop {
+  right: auto;
+  left: 0;
+}
+html[data-mood='krea'][data-ktop='c']:not(:has(.tb-app.is-collapsed)) .tb-page-h {
+  padding-right: 0;
+}
+/* 로고가 알림 칸 밑으로 들어가지 않게 로고 줄 오른쪽을 비운다 */
+html[data-mood='krea'][data-ktop='c'] .tb-side-logo {
+  padding-right: 80px;
+}
+
+/* ---------- 글자 (K4) ---------- */
+html[data-mood='krea'] .tb .tb-page-h {
+  margin-bottom: 24px;
+}
+html[data-mood='krea'] .tb .tb-page-h h1 {
+  font: 600 32px/40px var(--tb-font);
+  letter-spacing: -0.64px;
+}
+html[data-mood='krea'] .tb .tb-sec-h h2 {
+  font: 600 18px/28px var(--tb-font);
+  letter-spacing: -0.2px;
+}
+/* 제목 줄이 좁으면(480px 아래) 설명을 제목 아래 줄로 내린다. 버튼은 제목 오른쪽에 그대로 (2026-12-19 사용자)
+ * 넓은 줄에서 그래도 모자라면 설명이 '…' 로 줄어든다 */
+html[data-mood='krea'] .tb .tb-sec-h {
+  container: sech / inline-size;
+}
+/* 설명은 남는 자리만 차지한다(기준 폭 0) → 줄이 넘치지 않아 버튼이 내려가지 않는다 */
+html[data-mood='krea'] .tb .tb-sec-h p {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-mood='krea'] .tb .tb-sec-h > h2,
+html[data-mood='krea'] .tb .tb-sec-a {
+  flex: none;
+}
+@container sech (max-width: 479px) {
+  html[data-mood='krea'] .tb .tb-sec-h > h2 {
+    order: 1;
+  }
+  html[data-mood='krea'] .tb .tb-sec-h > .tb-sec-a {
+    order: 2;
+  }
+  html[data-mood='krea'] .tb .tb-sec-h > p {
+    order: 3;
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
+
+/* ---------- 덩어리 (K1 · K2 · K5) ---------- */
+html[data-mood='krea'] .tb-panel {
+  padding: 28px;
+  border: 0;
+  border-radius: var(--tb-r-xl);
+  background: var(--tb-block);
+}
+
+/* ---------- 버튼 (K3 · K6) ----------
+ * 기본: 회색 면 · 테두리 없음 · 높이 40 · 모서리 12
+ * 주(.tb-btn-pri): 주홍 면 · 흰 글자. 한 화면에 하나
+ * 진한(.tb-btn-dark): 검정 면. 주홍을 쓰기 어색한 '지키기' 쪽 강조
+ * 위험(.tb-btn-dan): 빨강 면 · 흰 글자 · 앞에 아이콘. 지우기 확인에만
+ * 글자(.tb-btn-text): 면 없음. 더 보기 · 이동
+ * 흰(.tb-btn-white): 흰 면 + 옅은 그림자. 회색 면(덩어리 · 입력 상자) 위에서 버튼을 또렷하게 띄울 때 고를 수 있는 종류.
+ *   회색 위 버튼이 꼭 흰색이어야 하는 건 아니다 — 회색 · 주홍 · 검정도 그대로 올릴 수 있다 (2026-12-19 사용자)
+ * 크기 4단계 (토큰 --tb-btn-h-*, 화면에서 다른 높이 금지):
+ *   XS 28 글자 버튼 · S 32 (.is-s) 모서리 8 · M 40 기본 모서리 12 · L 48 (.is-l) 모서리 12, 글자 15 */
+html[data-mood='krea'] .tb .tb-btn {
+  height: var(--tb-btn-h-m);
+  padding: 0 16px;
+  border-color: transparent;
+  border-radius: var(--tb-r-m);
+  background: var(--tb-ctl-bg);
+  font-weight: 500;
+}
+html[data-mood='krea'] .tb .tb-btn:hover {
+  background: var(--tb-ctl-bg-hover);
+}
+html[data-mood='krea'] .tb .tb-btn svg {
+  color: currentColor;
+}
+html[data-mood='krea'] .tb .tb-btn.is-s {
+  height: var(--tb-btn-h-s);
+  padding: 0 12px;
+  border-radius: 8px;
+  font: var(--tb-label);
+  font-weight: 500;
+}
+html[data-mood='krea'] .tb .tb-btn.is-l {
+  height: var(--tb-btn-h-l);
+  padding: 0 20px;
+  border-radius: var(--tb-r-m);
+  font: var(--tb-body-s);
+  font-weight: 500;
+}
+html[data-mood='krea'] .tb .tb-btn-pri,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-pri {
+  border-color: transparent;
+  background: var(--tb-accent);
+  color: var(--white);
+}
+html[data-mood='krea'] .tb .tb-btn-pri:hover,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-pri:hover {
+  background: var(--tb-accent-strong);
+}
+html[data-mood='krea'] .tb .tb-btn-dark,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-dark {
+  background: var(--cool-900);
+  color: var(--white);
+}
+html[data-mood='krea'] .tb .tb-btn-dark:hover,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-dark:hover {
+  background: var(--cool-800);
+}
+html[data-mood='krea'] .tb .tb-btn-dan,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-dan {
+  background: var(--tb-danger-strong);
+  color: var(--tb-danger-on-strong);
+}
+html[data-mood='krea'] .tb .tb-btn-dan:hover,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-dan:hover {
+  background: var(--red-700);
+}
+html[data-mood='krea'] .tb .tb-btn-white,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-white {
+  background: var(--white);
+  box-shadow: var(--tb-shadow-btn);
+  color: var(--tb-text);
+}
+html[data-mood='krea'] .tb .tb-btn-white:hover,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-white:hover {
+  background: var(--cool-25);
+}
+html[data-mood='krea'] .tb .tb-btn-text,
+html[data-mood='krea'] .tb .tb-panel .tb-btn-text {
+  height: var(--tb-btn-h-xs);
+  padding: 0 4px 0 8px;
+  background: none;
+  font: var(--tb-label);
+  color: var(--tb-text-2);
+}
+html[data-mood='krea'] .tb .tb-btn-text:hover {
+  background: var(--tb-ctl-bg);
+  color: var(--tb-text);
+}
+html[data-mood='krea'] .tb .tb-btn:disabled {
+  background: var(--tb-ctl-bg);
+  color: var(--tb-text-off);
+  opacity: 1;
+}
+
+/* ---------- 두세 칸 전환 · 칩 ----------
+ * 전환: 회색 길 위에 고른 칸만 흰 면 (아주 옅은 그림자 하나)
+ * 칩: 알약 · 회색 면 · 고르면 검정 면 */
+html[data-mood='krea'] .tb .tb-seg,
+html[data-mood='krea'] .tb .tb-chips {
+  padding: 4px;
+  border-radius: var(--tb-r-m);
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-seg {
+  background: var(--tb-ctl-bg-hover);
+}
+html[data-mood='krea'] .tb .tb-seg button {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+}
+html[data-mood='krea'] .tb .tb-seg button[aria-pressed='true'] {
+  background: var(--white);
+  box-shadow: 0 1px 2px rgba(18, 22, 28, 0.08);
+  font-weight: 600;
+}
+html[data-mood='krea'] .tb .tb-chip {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--tb-r-pill);
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'] .tb .tb-chip[aria-pressed='true'] {
+  background: var(--cool-900);
+  color: var(--white);
+}
+
+/* ---------- 이름표 ---------- */
+html[data-mood='krea'] .tb-tag {
+  padding: 0 8px;
+  border-radius: 6px;
+  line-height: 20px;
+}
+
+/* ---------- 입력 (K6) ----------
+ * 흰 바탕 위: 회색 면 · 테두리 없음. 회색 덩어리 위: 흰 면. 누르면 2px 링 */
+html[data-mood='krea'] .tb .tb-form input,
+html[data-mood='krea'] .tb .tb-form select,
+html[data-mood='krea'] .tb .tb-field {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--tb-r-m);
+  background: var(--tb-ctl-bg);
+  font: var(--tb-body-xs);
+  color: var(--tb-text);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-form input,
+html[data-mood='krea'] .tb .tb-panel .tb-form select,
+html[data-mood='krea'] .tb .tb-panel .tb-field {
+  background: var(--white);
+}
+html[data-mood='krea'] .tb .tb-form input:focus,
+html[data-mood='krea'] .tb .tb-form select:focus,
+html[data-mood='krea'] .tb .tb-field:focus {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--tb-line-strong);
+}
+
+/* ---------- 표: 머리 줄만 옅은 면, 줄 사이 선은 읽기용으로 남긴다 ---------- */
+html[data-mood='krea'] .tb .tb-table th {
+  border-bottom-color: var(--tb-line);
+}
+html[data-mood='krea'] .tb .tb-table tbody tr:hover td {
+  background: var(--tb-block);
+}
+
+/* ---------- 펼침 메뉴 (.tb-menu) ----------
+ * 흰 면 · 모서리 12 · 떠 있으니 그림자 하나. 줄 높이 36, 앞에 아이콘.
+ * 지우기 같은 위험 줄은 맨 아래, 빨강 글자 · 마우스 올리면 옅은 빨강 면 */
+html[data-mood='krea'] .tb-menu {
+  min-width: 200px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--tb-r-m);
+  background: var(--white);
+  box-shadow: var(--tb-shadow-pop);
+}
+html[data-mood='krea'] .tb-menu > button,
+html[data-mood='krea'] .tb-menu > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: var(--tb-body-xs);
+  font-weight: 500;
+  color: var(--tb-text);
+  text-align: left;
+  text-decoration: none;
+}
+html[data-mood='krea'] .tb-menu > :hover {
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'] .tb-menu > .is-dan {
+  color: var(--tb-danger-text);
+}
+html[data-mood='krea'] .tb-menu > .is-dan:hover {
+  background: var(--tb-danger-bg);
+}
+
+/* ---------- 모달 (.tb-dlg · 옛 .modal 도 같이) ----------
+ * 덮개: 진한 회색 40%. 상자: 흰 면 · 모서리 16 · 안쪽 24 · 그림자 하나
+ * 머리: 제목 20 왼쪽 · 닫기 X 오른쪽 위. 설명은 제목 바로 아래 14 보조 색
+ * 몸: 입력은 회색 면 (K6). 발: 오른쪽 정렬 [보조(회색)] [주(주홍)] — 위험 확인은 [지키기(회색)] [지우기(빨강)] */
+html[data-mood='krea'] .tb-dlg {
+  background: var(--tb-dim) !important;
+}
+
+html[data-mood='krea'] .tb-dlg-box {
+  max-width: 480px !important;
+  padding: 24px !important;
+  border: 0 !important;
+  border-radius: var(--tb-r-l) !important;
+  background: var(--white) !important;
+  box-shadow: 0 24px 48px -12px rgba(18, 22, 28, 0.24) !important;
+  color: var(--tb-text);
+}
+html[data-mood='krea'] .tb-dlg-t {
+  margin: 0 32px 4px 0 !important;
+  font: 600 20px/28px var(--tb-font);
+  letter-spacing: -0.2px;
+  color: var(--tb-text);
+}
+html[data-mood='krea'] .tb-dlg-d {
+  margin: 0 0 20px !important;
+  font: var(--tb-body-xs);
+  color: var(--tb-text-2);
+}
+html[data-mood='krea'] .tb-dlg-f {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+/* 옛 버튼 (.btn) 을 모달 안에서 위 규칙대로. 옛 라이트 테마가 알약 · 그라데이션 · 그림자를 !important 로 걸어서
+ * 같은 힘 + 더 높은 선택자로 되돌린다 */
+
+
+
+
+
+
+
+
+/* 페이지 탭 (.tb-tabs) 은 공용 밑줄 탭을 그대로 쓴다 (매출 sales_tabs 에서 B 밑줄 선택, 2026-12-19) */
+
+/* ---------- 조절 줄: 넘기기 (.tb-step) · 고르기 (.tb-sel-btn) ----------
+ * 입력과 같은 규칙: 테두리 없는 회색 면 · 높이 40 · 모서리 12 */
+html[data-mood='krea'] .tb .tb-step,
+html[data-mood='krea'] .tb .tb-sel-btn,
+html[data-mood='krea'] .tb .tb-in {
+  height: var(--tb-btn-h-m);
+  border: 0;
+  border-radius: var(--tb-r-m);
+  background: var(--tb-ctl-bg);
+}
+html[data-mood='krea'] .tb .tb-step button {
+  width: 36px;
+  height: 40px;
+  border-radius: var(--tb-r-m);
+}
+html[data-mood='krea'] .tb .tb-step button:hover:not(:disabled),
+html[data-mood='krea'] .tb .tb-sel-btn:hover,
+html[data-mood='krea'] .tb .tb-sel-btn[aria-expanded='true'] {
+  background: var(--tb-ctl-bg-hover);
+}
+html[data-mood='krea'] .tb .tb-sel-btn {
+  padding: 0 12px 0 16px;
+}
+html[data-mood='krea'] .tb .tb-panel .tb-step,
+html[data-mood='krea'] .tb .tb-panel .tb-sel-btn,
+html[data-mood='krea'] .tb .tb-panel .tb-in {
+  background: var(--white);
+}
+html[data-mood='krea'] .tb .tb-in:focus-visible {
+  box-shadow: 0 0 0 2px var(--tb-line-strong);
+}
+/* 떠 있는 목록은 펼침 메뉴 규칙: 선 없이 그림자 하나 · 모서리 12 */
+html[data-mood='krea'] .tb-pop {
+  border: 0;
+  border-radius: var(--tb-r-m);
+}
+
+/* ---------- 덩어리 면 세 단계 · 덩어리 위 조작 (사용자 선택 C 세 단계, 2026-12-19) ----------
+ * 'Krea 도 배경을 한 가지만 쓰지 않는다. 중요한 건 진하게, 위계 낮은 건 더 연하게.'
+ *  - 강 cool 100 (.tb-panel.tb-hero): 화면마다 맨 위 핵심 덩어리
+ *  - 보통 cool 50: 나머지 덩어리 · 자주 가는 곳 · 숫자 카드
+ *  - 약 cool 25: 참고용 (대시보드 아래 두 줄 · 매출 화면 세 번째 덩어리부터)
+ * 덩어리 위 고르기 · 입력 · 전환 길은 면보다 진한 회색 cool 200. 버튼은 검정 (2026-12-23) */
+html[data-mood='krea'] {
+  --tb-block-hi: var(--cool-100);
+  --tb-block-lo: var(--cool-25);
+  --tb-onblock-bg: var(--cool-200);
+  --tb-onblock-hover: var(--cool-300);
+  /* 덩어리 위 버튼 */
+  --tb-onblock-btn: var(--cool-900);
+  --tb-onblock-btn-hover: var(--cool-800);
+  --tb-onblock-btn-text: var(--white);
+  /* 흰 면이 회색 위에 살짝 떠 보이게 하는 그림자 (고른 탭 · 흰 버튼) */
+  --tb-shadow-lift: 0 1px 3px rgba(18, 22, 28, 0.1), 0 1px 1px rgba(18, 22, 28, 0.04);
+  /* 흰 버튼 그림자: 넓고 아주 옅게 (사용자가 조절기로 맞춘 값, 2026-12-19) */
+  --tb-shadow-btn: 0 2px 10px 2px rgba(18, 22, 28, 0.04);
+}
+html[data-mood='krea'] .tb-panel.tb-hero {
+  background: var(--tb-block-hi);
+}
+html[data-mood='krea'] .tb-dash-3 > .tb-panel,
+html[data-mood='krea'] .tb-dash-2.is-b > .tb-panel,
+html[data-mood='krea'] .tb-dash-in .tb-panel,
+html[data-mood='krea'] .tb-stack > .tb-panel:not(.tb-hero) ~ .tb-panel {
+  background: var(--tb-block-lo);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-step,
+html[data-mood='krea'] .tb .tb-panel .tb-sel-btn,
+html[data-mood='krea'] .tb .tb-panel .tb-in,
+html[data-mood='krea'] .tb .tb-panel .tb-field,
+html[data-mood='krea'] .tb .tb-panel .tb-form input,
+html[data-mood='krea'] .tb .tb-panel .tb-form select {
+  background: var(--tb-onblock-bg);
+  box-shadow: none;
+}
+html[data-mood='krea'] .tb .tb-panel .tb-sel-btn:hover,
+html[data-mood='krea'] .tb .tb-panel .tb-step button:hover:not(:disabled) {
+  background: var(--tb-onblock-hover);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-seg,
+html[data-mood='krea'] .tb .tb-panel .tb-chips {
+  background: var(--tb-onblock-bg);
+}
+/* 덩어리 위 기본 버튼은 검정 (사용자 결정 2026-12-22: 흰 버튼은 연한 면 위에서 잘 안 보인다)
+ *  - 혼자 있거나 묶음의 첫 버튼: 검정
+ *  - 같은 묶음에 주 · 검정 버튼이 있거나 두 번째부터: 진한 회색 cool 200 (검정이 나란히 서지 않게)
+ *  - 지우기 · 끊기: 회색 면 + 빨간 글자
+ *  - 새로고침 · 더 보기 · 취소처럼 가벼운 일(.is-quiet): 혼자 있어도 진한 회색 (2026-12-23) */
+html[data-mood='krea'] .tb .tb-panel .tb-btn:not(.tb-btn-pri):not(.tb-btn-dark):not(.tb-btn-dan):not(.tb-btn-text) {
+  background: var(--tb-onblock-btn);
+  box-shadow: none;
+  color: var(--tb-onblock-btn-text);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-btn:not(.tb-btn-pri):not(.tb-btn-dark):not(.tb-btn-dan):not(.tb-btn-text):hover {
+  background: var(--tb-onblock-btn-hover);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-btn:not(.tb-btn-pri):not(.tb-btn-dark):not(.tb-btn-dan):not(.tb-btn-text):is(:has(~ .tb-btn-pri), :has(~ .tb-btn-dark), .tb-btn-pri ~ *, .tb-btn-dark ~ *, .tb-btn:not(.tb-btn-text) ~ *, .tb-cal-del, .tb-settings-danger, .is-quiet) {
+  background: var(--tb-onblock-bg);
+  color: var(--tb-text);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-btn:not(.tb-btn-pri):not(.tb-btn-dark):not(.tb-btn-dan):not(.tb-btn-text):is(:has(~ .tb-btn-pri), :has(~ .tb-btn-dark), .tb-btn-pri ~ *, .tb-btn-dark ~ *, .tb-btn:not(.tb-btn-text) ~ *, .tb-cal-del, .tb-settings-danger, .is-quiet):hover {
+  background: var(--tb-onblock-hover);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-btn:not(.tb-btn-pri):not(.tb-btn-dark):not(.tb-btn-dan):not(.tb-btn-text):is(.tb-cal-del, .tb-settings-danger):not(:disabled) {
+  background: var(--tb-ctl-bg);
+  color: var(--tb-danger-text);
+}
+html[data-mood='krea'] .tb .tb-panel .tb-btn:not(.tb-btn-pri):not(.tb-btn-dark):not(.tb-btn-dan):not(.tb-btn-text):is(:disabled, .tb-btn):disabled {
+  background: var(--tb-onblock-bg);
+  color: var(--tb-text-off);
+}
+
+/* ---------- 탭 (.tb-seg 전환 · .tb-chips 묶음 칩): Krea 탭 (2026-12-19) ----------
+ * 사용자: '12월 순 / 연 누적 순이 묻힌다, Krea tabs 처럼 바꿔 줘'.
+ * 옅은 회색 길 하나 위에 고른 칸만 흰 면 + 옅은 그림자 · 진한 글자. 안 고른 칸은 면 없이 회색 글자. 검정 면은 쓰지 않는다.
+ * 길: 흰 바탕 · 보통 · 약 덩어리 위 cool 100, 핵심 덩어리(cool 100) 위에서만 cool 200.
+ * 칸 높이 36 · 모서리 8, 길 안쪽 4 · 모서리 12. 사이드 메뉴의 '관리자 / AI 본사' 는 건드리지 않는다 */
+html[data-mood='krea'] .tb-main .tb-seg,
+html[data-mood='krea'] .tb-main .tb-chips,
+html[data-mood='krea'] .tb-main .tb-panel .tb-seg,
+html[data-mood='krea'] .tb-main .tb-panel .tb-chips {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--tb-r-m);
+  background: var(--tb-ctl-bg);
+}
+/* 칸을 꽉 채우는 전환 (TbSeg full): 폼 안에서 너비를 다 쓴다 */
+html[data-mood='krea'] .tb-main .tb-seg.is-full {
+  display: flex;
+}
+html[data-mood='krea'] .tb-main .tb-panel.tb-hero .tb-seg,
+html[data-mood='krea'] .tb-main .tb-panel.tb-hero .tb-chips {
+  background: var(--tb-onblock-bg);
+}
+html[data-mood='krea'] .tb-main .tb-seg button,
+html[data-mood='krea'] .tb-main .tb-chips .tb-chip {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  font: 500 14px/20px var(--tb-font);
+  color: var(--tb-text-2);
+}
+html[data-mood='krea'] .tb-main .tb-seg button:hover,
+html[data-mood='krea'] .tb-main .tb-chips .tb-chip:hover {
+  color: var(--tb-text);
+}
+html[data-mood='krea'] .tb-main .tb-seg button[aria-pressed='true'],
+html[data-mood='krea'] .tb-main .tb-chips .tb-chip[aria-pressed='true'] {
+  background: var(--white);
+  box-shadow: var(--tb-shadow-lift);
+  font-weight: 600;
+  color: var(--tb-text);
+}
+
+/* ---------- 입력칸이 옛 흰 바탕에 지지 않게 (2026-12-19, 모든 화면 적용 때) ----------
+ * 옛 라이트 테마가 input · select · textarea 바탕을 흰색 !important 로 건다.
+ * 그래서 흰 바탕 위 입력은 회색 면, 덩어리 위 입력은 cool 200 이 되도록 여기서도 !important 로 맞춘다. */
+html[data-mood='krea'] .tb input.tb-in,
+html[data-mood='krea'] .tb textarea.tb-in,
+html[data-mood='krea'] .tb .tb-form input,
+html[data-mood='krea'] .tb .tb-form select,
+html[data-mood='krea'] .tb .tb-form textarea,
+html[data-mood='krea'] .tb input.tb-field,
+html[data-mood='krea'] .tb select.tb-field,
+html[data-mood='krea'] .tb textarea.tb-field {
+  border: 0 !important;
+  background: var(--tb-ctl-bg) !important;
+  box-shadow: none !important;
+}
+html[data-mood='krea'] .tb .tb-panel input.tb-in,
+html[data-mood='krea'] .tb .tb-panel textarea.tb-in,
+html[data-mood='krea'] .tb .tb-panel .tb-form input,
+html[data-mood='krea'] .tb .tb-panel .tb-form select,
+html[data-mood='krea'] .tb .tb-panel .tb-form textarea,
+html[data-mood='krea'] .tb .tb-panel input.tb-field,
+html[data-mood='krea'] .tb .tb-panel select.tb-field,
+html[data-mood='krea'] .tb .tb-panel textarea.tb-field {
+  background: var(--tb-onblock-bg) !important;
+}
+html[data-mood='krea'] .tb input.tb-in:focus,
+html[data-mood='krea'] .tb textarea.tb-in:focus,
+html[data-mood='krea'] .tb .tb-form input:focus,
+html[data-mood='krea'] .tb .tb-form select:focus,
+html[data-mood='krea'] .tb .tb-form textarea:focus,
+html[data-mood='krea'] .tb .tb-field:focus {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--tb-line-strong) !important;
+}

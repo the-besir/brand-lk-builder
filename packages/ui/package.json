@@ -2,12 +2,23 @@
   "name": "@the-besir/ui",
   "version": "0.1.0",
   "private": true,
-  "description": "안성깍두기 본사앱 UI(스타일·아이콘·테마)를 엘케이빌더 색으로 바꿔 React 로 옮긴 것. admin·landing 공용.",
+  "description": "엘케이빌더 콘솔 · 고객 페이지 공용 UI. 더비서 템플릿(tb) 토큰 · 부품 위에 브랜드 색만 바꿨다.",
   "exports": {
     ".": "./src/index.ts",
-    "./styles/kk.css": "./src/styles/kk.css",
-    "./styles/kk-owner.css": "./src/styles/kk-owner.css",
-    "./styles/kk-ext.css": "./src/styles/kk-ext.css"
+    "./tb": "./src/tb/index.tsx",
+    "./tb/chart": "./src/tb/chart.tsx",
+    "./styles/tb-tokens.css": "./src/styles/tb-tokens.css",
+    "./styles/tb.css": "./src/styles/tb.css",
+    "./styles/tb-krea.css": "./src/styles/tb-krea.css",
+    "./styles/tb-login.css": "./src/styles/tb-login.css",
+    "./styles/lk.css": "./src/styles/lk.css",
+    "./styles/lk-office.css": "./src/styles/lk-office.css",
+    "./styles/lk-chat.css": "./src/styles/lk-chat.css",
+    "./styles/lk-team.css": "./src/styles/lk-team.css",
+    "./styles/lk-board.css": "./src/styles/lk-board.css",
+    "./styles/lk-home.css": "./src/styles/lk-home.css",
+    "./styles/lk-projx.css": "./src/styles/lk-projx.css",
+    "./styles/lk-spend.css": "./src/styles/lk-spend.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

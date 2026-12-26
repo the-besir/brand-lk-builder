@@ -95,8 +95,8 @@ function ContractModal({
   };
   const c = s.current;
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(600px, 94vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 600 }}>
         <div className="row" style={{ gap: 8 }}>
           <h2 style={{ margin: 0 }}>공사 계약서</h2>
           {c && <span className={`tag ${c.status === 'SIGNED' ? 'grn' : 'yel'}`}>{c.status === 'SIGNED' ? '서명 완료' : '서명 대기'}</span>}

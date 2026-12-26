@@ -1,12 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { DUE_RULE, MILESTONE_STATE, PAYMENT_METHODS, SALES_EVIDENCE, SALES_EVIDENCE_KEYS, salesEvidenceOf, type DueRuleKey, type SalesEvidence } from '@the-besir/shared';
+import { DUE_RULE, PAYMENT_METHODS, SALES_EVIDENCE, SALES_EVIDENCE_KEYS, salesEvidenceOf, type DueRuleKey, type SalesEvidence } from '@the-besir/shared';
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
-import { MILESTONE_TONE, dateInput, full, md, num, today, type Billing, type Milestone } from './interior';
+import { dateInput, full, md, num, today, type Billing, type Milestone } from './interior';
 import { ChangeOrders } from './change-orders';
 import { ProjectClose } from './close-panel';
+import { DateInput } from '@/components/date-field';
+import { AmountCard, DealMemos, MoneyHistory, PayCopy, QuickExtra, RoundCards, useMoney } from './projx-money';
+import { Confirm } from './projx-kit';
 
 const RULES = Object.keys(DUE_RULE) as DueRuleKey[];
 
@@ -14,11 +17,16 @@ const RULES = Object.keys(DUE_RULE) as DueRuleKey[];
  * 현장 상세 '수금' 탭: 회차(계약금 · 착공금 · 중도금 · 잔금 · 추가 공사)와 입금 기록.
  * 금액은 모두 VAT 포함. 예정일 규칙이 있는 회차는 현장 날짜를 바꾸면 따라 움직인다.
  */
-export function BillingTab({ projectId, canWrite, onChanged }: { projectId: string; canWrite: boolean; onChanged: () => void }) {
+export function BillingTab({ projectId, projectName = '', canWrite, onChanged }: { projectId: string; projectName?: string; canWrite: boolean; onChanged: () => void }) {
   const [b, setB] = useState<Billing | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const { me } = useMe();
+  const [m, runMoney] = useMoney(projectId, b);
+  const [ask, setAsk] = useState<null | 'copy' | 'extra' | { del: Milestone }>(null);
+  /** '나눠 받기'로 고른 회차 */
+  const [split, setSplit] = useState<string | null>(null);
+  const [changes, setChanges] = useState(0);
   // 마감 정산은 수금 · 손익 메뉴 + 원가 권한
   const fin = me?.user.canSeeCost ? (me.access.fin ?? 'NONE') : 'NONE';
 
@@ -48,8 +56,36 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="grid g4">
-        <Kpi label="계약 금액" value={`${full(t.contract)}원`} sub="VAT 포함" />
+      <div className="row wrap" style={{ gap: 8 }}>
+        {m && (
+          <button className="btn" onClick={() => setAsk('copy')}>
+            결제 문구 복사
+          </button>
+        )}
+        <a className="btn" href={`/print/receipt/${projectId}`} target="_blank" rel="noreferrer">
+          영수증
+        </a>
+        <span className="grow" />
+        {canWrite && (
+          <button className="btn" onClick={() => setAsk('extra')}>
+            추가비 적기
+          </button>
+        )}
+      </div>
+      {m && (
+        <AmountCard
+          pid={projectId}
+          m={m}
+          canWrite={canWrite}
+          onRun={runMoney}
+          onChanged={() => {
+            reload();
+            onChanged();
+          }}
+        />
+      )}
+      <div className={`grid ${m ? 'g3' : 'g4'}`}>
+        {!m && <Kpi label="계약 금액" value={`${full(t.contract)}원`} sub="VAT 포함" />}
         <Kpi label="입금" value={`${full(t.paid)}원`} sub={`수금률 ${rate}%`} />
         <Kpi label="미수" value={`${full(t.outstanding)}원`} />
         <Kpi label="연체" value={`${full(t.overdue)}원`} sub={t.overdue ? '예정일이 지난 미입금' : '없음'} />
@@ -58,8 +94,12 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
       {fin !== 'NONE' && <ProjectClose key={b.totals.paid} projectId={projectId} canWrite={fin === 'WRITE'} />}
 
       <ChangeOrders
+        key={`c${changes}`}
         projectId={projectId}
         canWrite={canWrite}
+        milestones={b.milestones}
+        hidden={m?.hiddenChanges}
+        onHide={m ? (cid, hidden) => runMoney(`changes/${cid}`, 'PUT', { hidden }, hidden ? '고객 페이지에서 내렸어요.' : '고객 페이지에 보여요.') : undefined}
         onApplied={() => {
           reload();
           onChanged();
@@ -111,79 +151,40 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
               }}
             />
           )}
-          <div style={{ overflowX: 'auto' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>회차</th>
-                  <th style={{ textAlign: 'right' }}>비율</th>
-                  <th style={{ textAlign: 'right' }}>금액</th>
-                  <th>예정일</th>
-                  <th style={{ textAlign: 'right' }}>입금</th>
-                  <th>상태</th>
-                  {canWrite && <th />}
-                </tr>
-              </thead>
-              <tbody>
-                {b.milestones.map((m) =>
-                  editing === m.id ? (
-                    <tr key={m.id}>
-                      <td colSpan={canWrite ? 7 : 6}>
-                        <MilestoneForm
-                          m={m}
-                          onCancel={() => setEditing(null)}
-                          onSubmit={async (body) => {
-                            if (await run(`milestones/${m.id}`, body, 'PATCH', '회차를 고쳤어요.')) setEditing(null);
-                          }}
-                        />
-                      </td>
-                    </tr>
-                  ) : (
-                    <tr key={m.id}>
-                      <td className="b">
-                        {m.label}
-                        {m.memo && <div className="xs mut">{m.memo}</div>}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>{m.ratio !== null ? `${m.ratio}%` : '–'}</td>
-                      <td style={{ textAlign: 'right' }}>{full(m.amount)}</td>
-                      <td>
-                        {m.dueDate ? md(m.dueDate) : <span className="mut">미정</span>}
-                        {m.dueRule && <span className="xs mut"> · {DUE_RULE[m.dueRule]}</span>}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>{m.paid ? full(m.paid) : '–'}</td>
-                      <td>
-                        <span className={`tag ${MILESTONE_TONE[m.state]}`}>{MILESTONE_STATE[m.state]}</span>
-                      </td>
-                      {canWrite && (
-                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                          <button className="btn sm ghost" onClick={() => setEditing(m.id)}>
-                            고치기
-                          </button>
-                          <button
-                            className="btn sm ghost dan"
-                            onClick={() =>
-                              confirm(`${m.label} 회차를 지울까요?${m.paid ? ' 입금 기록은 남아요.' : ''}`) &&
-                              run(`milestones/${m.id}`, undefined, 'DELETE', '회차를 지웠어요.')
-                            }
-                          >
-                            지우기
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ),
-                )}
-              </tbody>
-            </table>
-          </div>
+          <RoundCards
+            b={b}
+            m={m}
+            canWrite={canWrite}
+            editing={editing}
+            form={(x) => (
+              <MilestoneForm
+                m={x}
+                onCancel={() => setEditing(null)}
+                onSubmit={async (body) => {
+                  if (await run(`milestones/${x.id}`, body, 'PATCH', '회차를 고쳤어요.')) setEditing(null);
+                }}
+              />
+            )}
+            onRun={runMoney}
+            onChanged={() => {
+              reload();
+              onChanged();
+            }}
+            onEdit={setEditing}
+            onSplit={(id) => {
+              setSplit(id);
+              document.getElementById('pay-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
+            onDelete={(x) => setAsk({ del: x })}
+          />
         </div>
       )}
 
       {canWrite && (b.milestones.length > 0 || b.contractAmount > 0) && (
-        <PaymentForm b={b} onSubmit={(body) => run('payments', body, 'POST', '입금을 기록했어요.')} />
+        <PaymentForm b={b} pick={split} onSubmit={(body) => run('payments', body, 'POST', '입금을 기록했어요.')} />
       )}
 
-      <div className="card col" style={{ gap: 6 }}>
+      <div className="card col lk-dl-tbl" style={{ gap: 6 }}>
         <span className="b">입금 기록</span>
         {b.payments.length === 0 ? (
           <Empty>아직 입금 기록이 없어요.</Empty>
@@ -237,6 +238,31 @@ export function BillingTab({ projectId, canWrite, onChanged }: { projectId: stri
           </table>
         )}
       </div>
+      {m && <DealMemos m={m} canWrite={canWrite} onRun={runMoney} />}
+      {m && <MoneyHistory m={m} />}
+      {ask === 'copy' && m && <PayCopy name={projectName} b={b} m={m} onClose={() => setAsk(null)} />}
+      {ask === 'extra' && (
+        <QuickExtra
+          pid={projectId}
+          b={b}
+          onClose={() => setAsk(null)}
+          onDone={() => {
+            setChanges((x) => x + 1);
+            reload();
+            onChanged();
+          }}
+        />
+      )}
+      {ask && typeof ask === 'object' && (
+        <Confirm
+          title={`${ask.del.label} 회차를 지울까요?`}
+          body={ask.del.paid ? '회차만 지워지고 입금 기록은 남아요.' : '지운 회차는 되돌릴 수 없어요.'}
+          yes="지우기"
+          danger
+          onClose={() => setAsk(null)}
+          onYes={async () => void (await run(`milestones/${ask.del.id}`, undefined, 'DELETE', '회차를 지웠어요.'))}
+        />
+      )}
     </div>
   );
 }
@@ -305,7 +331,7 @@ function MilestoneForm({
                 </option>
               ))}
             </select>
-            {!f.dueRule && <input type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />}
+            {!f.dueRule && <DateInput value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />}
           </div>
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
@@ -329,7 +355,7 @@ function MilestoneForm({
 }
 
 /** 입금 기록. 회차를 고르면 남은 금액을 채운다 */
-function PaymentForm({ b, onSubmit }: { b: Billing; onSubmit: (body: Record<string, unknown>) => Promise<boolean> }) {
+function PaymentForm({ b, pick, onSubmit }: { b: Billing; pick: string | null; onSubmit: (body: Record<string, unknown>) => Promise<boolean> }) {
   const firstOpen = b.milestones.find((m) => m.state !== 'PAID');
   const remain = (mid: string) => {
     const m = b.milestones.find((x) => x.id === mid);
@@ -345,6 +371,10 @@ function PaymentForm({ b, onSubmit }: { b: Billing; onSubmit: (body: Record<stri
   });
   const [f, setF] = useState(init);
   useEffect(() => setF(init()), [b]); // eslint-disable-line react-hooks/exhaustive-deps
+  // '나눠 받기': 그 회차를 고르고 금액은 비워 받은 만큼만 적게 한다
+  useEffect(() => {
+    if (pick) setF((x) => ({ ...x, milestoneId: pick, amount: '' }));
+  }, [pick]);
   const submit = async () => {
     const amount = num(f.amount);
     if (!amount) return toast('입금 금액을 넣어 주세요.');
@@ -352,8 +382,9 @@ function PaymentForm({ b, onSubmit }: { b: Billing; onSubmit: (body: Record<stri
     await onSubmit({ milestoneId: f.milestoneId || undefined, amount, paidAt: f.paidAt, method: f.method, memo: f.memo || undefined, evidence: f.evidence || undefined });
   };
   return (
-    <div className="card col" style={{ gap: 8 }}>
+    <div className="card col" id="pay-form" style={{ gap: 8 }}>
       <span className="b">입금 기록하기</span>
+      <span className="sm mut">한 회차를 여러 번 나눠 받으면 받은 만큼만 적어 주세요. 남은 금액은 회차에 보여요.</span>
       <div className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
         <div style={{ minWidth: 150 }}>
           <label>회차</label>
@@ -371,11 +402,11 @@ function PaymentForm({ b, onSubmit }: { b: Billing; onSubmit: (body: Record<stri
         </div>
         <div style={{ width: 150 }}>
           <label>금액 (원)</label>
-          <input value={f.amount} inputMode="numeric" onChange={(e) => setF({ ...f, amount: full(num(e.target.value)) })} />
+          <input value={f.amount} placeholder={f.milestoneId ? `남은 ${full(remain(f.milestoneId))}` : ''} inputMode="numeric" onChange={(e) => setF({ ...f, amount: full(num(e.target.value)) })} />
         </div>
         <div style={{ width: 150 }}>
           <label>입금일</label>
-          <input type="date" value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} />
+          <DateInput value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} />
         </div>
         <div style={{ width: 110 }}>
           <label>방법</label>

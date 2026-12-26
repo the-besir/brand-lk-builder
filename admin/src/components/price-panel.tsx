@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ESTIMATE_SPACES, ESTIMATE_UNITS, PRICE_BASIS, PRICE_BASIS_KEYS, TRADES } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { TradeOptions } from '@/components/company-trades';
 import { full, num, type EstimateSummary } from './interior';
 import type { PriceItemRow, TemplateRow } from './template-picker';
 
@@ -224,9 +225,7 @@ function PriceForm({ p, canSeeCost, onSave, onCancel }: { p?: PriceItemRow; canS
         <div>
           <label>공종</label>
           <select value={f.trade} onChange={(e) => setF({ ...f, trade: e.target.value })}>
-            {TRADES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
+            <TradeOptions />
           </select>
         </div>
         <div style={{ gridColumn: 'span 2' }}>
@@ -594,8 +593,8 @@ function FromEstimate({ onClose, onDone }: { onClose: () => void; onDone: () => 
     }
   };
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(520px, 94vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 520 }}>
         <h2 style={{ margin: 0 }}>견적으로 템플릿 만들기</h2>
         <div className="sm">잘 나온 견적의 줄을 그대로 템플릿으로 만들어요. 단가표에 없는 항목은 그 견적 단가 · 원가로 단가표에 같이 넣어요. 단위가 &lsquo;평&rsquo;인 줄은 평형 비례로 바꿔요.</div>
         {!list ? (

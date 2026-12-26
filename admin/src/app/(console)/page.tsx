@@ -1,9 +1,11 @@
 'use client';
 
+import { HOME_CHANGED, QuickDialog, QuickMenu } from '@/components/lk-quick';
+import { Work } from '@/components/lk-work';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AS_STATUS, LEAD_LOG_KIND, LEAD_STATUS, LEAD_STATUS_KEYS, PROJECT_STATUS, type AsStatusKey, type LeadLogKindKey, type LeadStatusKey, type MilestoneStateKey, type ProjectStatusKey } from '@the-besir/shared';
-import { Card, Empty, Kpi, toast } from '@the-besir/ui';
+import { Card, Empty, Icon, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { AS_TONE, MILESTONE_TONE, PROJECT_TONE, elapsed, full, md, mdt, won } from '@/components/interior';
 
@@ -33,6 +35,12 @@ interface DProject {
   contractAmount?: number;
   paid?: number | null;
 }
+interface Today {
+  tasks: number;
+  sites: number;
+  region: string;
+  temp: number;
+}
 interface Dash {
   today: string;
   weekEnd: string;
@@ -60,10 +68,20 @@ interface Dash {
 export default function DashboardPage() {
   const { me } = useMe();
   const [d, setD] = useState<Dash | null>(null);
+  const [now, setNow] = useState<Today | null>(null);
+  const [receive, setReceive] = useState(false);
   useEffect(() => {
-    api<Dash>('dashboard')
-      .then(setD)
-      .catch((e: Error) => toast(e.message));
+    const load = () => {
+      api<Dash>('dashboard')
+        .then(setD)
+        .catch((e: Error) => toast(e.message));
+      api<Today>('home/today')
+        .then(setNow)
+        .catch(() => undefined);
+    };
+    load();
+    window.addEventListener(HOME_CHANGED, load);
+    return () => window.removeEventListener(HOME_CHANGED, load);
   }, []);
 
   if (!d) {
@@ -80,16 +98,68 @@ export default function DashboardPage() {
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="row" style={{ gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>{me?.user.name ? `${me.user.name}님, ` : ''}오늘 할 일</h2>
-        <span className="sm mut">{mdt(`${d.today}T00:00:00`).split(' ').slice(0, 2).join(' ')}</span>
+      <div className="lk-today">
+        <p>
+          <span>{mdt(`${d.today}T00:00:00`).split(' ').slice(0, 2).join(' ')}</span>
+          {now && (
+            <>
+              <span>
+                오늘 일정 <b>{now.tasks}건</b>
+              </span>
+              <span>
+                진행 현장 <b>{now.sites}곳</b>
+              </span>
+              <span>
+                {now.region} <b>{now.temp}°</b> <span className="lk-sample">예시</span>
+              </span>
+            </>
+          )}
+        </p>
         <span className="grow" />
         {me && (me.access.proj ?? 'NONE') !== 'NONE' && (
-          <Link href="/proj/today" className="btn sm acc" style={{ textDecoration: 'none' }}>
+          <Link href="/proj/today" className="btn">
             오늘 현장
           </Link>
         )}
+        <QuickMenu />
       </div>
+      <Work>
+        {d.as && (
+          <Card>
+            <div className="lk-bar">
+              <h3 className="lk-sec">
+                처리할 A/S <span className="n">{d.as.length}</span>
+              </h3>
+              <span className="grow" />
+              {me?.access.as === 'WRITE' && (
+                <button className="btn sm" onClick={() => setReceive(true)}>
+                  <Icon name="plus" size={16} />
+                  접수
+                </button>
+              )}
+              <Link href="/proj?tab=as" className="btn sm ghost">
+                전체
+                <Icon name="chevR" size={14} />
+              </Link>
+            </div>
+            {!d.as.length && <p className="sm mut">처리할 A/S 가 없어요. 고객이 고객 페이지에서 접수하면 여기에 바로 보여요.</p>}
+            {d.as.slice(0, 8).map((a) => (
+              <Link key={a.id} href={`/proj/${a.project.id}?tab=as`} className="lk-asrow">
+                <span className="tx">
+                  <b>
+                    {a.title}
+                    {a.source === '고객 페이지' && <span className="tag yel">고객 접수</span>}
+                  </b>
+                  <span className="sm mut">{[a.project.name, a.trade, a.vendor?.name].filter(Boolean).join(' · ')}</span>
+                  <span className={`sm ${a.visitAt && a.visitAt.slice(0, 10) <= d.today ? 'b' : 'mut'}`}>{a.visitAt ? `방문 ${mdt(a.visitAt)}` : `${md(a.createdAt)} 접수`}</span>
+                </span>
+                <span className={`tag ${AS_TONE[a.status]}`}>{AS_STATUS[a.status]}</span>
+              </Link>
+            ))}
+          </Card>
+        )}
+      </Work>
+      {receive && <QuickDialog what="as" onClose={() => setReceive(false)} />}
       {nothing && (
         <Card>
           <Empty>볼 수 있는 메뉴 권한이 없어요. 대표나 운영자에게 권한을 받아 주세요.</Empty>
@@ -124,8 +194,8 @@ export default function DashboardPage() {
 
       {(p || d.leads) && (
         <div className="grid g2">
-          {p && (
-            <Card title="이번 주 공정" right={<Link href="/sched" className="sm acc">공정 일정표 →</Link>}>
+          {p && (!me?.access.sched||me.access.sched==='NONE') && (
+            <Card title="이번 주 공정"  right={<Link href="/sched" className="sm acc">공정 일정표 →</Link>}>
               {p.week.length ? <TaskList tasks={p.week} today={d.today} /> : <Empty>앞으로 7일 안에 잡힌 공정이 없어요.</Empty>}
             </Card>
           )}
@@ -166,7 +236,7 @@ export default function DashboardPage() {
           {d.money && (
             <Card title="받을 돈 · 2주 안" right={<Link href="/fin" className="sm acc">수금 · 손익 →</Link>}>
               {d.money.dues.length ? (
-                <table>
+                <table className="lk-stack">
                   <tbody>
                     {d.money.dues.map((m) => (
                       <tr key={m.id}>
@@ -197,7 +267,7 @@ export default function DashboardPage() {
           {d.expenses && (
             <Card title="발주 요청 처리 대기" right={<Link href="/exp" className="sm acc">발주 · 지출 →</Link>}>
               {d.expenses.length ? (
-                <table>
+                <table className="lk-stack">
                   <tbody>
                     {d.expenses.slice(0, 8).map((e) => (
                       <tr key={e.id}>
@@ -225,47 +295,13 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {d.as && d.as.length > 0 && (
-        <Card title={`처리할 A/S ${d.as.length}`} right={<Link href="/as" className="sm acc">A/S 관리 →</Link>}>
-          <table>
-            <tbody>
-              {d.as.slice(0, 8).map((a) => (
-                <tr key={a.id}>
-                  <td className="sm" style={{ width: 130 }}>
-                    {a.visitAt ? <span className={a.visitAt.slice(0, 10) <= d.today ? 'b' : ''}>{mdt(a.visitAt)}</span> : <span className="mut">{md(a.createdAt)} 접수</span>}
-                  </td>
-                  <td>
-                    <b>{a.title}</b>
-                    {a.source === '고객 페이지' && (
-                      <span className="tag yel" style={{ marginLeft: 6 }}>
-                        고객 접수
-                      </span>
-                    )}
-                    <div className="xs mut">
-                      <Link href={`/proj/${a.project.id}`} className="acc">
-                        {a.project.name}
-                      </Link>
-                      {a.trade ? ` · ${a.trade}` : ''}
-                      {a.vendor ? ` · ${a.vendor.name}` : ''}
-                    </div>
-                  </td>
-                  <td style={{ width: 90 }}>
-                    <span className={`tag ${AS_TONE[a.status]}`}>{AS_STATUS[a.status]}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
-
       {p && (
         <Card title="현장 진행표" right={<Link href="/proj" className="sm acc">현장 관리 →</Link>}>
           {p.list.length === 0 ? (
             <Empty>진행 중인 현장이 없어요. 문의 · 상담에서 계약 전환하면 여기에 보여요.</Empty>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ minWidth: 860 }}>
+              <table className="lk-stack prog">
                 <thead>
                   <tr>
                     <th>현장</th>
@@ -295,14 +331,14 @@ export default function DashboardPage() {
                           </Link>
                           {x.managerName && <div className="xs mut">담당 {x.managerName}</div>}
                         </td>
-                        <td className="sm" style={{ whiteSpace: 'nowrap' }}>
+                        <td className="sm" data-l="기간">
                           {x.startDate ? `${md(x.startDate)} ~ ${md(x.endDate)}` : <span className="mut">미정</span>}
                         </td>
-                        <td>{el == null ? <span className="mut">–</span> : <Bar pct={el} label={`${el}%`} />}</td>
-                        <td>{tp == null ? <span className="mut sm">공정표 없음</span> : <Bar pct={tp} label={`${x.tasksDone}/${x.tasksTotal}`} warn={behind} />}</td>
-                        <td className="sm">{x.now.length ? x.now.join(', ') : <span className="mut">–</span>}</td>
-                        {d.money && <td>{pp == null ? <span className="mut">–</span> : <Bar pct={pp} label={`${pp}%`} />}</td>}
-                        <td className="xs">
+                        <td data-l="공기 경과">{el == null ? <span className="mut">–</span> : <Bar pct={el} label={`${el}%`} />}</td>
+                        <td data-l="공정">{tp == null ? <span className="mut sm">공정표 없음</span> : <Bar pct={tp} label={`${x.tasksDone}/${x.tasksTotal}`} warn={behind} />}</td>
+                        <td className="sm" data-l="지금">{x.now.length ? x.now.join(', ') : <span className="mut">–</span>}</td>
+                        {d.money && <td data-l="수금">{pp == null ? <span className="mut">–</span> : <Bar pct={pp} label={`${pp}%`} />}</td>}
+                        <td className="xs" data-l="확인할 것">
                           <div className="col" style={{ gap: 2 }}>
                             {behind && <span className="red">공정이 일정보다 늦어요</span>}
                             {overEnd && <span className="red">공정표가 종료일({md(x.endDate)})을 넘겨요</span>}

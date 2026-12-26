@@ -1,3 +1,4 @@
+import { ProjectStatus } from '@prisma/client';
 import {
   IsBoolean,
   IsDateString,
@@ -12,10 +13,8 @@ import {
 } from 'class-validator';
 import {
   LEAD_STATUS_KEYS,
-  PROJECT_STATUS_KEYS,
   type LeadLogKindKey,
   type LeadStatusKey,
-  type ProjectStatusKey,
 } from '@the-besir/shared';
 
 const LOG_KINDS: LeadLogKindKey[] = [
@@ -99,7 +98,8 @@ export class UpdateProjectDto {
   @IsOptional() @Nullable() @IsDateString() contractDate?: string | null;
   @IsOptional() @Nullable() @IsDateString() startDate?: string | null;
   @IsOptional() @Nullable() @IsDateString() endDate?: string | null;
-  @IsOptional() @IsIn(PROJECT_STATUS_KEYS) status?: ProjectStatusKey;
+  /** DB 에 있는 상태만 받는다. 화면의 새 상태(견적중 · 중단 · 상담중)는 ProjectStatus enum 에 더하면 바로 받는다 */
+  @IsOptional() @IsIn(Object.values(ProjectStatus)) status?: ProjectStatus;
   @IsOptional() @Nullable() @IsString() managerId?: string | null;
   @IsOptional() @Nullable() @IsString() @Length(0, 4000) memo?: string | null;
 }

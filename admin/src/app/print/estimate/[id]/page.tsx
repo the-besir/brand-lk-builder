@@ -1,7 +1,7 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { TRADES, companyAccountLine, estimateTotals, lineAmount } from '@the-besir/shared';
+import { TRADES, companyAccountLine, estimateExtra, estimateTotals, lineAmount } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
 import { CompanyLines, useCompany } from '@/components/company';
 import { full, type Estimate } from '@/components/interior';
@@ -14,6 +14,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   const { id } = use(params);
   const [e, setE] = useState<Estimate | null>(null);
   const [err, setErr] = useState('');
+  const [cover, setCover] = useState(false);
   const co = useCompany();
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   if (!e || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
 
   // 손님 문서라 원가는 계산에 넣지 않는다
-  const t = estimateTotals(e.items.map((i) => ({ qty: i.qty, price: i.price })), e.discountPct);
+  const t = estimateTotals(e.items.map((i) => ({ qty: i.qty, price: i.price })), e.discountPct, estimateExtra(e.externalRef));
   const spaces: string[] = [];
   for (const i of e.items) if (!spaces.includes(i.space)) spaces.push(i.space);
   const trades = [...TRADES, ...new Set(e.items.map((i) => i.trade).filter((x) => !(TRADES as readonly string[]).includes(x)))]
@@ -47,8 +48,43 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
       <style>{CSS}</style>
       <div className="no-print bar">
         <span>미리보기 · 원가는 찍히지 않아요</span>
+        <label>
+          <input type="checkbox" checked={cover} onChange={(x) => setCover(x.target.checked)} /> 표지 · 갑지 넣기
+        </label>
         <button onClick={() => window.print()}>인쇄 · PDF로 저장</button>
       </div>
+      {cover && (
+        <div className="page cover">
+          <p>견적서</p>
+          <h1>{e.title}</h1>
+          <p>{e.lead.address}</p>
+          <table className="kv">
+            <tbody>
+              <tr>
+                <th>고객</th>
+                <td>{e.lead.name} 님 귀하</td>
+              </tr>
+              <tr>
+                <th>견적 번호</th>
+                <td>{e.no}</td>
+              </tr>
+              <tr>
+                <th>견적일</th>
+                <td>{ymd(e.date)}</td>
+              </tr>
+              <tr>
+                <th>합계 금액</th>
+                <td>
+                  <b>{full(t.total)}원</b> (VAT 포함)
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="by">
+            <CompanyLines c={co} nameClass="ep-co-name" />
+          </div>
+        </div>
+      )}
       <div className="page">
         <h1>견 적 서</h1>
         <div className="ep-head">
@@ -201,6 +237,12 @@ function Totals({ t, pct }: { t: ReturnType<typeof estimateTotals>; pct: number 
             <td className="r">-{full(t.discount)}</td>
           </tr>
         )}
+        {t.cut > 0 && (
+          <tr>
+            <th>단수 조정</th>
+            <td className="r">-{full(t.cut)}</td>
+          </tr>
+        )}
         <tr>
           <th>공급가</th>
           <td className="r">{full(t.supply)}</td>
@@ -219,37 +261,48 @@ function Totals({ t, pct }: { t: ReturnType<typeof estimateTotals>; pct: number 
 }
 
 const CSS = `
-html,body{background:#e9e9ec!important;color:#111!important}
+.est-print .cover{display:flex;flex-direction:column}
+.est-print .cover>p{margin:0;font-size:14px;color:#505966}
+.est-print .cover>p:first-child{margin-top:48mm}
+.est-print .cover h1{text-align:left;font-size:32px;line-height:1.3;letter-spacing:0;margin:12px 0}
+.est-print .cover .kv{flex:none;margin-top:24mm;font-size:14px}
+.est-print .cover .kv th{width:96px}
+.est-print .cover .by{margin-top:auto}
+.est-print .bar label{display:flex;gap:6px;align-items:center;margin:0}
+.est-print .bar input{width:auto}
+@media print{.est-print .page.cover{min-height:270mm!important;break-after:page}}
+
+html[data-mood],html[data-mood] body{background:#eff3f8!important;color:#111!important}
 .est-print{font-size:12px;line-height:1.5;color:#111}
-.est-print .bar{position:sticky;top:0;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px;background:#111;color:#fff;font-size:13px;z-index:2}
-.est-print .bar button{background:#2f5d2a;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
-.est-print .page{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:16mm 14mm;box-shadow:0 2px 12px rgba(0,0,0,.12)}
-.est-print h1{text-align:center;font-size:26px;letter-spacing:12px;margin:0 0 18px}
-.est-print h2{font-size:13px;margin:18px 0 6px;border-left:3px solid #2f5d2a;padding-left:6px}
+.est-print .bar{position:sticky;top:0;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px;background:#fff;color:#505966;font-size:13px;z-index:2}
+.est-print .bar button{background:#2f5d2a;color:#fff;border:0;border-radius:12px;min-height:40px;padding:0 16px;font-weight:600;cursor:pointer}
+.est-print .page{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:16mm 14mm;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+.est-print h1{text-align:center;font-size:26px;letter-spacing:0;margin:0 0 18px}
+.est-print h2{font-size:13px;margin:18px 0 6px}
 .est-print .ep-head{display:flex;gap:16px;justify-content:space-between;align-items:flex-start}
 .est-print .kv{border-collapse:collapse;flex:1}
-.est-print .kv th{text-align:left;width:72px;color:#555;font-weight:600;padding:2px 8px 2px 0;vertical-align:top}
+.est-print .kv th{text-align:left;width:72px;color:#505966;font-weight:600;padding:2px 8px 2px 0;vertical-align:top}
 .est-print .kv td{padding:2px 0}
-.est-print .ep-co{text-align:right;color:#444;min-width:150px}
-.est-print .ep-co-name{font-size:16px;font-weight:800;color:#111}
+.est-print .ep-co{text-align:right;color:#505966;min-width:150px}
+.est-print .ep-co-name{font-size:16px;font-weight:600;color:#111}
 .est-print .grand{display:flex;justify-content:space-between;align-items:center;border:2px solid #111;padding:10px 14px;margin:14px 0 4px;font-size:14px}
 .est-print .grand b{font-size:20px}
 .est-print table.lines{width:100%;border-collapse:collapse;margin-bottom:8px}
-.est-print table.lines th,.est-print table.lines td{border:1px solid #cfcfd4;padding:4px 6px;text-align:left;white-space:normal;color:#111;background:#fff}
-.est-print table.lines thead th{background:#f3f3f5;font-weight:600}
-.est-print table.lines tr.sp th{background:#e6eee3;font-weight:800}
+.est-print table.lines th,.est-print table.lines td{border:0;border-bottom:1px solid #dcdfe4;padding:6px 8px;text-align:left;white-space:normal;color:#111;background:#fff}
+.est-print table.lines thead th{background:#f8faff;font-weight:600}
+.est-print table.lines tr.sp th{background:#eff5ed;font-weight:600}
 .est-print .r{text-align:right!important}
-.est-print .spec{color:#666}
+.est-print .spec{color:#505966}
 .est-print table.totals{width:50%;margin-left:50%}
-.est-print table.totals th{background:#f7f7f8;font-weight:600}
-.est-print table.totals tr.sum th,.est-print table.totals tr.sum td{font-weight:800;font-size:13px}
+.est-print table.totals th{background:#f8faff;font-weight:600}
+.est-print table.totals tr.sum th,.est-print table.totals tr.sum td{font-weight:600;font-size:13px}
 .est-print .space{break-inside:auto}
 .est-print .space tr{break-inside:avoid}
 .est-print .notes{margin:0;padding-left:18px;color:#333}
-.est-print .foot{margin-top:24px;text-align:center;color:#777;font-size:11px}
+.est-print .foot{margin-top:24px;text-align:center;color:#6b7482;font-size:12px}
 @page{size:A4;margin:10mm}
 @media print{
-  html,body{background:#fff!important}
+  html[data-mood],html[data-mood] body{background:#fff!important}
   .est-print .no-print{display:none}
   .est-print .page{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}
 }

@@ -14,13 +14,16 @@ export interface AdminMenu {
 }
 
 export const ADMIN_MENUS = {
-  dash: { label: '대시보드', title: '대시보드', sub: '진행 현장 · 이번 달 수금 · 미수금 · 이번 주 일정 · 영업 파이프라인' },
+  dash: { label: '홈', title: '홈', sub: '진행 현장 · 이번 달 수금 · 미수금 · 이번 주 일정 · 영업 파이프라인' },
   lead: { label: '문의 · 상담', title: '문의 · 상담 관리', sub: '상태별 칸반 · 담당자 배정 · 손님 상담 창(채팅 · 일정 · 상담 기록 · 견적서) · 계약 전환' },
   chan: { label: '채널 연동', title: '채널 연동', sub: '홈페이지 · 리틀리 · 인스타 · 톡톡 · 카카오 문의 수신과 채널별 유입' },
   studio: { label: '견적 · 상담 스튜디오', title: '견적 · 상담 스튜디오 (3D)', sub: '도면 → 컨셉 → 물량 · 공간별 견적, 3D 시안 · 견적서 · 고객 제안서' },
-  proj: { label: '현장 관리', title: '현장 관리', sub: '공정률 · 수금률 · 마감재 · 지출 · A/S · 고객 페이지' },
-  sched: { label: '공정 일정표', title: '공정 일정표', sub: '진행 현장 전체 간트 · 공정 편집 · 업체별 2주 공정 공유' },
-  exp: { label: '발주 · 지출', title: '발주 · 지출', sub: '현장별 지출 · 발주요청부터 결제완료까지' },
+  office: { label: '사무실', title: '사무실', sub: '팀 캘린더 · 할 일 · 연차 · 회사 메모' },
+  chat: { label: '채팅방', title: '채팅방', sub: '현장 채팅방 · 일반 채팅방' },
+  team: { label: '팀 관리', title: '팀 관리', sub: '팀원 · 협력팀 · 거래처' },
+  proj: { label: '프로젝트', title: '프로젝트', sub: '공정률 · 수금률 · 마감재 · 지출 · A/S · 고객 페이지' },
+  sched: { label: '현장 일정', title: '현장 일정', sub: '진행 현장 전체 간트 · 공정 편집 · 업체별 2주 공정 공유' },
+  exp: { label: '지출 관리', title: '지출 관리', sub: '현장별 지출 · 발주요청부터 결제완료까지' },
   mat: { label: '마감재 라이브러리', title: '마감재 라이브러리', sub: '바닥 · 벽 · 주방 · 욕실 · 조명 · 도어 품목과 단가' },
   mkt: { label: '마케팅 대시보드', title: '마케팅 대시보드', sub: '채널별 노출 · 문의 · 계약 전환과 광고비 대비 효과' },
   insta: { label: '인스타 · 스레드', title: '인스타그램 · 스레드', sub: '시공 사진으로 게시물 자동 작성 · 예약 게시 · 댓글 · DM 응대' },
@@ -44,11 +47,10 @@ export const isCostMenu = (k: AdminMenuKey) =>
 
 /** 사이드바 묶음. 대표 메뉴안 순서. 마감재는 견적 · 시공이 같이 쓰는 기준 정보라 시공 끝에, 연결 · 승인함 · 루틴은 '운영'에 둔다 */
 export const ADMIN_MENU_GROUPS: { label: string; keys: AdminMenuKey[] }[] = [
-  { label: '', keys: ['dash'] },
-  { label: '영업 · 상담', keys: ['lead', 'chan', 'studio'] },
-  { label: '시공', keys: ['proj', 'sched', 'exp', 'mat'] },
+  { label: '', keys: ['dash', 'sched', 'office', 'chat', 'proj', 'exp', 'team'] },
+  { label: '영업 · 상담', keys: ['lead', 'chan', 'studio', 'mat'] },
   { label: '마케팅', keys: ['mkt', 'insta', 'naver', 'ohou'] },
-  { label: '재무', keys: ['fin', 'pay', 'as', 'vend', 'settings'] },
+  { label: '재무', keys: ['fin', 'pay', 'as', 'settings'] },
   { label: '운영', keys: ['conn', 'approvals', 'routines'] },
 ];
 

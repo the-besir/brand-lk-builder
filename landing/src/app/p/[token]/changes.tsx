@@ -13,9 +13,9 @@ export function ChangesSection({ token, c, customerName }: { token: string; c: {
   const sum = c.orders.filter((o) => o.status === 'APPROVED').reduce((a, o) => a + o.total, 0);
   return (
     <section id="changes" className="card" style={{ padding: 18, scrollMarginTop: 60 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
-        <h2 style={{ fontSize: 17, margin: 0 }}>변경 · 추가 공사</h2>
-        {sum !== 0 && <span className="mut" style={{ fontSize: 13 }}>합의된 변경 {sum > 0 ? '+' : ''}{n(sum)}원</span>}
+      <div className="cl-head">
+        <h2>변경 · 추가 공사</h2>
+        {sum !== 0 && <span className="mut" style={{ fontSize: 13 }}>합의된 변경 <span className="nb">{sum > 0 ? '+' : ''}{n(sum)}원</span></span>}
       </div>
       <p className="mut" style={{ fontSize: 13, margin: '0 0 12px' }}>공사 중 늘거나 빠진 공사예요. 동의하시면 계약 금액과 결제 일정에 반영돼요.</p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -49,13 +49,13 @@ function ChangeCard({ token, o, needsPhone, customerName }: { token: string; o: 
   };
 
   return (
-    <div style={{ border: `1px solid ${req ? 'var(--red, #c0392b)' : 'var(--line)'}`, borderRadius: 12, padding: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+    <div style={{ border: `1px solid ${req ? 'var(--red)' : 'var(--line)'}`, borderRadius: 12, padding: 14 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 8px' }}>
         <span className="mut" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
           변경 {o.seq}
         </span>
-        <b style={{ fontSize: 15, flex: 1 }}>{o.title}</b>
-        <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: req ? 'var(--red, #c0392b)' : 'var(--acc, #2f5d2a)' }}>{req ? '동의를 기다려요' : '합의 완료'}</span>
+        <b style={{ fontSize: 15, flex: '1 1 120px', minWidth: 0 }}>{o.title}</b>
+        <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: req ? 'var(--red)' : 'var(--acc)' }}>{req ? '동의를 기다려요' : '합의 완료'}</span>
       </div>
       {o.reason && <div style={{ fontSize: 13, marginTop: 4 }}>사유: {o.reason}</div>}
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 10 }}>
@@ -66,7 +66,7 @@ function ChangeCard({ token, o, needsPhone, customerName }: { token: string; o: 
                 {it.name}
                 {it.spec && <span className="mut"> · {it.spec}</span>}
                 <div className="mut" style={{ fontSize: 12 }}>
-                  {it.qty} {it.unit} × {n(it.price)}원
+                  <span className="nb">{it.qty} {it.unit}</span> × <span className="nb">{n(it.price)}원</span>
                 </div>
               </td>
               <td style={{ padding: '6px 0 6px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{n(Math.round(it.qty * it.price))}원</td>
@@ -74,9 +74,9 @@ function ChangeCard({ token, o, needsPhone, customerName }: { token: string; o: 
           ))}
           <tr style={{ borderTop: '1px solid var(--line)' }}>
             <td className="mut" style={{ padding: '6px 0' }}>
-              공급가 {n(o.supply)} · 부가세 {n(o.vat)}
+              공급가 {n(o.supply)} <span className="nb">· 부가세 {n(o.vat)}</span>
             </td>
-            <td style={{ padding: '6px 0 6px 10px', textAlign: 'right', fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap' }}>
+            <td style={{ padding: '6px 0 6px 10px', textAlign: 'right', fontWeight: 600, fontSize: 15, whiteSpace: 'nowrap' }}>
               {o.total > 0 ? '+' : ''}
               {n(o.total)}원
             </td>
@@ -88,7 +88,7 @@ function ChangeCard({ token, o, needsPhone, customerName }: { token: string; o: 
         <div className="mut" style={{ fontSize: 12, marginTop: 6, display: 'flex', alignItems: 'center', gap: 10 }}>
           {o.signImage && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={o.signImage} alt="서명" style={{ width: 90, height: 'auto', border: '1px solid var(--line)', borderRadius: 6, background: '#fff' }} />
+            <img src={o.signImage} alt="서명" style={{ width: 90, height: 'auto', border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
           )}
           <span>
             {o.approvedVia === 'CUSTOMER' ? `${o.signerName}님 서명` : '담당자와 협의해 합의'} · {o.approvedAt ? kst(o.approvedAt) : ''}
@@ -110,8 +110,8 @@ function ChangeCard({ token, o, needsPhone, customerName }: { token: string; o: 
             )}
           </div>
           <SignPad onChange={setSig} />
-          {err && <div style={{ color: 'var(--red, #c0392b)', fontSize: 14 }}>{err}</div>}
-          <button type="button" className="btn" disabled={pending} onClick={submit} style={{ padding: 12, fontSize: 15, fontWeight: 700 }}>
+          {err && <div style={{ color: 'var(--red)', fontSize: 14 }}>{err}</div>}
+          <button type="button" className="btn acc" disabled={pending} onClick={submit} style={{ minHeight: 48, fontSize: 15, fontWeight: 600 }}>
             {pending ? '동의하는 중…' : '동의하고 서명하기'}
           </button>
           <div className="mut" style={{ fontSize: 12 }}>궁금한 점은 서명 전에 담당자에게 물어봐 주세요. 서명 시각과 접속 기록이 함께 보관돼요.</div>

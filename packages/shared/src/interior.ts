@@ -15,16 +15,62 @@ export const LEAD_STATUS = {
 export type LeadStatusKey = keyof typeof LEAD_STATUS;
 export const LEAD_STATUS_KEYS = Object.keys(LEAD_STATUS) as LeadStatusKey[];
 
-/** 현장 상태. 계약 → 착공 → 시공중 → 준공 → A/S */
+/**
+ * 현장 상태. 화면에는 여섯 가지(PROJECT_STATES)로만 보인다.
+ * 계약 · 착공 · A/S 는 계약 · 준공 흐름이 안에서 쓰는 값이라 남겨 두고, 보일 때는 예정 · 진행중 · 완료로 묶는다.
+ */
 export const PROJECT_STATUS = {
-  CONTRACTED: '계약',
-  STARTED: '착공',
-  IN_PROGRESS: '시공중',
-  COMPLETED: '준공',
-  AFTER_SERVICE: 'A/S',
+  QUOTING: '견적중',
+  CONTRACTED: '예정',
+  STARTED: '진행중',
+  IN_PROGRESS: '진행중',
+  HALTED: '중단',
+  ON_HOLD: '상담중',
+  COMPLETED: '완료',
+  AFTER_SERVICE: '완료',
 } as const;
 export type ProjectStatusKey = keyof typeof PROJECT_STATUS;
 export const PROJECT_STATUS_KEYS = Object.keys(PROJECT_STATUS) as ProjectStatusKey[];
+
+/** 화면에 보이는 현장 상태 여섯 가지. write: 이 상태로 바꿀 때 저장하는 값, keys: 이 상태로 묶여 보이는 값 */
+export const PROJECT_STATES = {
+  QUOTING: { label: '견적중', write: 'QUOTING', keys: ['QUOTING'] },
+  PLANNED: { label: '예정', write: 'CONTRACTED', keys: ['CONTRACTED'] },
+  IN_PROGRESS: { label: '진행중', write: 'IN_PROGRESS', keys: ['STARTED', 'IN_PROGRESS'] },
+  HALTED: { label: '중단', write: 'HALTED', keys: ['HALTED'] },
+  ON_HOLD: { label: '상담중', write: 'ON_HOLD', keys: ['ON_HOLD'] },
+  COMPLETED: { label: '완료', write: 'COMPLETED', keys: ['COMPLETED', 'AFTER_SERVICE'] },
+} as const satisfies Record<string, { label: string; write: ProjectStatusKey; keys: readonly ProjectStatusKey[] }>;
+export type ProjectStateKey = keyof typeof PROJECT_STATES;
+export const PROJECT_STATE_KEYS = Object.keys(PROJECT_STATES) as ProjectStateKey[];
+export const projectState = (s: ProjectStatusKey): ProjectStateKey =>
+  PROJECT_STATE_KEYS.find((k) => (PROJECT_STATES[k].keys as readonly string[]).includes(s)) ?? 'IN_PROGRESS';
+
+/** 현장 캘린더 색 24가지. 막대 바탕(bg)과 글자(fg). 현장에 colorKey 가 없으면 id 로 하나를 고른다 */
+export const PROJECT_COLORS = [
+  ['#fde2e4', '#7a2a33'], ['#fbe4d5', '#7a4420'], ['#fdf0c8', '#6b5310'], ['#eef3c9', '#55611a'],
+  ['#dcf0d3', '#2f5d2a'], ['#d2f0e4', '#1f5f4a'], ['#d3eef2', '#1d5a66'], ['#d7e8fb', '#234f80'],
+  ['#dfe0fb', '#3a3d8a'], ['#ebdcf8', '#5b3485'], ['#f8dcee', '#7d2c62'], ['#f1e3da', '#6b4a36'],
+  ['#f9c9cf', '#7a2a33'], ['#f7cfae', '#7a4420'], ['#f6e08f', '#6b5310'], ['#dbe58f', '#55611a'],
+  ['#b9e0a8', '#234720'], ['#a6e0c9', '#1f5f4a'], ['#a8dde6', '#1d5a66'], ['#b0d0f5', '#234f80'],
+  ['#c1c3f5', '#3a3d8a'], ['#d6b9ef', '#5b3485'], ['#efb9da', '#7d2c62'], ['#e3ccbc', '#6b4a36'],
+] as const;
+export const projectColor = (p: { id: string; colorKey?: string | null }) => {
+  const k = p.colorKey != null && /^\d+$/.test(p.colorKey) ? Number(p.colorKey) : [...p.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const c = PROJECT_COLORS[k % PROJECT_COLORS.length]!;
+  return { key: k % PROJECT_COLORS.length, bg: c[0], fg: c[1] };
+};
+
+/** 메모 태그 */
+export const MEMO_TAGS = ['공사내용', '현장환경', '자재발주', '피드백', '진행상황', '기타'] as const;
+/** 지출 종류 */
+export const EXPENSE_KINDS = ['자재', '인건', '외주', '경비'] as const;
+/** 직급 */
+export const ORG_ROLES = { OWNER: '대표', GM: '총괄매니저', LEAD: '팀장', MEMBER: '팀원' } as const;
+export type OrgRoleKey = keyof typeof ORG_ROLES;
+/** 사무실 일정 태그 (연차 · 반차 · 반반차는 연차에서 빠진다) */
+export const OFFICE_TAGS = ['미팅', '연차', '반차', '반반차', '출장'] as const;
+export const LEAVE_DAYS: Record<string, number> = { 연차: 1, 반차: 0.5, 반반차: 0.25 };
 
 /** 문의 유입 채널 (기존 ERP CH_SRC) */
 export const LEAD_SOURCES = [
@@ -217,17 +263,21 @@ export const lineAmount = (l: Pick<EstimateLine, 'qty' | 'price'>) => Math.round
  * 견적 합계. 공급가 = Σ(수량×단가) × (1 − 할인%), VAT 10%, 이익 = 공급가 − Σ(수량×원가).
  * 서버(목록 합계 · 계약 전환)와 콘솔(편집 화면 · 인쇄)이 같은 값을 내도록 여기 하나만 쓴다.
  */
-export function estimateTotals(items: EstimateLine[], discountPct = 0) {
+export function estimateTotals(items: EstimateLine[], discountPct = 0, x: { vatIn?: boolean; cut?: number } = {}) {
   const sale = items.reduce((s, l) => s + lineAmount(l), 0);
   const discount = Math.round((sale * discountPct) / 100);
-  const supply = sale - discount;
-  const vat = Math.round(supply * ESTIMATE_VAT_RATE);
+  // 단수 조정은 남은 금액보다 많이 깎지 않는다
+  const cut = Math.min(Math.max(0, Math.round(x.cut ?? 0)), sale - discount);
+  const net = sale - discount - cut;
+  // 부가세 포함 단가면 합계에서 부가세를 떼어 낸다
+  const supply = x.vatIn ? Math.round(net / (1 + ESTIMATE_VAT_RATE)) : net;
+  const vat = x.vatIn ? net - supply : Math.round(supply * ESTIMATE_VAT_RATE);
   const total = supply + vat;
   const hasCost = items.every((l) => l.cost !== undefined);
   const cost = hasCost ? items.reduce((s, l) => s + Math.round(l.qty * (l.cost ?? 0)), 0) : null;
   const profit = cost === null ? null : supply - cost;
   const margin = profit === null || supply === 0 ? null : profit / supply;
-  return { sale, discount, supply, vat, total, cost, profit, margin };
+  return { sale, discount, cut, supply, vat, total, cost, profit, margin };
 }
 export type EstimateTotals = ReturnType<typeof estimateTotals>;
 
@@ -417,6 +467,12 @@ export const SHARE_SECTION_LABEL = {
   finish: '마감재',
   pay: '결제 일정',
   as: 'A/S 접수',
+  dates: '주요 일정',
+  news: '현장 소식',
+  design: '시안',
+  talk: '상담 요약',
+  quote: '견적서',
+  contact: '연락처',
 } as const;
 export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];
 
@@ -776,6 +832,60 @@ export function snsCaptionDraft(d: { place?: string | null; pyeong?: number | nu
   ];
   return lines.join('\n');
 }
+
+/**
+ * 문자 (솔라피 SMS · LMS). 외부로 나가는 일이라 전부 승인함(message.send)을 거친다.
+ * menu: 이 종류를 만들 수 있는 메뉴(WRITE). 알림톡은 카카오 템플릿 승인 뒤에 붙인다.
+ */
+export const MSG_KINDS = {
+  'estimate.link': { label: '견적서 링크', menu: 'studio' },
+  'pay.notice': { label: '입금 안내', menu: 'proj' },
+  'share.link': { label: '고객 페이지 링크', menu: 'proj' },
+  'share.progress': { label: '공사 진행 안내', menu: 'proj' },
+  'vendor.schedule': { label: '2주 공정 안내', menu: 'sched' },
+  'as.received': { label: 'A/S 접수 안내', menu: 'as' },
+  'as.visit': { label: 'A/S 방문 안내', menu: 'as' },
+  'as.done': { label: 'A/S 처리 완료 안내', menu: 'as' },
+  'lead.received': { label: '견적 문의 접수 안내', menu: 'lead' },
+  'lead.decline': { label: '견적 문의 거절 안내', menu: 'lead' },
+  'office.meeting': { label: '고객 미팅 안내', menu: 'office' },
+  'care.notice': { label: '사후 관리 안내', menu: 'as' },
+  'week.report': { label: '주간 공사 보고', menu: 'proj' },
+  'survey.link': { label: '만족도 조사', menu: 'as' },
+  'punch.vendor': { label: '손볼 곳 업체 안내', menu: 'proj' },
+  'cust.task': { label: '공정 시작 안내', menu: 'proj' },
+  'cust.inspect': { label: '품질 점검 안내', menu: 'proj' },
+  'cust.punch': { label: '손볼 곳 처리 안내', menu: 'proj' },
+  'cust.completion': { label: '준공 확인 요청', menu: 'proj' },
+} as const;
+
+/** 손님 자동 안내: 이 일이 생기면 손님 문자 초안을 승인함에 올린다 (현장마다 켜고 끈다) */
+export const CUSTOMER_NOTICES = {
+  'cust.task': { label: '공정 시작 전날', desc: '내일 시작하는 공정 (오후 4시에 한 번)' },
+  'cust.inspect': { label: '품질 점검 끝', desc: '고객 페이지에 보이기로 한 점검표를 끝냈을 때' },
+  'cust.punch': { label: '손볼 곳 처리', desc: '손님이 고객 페이지에 남긴 손볼 곳을 처리했을 때' },
+  'cust.completion': { label: '준공 확인 요청', desc: '준공 확인을 요청했을 때 (고객 페이지에서 서명)' },
+} as const;
+export type CustomerNoticeKind = keyof typeof CUSTOMER_NOTICES;
+export const CUSTOMER_NOTICE_KEYS = Object.keys(CUSTOMER_NOTICES) as CustomerNoticeKind[];
+export type MsgKind = keyof typeof MSG_KINDS;
+export const MSG_KIND_KEYS = Object.keys(MSG_KINDS) as MsgKind[];
+/** 화면 상태: 승인 대기 · 승인됨(보내는 중) · 보냄 · 실패 · 반려(거둠 포함) */
+export const MSG_STATUS = {
+  PENDING: '승인 대기',
+  APPROVED: '보내는 중',
+  SENT: '보냄',
+  FAILED: '실패',
+  REJECTED: '반려',
+} as const;
+export type MsgStatusKey = keyof typeof MSG_STATUS;
+/** LMS 한도(바이트, 한글 2바이트). 90바이트를 넘으면 LMS 로 간다 */
+/** 한 달에 보낼 수 있는 건수. 요금제가 정해지기 전이라 예시 값이다 */
+export const MSG_MONTH_LIMIT = 300;
+export const MSG_SMS_BYTES = 90;
+export const MSG_MAX_BYTES = 2000;
+/** 문자 바이트 수 (솔라피 기준: 한글 등 2바이트, 영문 · 숫자 1바이트) */
+export const msgBytes = (s: string) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 2 : 1), 0);
 
 /* ── 변경 · 추가 공사 ── */
 export const CHANGE_STATUS = {

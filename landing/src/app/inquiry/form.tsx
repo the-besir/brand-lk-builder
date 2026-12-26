@@ -1,24 +1,31 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { DESIRED_TIMING, INQUIRY_SCOPES } from '@the-besir/shared';
+import {
+  DESIRED_TIMING,
+  INQUIRY_FIELDS,
+  INQUIRY_SCOPES,
+  type InquiryField,
+  type InquiryFormConfig,
+} from '@the-besir/shared';
 import { submitInquiry } from './actions';
 
-const input = {
-  width: '100%',
-  padding: '11px 12px',
-  borderRadius: 10,
-  border: '1px solid var(--line)',
-  fontSize: 16,
-  background: 'var(--bg)',
-  color: 'inherit',
-  marginTop: 4,
-} as const;
+const input = {} as const;
 const label = { fontSize: 13, display: 'block' } as const;
 const digits = (v: string) => v.replace(/[^\d]/g, '');
 
 /** 상담 문의 폼 */
-export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
+export function InquiryForm({
+  cfg,
+  ch,
+  utm,
+}: {
+  cfg: InquiryFormConfig;
+  ch?: string;
+  utm?: string;
+}) {
+  const shows = (k: InquiryField) => cfg.fields[k] !== 'off';
+  const star = (k: InquiryField) => (cfg.fields[k] === 'must' ? ' *' : '');
   const [busy, start] = useTransition();
   const [done, setDone] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -56,6 +63,9 @@ export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
     if (!f.name.trim()) return setErr('이름을 적어 주세요.');
     if (digits(f.phone).length < 9)
       return setErr('연락받을 번호를 적어 주세요.');
+    for (const [k, l] of INQUIRY_FIELDS)
+      if (cfg.fields[k] === 'must' && !f[k].trim())
+        return setErr(`'${l}' 칸을 채워 주세요.`);
     if (!f.consent) return setErr('개인정보 수집 · 이용에 동의해 주세요.');
     start(async () => {
       const r = await submitInquiry({
@@ -81,9 +91,9 @@ export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
     return (
       <div className="card" style={{ padding: 28, textAlign: 'center' }}>
         <div style={{ fontSize: 40, marginBottom: 8 }}>✓</div>
-        <h2 style={{ fontSize: 19, margin: '0 0 8px' }}>문의를 받았어요</h2>
+        <h2 style={{ fontSize: 20, margin: '0 0 8px' }}>문의를 받았어요</h2>
         <p className="mut sm" style={{ margin: 0 }}>
-          담당자가 확인하고 남겨 주신 번호로 연락드릴게요.
+          {cfg.done}
           <br />
           감사합니다.
         </p>
@@ -91,13 +101,22 @@ export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
     );
   }
 
+  if (!cfg.open)
+    return (
+      <div className="card" style={{ padding: 28, textAlign: 'center' }}>
+        <p style={{ margin: 0 }}>
+          지금은 문의를 받지 않고 있어요. 전화로 연락해 주세요.
+        </p>
+      </div>
+    );
+
   return (
     <form
       className="card"
       onSubmit={submit}
       style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(168px, 1fr))', gap: '14px 10px' }}>
         <label style={label}>
           이름 *
           <input
@@ -121,69 +140,81 @@ export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
           />
         </label>
       </div>
-      <label style={label}>
-        공사할 곳 (주소 · 아파트 이름)
-        <input
-          value={f.address}
-          onChange={set('address')}
-          maxLength={200}
-          placeholder="예: 완주 삼봉 OO아파트"
-          style={input}
-        />
-      </label>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      {shows('address') && (
         <label style={label}>
-          공사 범위
-          <select value={f.scope} onChange={set('scope')} style={input}>
-            <option value="">고르기</option>
-            {INQUIRY_SCOPES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <label style={label}>
-          평수
+          공사할 곳 (주소 · 아파트 이름){star('address')}
           <input
-            value={f.area}
-            onChange={set('area')}
-            maxLength={5}
-            inputMode="numeric"
-            placeholder="예: 34"
+            value={f.address}
+            onChange={set('address')}
+            maxLength={200}
+            placeholder="예: 완주 삼봉 OO아파트"
             style={input}
           />
         </label>
-        <label style={label}>
-          희망 시기
-          <select value={f.timing} onChange={set('timing')} style={input}>
-            <option value="">고르기</option>
-            {DESIRED_TIMING.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <label style={label}>
-          생각하는 예산 (만원)
-          <input
-            value={f.budget}
-            onChange={set('budget')}
-            maxLength={7}
-            inputMode="numeric"
-            placeholder="예: 5000"
-            style={input}
-          />
-        </label>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'end' }}>
+        {shows('scope') && (
+          <label style={label}>
+            공사 범위{star('scope')}
+            <select value={f.scope} onChange={set('scope')} style={input}>
+              <option value="">고르기</option>
+              {INQUIRY_SCOPES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {shows('area') && (
+          <label style={label}>
+            평수{star('area')}
+            <input
+              value={f.area}
+              onChange={set('area')}
+              maxLength={5}
+              inputMode="numeric"
+              placeholder="예: 34"
+              style={input}
+            />
+          </label>
+        )}
+        {shows('timing') && (
+          <label style={label}>
+            희망 시기{star('timing')}
+            <select value={f.timing} onChange={set('timing')} style={input}>
+              <option value="">고르기</option>
+              {DESIRED_TIMING.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {shows('budget') && (
+          <label style={label}>
+            생각하는 예산 (만원){star('budget')}
+            <input
+              value={f.budget}
+              onChange={set('budget')}
+              maxLength={7}
+              inputMode="numeric"
+              placeholder="예: 5000"
+              style={input}
+            />
+          </label>
+        )}
       </div>
-      <label style={label}>
-        하고 싶은 공사 · 궁금한 점
-        <textarea
-          value={f.message}
-          onChange={set('message')}
-          rows={4}
-          maxLength={2000}
-          placeholder="원하시는 분위기, 꼭 바꾸고 싶은 곳, 상담 가능한 시간 등"
-          style={input}
-        />
-      </label>
+      {shows('message') && (
+        <label style={label}>
+          하고 싶은 공사 · 궁금한 점{star('message')}
+          <textarea
+            value={f.message}
+            onChange={set('message')}
+            rows={4}
+            maxLength={2000}
+            placeholder="원하시는 분위기, 꼭 바꾸고 싶은 곳, 상담 가능한 시간 등"
+            style={input}
+          />
+        </label>
+      )}
       {/* 사람에게는 안 보이는 칸(로봇 거르기) */}
       <input
         value={f.website}
@@ -206,7 +237,13 @@ export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
             type="checkbox"
             checked={f.consent}
             onChange={set('consent')}
-            style={{ width: 18, height: 18, flex: 'none', margin: '2px 0 0', padding: 0 }}
+            style={{
+              width: 18,
+              height: 18,
+              flex: 'none',
+              margin: '2px 0 0',
+              padding: 0,
+            }}
           />
           <span>
             개인정보 수집 · 이용에 동의해요 (필수){' '}
@@ -232,7 +269,7 @@ export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
             style={{
               marginTop: 8,
               padding: 12,
-              borderRadius: 10,
+              borderRadius: 12,
               border: '1px solid var(--line)',
               fontSize: 12,
               lineHeight: 1.6,
@@ -248,14 +285,12 @@ export function InquiryForm({ ch, utm }: { ch?: string; utm?: string }) {
           </div>
         )}
       </div>
-      {err && (
-        <div style={{ color: 'var(--red, #c0392b)', fontSize: 14 }}>{err}</div>
-      )}
+      {err && <div style={{ color: 'var(--red)', fontSize: 14 }}>{err}</div>}
       <button
-        className="btn"
+        className="btn acc"
         type="submit"
         disabled={busy}
-        style={{ padding: 14, fontSize: 16, fontWeight: 700 }}
+        style={{ minHeight: 48, fontSize: 16, fontWeight: 600 }}
       >
         {busy ? '보내는 중…' : '상담 문의 남기기'}
       </button>

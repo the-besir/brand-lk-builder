@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ESTIMATE_UNITS, MATERIAL_CATEGORIES } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useCan, useMe } from '@the-besir/web/client';
 import { PricePanel, TemplatePanel } from '@/components/price-panel';
 import { full, num, uploadMaterialPhoto, useVendorOptions, type Material } from '@/components/interior';
 
@@ -15,6 +15,7 @@ import { full, num, uploadMaterialPhoto, useVendorOptions, type Material } from 
 export default function MaterialsPage() {
   const { me } = useMe();
   const canWrite = me?.access.mat === 'WRITE';
+  const can = useCan();
   const canSeeCost = me?.user.canSeeCost ?? false;
   const [tab, setTab] = useState<'mat' | 'price' | 'tpl'>('mat');
   useEffect(() => {
@@ -38,14 +39,15 @@ export default function MaterialsPage() {
           견적 템플릿
         </button>
       </div>
-      {tab === 'mat' ? <MaterialsLibrary /> : tab === 'price' ? <PricePanel canWrite={canWrite} canSeeCost={canSeeCost} /> : <TemplatePanel canWrite={canWrite} canSeeCost={canSeeCost} />}
+      {tab === 'mat' ? <MaterialsLibrary /> : tab === 'price' ? <PricePanel canWrite={canWrite && can('set.guide')} canSeeCost={canSeeCost} /> : <TemplatePanel canWrite={canWrite && can('set.template')} canSeeCost={canSeeCost} />}
     </div>
   );
 }
 
 function MaterialsLibrary() {
   const { me } = useMe();
-  const canWrite = me?.access.mat === 'WRITE';
+  const can = useCan();
+  const canWrite = me?.access.mat === 'WRITE' && can('set.catalog');
   const canSeeCost = me?.user.canSeeCost ?? false;
   const [rows, setRows] = useState<Material[] | null>(null);
   const [cat, setCat] = useState('');

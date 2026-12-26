@@ -5,6 +5,7 @@ import { COMPLETION_STATUS, warrantyRows } from '@the-besir/shared';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { full } from './interior';
+import { DateInput } from '@/components/date-field';
 
 export interface CompletionSnapshot {
   projectName: string;
@@ -140,8 +141,8 @@ function CompletionModal({
       : { ...s.live, completedOn: on, punch: lines, warranty: on ? warrantyRows(s.live.warranty.flatMap((w) => w.trades), on) : s.live.warranty };
 
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(620px, 94vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 620 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
           <h2 style={{ margin: 0 }}>준공 확인 · 하자 보증</h2>
           {c && <span className={`tag ${c.status === 'REQUESTED' ? 'yel' : 'grn'}`}>{COMPLETION_STATUS[c.status]}</span>}
@@ -174,7 +175,7 @@ function CompletionModal({
           <div className="fg">
             <div>
               <label>준공일 (하자 보증 시작일)</label>
-              <input type="date" value={on} max={kstToday()} onChange={(e) => setOn(e.target.value)} style={{ maxWidth: 200 }} />
+              <DateInput value={on} max={kstToday()} onChange={(e) => setOn(e.target.value)} style={{ maxWidth: 200 }} />
             </div>
             <div>
               <label className="row" style={{ display: 'flex', flexDirection: 'row', gap: 8 }}>
@@ -187,12 +188,12 @@ function CompletionModal({
                 )}
               </label>
               {(s.openPunch?.length ?? 0) > 0 && (
-                <div className="xs" style={{ color: '#b7791f' }}>
+                <div className="xs" style={{ color: 'var(--tb-warning-text)' }}>
                   손볼 곳 탭에 아직 처리 안 한 항목이 {s.openPunch.length}건 있어요. 처리하고 받거나, 남은 손볼 곳으로 적어 손님 확인을 받아요.
                 </div>
               )}
               {(s.inspections?.pending.length ?? 0) > 0 && (
-                <div className="xs" style={{ color: '#b7791f' }}>
+                <div className="xs" style={{ color: 'var(--tb-warning-text)' }}>
                   품질 점검을 안 끝낸 공정이 {s.inspections!.pending.length}개 있어요: {s.inspections!.pending.slice(0, 6).join(', ')}
                   {s.inspections!.pending.length > 6 ? ' 외' : ''}. 현장 &lsquo;품질 점검&rsquo; 탭에서 끝내면 고객 페이지에 점검 기록이 남아요.
                 </div>

@@ -1,17 +1,21 @@
 import type { Metadata } from 'next';
+import { read } from '@/api';
 import { TRADES, estimateTotals, lineAmount } from '@the-besir/shared';
+import { Account } from '../../p/[token]/soft';
+import '../../client.css';
 import { PrintButton } from './print-button';
 
-/**
- * 손님 견적서 (로그인 없음). 담당자가 콘솔 견적서에서 '손님 링크'를 켜고 복사해 보낸다.
- * 서버가 원가 · 내부 필드를 아예 주지 않는다. 휴대폰에서 읽기 좋게 줄을 카드로 보여 주고, 인쇄하면 PDF 로 저장된다.
- */
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: '견적서 · 엘케이빌더',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };
+
+/**
+ * 손님 견적서 (로그인 없음). 담당자가 콘솔 견적서에서 '손님 링크'를 켜고 문자로 보낸다.
+ * 서버가 원가 · 내부 필드를 아예 주지 않는다. 휴대폰에서 읽기 좋게 줄을 카드로 보여 주고, 인쇄하면 PDF 로 저장된다.
+ */
 
 interface Line {
   id: string;
@@ -30,6 +34,8 @@ interface EstimateView {
   date: string;
   validUntil: string;
   discountPct: number;
+  vatIn?: boolean;
+  cut?: number;
   memo: string | null;
   customer: string;
   address: string;
@@ -52,13 +58,7 @@ interface EstimateView {
   };
 }
 
-const apiBase = () => (process.env.API_URL || 'http://localhost:15080').replace(/\/$/, '');
-async function load(token: string): Promise<EstimateView | null> {
-  const r = await fetch(`${apiBase()}/api/v1/estimate-view/${encodeURIComponent(token)}`, { cache: 'no-store' });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`estimate ${r.status}`);
-  return (await r.json()) as EstimateView;
-}
+const load = (token: string) => read<EstimateView>(`estimate-view/${encodeURIComponent(token)}`);
 
 const ymd = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월 ${Number(v.slice(8, 10))}일`;
 const n = (v: number) => v.toLocaleString('ko-KR');
@@ -71,7 +71,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
     return (
       <main style={{ maxWidth: 560, margin: '0 auto', padding: '40px 16px' }}>
         <div className="card" style={{ padding: 28, textAlign: 'center' }}>
-          <h1 style={{ fontSize: 19, margin: '0 0 8px' }}>링크를 열 수 없어요</h1>
+          <h1 style={{ fontSize: 20, margin: '0 0 8px' }}>링크를 열 수 없어요</h1>
           <p className="mut" style={{ margin: 0, fontSize: 14 }}>
             링크가 바뀌었거나 닫혔어요. 담당자에게 새 링크를 받아 주세요.
           </p>
@@ -79,7 +79,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
       </main>
     );
   }
-  const t = estimateTotals(e.items.map((i) => ({ qty: i.qty, price: i.price })), e.discountPct);
+  const t = estimateTotals(e.items.map((i) => ({ qty: i.qty, price: i.price })), e.discountPct, { vatIn: e.vatIn, cut: e.cut });
   const spaces = [...SPACES, ...new Set(e.items.map((i) => i.space))].filter((s, k, a) => a.indexOf(s) === k && e.items.some((i) => i.space === s));
   const trades = [...TRADES, ...new Set(e.items.map((i) => i.trade))]
     .filter((s, k, a) => a.indexOf(s) === k)
@@ -95,14 +95,14 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
   const co = e.company;
 
   return (
-    <main className="est" style={{ maxWidth: 640, margin: '0 auto', padding: '20px 16px 48px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <main className="est cl" style={{ maxWidth: 640, margin: '0 auto', padding: '20px 16px 48px', display: 'flex', flexDirection: 'column', gap: 14 }}>
       <style>{CSS}</style>
       <section className="card" style={{ padding: 20 }}>
         <div className="mut" style={{ fontSize: 13 }}>
           {co.name}
           {co.sub ? ` · ${co.sub}` : ''}
         </div>
-        <h1 style={{ fontSize: 22, margin: '6px 0 2px' }}>{e.customer}님 견적서</h1>
+        <h1 style={{ fontSize: 24, margin: '6px 0 2px' }}>{e.customer}님 견적서</h1>
         <div style={{ fontSize: 15 }}>{e.title}</div>
         <dl className="kv">
           <dt>견적 번호</dt>
@@ -123,7 +123,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
           <dt>유효 기간</dt>
           <dd>
             {ymd(e.validUntil)}까지
-            {expired && <span style={{ color: 'var(--red, #c0392b)' }}> · 기간이 지났어요. 담당자에게 확인해 주세요.</span>}
+            {expired && <span style={{ color: 'var(--red)' }}> · 기간이 지났어요. 담당자에게 확인해 주세요.</span>}
           </dd>
           {e.byName && (
             <>
@@ -146,6 +146,12 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
               <tr>
                 <th>할인 ({e.discountPct}%)</th>
                 <td>-{n(t.discount)}원</td>
+              </tr>
+            )}
+            {t.cut > 0 && (
+              <tr>
+                <th>단수 조정</th>
+                <td>-{n(t.cut)}원</td>
               </tr>
             )}
             <tr>
@@ -179,7 +185,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
           <h2>3D 시안</h2>
           {(e.designs ?? []).map((d, k) => (
             <div key={k} style={{ marginBottom: 16 }}>
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
                 {d.name} <span className="mut" style={{ fontWeight: 400, fontSize: 13 }}>· 약 {d.innerPyeong}평</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
@@ -187,7 +193,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
                   <figure key={i} style={{ margin: 0 }}>
                     <a href={s.url} target="_blank" rel="noreferrer">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={s.url} alt={s.caption ?? `${d.name} 3D 시안`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 10, border: '1px solid #e5e5e5' }} />
+                      <img src={s.url} alt={s.caption ?? `${d.name} 3D 시안`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12, border: '1px solid #e5e5e5' }} />
                     </a>
                     {(s.caption || s.kind === 'render') && (
                       <figcaption className="mut" style={{ fontSize: 12, marginTop: 2 }}>
@@ -211,7 +217,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
             <div key={sp} className="space">
               <div className="space-h">
                 <b>{sp}</b>
-                <span>{n(rows.reduce((a, i) => a + lineAmount(i), 0))}원</span>
+                <span className="nb">{n(rows.reduce((a, i) => a + lineAmount(i), 0))}원</span>
               </div>
               {rows.map((i) => (
                 <div key={i.id} className="line">
@@ -221,7 +227,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
                     </div>
                     {i.spec && <div className="mut" style={{ fontSize: 13 }}>{i.spec}</div>}
                     <div className="mut" style={{ fontSize: 12 }}>
-                      {n(i.qty)} {i.unit} × {n(i.price)}원
+                      <span className="nb">{n(i.qty)} {i.unit}</span> × <span className="nb">{n(i.price)}원</span>
                     </div>
                   </div>
                   <b style={{ whiteSpace: 'nowrap' }}>{n(lineAmount(i))}원</b>
@@ -236,14 +242,14 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
         <h2>안내</h2>
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7 }}>
           {notes.map((l, k) => (
-            <li key={k}>{l}</li>
+            <li key={k}>{l.startsWith('입금 계좌: ') ? <Account t={l} /> : l}</li>
           ))}
         </ul>
       </section>
 
       <div className="no-print" style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
         {co.phone && (
-          <a href={`tel:${co.phone.replace(/[^0-9]/g, '')}`} style={{ padding: '10px 16px', borderRadius: 10, background: 'var(--acc, #2f5d2a)', color: '#fff', fontSize: 14, textDecoration: 'none' }}>
+          <a href={`tel:${co.phone.replace(/[^0-9]/g, '')}`} style={{ padding: '10px 16px', borderRadius: 12, background: 'var(--acc)', color: '#fff', fontSize: 14, textDecoration: 'none' }}>
             전화 문의 {co.phone}
           </a>
         )}
@@ -261,14 +267,14 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
 
 const CSS = `
 .est h2{font-size:17px;margin:0 0 12px}
-.est .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0 0;font-size:14px}
-.est .kv dt{color:var(--mut,#777)}.est .kv dd{margin:0}
-.est .grand{display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;padding:14px 16px;border-radius:12px;border:2px solid currentColor}
-.est .grand b{font-size:22px}
+.est .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:14px 0 0;font-size:14px}
+.est .kv dt{white-space:nowrap;color:var(--mut,#777)}.est .kv dd{margin:0}
+.est .grand{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:baseline;margin-top:16px;padding:14px 16px;border-radius:12px;border:2px solid currentColor}
+.est .grand b{margin-left:auto;white-space:nowrap;font-size:22px}
 .est .sum{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
 .est .sum th,.est .sum td{border:0;padding:6px 0}.est .sum tr+tr th,.est .sum tr+tr td{border-top:1px solid var(--line)}.est .sum th{text-align:left;font-weight:400;color:var(--mut,#777)}.est .sum td{text-align:right}
 .est .space{border-top:1px solid var(--line);padding:10px 0}
-.est .space-h{display:flex;justify-content:space-between;margin-bottom:4px}
+.est .space-h{display:flex;gap:12px;justify-content:space-between;margin-bottom:4px}
 .est .line{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:14px;border-top:1px dashed var(--line)}
 @media print{.no-print{display:none!important}.est .card{box-shadow:none!important;border:1px solid #ddd}body{background:#fff}}
 `;

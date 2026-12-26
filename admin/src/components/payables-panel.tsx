@@ -6,6 +6,7 @@ import { EXPENSE_STATUS, PAYMENT_METHODS, type ExpenseStatusKey } from '@the-bes
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { full, md, today, won } from './interior';
+import { DateInput } from '@/components/date-field';
 
 type PayState = 'OVERDUE' | 'TODAY' | 'WEEK' | 'MONTH' | 'LATER';
 interface Item {
@@ -140,7 +141,7 @@ export function PayablesPanel({ canWrite }: { canWrite: boolean }) {
 
       <div className="row wrap" style={{ gap: 6 }}>
         {RANGES.map((r) => (
-          <button key={r.key} className={`btn sm ${range === r.key ? 'acc' : 'ghost'}`} onClick={() => setRange(r.key)}>
+          <button key={r.key} className={`btn sm ${range === r.key ? 'on' : 'ghost'}`} onClick={() => setRange(r.key)}>
             {r.label}
           </button>
         ))}
@@ -207,12 +208,10 @@ export function PayablesPanel({ canWrite }: { canWrite: boolean }) {
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <span className={`tag ${STATE[i.state].tone}`}>{STATE[i.state].label}</span>{' '}
                         {canWrite ? (
-                          <input
-                            type="date"
-                            defaultValue={i.due}
-                            key={i.due}
-                            onBlur={(e) => e.target.value && e.target.value !== i.due && setDue(i.id, e.target.value)}
-                            style={{ width: 140, display: 'inline-block' }}
+                          <DateInput
+                            value={i.due}
+                            onChange={(e) => e.target.value && e.target.value !== i.due && setDue(i.id, e.target.value)}
+                            style={{ width: 172, display: 'inline-block' }}
                           />
                         ) : (
                           md(i.due)
@@ -295,8 +294,8 @@ function PayModal({ count, sum, onClose, onPay }: { count: number; sum: number; 
   const [method, setMethod] = useState<string>('계좌이체');
   const [busy, setBusy] = useState(false);
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(440px, 94vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 440 }}>
         <h2 style={{ margin: 0 }}>지급 완료 처리</h2>
         <div className="sm">
           고른 {count}건 · <b>{full(sum)}원</b>을 결제 완료로 바꿔요. 손익 · 월별 지출에 이 지급일로 잡혀요.
@@ -304,7 +303,7 @@ function PayModal({ count, sum, onClose, onPay }: { count: number; sum: number; 
         <div className="fg fg2">
           <div>
             <label>지급일</label>
-            <input type="date" value={paidAt} max={today()} onChange={(e) => setPaidAt(e.target.value)} />
+            <DateInput value={paidAt} max={today()} onChange={(e) => setPaidAt(e.target.value)} />
           </div>
           <div>
             <label>방법</label>

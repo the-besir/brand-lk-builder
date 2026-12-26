@@ -70,8 +70,8 @@ export function ReceiveDialog({ e, onClose, onDone }: { e: Expense; onClose: () 
   };
 
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 10, width: 'min(680px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
+    <div className="modal show" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 10, maxWidth: 680 }}>
         <div className="row" style={{ gap: 8 }}>
           <h2 style={{ margin: 0 }}>입고 확인</h2>
           <span className="grow" />
@@ -188,8 +188,8 @@ export function ResolveDialog({ e, onClose, onDone }: { e: Expense; onClose: () 
     }
   };
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 10, width: 'min(560px, 96vw)' }}>
+    <div className="modal show" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 10, maxWidth: 560 }}>
         <h2 style={{ margin: 0 }}>입고 문제 처리</h2>
         <div className="sm mut">
           {e.project.name} · {e.vendor?.name ?? '업체 없음'} · {e.item}

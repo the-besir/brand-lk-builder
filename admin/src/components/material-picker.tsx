@@ -87,7 +87,7 @@ export function MaterialPicker({
               <option key={c}>{c}</option>
             ))}
           </select>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="품명 · 브랜드 · 색상" style={{ maxWidth: 220 }} autoFocus />
+          <input data-guard-skip value={q} onChange={(e) => setQ(e.target.value)} placeholder="품명 · 브랜드 · 색상" style={{ maxWidth: 220 }} autoFocus />
           <span className="grow" />
           <span className="sm mut">{sel.size}개 고름</span>
         </div>

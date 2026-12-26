@@ -1,7 +1,16 @@
 import type { Metadata, Viewport } from 'next';
-import { themeInitScript } from '@the-besir/ui';
-import '@the-besir/ui/styles/kk.css';
-import '@the-besir/ui/styles/kk-ext.css';
+import '@the-besir/ui/styles/tb-tokens.css';
+import '@the-besir/ui/styles/tb.css';
+import '@the-besir/ui/styles/tb-krea.css';
+import '@the-besir/ui/styles/tb-login.css';
+import '@the-besir/ui/styles/lk.css';
+import '@the-besir/ui/styles/lk-office.css';
+import '@the-besir/ui/styles/lk-chat.css';
+import '@the-besir/ui/styles/lk-team.css';
+import '@the-besir/ui/styles/lk-board.css';
+import '@the-besir/ui/styles/lk-home.css';
+import '@the-besir/ui/styles/lk-projx.css';
+import '@the-besir/ui/styles/lk-spend.css';
 
 export const metadata: Metadata = {
   title: '엘케이빌더 콘솔',
@@ -13,14 +22,13 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#f6f5f3',
+  themeColor: '#ffffff',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko" suppressHydrationWarning>
+    <html lang="ko" data-theme="light" data-tb="n" data-mood="krea" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <link
           rel="stylesheet"
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"

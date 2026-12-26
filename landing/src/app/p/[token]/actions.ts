@@ -2,7 +2,7 @@
 
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
-import { apiBase } from './data';
+import { apiBase } from '@/api';
 
 /** 손님이 후보 마감재를 확정 */
 export async function confirmFinish(token: string, fid: string) {
@@ -131,4 +131,38 @@ export async function punchCreate(token: string, d: { location?: string; content
   if (!r.ok || !j.no) return { ok: false as const, message: msg(j.message, '적지 못했어요. 잠시 뒤 다시 해 주세요.') };
   revalidatePath(`/p/${token}`);
   return { ok: true as const, no: j.no };
+}
+
+/** 가전 · 가구 적기 */
+export async function addItem(token:string,body:{name:string;kind:string;model:string;size:string;url?:string}){
+ const r=await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}/items`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),cache:'no-store'})
+ if(r.ok)revalidatePath(`/p/${token}`)
+ return r.ok
+}
+
+/** 현장 소식에 의견 남기기 */
+export async function leaveComment(token: string, text: string, logId: string | null) {
+  const r = await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}/comments`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text, logId }),
+    cache: 'no-store',
+  });
+  const j = (await r.json().catch(() => ({}))) as { message?: string | string[] };
+  if (!r.ok) return { ok: false as const, message: msg(j.message, '보내지 못했어요. 잠시 뒤 다시 해 주세요.') };
+  revalidatePath(`/p/${token}`);
+  return { ok: true as const };
+}
+
+/** 안내 문자 받기 · 그만 받기 */
+export async function setNotice(token: string, on: boolean) {
+  const r = await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}/notice`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ on }),
+    cache: 'no-store',
+  });
+  if (!r.ok) return { ok: false as const, message: '바꾸지 못했어요. 잠시 뒤 다시 해 주세요.' };
+  revalidatePath(`/p/${token}`);
+  return { ok: true as const };
 }

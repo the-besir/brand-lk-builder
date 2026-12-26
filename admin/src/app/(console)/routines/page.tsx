@@ -9,6 +9,7 @@ import {
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { mdt } from '@/components/interior';
+import { TimeInput } from '@/components/date-field';
 
 interface Run {
   id: string;
@@ -151,12 +152,11 @@ export default function RoutinesPage() {
                   </td>
                   <td>
                     {canWrite ? (
-                      <input
-                        type="time"
-                        defaultValue={r.time}
-                        key={r.time}
-                        style={{ width: 120 }}
-                        onBlur={(e) =>
+                      <TimeInput
+                        value={r.time}
+                        style={{ width: 128 }}
+                        aria-label={`${r.label} 시각`}
+                        onChange={(e) =>
                           e.target.value &&
                           e.target.value !== r.time &&
                           void patch(r, { time: e.target.value })

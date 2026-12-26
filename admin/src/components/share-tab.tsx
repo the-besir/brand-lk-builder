@@ -1,18 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { SHARE_SECTION_LABEL } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import {Logos} from './lk-logos';
+import { api, useMe } from '@the-besir/web/client';
 import { PORTAL_URL, mdt, type ShareStatus } from './interior';
-
-const KEYS = Object.keys(SHARE_SECTION_LABEL) as (keyof typeof SHARE_SECTION_LABEL)[];
+import { ShareStudio } from './share-studio';
 
 /**
  * 현장 상세 '고객 페이지' 탭: 손님에게 보낼 링크를 켜고 끄고, 보여 줄 묶음을 고른다.
- * 손님은 로그인 없이 링크로 공정 · 사진 · 마감재(후보 확정) · 결제 일정을 본다. 원가 · 업체 · 내부 메모는 나가지 않는다.
+ * 손님은 로그인 없이 링크로 켜 둔 구획을 본다. 구획마다의 내용 · 순서 · 미리 보기는 ShareStudio. 원가 · 업체 · 내부 메모는 나가지 않는다.
  */
 export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
+  const {me}=useMe();
   const [s, setS] = useState<ShareStatus | null>(null);
 
   const reload = useCallback(() => {
@@ -22,13 +22,14 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
   }, [projectId]);
   useEffect(reload, [reload]);
 
+  const [saving,lock]=useState(false)
   const put = async (body: Record<string, unknown>, msg: string) => {
-    try {
+    if(saving)return;lock(true);try {
       setS(await api<ShareStatus>(`projects/${projectId}/share`, { method: 'PUT', body }));
       toast(msg);
     } catch (e) {
       toast((e as Error).message);
-    }
+    }finally{lock(false)}
   };
 
   if (!s) {
@@ -38,7 +39,8 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
       </Card>
     );
   }
-  const url = s.token ? `${PORTAL_URL}/p/${s.token}` : null;
+  const base = s.portal ?? PORTAL_URL;
+  const url = s.token ? `${base}/p/${s.token}` : null;
   const copy = async () => {
     if (!url) return;
     try {
@@ -67,7 +69,7 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
               <span className="tag">닫힘</span>
             </div>
             <div className="sm mut">
-              링크를 열면 손님이 로그인 없이 공정 · 현장 사진 · 마감재 · 결제 일정을 볼 수 있어요. 후보 마감재는 손님이 직접 &lsquo;확정&rsquo;할 수도 있어요.
+              링크를 열면 손님이 로그인 없이 아래에서 켠 내용을 볼 수 있어요. 열기 전에 미리 보기로 먼저 확인해 보세요.
             </div>
           </div>
         ) : (
@@ -78,12 +80,17 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
                 {s.views ? `손님이 ${s.views}번 열어 봤어요 · 마지막 ${mdt(s.viewedAt)}` : '아직 열어 보지 않았어요'}
               </span>
             </div>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="lk-bar lk-sh-url">
               <input readOnly value={url ?? ''} onFocus={(e) => e.target.select()} style={{ flex: 1, fontSize: 13 }} />
               <button className="btn sm acc" onClick={copy}>
                 복사
               </button>
-              <a className="btn sm ghost" href={url ?? '#'} target="_blank" rel="noreferrer">
+              {typeof navigator !== 'undefined' && 'share' in navigator && url && (
+                <button className="btn sm ghost" onClick={() => void navigator.share({ title: '공사 현황', url }).catch(() => undefined)}>
+                  공유
+                </button>
+              )}
+              <a className="btn sm ghost" href={s.peek ? `${base}/p/${s.peek}` : (url ?? '#')} target="_blank" rel="noreferrer" title="회사에서 연 것은 손님이 연 횟수에 세지 않아요">
                 열어 보기
               </a>
             </div>
@@ -107,28 +114,8 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
         )}
       </Card>
 
-      <Card title="손님에게 보여 줄 것">
-        <div className="row wrap" style={{ gap: 16 }}>
-          {KEYS.map((k) => (
-            <label key={k} className="row" style={{ gap: 6, width: 'auto', margin: 0 }}>
-              <input
-                type="checkbox"
-                disabled={!canWrite}
-                checked={s.sections.includes(k)}
-                onChange={(e) => {
-                  const next = e.target.checked ? [...s.sections, k] : s.sections.filter((x) => x !== k);
-                  void put({ sections: KEYS.filter((x) => next.includes(x)) }, '바꿨어요.');
-                }}
-                style={{ width: 'auto' }}
-              />
-              {SHARE_SECTION_LABEL[k]}
-            </label>
-          ))}
-        </div>
-        <div className="xs mut" style={{ marginTop: 10 }}>
-          공정은 공정명과 날짜만, 사진은 &lsquo;고객 페이지에서 숨김&rsquo;을 켜지 않은 것만(현장일지 · 사진 탭에서 사진을 눌러 바꿔요), 결제 일정은 회차 · 금액 · 입금 여부만 보여요. 업체 · 원가 · 지출 · 현장일지 글은 보이지 않아요.
-        </div>
-      </Card>
+      {me?.access.settings === 'WRITE' && <Logos />}
+      <ShareStudio projectId={projectId} s={s} canWrite={canWrite} onStatus={setS} />
     </div>
   );
 }

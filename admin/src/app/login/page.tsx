@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Icon } from '@the-besir/ui';
+import { Icon, LoginShell } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 
 // 아이디 기억하기: 아이디만 이 브라우저에 남긴다. 비밀번호는 브라우저 비밀번호 저장 기능에 맡긴다
@@ -58,38 +58,27 @@ function LoginForm() {
   };
 
   return (
-    <div className="auth">
-      <div className="orb" />
-      <div className="auth-hero">
-        <img className="blogo" src="/logo.png" alt="엘케이빌더" />
-        <h1>
+    <LoginShell
+      logo={'/logo.png'}
+      logoAlt="엘케이빌더"
+      title={
+        <>
           상담부터 준공까지
-          <br />
-          <em>한 곳에서</em>
-        </h1>
-        <p>문의 · 견적 · 현장 · 공정 · 수금 · A/S를 서버 하나로. 대표와 직원이 같은 화면을 권한에 맞게 봐요.</p>
-        <div className="auth-feat">
-          <span>📋 문의 · 상담</span>
-          <span>🧾 견적 스튜디오</span>
-          <span>🏗️ 현장 · 공정</span>
-          <span>💰 수금 · 손익</span>
-          <span>🛠️ A/S</span>
-        </div>
-      </div>
-      <form className="login card" onSubmit={submit}>
-        <h2>로그인</h2>
-        <div className="lsub">엘케이빌더 콘솔</div>
-        <div className="brand">
-          <img className="blogo" src="/logo.png" alt="엘케이빌더" />
-          <div>
-            <b>엘케이빌더</b>
-            <small>(주)엘케이빌더 · LK BUILDER</small>
-          </div>
-        </div>
-        <div className="col">
+          <br />한 곳에서
+        </>
+      }
+      desc="대표와 직원이 같은 화면을 권한에 맞게 봐요."
+      tags={['문의 · 상담', '견적 스튜디오', '현장 · 공정', '수금 · 손익', 'A/S']}
+      caption="(주)엘케이빌더"
+    >
+      <form onSubmit={submit}>
+        <h2 className="tbl-t">로그인</h2>
+        <p className="tbl-st">엘케이빌더 콘솔</p>
+        <div className="tbl-fld">
           <label htmlFor="em">아이디(이메일)</label>
           <input
             id="em"
+            className="tbl-in"
             type="text"
             inputMode="email"
             autoCapitalize="none"
@@ -100,8 +89,10 @@ function LoginForm() {
             onChange={(e) => setEmail(e.target.value)}
             required
           />
+        </div>
+        <div className="tbl-fld">
           <label htmlFor="pw">비밀번호</label>
-          <div className="pw-field">
+          <div className="pw-wrap">
             <input
               id="pw"
               type={showPw ? 'text' : 'password'}
@@ -112,7 +103,7 @@ function LoginForm() {
             />
             <button
               type="button"
-              className="pw-toggle"
+              className="pw-eye"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? '비밀번호 숨기기' : '비밀번호 보기'}
               aria-pressed={showPw}
@@ -120,18 +111,22 @@ function LoginForm() {
               <Icon name={showPw ? 'eyeOff' : 'eye'} size={18} />
             </button>
           </div>
-          <label className="remember">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-            아이디 기억하기
-          </label>
-          <button className="btn pri" style={{ width: '100%', marginTop: 8 }} disabled={busy}>
-            {busy ? '확인 중…' : '로그인'}
-          </button>
-          {error && <div className="red sm">{error}</div>}
-          <div className="xs mut">계정이 없으면 대표님께 요청해 주세요.</div>
         </div>
+        <label className="tbl-check">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          아이디 기억하기
+        </label>
+        {error && (
+          <p className="tbl-err" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="tbl-btn" disabled={busy}>
+          {busy ? '확인하는 중' : '로그인'}
+        </button>
+        <p className="tbl-foot">계정이 없으면 대표님께 요청해 주세요</p>
       </form>
-    </div>
+    </LoginShell>
   );
 }
 

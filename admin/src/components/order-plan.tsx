@@ -5,6 +5,7 @@ import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { EXPENSE_STATUS, type ExpenseStatusKey } from '@the-besir/shared';
 import { full, md, num, useVendorOptions } from './interior';
+import { DateInput } from '@/components/date-field';
 
 interface PlanLine {
   ref: string;
@@ -122,8 +123,8 @@ export function OrderPlan({ projectId, canSeeCost, onClose, onMade }: { projectI
   };
 
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(920px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 920 }}>
         <div className="row" style={{ gap: 8 }}>
           <h2 style={{ margin: 0 }}>견적으로 발주 만들기</h2>
           <span className="grow" />
@@ -232,7 +233,7 @@ export function OrderPlan({ projectId, canSeeCost, onClose, onMade }: { projectI
                       </label>
                       <label className="col xs mut" style={{ gap: 4 }}>
                         필요한 날{g.needBy && d.needBy === g.needBy ? ' (공정표)' : ''}
-                        <input type="date" value={d.needBy} onChange={(e) => set(g.trade, () => ({ needBy: e.target.value }))} style={{ width: 150 }} />
+                        <DateInput value={d.needBy} onChange={(e) => set(g.trade, () => ({ needBy: e.target.value }))} style={{ width: 150 }} />
                       </label>
                       {canSeeCost && (
                         <label className="col xs mut" style={{ gap: 4 }}>

@@ -389,8 +389,8 @@ function LogDialog({ p, today, onClose, onDone }: { p: TCard; today: string; onC
     }
   };
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 10, width: 'min(520px, 96vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 10, maxWidth: 520 }}>
         <h2 style={{ margin: 0 }}>오늘 일지</h2>
         <div className="sm mut">
           {p.name} · {md(today)}
@@ -444,8 +444,8 @@ function PhotoDialog({ p, today, onClose, onDone }: { p: TCard; today: string; o
     }
   };
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 10, width: 'min(480px, 96vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 10, maxWidth: 480 }}>
         <h2 style={{ margin: 0 }}>오늘 사진 더 올리기</h2>
         <div className="sm mut">{p.name} · 오늘 일지에 붙어요</div>
         <div className="row wrap" style={{ gap: 8 }}>

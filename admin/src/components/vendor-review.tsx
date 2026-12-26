@@ -65,7 +65,7 @@ export function ScoreCell({ s }: { s: VendorScore | null }) {
   return (
     <span className="col" style={{ gap: 2 }}>
       <span className="row" style={{ gap: 6 }}>
-        <span className={`tag ${tone(s.score)}`} style={{ fontWeight: 700 }}>
+        <span className={`tag score ${tone(s.score)}`} style={{ fontWeight: 600 }}>
           {s.score.toFixed(1)}
         </span>
         {s.score < VENDOR_SCORE_WARN && <span className="xs red b">주의</span>}
@@ -84,7 +84,7 @@ function Pick({ v, onPick, label }: { v: number; onPick: (n: number) => void; la
           type="button"
           aria-label={`${i}점`}
           onClick={() => onPick(i)}
-          style={{ border: 'none', background: 'none', padding: '0 2px', fontSize: 24, cursor: 'pointer', color: i <= v ? '#d99a1e' : 'var(--line)' }}
+          style={{ border: 'none', background: 'none', padding: '0 2px', fontSize: 24, cursor: 'pointer', color: i <= v ? 'var(--tb-warning)' : 'var(--line)' }}
         >
           ★
         </button>
@@ -119,8 +119,8 @@ export function ReviewDialog({ t, prev, onClose, onSaved }: { t: Target; prev?: 
     }
   };
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(480px, 96vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 480 }}>
         <div className="col" style={{ gap: 2 }}>
           <h2 style={{ margin: 0 }}>{t.vendorName} 평가</h2>
           <span className="sm mut">
@@ -196,7 +196,7 @@ export function ReviewCard({ projectId, ver, onChanged }: { projectId?: string; 
           {p.mine && !projectId && <span className="tag blu">내 현장</span>}
           <span className="grow" />
           {canWrite && (
-            <button className="btn sm acc" onClick={() => setTarget({ t: p, prev: null })}>
+            <button className="btn sm" onClick={() => setTarget({ t: p, prev: null })}>
               평가하기
             </button>
           )}
@@ -211,7 +211,7 @@ export function ReviewCard({ projectId, ver, onChanged }: { projectId?: string; 
         <div key={r.id} className="row wrap" style={{ gap: 8, padding: '6px 0', borderTop: '1px solid var(--line)' }}>
           <span className="b">{r.vendorName}</span>
           <span className="tag">{r.trade}</span>
-          <span className={`tag ${tone(avg3(r))}`}>{avg3(r).toFixed(1)}</span>
+          <span className={`tag score ${tone(avg3(r))}`}>{avg3(r).toFixed(1)}</span>
           <span className="xs mut">
             일정 {r.schedule} · 품질 {r.quality} · 소통 {r.manner}
             {r.byName ? ` · ${r.byName}` : ''}
@@ -261,8 +261,8 @@ export function VendorHistory({ id, name, score, onClose }: { id: string; name: 
     }
   };
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(640px, 96vw)', maxHeight: '80vh', overflowY: 'auto' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 640, maxHeight: '80vh', overflowY: 'auto' }}>
         <div className="row" style={{ gap: 8 }}>
           <h2 style={{ margin: 0 }}>{name}</h2>
           <span className="grow" />
@@ -274,14 +274,14 @@ export function VendorHistory({ id, name, score, onClose }: { id: string; name: 
           <div className="grid g4">
             <div className="col" style={{ gap: 2 }}>
               <span className="xs mut">점수</span>
-              <span className={`b ${score.score < VENDOR_SCORE_WARN ? 'red' : ''}`} style={{ fontSize: 22 }}>
+              <span className={`b ${score.score < VENDOR_SCORE_WARN ? 'red' : ''}`} style={{ fontSize: 24 }}>
                 {score.score.toFixed(1)}
               </span>
             </div>
             {VENDOR_REVIEW_ITEM_KEYS.map((k) => (
               <div key={k} className="col" style={{ gap: 2 }}>
                 <span className="xs mut">{VENDOR_REVIEW_ITEMS[k]}</span>
-                <span className="b" style={{ fontSize: 22 }}>
+                <span className="b" style={{ fontSize: 24 }}>
                   {score.items[k] ?? '–'}
                 </span>
               </div>
@@ -312,7 +312,7 @@ export function VendorHistory({ id, name, score, onClose }: { id: string; name: 
                 {r.projectName}
               </Link>
               <span className="tag">{r.trade}</span>
-              <span className={`tag ${tone(avg3(r))}`}>{avg3(r).toFixed(1)}</span>
+              <span className={`tag score ${tone(avg3(r))}`}>{avg3(r).toFixed(1)}</span>
               <span className="xs mut">
                 일정 {r.schedule} · 품질 {r.quality} · 소통 {r.manner} · {md(r.updatedAt.slice(0, 10))}
                 {r.byName ? ` · ${r.byName}` : ''}

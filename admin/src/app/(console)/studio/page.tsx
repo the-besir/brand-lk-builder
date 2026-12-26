@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ESTIMATE_STATUS, ESTIMATE_STATUS_KEYS, type EstimateStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useCan, useMe } from '@the-besir/web/client';
 import { DesignCards, type DesignRow } from '@/components/design-tab';
 import { LeadWindow } from '@/components/lead-window';
 import { ESTIMATE_TONE, md, won, type EstimateSummary } from '@/components/interior';
@@ -15,6 +15,7 @@ import { ESTIMATE_TONE, md, won, type EstimateSummary } from '@/components/inter
  */
 export default function StudioPage() {
   const { me } = useMe();
+  const canDesign = useCan()('est.studio');
   const canSeeCost = me?.user.canSeeCost ?? false;
   const [rows, setRows] = useState<EstimateSummary[] | null>(null);
   const [filter, setFilter] = useState<EstimateStatusKey | ''>('');
@@ -123,7 +124,7 @@ export default function StudioPage() {
           </div>
         )}
       </Card>
-      <Card title="최근 3D 시안">
+      {canDesign && <Card title="최근 3D 시안">
         {!designs ? (
           <Empty>불러오는 중…</Empty>
         ) : designs.length === 0 ? (
@@ -131,7 +132,7 @@ export default function StudioPage() {
         ) : (
           <DesignCards rows={designs.slice(0, 12)} showLead />
         )}
-      </Card>
+      </Card>}
 
       {open && (
         <LeadWindow

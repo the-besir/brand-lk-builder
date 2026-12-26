@@ -177,7 +177,7 @@ export default function MarketingPage() {
                   return (
                     <tr
                       key={r.channel}
-                      style={sum ? { fontWeight: 700 } : undefined}
+                      style={sum ? { fontWeight: 600 } : undefined}
                     >
                       <td className={sum ? '' : 'b'}>{r.channel}</td>
                       <td style={{ textAlign: 'right' }}>{r.leads}</td>
@@ -375,7 +375,7 @@ function SpendCard({
               </td>
             </tr>
           ))}
-          <tr style={{ fontWeight: 700 }}>
+          <tr style={{ fontWeight: 600 }}>
             <td>합계</td>
             <td style={{ textAlign: 'right' }}>{full(sum)}원</td>
           </tr>

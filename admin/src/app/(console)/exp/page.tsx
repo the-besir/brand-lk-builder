@@ -1,37 +1,60 @@
 'use client';
-
-import { useEffect, useState } from 'react';
-import { useMe } from '@the-besir/web/client';
+import { useState, useEffect, useRef } from 'react';
+import { useCan, useMe } from '@the-besir/web/client';
+import { SpendWork } from '@/components/spend-work';
 import { ExpensePanel } from '@/components/expense-panel';
 import { PayablesPanel } from '@/components/payables-panel';
-
-/**
- * 발주 · 지출: 모든 현장의 발주 요청부터 결제 완료까지. 현장별로는 현장 상세 '발주 · 지출' 탭에서도 본다.
- * '지급 일정'(?tab=pay)은 원가 권한이 있는 사람만: 협력업체별 줄 돈 · 지급 예정일 · 한꺼번에 지급 · 월별 정산.
- */
 export default function ExpensesPage() {
   const { me } = useMe();
-  const canPay = !!me?.user.canSeeCost;
-  const [tab, setTab] = useState<'exp' | 'pay'>('exp');
+  const can = useCan();
+  const [tab, pick] = useState('spend');
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'pay') setTab('pay');
+    pick(new URLSearchParams(location.search).get('tab') || 'spend');
   }, []);
-  const go = (t: 'exp' | 'pay') => {
-    setTab(t);
-    window.history.replaceState(null, '', t === 'pay' ? '?tab=pay' : window.location.pathname);
+  const tabs: Record<string, string> = {
+    spend: '지출 관리',
+    exp: '발주 · 입고',
   };
-  if (!canPay) return <ExpensePanel />;
+  if (me?.user.canSeeCost)
+    Object.assign(tabs, { pay: '지급 일정', incomes: '수입 관리' });
+  if (me?.perms ? me.perms['settle.tab'] : me?.user.canSeeCost)
+    tabs.settle = '현장 정산';
+  if (me?.user.canSeeCost) tabs.ledger = '손익 보고';
+  const mode = Object.hasOwn(tabs, tab) ? tab : 'spend';
+  // 휴대폰에서 고른 탭이 옆에 가려 있으면 보이는 자리로 민다
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = bar.current?.querySelector<HTMLElement>('.on');
+    if (on)
+      bar.current!.scrollLeft =
+        on.offsetLeft - bar.current!.offsetLeft - 16;
+  }, [mode, me]);
+  if (me && (!can('exp.view') || (me.access.exp ?? 'NONE') === 'NONE')) return <SpendWork mode="spend" />;
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="tabs">
-        <button className={`tab ${tab === 'exp' ? 'on' : ''}`} onClick={() => go('exp')}>
-          발주 · 지출
-        </button>
-        <button className={`tab ${tab === 'pay' ? 'on' : ''}`} onClick={() => go('pay')}>
-          지급 일정 · 업체 정산
-        </button>
+      <div ref={bar} className="lk-sp-tabs" role="tablist" aria-label="지출 관리">
+        {Object.entries(tabs).map(([k, v]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={mode === k}
+            className={mode === k ? 'chip on' : 'chip'}
+            onClick={() => {
+              pick(k);
+              window.history.replaceState(null, '', '?tab=' + k);
+            }}
+          >
+            {v}
+          </button>
+        ))}
       </div>
-      {tab === 'exp' ? <ExpensePanel /> : <PayablesPanel canWrite={me?.access.exp === 'WRITE'} />}
+      {mode === 'exp' ? (
+        <ExpensePanel />
+      ) : mode === 'pay' ? (
+        <PayablesPanel canWrite={me?.access.exp === 'WRITE'} />
+      ) : (
+        <SpendWork key={mode} mode={mode} />
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { Account } from './soft';
 import { signContract } from './actions';
 import type { ContractSnapshot, ShareContract } from './data';
 
@@ -29,35 +30,37 @@ export function ContractBody({ s }: { s: ContractSnapshot }) {
         <dt>계약 금액</dt>
         <dd>
           <b>
-            금 {s.amountKo}원정 ({n(s.amount)}원)
+            금 {s.amountKo}
+            <wbr />
+            <span className="nb">원정</span> <span className="nb">({n(s.amount)}원)</span>
           </b>
           <div className="mut" style={{ fontSize: 12 }}>
-            부가가치세 포함 · 공급가 {n(s.supply)}원 · 부가세 {n(s.vat)}원
+            부가가치세 포함 <span className="nb">· 공급가 {n(s.supply)}원</span> <span className="nb">· 부가세 {n(s.vat)}원</span>
           </div>
         </dd>
         {s.estimate && (
           <>
             <dt>공사 내용</dt>
-            <dd>계약 견적서 {s.estimate} 및 마감재 확인서에 따름</dd>
+            <dd>계약 견적서 <span className="nb">{s.estimate}</span> 및 마감재 확인서에 따름</dd>
           </>
         )}
       </dl>
       <h3 style={{ fontSize: 15, margin: '16px 0 6px' }}>대금 지급 일정</h3>
       {s.milestones.map((m, k) => (
-        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--line)' }}>
+        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderTop: '1px solid var(--line)' }}>
           <span>
             {m.label}
             {m.ratio ? ` (${m.ratio}%)` : ''}
-            <span className="mut" style={{ fontSize: 12, marginLeft: 6 }}>
+            <span className="mut" style={{ display: 'block', fontSize: 12 }}>
               {m.dueDate ? `${ymd(m.dueDate)}까지` : ''}
             </span>
           </span>
-          <b>{n(m.amount)}원</b>
+          <b className="nb">{n(m.amount)}원</b>
         </div>
       ))}
       {s.account && (
         <div className="mut" style={{ fontSize: 13, marginTop: 6 }}>
-          입금 계좌: {s.account}
+          입금 계좌: <Account t={s.account} />
         </div>
       )}
       <h3 style={{ fontSize: 15, margin: '16px 0 6px' }}>계약 조항</h3>
@@ -72,9 +75,9 @@ export function ContractBody({ s }: { s: ContractSnapshot }) {
       <div className="mut" style={{ fontSize: 12, marginTop: 10 }}>
         시공자: {s.company.name}
         {s.company.ceo ? ` · 대표 ${s.company.ceo}` : ''}
-        {s.company.bizNo ? ` · 사업자등록번호 ${s.company.bizNo}` : ''}
+        {s.company.bizNo ? <> · 사업자등록번호 <span className="nb">{s.company.bizNo}</span></> : null}
         {s.company.address ? ` · ${s.company.address}` : ''}
-        {s.company.phone ? ` · ${s.company.phone}` : ''}
+        {s.company.phone ? <span className="nb"> · {s.company.phone}</span> : null}
       </div>
     </div>
   );
@@ -149,7 +152,7 @@ export function SignPad({ onChange }: { onChange: (dataUrl: string | null) => vo
         <span className="mut" style={{ fontSize: 12 }}>
           위 칸에 손가락으로 서명해 주세요
         </span>
-        <button type="button" onClick={clear} style={{ fontSize: 13, background: 'none', border: 0, textDecoration: 'underline', cursor: 'pointer', color: 'inherit' }}>
+        <button type="button" className="nb" onClick={clear} style={{ fontSize: 13, background: 'none', border: 0, textDecoration: 'underline', cursor: 'pointer', color: 'inherit' }}>
           다시 쓰기
         </button>
       </div>
@@ -182,24 +185,24 @@ export function ContractSection({ token, c, customerName }: { token: string; c: 
   return (
     <section id="contract" className="card" style={{ padding: 18, scrollMarginTop: 60 }}>
       <style>{CSS}</style>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-        <h2 style={{ fontSize: 17, margin: 0 }}>공사 계약서</h2>
-        <span style={{ fontSize: 13, color: c.status === 'SIGNED' ? 'var(--acc, #2f5d2a)' : 'var(--red, #c0392b)', fontWeight: 600 }}>
+      <div className="cl-head">
+        <h2>공사 계약서</h2>
+        <span style={{ fontSize: 13, color: c.status === 'SIGNED' ? 'var(--acc)' : 'var(--red)', fontWeight: 600 }}>
           {c.status === 'SIGNED' ? '서명 완료' : '서명을 기다려요'}
         </span>
       </div>
       {c.status === 'SIGNED' && (
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 12 }}>
           {c.signImage && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={c.signImage} alt="서명" style={{ width: 120, height: 'auto', border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} />
+            <img src={c.signImage} alt="서명" style={{ width: 120, height: 'auto', border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
           )}
           <div style={{ fontSize: 13 }}>
             <div>
-              <b>{c.signerName}</b> 님이 서명했어요
+              <b>{c.signerName}</b>님이 <span className="nb">서명했어요</span>
             </div>
             <div className="mut">{c.signedAt ? new Date(c.signedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : ''}</div>
-            <div className="mut" style={{ fontSize: 11 }}>문서 확인 번호 {c.hash.slice(0, 16)}</div>
+            <div className="mut" style={{ fontSize: 12 }}>문서 확인 번호 <span className="nb">{c.hash.slice(0, 16)}</span></div>
           </div>
         </div>
       )}
@@ -230,8 +233,8 @@ export function ContractSection({ token, c, customerName }: { token: string; c: 
             )}
           </div>
           <SignPad onChange={setSig} />
-          {err && <div style={{ color: 'var(--red, #c0392b)', fontSize: 14 }}>{err}</div>}
-          <button type="button" className="btn" disabled={pending} onClick={submit} style={{ padding: 12, fontSize: 15, fontWeight: 700 }}>
+          {err && <div style={{ color: 'var(--red)', fontSize: 14 }}>{err}</div>}
+          <button type="button" className="btn acc" disabled={pending} onClick={submit} style={{ minHeight: 48, fontSize: 15, fontWeight: 600 }}>
             {pending ? '서명하는 중…' : '서명하고 계약하기'}
           </button>
           <div className="mut" style={{ fontSize: 12 }}>서명하면 서명 시각과 접속 기록이 계약서와 함께 보관돼요.</div>
@@ -241,4 +244,4 @@ export function ContractSection({ token, c, customerName }: { token: string; c: 
   );
 }
 
-const CSS = `.ck{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0}.ck dt{color:var(--mut,#777);white-space:nowrap}.ck dd{margin:0}`;
+const CSS = `.ck{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0}.ck dt{color:var(--mut,#777);white-space:nowrap}.ck dd{margin:0}`;

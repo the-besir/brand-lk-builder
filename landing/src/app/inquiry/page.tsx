@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { INQUIRY_FORM_DEFAULT, type InquiryFormConfig } from '@the-besir/shared';
+import { read } from '@/api';
+import '../client.css';
 import { InquiryForm } from './form';
 
 export const metadata: Metadata = {
@@ -17,6 +20,8 @@ export default async function InquiryPage({
 }) {
   const sp = await searchParams;
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]);
+  // 문의 폼 설정(제목 · 묻는 칸). 서버에 아직 없으면 기본 폼
+  const cfg = (await read<InquiryFormConfig>('inquiry/form').catch(() => null)) ?? INQUIRY_FORM_DEFAULT;
   const ch = one('ch');
   const embed = one('embed') === '1';
   const utm = ['utm_source', 'utm_medium', 'utm_campaign']
@@ -25,6 +30,7 @@ export default async function InquiryPage({
     .join('&');
   return (
     <main
+      className="cl"
       style={{
         minHeight: embed ? undefined : '100vh',
         padding: embed ? 0 : '28px 16px 48px',
@@ -39,18 +45,18 @@ export default async function InquiryPage({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 className="blogo"
-                src="/logo.png"
+                src={'/logo.png'}
                 alt="엘케이빌더"
                 style={{ height: 56, margin: '0 auto 12px' }}
               />
             </a>
-            <h1 style={{ fontSize: 22, margin: '0 0 6px' }}>상담 문의</h1>
+            <h1 style={{ fontSize: 24, margin: '0 0 6px' }}>{cfg.title}</h1>
             <p className="mut sm" style={{ margin: 0 }}>
-              남겨 주시면 담당자가 확인하고 연락드려요.
+              {cfg.sub}
             </p>
           </div>
         )}
-        <InquiryForm ch={ch} utm={utm || undefined} />
+        <InquiryForm cfg={cfg} ch={ch} utm={utm || undefined} />
       </div>
     </main>
   );

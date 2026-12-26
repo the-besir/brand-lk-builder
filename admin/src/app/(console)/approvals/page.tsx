@@ -189,7 +189,7 @@ function ApprovalCard({
           <div className="xs mut" style={{ marginTop: 6 }}>
             사진 {(a.payload as { photos?: number }).photos ?? 0}장 · 글 ·
             사진은{' '}
-            <a href="/insta" className="b">
+            <a href={'/insta'} className="b">
               인스타 · 스레드
             </a>
             에서 고쳐요(고치면 요청을 다시 올려요).

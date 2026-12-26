@@ -1,3 +1,6 @@
+import { read } from '@/api';
+import type { ShareComment, ShareContact, ShareDate, ShareQuote, ShareThemeKey } from '@the-besir/shared';
+
 /** 고객 페이지 데이터 (server /api/v1/share/:token 응답 모양) */
 
 export interface ShareTask {
@@ -180,7 +183,28 @@ export interface ShareSurvey {
   reviewed: boolean;
 }
 
+/** 담당자가 더한 구획 · 색 · 제목. 꺼 둔 구획은 null */
+export interface ShareExtra {
+  theme: ShareThemeKey;
+  titles: Record<string, { title?: string; desc?: string }>;
+  badge: boolean;
+  sched: { view: 'list' | 'cal'; from: string | null; to: string | null };
+  finishParts?: string[];
+  asLock: boolean;
+  optOut: boolean;
+  news: { logs: { id: string; date: string; trades: string[]; content: string; photos: { id: string; url: string | null }[] }[]; comments: Omit<ShareComment, 'seen'>[] } | null;
+  talk: { id: string; date: string; kind: string; text: string; photos: { id: string; url: string | null }[] }[] | null;
+  dates: ShareDate[] | null;
+  contacts: ShareContact[] | null;
+  quotes: Omit<ShareQuote, 'estimateId'>[] | null;
+  designs: { id: string; title: string; note: string | null; date: string; mime: string; url: string | null }[] | null;
+}
+
 export interface ShareData {
+  /** 회사에서 미리 보는 중 */
+  peek?: boolean;
+  extra?: ShareExtra;
+ items?:{name:string;kind:string;model:string|null;size:string|null;checked:boolean}[]|null;
   survey?: ShareSurvey | null;
   punch?: SharePunch | null;
   inspections?: ShareInspection[] | null;
@@ -202,19 +226,20 @@ export interface ShareData {
   sections: string[];
   tasks: ShareTask[] | null;
   photos: SharePhoto[] | null;
+  /** 글을 보이기로 한 현장일지 */
+  siteLogs?: { id: string; date: string; content: string }[];
   finishes: ShareFinish[] | null;
   pay: { account?: string; contract: number; paid: number; outstanding: number; milestones: ShareMilestone[] } | null;
   as: ShareAs[] | null;
 }
 
-export const apiBase = () => (process.env.API_URL || 'http://localhost:15080').replace(/\/$/, '');
-
 /** 토큰으로 불러오기. 없거나 꺼졌으면 null */
 export async function loadShare(token: string): Promise<ShareData | null> {
-  const r = await fetch(`${apiBase()}/api/v1/share/${encodeURIComponent(token)}`, { cache: 'no-store' });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`share ${r.status}`);
-  return (await r.json()) as ShareData;
+  const d = await read<ShareData>(`share/${encodeURIComponent(token)}`);
+  if (!d) return null;
+  // 공정 날짜에는 시각이 붙어 온다. 날짜끼리 비교하려고 날짜만 남긴다
+  d.tasks = d.tasks?.map((t) => ({ ...t, startDate: t.startDate.slice(0, 10), endDate: t.endDate.slice(0, 10) })) ?? null;
+  return d;
 }
 
 export const STATUS_LABEL: Record<ShareData['project']['status'], string> = {

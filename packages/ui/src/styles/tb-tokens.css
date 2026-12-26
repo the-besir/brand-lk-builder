@@ -1,0 +1,261 @@
+/*
+ * 더비서 템플릿 토큰. 세 층으로 나눈다.
+ *  1) 원색: 피그마 draft 파일 Foundation 페이지의 값 그대로 (쓰는 것만 옮김)
+ *  2) 브랜드 칸: 프랜차이즈마다 바뀌는 곳. 여기만 바꾸면 강조색이 통째로 바뀐다
+ *  3) 뜻 이름: 화면 코드는 이 이름만 쓴다 (--tb-*)
+ * 규칙: 글자 최소 12px · 정수 px · 굵기 400/500/600 · 여백 4의 배수(예외만 2의 배수)
+ */
+:root {
+  /* 1) 원색 — 쿨 뉴트럴 (바탕 · 글자 · 선) */
+  --white: #ffffff; /* 피그마 neutral/0 */
+  /* 뉴트럴(무채색): Figma '원색 단계' neutral 값 그대로. Krea 무드 시안에서 쓴다 */
+  --neutral-0: #ffffff;
+  --neutral-25: #fcfcfc;
+  --neutral-50: #fafafa;
+  --neutral-100: #f3f3f3;
+  --neutral-200: #e8e8e8;
+  --neutral-300: #d4d4d4;
+  --neutral-400: #a4a4a4;
+  --neutral-500: #777777;
+  --neutral-600: #585858;
+  --neutral-700: #3d3d3d;
+  --neutral-800: #262626;
+  --neutral-900: #161616;
+  --neutral-950: #0d0d0d;
+  --cool-25: #fcfcfe;
+  --cool-50: #f8fafd;
+  --cool-100: #f1f4f8;
+  --cool-200: #e4e8ee;
+  --cool-300: #cfd5dc;
+  --cool-400: #9ea5b0;
+  --cool-500: #6f7885;
+  --cool-600: #505966;
+  --cool-700: #363e49;
+  --cool-800: #21272f;
+  --cool-900: #12161c;
+  --cool-950: #0a0d12;
+
+  /* 1) 원색 — 주홍 */
+  --vermilion-25: #fff9f8;
+  --vermilion-50: #fff4f1;
+  --vermilion-100: #ffe9e3;
+  --vermilion-200: #fedace;
+  --vermilion-300: #fec5b4;
+  --vermilion-400: #fe7d55;
+  --vermilion-500: #f65008;
+  --vermilion-600: #cd4105;
+  --vermilion-700: #9b330b;
+  --vermilion-800: #72260c;
+
+  /* 1) 원색 — 상태에 쓰는 색 */
+  /* 그린: Figma '원색 단계' 팔레트 값 그대로 */
+  --green-25: #f6fdf7;
+  --green-50: #edfbf0;
+  --green-100: #d9f8e0;
+  --green-200: #bdf3ca;
+  --green-300: #99eaaf;
+  --green-400: #16f17f;
+  --green-500: #12d570;
+  --green-600: #0db65e;
+  --green-700: #0f6d38;
+  --green-800: #0f5029;
+  --green-900: #0b341a;
+  /* 틸 · 스카이 · 핑크: Figma '원색 단계' 팔레트 값 그대로 (자주 가는 곳 아이콘 바탕) */
+  --teal-25: #f3fdfb;
+  --teal-50: #e8fcf8;
+  --teal-100: #cef9f1;
+  --teal-200: #a8f5e7;
+  --teal-300: #71edda;
+  --teal-400: #17eed6;
+  --teal-500: #13d3bd;
+  --teal-600: #0eb4a2;
+  --teal-700: #0f695e;
+  --teal-800: #0f4d45;
+  --teal-900: #0b332d;
+  --sky-25: #f6fcff;
+  --sky-50: #edf9ff;
+  --sky-100: #dbf3ff;
+  --sky-200: #c0eafe;
+  --sky-300: #9cdffe;
+  --sky-400: #3dcafe;
+  --sky-500: #0eb1e5;
+  --sky-600: #0a95c1;
+  --sky-700: #0e6481;
+  --sky-800: #0f495e;
+  --sky-900: #0a303e;
+  --pink-25: #fff9fb;
+  --pink-50: #fff3f8;
+  --pink-100: #ffe7f1;
+  --pink-200: #fed6e8;
+  --pink-300: #febfdc;
+  --pink-400: #fe67b8;
+  --pink-500: #fa0da6;
+  --pink-600: #cf0989;
+  --pink-700: #9f1069;
+  --pink-800: #75114d;
+  --pink-900: #4d0e32;
+  /* 옐로: Figma '원색 단계' 팔레트 값 그대로 */
+  --yellow-25: #fffdee;
+  --yellow-50: #fffcde;
+  --yellow-100: #fff8be;
+  --yellow-200: #fff197;
+  --yellow-300: #feea70;
+  --yellow-400: #ffe44d;
+  --yellow-500: #fed114;
+  --yellow-600: #f9bd11;
+  --yellow-700: #be7c18;
+  --yellow-800: #8d5417;
+  --yellow-900: #5e3310;
+  /* 레드 · 오렌지 · 코발트: Figma '원색 단계' 팔레트 값 그대로 */
+  --red-25: #fff9f9;
+  --red-50: #fff4f3;
+  --red-100: #ffe9e7;
+  --red-200: #fed9d5;
+  --red-300: #fec4bf;
+  --red-400: #fe6b68;
+  --red-500: #fe1b36;
+  --red-600: #d30929;
+  --red-700: #a91122;
+  --red-800: #7c121a;
+  --red-900: #520d10;
+  --orange-25: #fffaf6;
+  --orange-50: #fff5ed;
+  --orange-100: #ffeadc;
+  --orange-200: #fedbc2;
+  --orange-300: #fec89f;
+  --orange-400: #fe9a43;
+  --orange-500: #e8800b;
+  --orange-600: #c46a07;
+  --orange-700: #86490b;
+  --orange-800: #62350c;
+  --orange-900: #412308;
+  --cobalt-25: #f9fbff;
+  --cobalt-50: #f3f7ff;
+  --cobalt-100: #e6efff;
+  --cobalt-200: #d5e4fe;
+  --cobalt-300: #bed5fe;
+  --cobalt-400: #659afe;
+  --cobalt-500: #3d7efd;
+  --cobalt-600: #035af7;
+  --cobalt-700: #0e4ec8;
+  --cobalt-800: #0f3a90;
+  --cobalt-900: #0d275c;
+
+  /* 2) 브랜드 칸 — 엘케이빌더는 로고의 짙은 녹색(600). 완료 표시의 초록과 헷갈리지 않게 성공 상태에는 체크 아이콘을 붙인다 */
+  --brand-25: #f7faf6;
+  --brand-50: #eff5ed;
+  --brand-100: #dfebdb;
+  --brand-200: #c3d9bd;
+  --brand-300: #9dc094;
+  --brand-400: #6f9f64;
+  --brand-500: #47803e;
+  --brand-600: #2f5d2a;
+  --brand-700: #234720;
+
+  /* 3) 뜻 이름 — 면과 선 */
+  --tb-bg: var(--cool-50); /* 틀(사이드 메뉴)의 바탕 */
+  --tb-surface: var(--white); /* 본문이 놓이는 면 */
+  --tb-sunken: var(--cool-100); /* 한 단 들어간 면: 선택된 메뉴, 조절 상자 바탕 */
+  --tb-hover: var(--cool-100);
+  --tb-line: var(--cool-200);
+  --tb-line-strong: var(--cool-300);
+
+  /* 3) 뜻 이름 — 글자 (흰 면 위 대비: 18.1 / 7.1 / 4.5) */
+  --tb-text: var(--cool-900);
+  --tb-text-2: var(--cool-600);
+  --tb-text-3: var(--cool-500); /* 12~13px 보조 설명까지만 */
+  --tb-text-off: var(--cool-400); /* 비활성 · 빈 값 표시에만. 읽는 글자에는 쓰지 않는다 */
+
+  /* 3) 뜻 이름 — 강조와 상태 */
+  --tb-accent: var(--brand-600); /* 글자 · 버튼 면 (흰 글자 대비 4.8) */
+  --tb-accent-strong: var(--brand-700);
+  --tb-mark: var(--brand-500); /* 차트 막대 · 점 같은 그림 요소에만 */
+  --tb-mark-mute: var(--cool-500); /* 견주는 쪽(전년)의 선. 색 대신 회색 */
+  --tb-part-a: var(--brand-400); /* 둘로 나눈 것의 앞쪽 (점심). 색맹 구분 검사를 통과한 짝 */
+  --tb-part-b: var(--brand-700); /* 둘로 나눈 것의 뒤쪽 (저녁) */
+  --tb-mark-soft: var(--brand-300); /* 같은 그림 요소의 옅은 쪽 (고르지 않은 막대, 둘로 나눈 것의 앞쪽) */
+  --tb-accent-soft: var(--brand-50);
+  --tb-focus: var(--cobalt-600); /* 키보드 초점 테두리 */
+
+  /* 3) 뜻 이름 — 상태 색 (Figma 'Status' 변수와 같은 이름 · 같은 값)
+     상태 넷 + 뉴트럴, 상태마다 쓰임새 여섯:
+       --tb-{상태}           그림 (막대 · 도넛 · 점). 500. 글자에는 쓰지 않는다
+       --tb-{상태}-text      흰 바탕 · 연한 바탕 위 글자, 테두리 (대비 4.5 이상)
+       --tb-{상태}-bg        넓은 면 바탕 (알림 줄 · 칸 · 카드). 50
+       --tb-{상태}-soft      연한 칩 바탕. 100 (칩 글자는 -text, 점은 그림 색)
+       --tb-{상태}-strong    진한 칩 바탕
+       --tb-{상태}-on-strong 진한 칩 글자 (밝은 색은 900, 어두운 색은 흰색. 대비 4.5 이상) */
+  --tb-success: var(--green-500);
+  --tb-success-text: var(--green-700);
+  --tb-success-bg: var(--green-50);
+  --tb-success-soft: var(--green-100);
+  --tb-success-strong: var(--green-500);
+  --tb-success-on-strong: var(--green-900);
+
+  --tb-warning: var(--orange-500);
+  --tb-warning-text: var(--orange-600); /* 사용자 선택 (2026-12-19): 700 은 갈색으로 칙칙해 600. 흰 바탕 대비 3.9 · 연한 칩 위 3.3 */
+  --tb-warning-bg: var(--orange-50);
+  --tb-warning-soft: var(--orange-100);
+  --tb-warning-strong: var(--orange-500);
+  --tb-warning-on-strong: var(--orange-900);
+
+  --tb-danger: var(--red-500);
+  --tb-danger-text: var(--red-600);
+  --tb-danger-bg: var(--red-50);
+  --tb-danger-soft: var(--red-100);
+  --tb-danger-strong: var(--red-600);
+  --tb-danger-on-strong: var(--white);
+
+  --tb-info: var(--cobalt-500);
+  --tb-info-text: var(--cobalt-600);
+  --tb-info-bg: var(--cobalt-50);
+  --tb-info-soft: var(--cobalt-100);
+  --tb-info-strong: var(--cobalt-600);
+  --tb-info-on-strong: var(--white);
+
+  --tb-neutral: var(--cool-400);
+  --tb-neutral-text: var(--cool-600);
+  --tb-neutral-bg: var(--cool-50);
+  --tb-neutral-soft: var(--cool-100);
+  --tb-neutral-strong: var(--cool-700);
+  --tb-neutral-on-strong: var(--white);
+
+  /* 예전 이름 (옛 화면용). 새 코드에는 위 상태 이름을 쓴다 */
+  --tb-up: var(--tb-success-text);
+  --tb-down: var(--tb-danger-text);
+  --tb-warn: var(--tb-warning-text);
+
+  /* 3) 뜻 이름 — 글자 단계 (크기 / 줄 높이). 피그마 Typography 와 같은 이름 */
+  --tb-hero: 600 48px/56px var(--tb-font); /* 화면에 하나뿐인 대표 숫자 */
+  --tb-title-xl: 600 24px/32px var(--tb-font);
+  --tb-title-s: 600 18px/26px var(--tb-font);
+  --tb-body-s: 500 15px/24px var(--tb-font);
+  --tb-body-xs: 400 14px/22px var(--tb-font);
+  --tb-label: 500 13px/20px var(--tb-font);
+  --tb-caption: 400 12px/18px var(--tb-font);
+  --tb-font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+
+  /* 3) 뜻 이름 — 모양 */
+  --tb-r-s: 4px;
+  --tb-r-m: 8px;
+  --tb-r-l: 12px;
+  --tb-shadow-panel: 0 1px 2px rgba(18, 22, 28, 0.04), 0 8px 24px -12px rgba(18, 22, 28, 0.12); /* 바탕 위에 뜬 패널 */
+  --tb-shadow-pop: 0 1px 2px rgba(18, 22, 28, 0.06), 0 8px 24px -8px rgba(18, 22, 28, 0.18); /* 떠 있는 것에만 */
+  --tb-row: 40px; /* 표 한 줄 높이 */
+  --tb-ctl: 36px; /* 조절 상자 · 버튼 높이 */
+
+  /* 버튼 높이 4단계 (2026-12-21). 화면 CSS 에서 버튼 높이는 이 넷 말고 쓰지 않는다.
+   * XS 글자 버튼(.tb-btn-text) · S 작은(.is-s, 표 줄 안 · 좁은 자리) · M 기본 · L 큰(.is-l, 폰 화면 아래 · 시트 · 폼 하나짜리의 버튼) */
+  --tb-btn-h-xs: 28px;
+  --tb-btn-h-s: 32px;
+  --tb-btn-h-m: 40px;
+  --tb-btn-h-l: 48px;
+
+  /* Krea 무드 층 (tb-krea.css, 사용자 선택 쿨 그레이 2026-12-19) */
+  --tb-block: var(--cool-50); /* 큰 덩어리 면. 선 · 그림자 없이 이 면으로만 나눈다 */
+  --tb-ctl-bg: var(--cool-100); /* 흰 바탕 위 조작 면: 보조 버튼 · 전환 길 · 입력 · 칩 */
+  --tb-ctl-bg-hover: var(--cool-200);
+  --tb-r-xl: 24px; /* 큰 덩어리 */
+  --tb-r-pill: 999px; /* 칩 */
+  --tb-dim: rgba(10, 13, 18, 0.4); /* 모달 덮개 (cool 950 의 40%) */
+}

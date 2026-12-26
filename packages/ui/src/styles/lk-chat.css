@@ -1,0 +1,352 @@
+/* 엘케이빌더 — 채팅방. 색 · 글자 · 모서리는 tb-tokens.css / tb-krea.css 의 뜻 이름만 쓴다. */
+
+/* ===== 화면 틀: 왼쪽 목록 · 오른쪽 대화 ===== */
+.main:has(.lk-chat) { padding-bottom: 32px; }
+.lk-chat { display: flex; flex-direction: column; gap: 16px; height: calc(100dvh - 132px); min-height: 520px; }
+.lk-chat-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; margin-top: -12px; }
+.lk-chat-top p { margin: 0; font: var(--tb-body-xs); color: var(--tb-text-2); }
+.lk-chat-body { display: grid; flex: 1; grid-template-columns: 340px minmax(0, 1fr); gap: 24px; min-height: 0; }
+.lk-chat-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.lk-chat-pane { display: flex; min-width: 0; min-height: 0; }
+
+/* 새 채팅 */
+.lk-chat-new { position: relative; margin-left: auto; }
+.lk-chat-veil { position: fixed; inset: 0; z-index: 80; }
+.lk-chat-newmenu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 81; display: flex; flex-direction: column; gap: 4px; width: 288px; padding: 8px; border-radius: 16px; background: var(--white); box-shadow: var(--tb-shadow-pop); }
+.lk-chat-newmenu button { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 0; border-radius: 12px; background: none; color: var(--tb-text); text-align: left; }
+.lk-chat-newmenu button:hover { background: var(--tb-ctl-bg); }
+.lk-chat-newmenu svg { flex: none; margin-top: 2px; color: var(--tb-text-2); }
+.lk-chat-newmenu span { display: flex; flex-direction: column; font: var(--tb-label); font-weight: 400; color: var(--tb-text-3); }
+.lk-chat-newmenu b { font: 600 15px/22px var(--tb-font); color: var(--tb-text); }
+
+/* 전체 찾기 */
+.lk-chat-search { display: flex; flex: none; align-items: center; gap: 4px; height: 48px; padding: 0 8px 0 16px; border-radius: 16px; background: var(--tb-ctl-bg); }
+.lk-chat-search > svg { flex: none; color: var(--tb-text-3); }
+.lk-chat-search input { flex: 1; min-height: 40px !important; padding: 0 8px !important; border: 0 !important; background: none !important; }
+.lk-chat-search .btn { background: var(--white); }
+.lk-chat-search .btn:hover:not(:disabled) { background: var(--cool-50); }
+
+/* 탭 */
+.lk-chat-scope { display: flex; flex: none; }
+.lk-chat-scope button { flex: 1; padding: 0 8px; }
+.lk-chat-scope i { margin-left: 4px; font: 500 12px/18px var(--tb-font); font-style: normal; color: var(--tb-text-3); }
+
+/* 방 목록 */
+.lk-chat-list { flex: 1; min-height: 0; margin-right: -8px; padding-right: 8px; overflow-y: auto; scrollbar-width: thin; }
+.lk-chat-list h2 { margin: 16px 12px 4px; font: 500 12px/18px var(--tb-font); color: var(--tb-text-3); }
+.lk-chat-list section:first-child h2 { margin-top: 4px; }
+.lk-chat-none { margin: 0; padding: 40px 16px; font: var(--tb-body-xs); color: var(--tb-text-3); text-align: center; word-break: keep-all; }
+.lk-chat-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px; border: 0; border-radius: 16px; background: none; color: var(--tb-text); text-align: left; }
+.lk-chat-row:hover { background: var(--tb-block); }
+.lk-chat-row .b { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.lk-chat-row .l1, .lk-chat-row .l2 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.lk-chat-row .l1 b { overflow: hidden; font: 500 15px/22px var(--tb-font); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-row .l1 i { display: inline-flex; flex: none; color: var(--tb-text-3); }
+.lk-chat-row time { flex: none; margin-left: auto; padding-left: 8px; font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-row .l2 { gap: 8px; }
+.lk-chat-row .t { flex: 1; min-width: 0; overflow: hidden; font: 400 13px/20px var(--tb-font); color: var(--tb-text-2); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-row .c { flex: none; font: var(--tb-caption); color: var(--tb-text-off); }
+.lk-chat-row .n, .lk-chat-row .at { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--tb-r-pill); font: 600 12px/20px var(--tb-font); text-align: center; }
+.lk-chat-row .n { background: var(--tb-accent); color: var(--white); }
+.lk-chat-row .n.quiet { background: var(--cool-300); color: var(--cool-800); }
+.lk-chat-row .at { background: var(--cool-900); color: var(--white); }
+.lk-chat-row.new .l1 b { font-weight: 600; }
+.lk-chat-row.new .t { color: var(--tb-text); }
+.lk-chat-row.on { background: var(--cool-900); color: var(--white); }
+.lk-chat-row.on .t, .lk-chat-row.on time, .lk-chat-row.on .l1 i { color: var(--cool-300); }
+.lk-chat-row.on .c { color: var(--cool-400); }
+.lk-chat-row.on .at { background: var(--white); color: var(--cool-900); }
+.lk-chat-row.on .lk-chat-tile.plain { background: var(--cool-700); color: var(--white); }
+
+.lk-chat-tile { display: inline-grid; flex: none; place-items: center; border-radius: 12px; font: 600 15px/22px var(--tb-font); }
+.lk-chat-tile.plain { background: var(--tb-ctl-bg); color: var(--tb-text-2); }
+.lk-chat-face { display: inline-grid; flex: none; place-items: center; border-radius: 50%; background: var(--cool-200); font: 600 13px/20px var(--tb-font); color: var(--cool-700); }
+.lk-chat-face.gap { width: 32px; height: 0; background: none; }
+
+/* 전체 찾기 결과 */
+.lk-chat-hits-t { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 8px 12px; font: var(--tb-label); color: var(--tb-text-2); }
+.lk-chat-hit { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 12px; border: 0; border-radius: 16px; background: none; color: var(--tb-text); text-align: left; }
+.lk-chat-hit:hover { background: var(--tb-block); }
+.lk-chat-hit .r { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lk-chat-hit .r b { overflow: hidden; font: 600 13px/20px var(--tb-font); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-hit .r em { flex: none; font: var(--tb-caption); font-style: normal; color: var(--tb-text-3); }
+.lk-chat-hit .t { display: -webkit-box; overflow: hidden; font: var(--tb-body-xs); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.lk-chat-hit .w { font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-hit.on { background: var(--cool-900); color: var(--white); }
+.lk-chat-hit.on em, .lk-chat-hit.on .w { color: var(--cool-300); }
+
+/* 고르기 전 */
+.lk-chat-pick { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; border-radius: 24px; background: var(--tb-block); font: var(--tb-body-xs); color: var(--tb-text-3); text-align: center; }
+.lk-chat-pick > span { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 12px; border-radius: 50%; background: var(--white); color: var(--tb-text-2); }
+.lk-chat-pick b { font: var(--tb-title-s); color: var(--tb-text); }
+
+/* ===== 대화 화면 ===== */
+.lk-chat-room { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; border-radius: 24px; background: var(--tb-block); overflow: hidden; }
+/* 프로젝트 안 채팅: flex 를 끄지 않으면 높이가 무시되고 대화 길이만큼 늘어난다 */
+.lk-chat-room.embedded { flex: none; height: clamp(480px, calc(100dvh - 320px), 760px); }
+.lk-chat-blank { align-items: center; justify-content: center; gap: 12px; padding: 24px; font: var(--tb-body-xs); color: var(--tb-text-3); text-align: center; }
+.lk-chat-blank p { max-width: 360px; margin: 0; word-break: keep-all; }
+
+.lk-chat-head { display: flex; flex: none; align-items: center; gap: 4px; padding: 16px 16px 12px 20px; }
+.lk-chat-head-t { display: flex; flex: 1; flex-direction: column; min-width: 0; margin: 0 8px; }
+.lk-chat-head-t b { overflow: hidden; font: 600 17px/24px var(--tb-font); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-head-t > span { overflow: hidden; font: var(--tb-caption); color: var(--tb-text-3); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-head-t i { margin-left: 8px; font-style: normal; font-weight: 500; color: var(--tb-text-2); }
+.lk-chat-ib { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--tb-text-2); }
+.lk-chat-ib:hover:not(:disabled) { background: var(--tb-onblock-bg); color: var(--tb-text); }
+.lk-chat-ib.on, .lk-chat-ib.on:hover:not(:disabled) { background: var(--cool-900); color: var(--white); }
+.lk-chat-ib:disabled { opacity: 0.32; }
+.lk-chat-ib.sm { width: 32px; height: 32px; border-radius: 10px; }
+
+.lk-chat-menu-wrap { position: relative; }
+.lk-chat-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 81; display: flex; flex-direction: column; gap: 2px; min-width: 208px; padding: 8px; border-radius: 16px; background: var(--white); box-shadow: var(--tb-shadow-pop); }
+.lk-chat-menu button, .lk-chat-menu a, .lk-chat-sheet button { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: none; font: 500 14px/22px var(--tb-font); color: var(--tb-text); text-align: left; white-space: nowrap; }
+.lk-chat-menu button:hover, .lk-chat-menu a:hover, .lk-chat-sheet button:hover { background: var(--tb-ctl-bg); }
+.lk-chat-menu svg, .lk-chat-sheet svg { flex: none; color: var(--tb-text-2); }
+.lk-chat-menu-t { padding: 8px 12px 12px; font: 600 15px/22px var(--tb-font); }
+.lk-chat-menu-t span { display: block; overflow: hidden; font: var(--tb-label); font-weight: 400; color: var(--tb-text-3); text-overflow: ellipsis; white-space: nowrap; }
+
+.lk-chat-who { display: flex; flex: none; align-items: flex-start; gap: 8px; margin: 0 20px 8px; font: var(--tb-caption); color: var(--tb-text-3); word-break: keep-all; }
+.lk-chat-who svg { flex: none; margin-top: 1px; }
+.lk-chat-noti, .lk-chat-band, .lk-chat-foot-note { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--white); font: var(--tb-body-xs); color: var(--tb-text-2); }
+.lk-chat-noti span, .lk-chat-band span, .lk-chat-foot-note span { flex: 1; min-width: 0; word-break: keep-all; }
+.lk-chat-noti svg, .lk-chat-foot-note svg { flex: none; }
+.lk-chat-band { padding: 8px 8px 8px 16px; font: var(--tb-label); font-weight: 400; }
+.lk-chat-band.warn { background: var(--tb-warning-bg); color: var(--orange-700); }
+.lk-chat-band.warn .btn { background: var(--white); }
+.lk-chat-foot-note { margin-bottom: 16px; }
+
+/* 대화 */
+.lk-chat-scroll-wrap { position: relative; display: flex; flex: 1; min-height: 0; }
+.lk-chat-scroll { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 8px 20px 16px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.lk-chat-scroll > :first-child { margin-top: auto; }
+.lk-chat-more { flex: none; align-self: center; margin: 8px auto; background: var(--white); }
+.lk-chat-empty { max-width: 320px; margin: auto !important; font: var(--tb-body-xs); color: var(--tb-text-3); text-align: center; word-break: keep-all; }
+.lk-chat-empty b { display: block; margin-bottom: 4px; font: 600 16px/24px var(--tb-font); color: var(--tb-text); }
+.lk-chat-day { flex: none; margin: 16px 0 4px; text-align: center; }
+.lk-chat-day span { display: inline-block; padding: 2px 12px; border-radius: var(--tb-r-pill); background: var(--white); font: 400 12px/20px var(--tb-font); color: var(--tb-text-3); }
+.lk-chat-unread { display: flex; flex: none; align-items: center; gap: 12px; margin: 16px 0 4px; font: 600 12px/18px var(--tb-font); color: var(--brand-700); }
+.lk-chat-unread::before, .lk-chat-unread::after { content: ''; flex: 1; height: 1px; background: var(--brand-200); }
+
+.lk-chat-msg { display: flex; flex: none; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.lk-chat-msg.cont { margin-top: 4px; }
+.lk-chat-msg.me { justify-content: flex-end; }
+.lk-chat-msg.pending { opacity: 0.56; }
+.lk-chat-msg-b { display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: min(640px, 82%); }
+.lk-chat-msg.me .lk-chat-msg-b { align-items: flex-end; }
+.lk-chat-msg-n { font: 600 13px/20px var(--tb-font); color: var(--tb-text-2); }
+.lk-chat-msg-l { display: flex; align-items: flex-end; gap: 8px; width: 100%; min-width: 0; }
+.lk-chat-msg.me .lk-chat-msg-l { flex-direction: row-reverse; }
+.lk-chat-bubble { flex: 0 1 auto; min-width: 0; padding: 8px 12px; border-radius: 16px; background: var(--white); font: 400 15px/24px var(--tb-font); color: var(--tb-text); }
+.lk-chat-msg.you:not(.cont) .lk-chat-bubble { border-top-left-radius: 4px; }
+.lk-chat-msg.me .lk-chat-bubble { background: var(--brand-100); }
+.lk-chat-msg.me:not(.cont) .lk-chat-bubble { border-top-right-radius: 4px; }
+.lk-chat-bubble.gone, .lk-chat-msg.me .lk-chat-bubble.gone { background: var(--tb-ctl-bg); color: var(--tb-text-3); }
+.lk-chat-bubble.bare, .lk-chat-msg.me .lk-chat-bubble.bare { padding: 0; background: none; }
+.lk-chat-gone { display: flex; align-items: center; gap: 8px; font: var(--tb-body-xs); }
+.lk-chat-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.lk-chat-at { font-weight: 600; color: var(--brand-700); }
+.lk-chat-msg.flash .lk-chat-bubble { animation: lk-chat-flash 1.8s ease-out; }
+@keyframes lk-chat-flash {
+  0%, 40% { box-shadow: 0 0 0 3px var(--brand-400); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+
+.lk-chat-quote { display: flex; flex-direction: column; width: 100%; min-width: 120px; margin: 0 0 8px; padding: 4px 8px; border: 0; border-radius: 8px; background: var(--tb-block); text-align: left; }
+.lk-chat-bubble:has(> .lk-chat-quote) { min-width: 144px; }
+.lk-chat-msg.me .lk-chat-quote { background: var(--brand-50); }
+.lk-chat-quote b { font: 600 12px/18px var(--tb-font); color: var(--tb-text-2); }
+.lk-chat-quote span { display: -webkit-box; overflow: hidden; font: 400 13px/20px var(--tb-font); color: var(--tb-text-2); -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+
+.lk-chat-photos { display: grid; gap: 4px; border-radius: 12px; overflow: hidden; }
+.lk-chat-photos + .lk-chat-text, .lk-chat-photos + .lk-chat-file, .lk-chat-file + .lk-chat-text { margin-top: 8px; }
+.lk-chat-file + .lk-chat-file { margin-top: 4px; }
+.lk-chat-photos button { display: block; aspect-ratio: 1; padding: 0; border: 0; background: var(--cool-200); overflow: hidden; }
+.lk-chat-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lk-chat-photos.n1 { width: min(280px, 100%); }
+.lk-chat-photos.n1 button { aspect-ratio: auto; }
+.lk-chat-photos.n1 img { height: auto; max-height: 320px; }
+.lk-chat-photos.n2 { grid-template-columns: repeat(2, minmax(0, 132px)); }
+.lk-chat-photos.n3, .lk-chat-photos.n4 { grid-template-columns: repeat(3, minmax(0, 104px)); }
+
+.lk-chat-file { display: flex; align-items: center; gap: 12px; width: 280px; max-width: 100%; padding: 8px 12px 8px 8px; border: 0; border-radius: 12px; background: var(--tb-block); color: var(--tb-text-2); text-align: left; }
+.lk-chat-msg.me .lk-chat-file { background: var(--brand-50); }
+.lk-chat-file .ic { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--white); }
+.lk-chat-file .t { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.lk-chat-file b { overflow: hidden; font: 600 14px/20px var(--tb-font); color: var(--tb-text); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-file em { font: var(--tb-caption); font-style: normal; color: var(--tb-text-3); }
+.lk-chat-file > svg { flex: none; }
+
+.lk-chat-meta { display: flex; flex: none; flex-direction: column; font: var(--tb-caption); color: var(--tb-text-3); white-space: nowrap; }
+.lk-chat-msg.me .lk-chat-meta { align-items: flex-end; }
+.lk-chat-left { font-weight: 600; color: var(--tb-accent); }
+/* 도구는 남는 자리만 쓴다. 말풍선을 좁히지 않고, 옆자리가 모자라면 말풍선 위로 올라간다 */
+.lk-chat-acts-w { position: relative; display: flex; flex: 1 1 0; align-items: center; align-self: stretch; min-width: 0; max-width: 288px; container-type: inline-size; }
+.lk-chat-msg.me .lk-chat-acts-w { justify-content: flex-end; }
+.lk-chat-acts { display: flex; flex: none; gap: 2px; margin-block: -8px; padding: 4px; border-radius: 12px; background: var(--tb-onblock-bg); opacity: 0; pointer-events: none; }
+@container (max-width: 287px) {
+  .lk-chat-acts { position: absolute; bottom: calc(100% + 4px); z-index: 3; box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); }
+  .lk-chat-msg.me .lk-chat-acts { left: 0; }
+  .lk-chat-msg.you .lk-chat-acts { right: 0; }
+}
+.lk-chat-msg:hover .lk-chat-acts, .lk-chat-msg:focus-within .lk-chat-acts { opacity: 1; pointer-events: auto; }
+.lk-chat-acts button { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font: 500 13px/20px var(--tb-font); color: var(--tb-text); white-space: nowrap; }
+.lk-chat-acts button:hover { background: var(--cool-300); }
+.lk-chat-docnote { display: flex; align-items: center; gap: 4px; font: var(--tb-caption); color: var(--tb-text-3); }
+
+.lk-chat-fresh { position: absolute; bottom: 12px; left: 50%; z-index: 2; display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 16px; border: 0; border-radius: var(--tb-r-pill); background: var(--cool-900); box-shadow: var(--tb-shadow-pop); font: var(--tb-label); color: var(--white); transform: translateX(-50%); }
+
+/* 입력줄 */
+.lk-chat-compose { flex: none; padding: 0 16px 12px; }
+.lk-chat-draft { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--white); color: var(--tb-text-2); }
+.lk-chat-draft > svg { flex: none; }
+.lk-chat-draft div { flex: 1; min-width: 0; }
+.lk-chat-draft b { display: block; font: 600 13px/20px var(--tb-font); color: var(--tb-text); }
+.lk-chat-draft span { display: block; overflow: hidden; font: 400 13px/20px var(--tb-font); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.lk-chat-picked > div { position: relative; display: flex; align-items: center; gap: 8px; max-width: 240px; height: 64px; padding: 0 36px 0 12px; border-radius: 12px; background: var(--white); color: var(--tb-text-2); overflow: hidden; }
+.lk-chat-picked > div.img { width: 64px; padding: 0; }
+.lk-chat-picked img { width: 100%; height: 100%; object-fit: cover; }
+.lk-chat-picked span { display: flex; flex-direction: column; min-width: 0; font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-picked b { overflow: hidden; font: 600 13px/20px var(--tb-font); color: var(--tb-text); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-picked > div > button { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--cool-900); color: var(--white); }
+.lk-chat-picked em { font: var(--tb-caption); font-style: normal; color: var(--tb-text-3); }
+.lk-chat-input { display: flex; align-items: flex-end; gap: 4px; padding: 4px; border-radius: 20px; background: var(--white); }
+.lk-chat-input textarea { flex: 1; min-height: 40px !important; max-height: 168px; padding: 8px 4px !important; border: 0 !important; background: none !important; font: 400 15px/24px var(--tb-font); resize: none; }
+.lk-chat-input .lk-chat-ib:hover:not(:disabled) { background: var(--tb-ctl-bg); }
+.lk-chat-send { display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 16px; background: var(--cool-900); color: var(--white); }
+.lk-chat-send:disabled { opacity: 0.24; }
+.lk-chat-hint { margin: 8px 8px 0; font: var(--tb-caption); color: var(--tb-text-3); }
+
+.lk-chat-atbox { display: flex; flex-direction: column; gap: 2px; max-height: 248px; margin-bottom: 8px; padding: 8px; border-radius: 16px; background: var(--white); box-shadow: var(--tb-shadow-pop); overflow-y: auto; }
+.lk-chat-atbox p { margin: 4px 8px 8px; font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-atbox > button { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--tb-text); text-align: left; }
+.lk-chat-atbox > button.on, .lk-chat-atbox > button:hover { background: var(--tb-ctl-bg); }
+.lk-chat-atbox b { font: 600 14px/22px var(--tb-font); }
+.lk-chat-atbox button span { font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-atbox .none { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 8px; }
+.lk-chat-atbox .none span { flex: 1; font: var(--tb-label); font-weight: 400; color: var(--tb-text-2); word-break: keep-all; }
+
+/* 방 안 찾기 */
+.lk-chat-find { flex: none; margin: 0 16px 8px; padding: 12px; border-radius: 16px; background: var(--white); }
+.lk-chat-find-top { display: flex; flex-wrap: wrap; gap: 8px; }
+.lk-chat-find-top form { display: flex; flex: 1; gap: 8px; min-width: 240px; }
+.lk-chat-find-note { margin: 8px 4px 0; font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-find-list { display: flex; flex-direction: column; gap: 2px; max-height: 264px; margin-top: 8px; overflow-y: auto; scrollbar-width: thin; }
+.lk-chat-find-list > button { display: flex; flex: none; flex-direction: column; gap: 2px; width: 100%; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: var(--tb-text); text-align: left; }
+.lk-chat-find-list > button:hover { background: var(--tb-block); }
+.lk-chat-find-list .who { font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-find-list .who b { margin-right: 8px; font: 600 13px/20px var(--tb-font); color: var(--tb-text); }
+.lk-chat-find-list .t { display: -webkit-box; overflow: hidden; font: var(--tb-body-xs); -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.lk-chat-find-list .f { display: flex; align-items: center; gap: 4px; font: var(--tb-caption); color: var(--tb-text-2); overflow-wrap: anywhere; }
+.lk-chat-find-list .f svg { flex: none; }
+.lk-chat-find-list > button.more { align-items: center; font: var(--tb-label); color: var(--tb-text-2); }
+.lk-chat-find-none { margin: 0; padding: 24px 8px; font: var(--tb-body-xs); color: var(--tb-text-3); text-align: center; word-break: keep-all; }
+
+/* 메시지 메뉴 (길게 누르기 · 오른쪽 누르기) */
+.lk-chat-sheet { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--tb-dim); }
+.lk-chat-sheet > div { display: flex; flex-direction: column; gap: 2px; width: 100%; max-width: 320px; padding: 8px; border-radius: 20px; background: var(--white); box-shadow: var(--tb-shadow-pop); }
+.lk-chat-sheet button.close { justify-content: center; color: var(--tb-text-2); }
+
+/* 창 */
+.modal .box.lk-chat-dialog { gap: 12px; max-width: 480px; }
+.modal .box.lk-chat-dialog.narrow { max-width: 400px; }
+.modal .box.lk-chat-dialog.wide { max-width: 880px; }
+.lk-chat-dialog h2 { margin: 0; }
+.lk-chat-dialog > label { margin: 4px 0 -4px; }
+.lk-chat-people { display: flex; flex-direction: column; gap: 2px; min-height: 120px; max-height: 304px; margin: 0 -8px; padding: 0 8px; overflow-y: auto; scrollbar-width: thin; }
+.lk-chat-people label, .lk-chat-proj { display: flex; flex: none; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: var(--tb-text); text-align: left; cursor: pointer; }
+.lk-chat-people label:hover, .lk-chat-proj:hover:not(:disabled) { background: var(--tb-block); }
+.lk-chat-people label.on { background: var(--tb-block); }
+.lk-chat-people label.off { cursor: default; opacity: 0.56; }
+.lk-chat-people .n { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.lk-chat-people .n b, .lk-chat-proj b { overflow: hidden; font: 600 15px/22px var(--tb-font); color: var(--tb-text); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-people .n b em { margin-left: 8px; font: var(--tb-caption); font-style: normal; color: var(--tb-text-3); }
+.lk-chat-people .n span { font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-proj b { flex: 1; min-width: 0; }
+.lk-chat-proj svg { flex: none; color: var(--tb-text-3); }
+.lk-chat-tip { margin: 0; font: var(--tb-label); font-weight: 400; color: var(--tb-text-3); word-break: keep-all; }
+.lk-chat-diff { margin-left: auto; font: var(--tb-label); color: var(--tb-text-2); }
+.lk-chat-count { margin-left: 8px; font-style: normal; color: var(--brand-700); }
+.modal.lk-chat-confirm { z-index: 130; }
+.modal.lk-chat-confirm .box { max-width: 400px; }
+.lk-chat-confirm-d { margin: -8px 0 24px; font: var(--tb-body-xs); color: var(--tb-text-2); word-break: keep-all; }
+.btn.lk-chat-danger { background: var(--tb-danger-strong); color: var(--tb-danger-on-strong); }
+.btn.lk-chat-danger:hover:not(:disabled) { background: var(--red-700); }
+
+/* 사진 모아보기 · 크게 보기 */
+.lk-chat-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px 12px; }
+.lk-chat-gallery figure { min-width: 0; margin: 0; }
+.lk-chat-gallery figure > button { display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; background: var(--tb-ctl-bg); overflow: hidden; }
+.lk-chat-gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lk-chat-gallery figcaption { display: flex; flex-direction: column; align-items: flex-start; margin-top: 4px; font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-chat-gallery figcaption button { min-height: 24px; padding: 0; border: 0; background: none; font: 500 12px/18px var(--tb-font); color: var(--tb-text-2); text-decoration: underline; text-underline-offset: 2px; }
+.lk-chat-light { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 64px 16px 24px; background: var(--cool-950); }
+.lk-chat-light > img { max-width: 100%; max-height: calc(100dvh - 88px); border-radius: 8px; object-fit: contain; }
+.lk-chat-light .bar { position: absolute; top: 0; right: 0; left: 0; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px 0 20px; color: var(--white); }
+.lk-chat-light .bar b { flex: 1; min-width: 0; overflow: hidden; font: 500 14px/22px var(--tb-font); text-overflow: ellipsis; white-space: nowrap; }
+.lk-chat-light .bar span { font: var(--tb-label); color: var(--cool-300); }
+.lk-chat-light button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--white); }
+.lk-chat-light button:hover { background: var(--cool-800); }
+.lk-chat-light .nav { position: absolute; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: var(--cool-800); transform: translateY(-50%); }
+.lk-chat-light .nav.l { left: 16px; }
+.lk-chat-light .nav.r { right: 16px; }
+
+@media (min-width: 861px) {
+  .lk-chat-only-mo { display: none !important; }
+}
+
+/* ===== 휴대폰: 목록 한 줄, 방을 누르면 화면 가득 ===== */
+@media (max-width: 860px) {
+  .lk-chat-only-pc { display: none !important; }
+  .lk-chat { height: auto; min-height: 0; gap: 0; }
+  .lk-chat-top { justify-content: flex-end; min-height: 0; height: 0; margin: 0; }
+  .lk-chat-top p { display: none; }
+  .lk-chat-new { margin-top: -80px; }
+  .lk-chat-top .btn { min-height: 44px; }
+  .lk-chat-newmenu { top: -12px; }
+  .lk-chat-body { display: block; }
+  .lk-chat-list { margin: 0 -8px; padding: 0; overflow: visible; }
+  .lk-chat-scope button { height: 40px; }
+  .lk-chat-pane { display: none; }
+  .lk-chat.has-room .lk-chat-pane { position: fixed; inset: 0; z-index: 90; display: flex; background: var(--tb-block); }
+  .lk-chat-pane .lk-chat-room { border-radius: 0; }
+  /* 휴대폰 채팅방은 화면을 다 덮으므로 뒤 화면이 따라 움직이지 않게 한다 */
+  .lk-chat-pane .lk-chat-scroll { overscroll-behavior: contain; }
+  .lk-chat-room.embedded { height: calc(100dvh - 240px); min-height: 440px; border-radius: 20px; }
+  .lk-chat-head { gap: 0; padding: 8px 4px 8px 4px; }
+  .lk-chat-room.embedded .lk-chat-head { padding-left: 12px; }
+  .lk-chat-pane .lk-chat-head .lk-chat-tile { display: none; }
+  .lk-chat-head-t b { font: 600 16px/24px var(--tb-font); }
+  .lk-chat-ib { width: 44px; height: 44px; }
+  .lk-chat-who { margin: 0 16px 8px; }
+  .lk-chat-noti, .lk-chat-band, .lk-chat-find { margin-right: 8px; margin-left: 8px; }
+  .lk-chat-band, .lk-chat-foot-note { flex-wrap: wrap; }
+  .lk-chat-band span, .lk-chat-foot-note span { flex-basis: 160px; }
+  .lk-chat-noti { padding-right: 8px; }
+  .lk-chat-noti .btn { padding: 0 8px; }
+  .lk-chat-foot-note { margin: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  .lk-chat-scroll { padding: 8px 12px 12px; }
+  .lk-chat-msg-b { max-width: 86%; }
+  .lk-chat-bubble { -webkit-touch-callout: none; user-select: none; }
+  .lk-chat-photos.n3, .lk-chat-photos.n4 { grid-template-columns: repeat(3, minmax(0, 80px)); }
+  .lk-chat-file { width: 232px; }
+  .lk-chat-compose { padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  .lk-chat-input textarea { font-size: 16px !important; }
+  .lk-chat-send { width: 44px; height: 44px; }
+  .lk-chat-find-top form { min-width: 0; flex-basis: 100%; }
+  .lk-chat-veil { background: var(--tb-dim); }
+  .lk-chat-veil.clear { background: none; }
+  .lk-chat-menu { position: fixed; top: auto; right: 0; bottom: 0; left: 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
+  .lk-chat-menu button, .lk-chat-menu a, .lk-chat-sheet button { height: 48px; font-size: 15px; }
+  .lk-chat-sheet { align-items: flex-end; padding: 0; }
+  .lk-chat-sheet > div { max-width: none; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
+  .lk-chat-people label, .lk-chat-proj { min-height: 60px; }
+  .lk-chat-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lk-chat-light .nav.l { left: 8px; }
+  .lk-chat-light .nav.r { right: 8px; }
+}
+
+/* 입력칸 초점: 칸 안쪽 대신 둘러싼 면에 표시한다 */
+.lk-chat-input textarea:focus-visible, .lk-chat-search input:focus-visible { outline: none; }
+.lk-chat-input:focus-within, .lk-chat-search:focus-within { box-shadow: inset 0 0 0 2px var(--tb-text); }

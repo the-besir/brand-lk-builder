@@ -1,7 +1,7 @@
 'use server';
 
 import { headers } from 'next/headers';
-import { apiBase } from '../p/[token]/data';
+import { apiBase } from '@/api';
 
 export interface InquiryInput {
   name: string;

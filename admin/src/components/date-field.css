@@ -1,0 +1,340 @@
+/* ---------- 2차 날짜 고르기 (date-field.tsx) · 6차 검토 2026-12-20 ----------
+ * 칸: 다른 입력과 같은 회색 면 40 · 앞에 달력 아이콘 · 날짜는 '2026. 12. 20 (일)'
+ * 달력: 떠 있는 판 하나 (그림자 하나 · 모서리 16) · 날 칸 40 동그라미
+ *   고른 날 = 진한 글자색 면 + 흰 글자 / 오늘 = 주홍 글자 + 아래 점 / 일요일 = 빨강 글자
+ * 휴대폰(≤860): 아래에서 올라오는 판, 날 칸 44 */
+
+/* 바탕 모양: 감싸는 .tb 가 없는 곳(프로젝트 상세 · 창)에서도 다른 입력칸과 같은 면으로.
+   아래 .tb · lk.css 의 .lk-df 규칙이 더 세서 그쪽 모양은 그대로다 */
+:where(html) button.tb-df {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: var(--tb-btn-h-m);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--tb-r-m);
+  background: var(--tb-ctl-bg);
+  font: 400 14px/22px var(--tb-font);
+  color: var(--tb-text);
+  text-align: left;
+  cursor: pointer;
+}
+:where(html) button.tb-df:hover:not(:disabled),
+:where(html) button.tb-df[aria-expanded='true'] {
+  background: var(--tb-ctl-bg-hover);
+}
+:where(html) button.tb-df:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.tb-df > svg {
+  flex: none;
+  color: var(--tb-text-3);
+}
+.tb-df-v {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tb-df.is-empty .tb-df-v {
+  color: var(--tb-text-3);
+}
+.tb-tf {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.tb-tf > select {
+  padding-right: 36px;
+  appearance: none;
+  background-image: none !important;
+}
+.tb-tf > svg {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  margin-top: -8px;
+  color: var(--tb-text-3);
+  pointer-events: none;
+}
+.tb-dtf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  :where(html) button.tb-df {
+    height: 44px;
+  }
+}
+
+.tb .tb-df {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.tb .tb-df svg {
+  flex: none;
+  color: var(--tb-text-3);
+}
+.tb .tb-df-v {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tb .tb-df.is-empty .tb-df-v {
+  color: var(--tb-text-3);
+}
+.tb .tb-df:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+html[data-mood='krea'] .tb .tb-df:hover:not(:disabled),
+html[data-mood='krea'] .tb .tb-df[aria-expanded='true'] {
+  background: var(--tb-ctl-bg-hover);
+}
+
+/* 날짜 + 시간 한 줄 */
+.tb .tb-dtf {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.tb .tb-dtf > .tb-df {
+  flex: 1 1 auto;
+}
+.tb .tb-dtf > .tb-dtf-t {
+  flex: 0 0 112px;
+  width: 112px;
+}
+
+/* ---------- 달력 판 ---------- */
+.tb-dp {
+  position: fixed;
+  z-index: 1100;
+  width: 304px;
+  padding: 12px;
+  border-radius: var(--tb-r-l);
+  background: var(--tb-surface);
+  box-shadow: var(--tb-shadow-pop);
+  font-family: var(--tb-font);
+  color: var(--tb-text);
+}
+.tb-dp-t {
+  margin: 0 0 12px;
+  font: 600 17px/24px var(--tb-font);
+}
+.tb-dp-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  margin-bottom: 4px;
+}
+.tb-dp-h b {
+  font: 600 15px/24px var(--tb-font);
+  font-variant-numeric: tabular-nums;
+}
+.tb-dp .tb-dp-nav {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--tb-text-2);
+  cursor: pointer;
+}
+.tb-dp .tb-dp-nav:hover:not(:disabled) {
+  background: var(--tb-ctl-bg);
+  color: var(--tb-text);
+}
+.tb-dp .tb-dp-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.tb-dp-w,
+.tb-dp-g {
+  display: grid;
+  grid-template-columns: repeat(7, 40px);
+  justify-content: space-between;
+}
+.tb-dp-w span {
+  height: 32px;
+  font: 500 12px/32px var(--tb-font);
+  text-align: center;
+  color: var(--tb-text-3);
+}
+.tb-dp-w .is-sun {
+  color: var(--tb-danger-text);
+}
+.tb-dp-g {
+  row-gap: 2px;
+}
+.tb-dp .tb-dp-d {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font: 400 14px/40px var(--tb-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--tb-text);
+  cursor: pointer;
+}
+.tb-dp .tb-dp-d.is-sun {
+  color: var(--tb-danger-text);
+}
+.tb-dp .tb-dp-d:hover:not(:disabled):not(.is-sel) {
+  background: var(--tb-ctl-bg);
+}
+.tb-dp .tb-dp-d:focus-visible {
+  outline: 2px solid var(--tb-text);
+  outline-offset: -2px;
+}
+.tb-dp .tb-dp-d.is-today {
+  font-weight: 600;
+  color: var(--tb-accent);
+}
+.tb-dp .tb-dp-d.is-today::after {
+  content: '';
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tb-dp .tb-dp-d.is-sel {
+  background: var(--tb-text);
+  font-weight: 600;
+  color: var(--white);
+}
+.tb-dp .tb-dp-d:disabled {
+  color: var(--tb-text-3);
+  opacity: 0.4;
+  cursor: default;
+}
+.tb-dp .tb-dp-d.is-sel:focus-visible {
+  outline: 2px solid var(--tb-text);
+  outline-offset: 2px;
+}
+.tb-dp-f {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tb-line);
+}
+.tb-dp-f .tb-btn-text {
+  height: var(--tb-btn-h-s);
+  padding: 0 8px;
+}
+
+/* ---------- 휴대폰: 아래에서 올라오는 판 ---------- */
+.tb-dp-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: var(--tb-dim);
+}
+.tb-dp.is-sheet {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: var(--tb-r-xl) var(--tb-r-xl) 0 0;
+  box-shadow: none;
+}
+.tb-dp.is-sheet .tb-dp-w,
+.tb-dp.is-sheet .tb-dp-g {
+  grid-template-columns: repeat(7, 44px);
+}
+.tb-dp.is-sheet .tb-dp-d {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+  font-size: 15px;
+  line-height: 44px;
+}
+.tb-dp.is-sheet .tb-dp-f {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.tb-dp.is-sheet .tb-dp-f .tb-btn-text {
+  height: var(--tb-btn-h-l);
+  padding: 0 12px;
+  font-size: 15px;
+}
+.tb-dp.is-sheet .tb-dp-close {
+  height: var(--tb-btn-h-l);
+  margin-left: auto;
+  padding: 0 20px;
+  font-size: 15px;
+}
+
+/* 입력칸 면 규칙을 그대로 따른다 (tb-krea.css 의 input.tb-in 규칙은 button 에 안 걸려서) */
+html[data-mood='krea'] .tb button.tb-df {
+  border: 0 !important;
+  background: var(--tb-ctl-bg) !important;
+  box-shadow: none !important;
+}
+html[data-mood='krea'] .tb .tb-panel button.tb-df {
+  background: var(--tb-onblock-bg) !important;
+}
+html[data-mood='krea'] .tb button.tb-df:hover:not(:disabled),
+html[data-mood='krea'] .tb button.tb-df[aria-expanded='true'] {
+  background: var(--tb-ctl-bg-hover) !important;
+}
+html[data-mood='krea'] .tb button.tb-df:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--tb-line-strong) !important;
+}
+
+/* 시간 고르기: select 하나 + 오른쪽 화살표 아이콘 (입력칸과 같은 면) */
+.tb .tb-tf {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.tb .tb-tf > select.tb-in {
+  width: 100%;
+  padding-right: 36px;
+  appearance: none;
+  cursor: pointer;
+}
+.tb .tb-tf > svg {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  margin-top: -8px;
+  color: var(--tb-text-3);
+  pointer-events: none;
+}
+html[data-mood='krea'] .tb .tb-tf > select.tb-in {
+  border: 0 !important;
+  background: var(--tb-ctl-bg) !important;
+  box-shadow: none !important;
+}
+html[data-mood='krea'] .tb .tb-panel .tb-tf > select.tb-in {
+  background: var(--tb-onblock-bg) !important;
+}
+.tb .tb-dtf > .tb-dtf-t {
+  flex: 0 0 128px;
+  width: 128px;
+}

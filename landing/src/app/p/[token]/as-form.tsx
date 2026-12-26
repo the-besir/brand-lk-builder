@@ -93,17 +93,17 @@ export function AsForm({ token, customerName }: { token: string; customerName: s
     });
   };
 
-  const input = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 15, background: 'var(--bg)', color: 'inherit' } as const;
+  const input = { width: '100%', padding: '10px 12px', borderRadius: 12, border: '1px solid var(--line)', fontSize: 15, background: 'var(--bg)', color: 'inherit' } as const;
 
   if (!open) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {done && (
-          <div style={{ padding: 12, borderRadius: 10, background: 'color-mix(in srgb, var(--acc, #2f5d2a) 12%, transparent)', fontSize: 14 }}>
+          <div style={{ padding: 12, borderRadius: 12, background: 'color-mix(in srgb, var(--acc) 12%, transparent)', fontSize: 14 }}>
             <b>{done}</b> 로 접수했어요. 담당자가 확인하고 연락드릴게요.
           </div>
         )}
-        <button className="btn" onClick={() => setOpen(true)} style={{ padding: '12px', fontSize: 15, fontWeight: 700 }}>
+        <button className="btn" onClick={() => setOpen(true)} style={{ padding: '12px', fontSize: 15, fontWeight: 600 }}>
           A/S 접수하기
         </button>
       </div>
@@ -129,7 +129,7 @@ export function AsForm({ token, customerName }: { token: string; customerName: s
         자세히 (선택)
         <textarea value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} rows={3} placeholder="위치, 언제부터, 방문 가능한 시간" style={input} maxLength={2000} />
       </label>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(168px, 1fr))', gap: '10px 8px' }}>
         <label style={{ fontSize: 13 }}>
           이름
           <input value={f.reporterName} onChange={(e) => setF({ ...f, reporterName: e.target.value })} style={input} maxLength={30} />
@@ -143,7 +143,7 @@ export function AsForm({ token, customerName }: { token: string; customerName: s
         <div style={{ fontSize: 13, marginBottom: 6 }}>사진 (10장까지)</div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {photos.map((p) => (
-            <div key={p.id} style={{ width: 72, height: 72, borderRadius: 8, overflow: 'hidden', position: 'relative' }}>
+            <div key={p.id} style={{ width: 72, height: 72, borderRadius: 12, overflow: 'hidden', position: 'relative' }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               <button
@@ -158,7 +158,7 @@ export function AsForm({ token, customerName }: { token: string; customerName: s
             <button
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
-              style={{ width: 72, height: 72, borderRadius: 8, border: '1px dashed var(--line)', background: 'transparent', color: 'inherit', fontSize: 13 }}
+              style={{ width: 72, height: 72, borderRadius: 12, border: '1px dashed var(--line)', background: 'transparent', color: 'inherit', fontSize: 13 }}
             >
               {uploading ? '올리는 중' : '+ 사진'}
             </button>
@@ -170,7 +170,7 @@ export function AsForm({ token, customerName }: { token: string; customerName: s
         <button className="btn" onClick={() => setOpen(false)} style={{ flex: 1, padding: 12, background: 'transparent' }}>
           취소
         </button>
-        <button className="btn" onClick={submit} disabled={busy || uploading} style={{ flex: 2, padding: 12, fontWeight: 700 }}>
+        <button className="btn acc" onClick={submit} disabled={busy || uploading} style={{ flex: 2, minHeight: 48, fontWeight: 600 }}>
           {busy ? '접수 중…' : '접수하기'}
         </button>
       </div>

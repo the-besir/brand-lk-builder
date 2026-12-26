@@ -1,0 +1,25 @@
+/* 고객이 여는 페이지(고객 페이지 · 견적서 · 업체 일정)의 글자 규칙.
+   낱말과 숫자는 가운데서 끊지 않고, 자리가 모자라면 다음 줄로 통째로 내린다. */
+.cl { word-break: keep-all; overflow-wrap: break-word; }
+.cl .nb { white-space: nowrap; }
+.cl .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 12px; }
+.cl .cl-head h2 { margin: 0; font-size: 18px; line-height: 26px; }
+
+/* 결제 요약: 휴대폰은 한 줄에 하나씩, 넓으면 세 칸 */
+.cl .cl-sum { display: grid; gap: 8px; margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: var(--tb-block); }
+.cl .cl-sum div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.cl .cl-sum dt { font-size: 14px; line-height: 22px; color: var(--tb-text-2); }
+.cl .cl-sum dd { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; }
+@media (min-width: 560px) {
+  .cl .cl-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cl .cl-sum div { flex-direction: column; justify-content: flex-start; }
+}
+
+/* 공정 달력: 며칠짜리 공정은 막대 하나로 잇고 이름을 한 번만 적는다 */
+.cl .cl-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding-bottom: 8px; font-size: 12px; line-height: 16px; }
+.cl .cl-week .d { padding: 4px 0; text-align: center; }
+.cl .cl-week .d b { display: inline-block; min-width: 20px; padding: 2px 4px; border-radius: 10px; background: var(--cool-900); color: var(--white); font-weight: 500; }
+.cl .cl-week .bar { min-width: 0; padding: 4px; border-radius: 6px; background: color-mix(in srgb, var(--acc) 14%, var(--white)); font-weight: 500; overflow-wrap: anywhere; }
+.cl .cl-week .bar.wide { padding: 4px 8px; }
+.cl .cl-week .bar.one { padding: 4px 0; text-align: center; }
+.cl .cl-week .bar.done { opacity: 0.55; }

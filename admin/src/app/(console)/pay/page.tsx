@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PAYMENT_METHODS, PAY_KIND, PAY_KIND_KEYS, PAY_STUB_STATUS, TRADES, type PayKindKey, type PayStubStatusKey } from '@the-besir/shared';
+import { PAYMENT_METHODS, PAY_KIND, PAY_KIND_KEYS, PAY_STUB_STATUS, type PayKindKey, type PayStubStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { TradeOptions } from '@/components/company-trades';
 import { full, num, tel, today, won, type Project } from '@/components/interior';
+import { DateInput } from '@/components/date-field';
 
 interface Worker {
   id: string;
@@ -57,7 +59,7 @@ const TABS = [
   { k: 'stubs', l: '월 정산' },
   { k: 'workers', l: '인력' },
 ] as const;
-const PALETTE = ['#2f7d4f', '#2a62b8', '#b5651d', '#8e44ad', '#c0392b', '#16a085', '#7f8c2d', '#d35400'];
+const PALETTE = ['#2f7d4f', 'var(--tb-info-text)', 'var(--tb-warning-text)', '#8e44ad', 'var(--tb-danger-text)', '#16a085', '#7f8c2d', '#d35400'];
 const shiftMonth = (m: string, n: number) => {
   const d = new Date(`${m}-01T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + n);
@@ -243,7 +245,7 @@ function DaysTab({ month, workers, canWrite }: { month: string; workers: Worker[
                             style={{ textAlign: 'center', padding: 2, cursor: canWrite ? 'pointer' : 'default', border: '1px solid var(--line)' }}
                           >
                             {c && (
-                              <span style={{ display: 'block', borderRadius: 4, background: bg, color: '#fff', fontWeight: 700, lineHeight: '20px', opacity: c.units < 1 ? 0.65 : 1 }}>
+                              <span style={{ display: 'block', borderRadius: 4, background: bg, color: '#fff', fontWeight: 600, lineHeight: '20px', opacity: c.units < 1 ? 0.65 : 1 }}>
                                 {c.units === 1 ? '1' : '½'}
                               </span>
                             )}
@@ -478,7 +480,7 @@ function PayDialog({ s, onClose, onPay }: { s: Stub; onClose: () => void; onPay:
         <div className="fg fg2">
           <div>
             <label>지급일</label>
-            <input type="date" value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} />
+            <DateInput value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} />
           </div>
           <div>
             <label>방법</label>
@@ -672,9 +674,7 @@ function WorkerForm({ w, onSave, onCancel }: { w?: Worker; onSave: (b: Record<st
             <label>공종</label>
             <select value={f.trade} onChange={(e) => setF({ ...f, trade: e.target.value })}>
               <option value="">–</option>
-              {TRADES.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
+              <TradeOptions />
             </select>
           </div>
         )}

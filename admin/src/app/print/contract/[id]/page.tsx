@@ -224,20 +224,20 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
 }
 
 const CSS = `
-html,body{background:#e9e9ec!important;color:#111!important}
-.ct{font-size:12.5px;line-height:1.6;color:#111}
-.ct .bar{position:sticky;top:0;display:flex;gap:16px;align-items:center;justify-content:center;padding:10px;background:#111;color:#fff;font-size:13px;z-index:2}
-.ct .bar button{background:#2f5d2a;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
-.ct .page{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:16mm 16mm;box-shadow:0 2px 12px rgba(0,0,0,.12)}
-.ct h1{text-align:center;font-size:22px;letter-spacing:6px;margin:0 0 16px}
-.ct h2{font-size:13px;margin:16px 0 6px;border-left:3px solid #2f5d2a;padding-left:6px}
+html[data-mood],html[data-mood] body{background:#eff3f8!important;color:#111!important}
+.ct{font-size:13px;line-height:1.6;color:#111}
+.ct .bar{position:sticky;top:0;display:flex;gap:16px;align-items:center;justify-content:center;padding:10px;background:#fff;color:#505966;font-size:13px;z-index:2}
+.ct .bar button{background:#2f5d2a;color:#fff;border:0;border-radius:12px;min-height:40px;padding:0 16px;font-weight:600;cursor:pointer}
+.ct .page{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:16mm 16mm;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+.ct h1{text-align:center;font-size:22px;letter-spacing:0;margin:0 0 16px}
+.ct h2{font-size:13px;margin:16px 0 6px}
 .ct .lead{margin:0 0 12px}
 .ct table.kv{width:100%;border-collapse:collapse}
-.ct table.kv th,.ct table.kv td{border:1px solid #cfcfd4;padding:5px 8px;text-align:left;vertical-align:top;color:#111;background:#fff}
-.ct table.kv th{width:84px;background:#f3f3f5;font-weight:600;white-space:nowrap}
+.ct table.kv th,.ct table.kv td{border:0;border-bottom:1px solid #dcdfe4;padding:6px 8px;text-align:left;vertical-align:top;color:#111;background:#fff}
+.ct table.kv th{width:84px;background:#f8faff;font-weight:600;white-space:nowrap}
 .ct table.lines{width:100%;border-collapse:collapse}
-.ct table.lines th,.ct table.lines td{border:1px solid #cfcfd4;padding:4px 8px;text-align:left;color:#111;background:#fff}
-.ct table.lines thead th{background:#f3f3f5;font-weight:600}
+.ct table.lines th,.ct table.lines td{border:0;border-bottom:1px solid #dcdfe4;padding:6px 8px;text-align:left;color:#111;background:#fff}
+.ct table.lines thead th{background:#f8faff;font-weight:600}
 .ct .r{text-align:right!important}
 .ct .bank{margin-top:6px;color:#111}
 .ct table th{position:static!important;backdrop-filter:none!important}
@@ -248,12 +248,12 @@ html,body{background:#e9e9ec!important;color:#111!important}
 .ct .parties{display:flex;gap:14px;break-inside:avoid}
 .ct .parties .party{flex:1}
 .ct .party .ph{text-align:center;width:auto}
-.ct .seal{color:#888;margin-left:10px}
+.ct .seal{color:#6b7482;margin-left:10px}
 .ct .sigimg{height:44px;width:auto;vertical-align:middle;margin-left:10px}
-.ct .esign{margin-top:14px;font-size:10px;color:#666;word-break:break-all;border-top:1px dashed #ccc;padding-top:6px}
+.ct .esign{margin-top:14px;font-size:12px;color:#505966;word-break:break-all;border-top:1px dashed #dcdfe4;padding-top:6px}
 @page{size:A4;margin:12mm}
 @media print{
-  html,body{background:#fff!important}
+  html[data-mood],html[data-mood] body{background:#fff!important}
   .ct .no-print{display:none}
   .ct .page{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}
 }

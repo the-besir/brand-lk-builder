@@ -1,13 +1,14 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LEAD_SOURCES, LEAD_STATUS, LEAD_STATUS_KEYS, type LeadStatusKey } from '@the-besir/shared';
-import { Card, Empty, toast } from '@the-besir/ui';
+import { Card, Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
-import { md, mdt, num, tel, today, useManagers, won, type Lead } from '@/components/interior';
+import { dayDiff, md, mdt, num, tel, today, useManagers, won, type Lead } from '@/components/interior';
 import { LeadWindow } from '@/components/lead-window';
 import { SalesPanel } from '@/components/sales-panel';
+import { DateInput } from '@/components/date-field';
 
 const STATUS_TONE: Record<LeadStatusKey, string> = {
   NEW: 'blu',
@@ -68,18 +69,12 @@ function Leads() {
     }
   };
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {};
-    rows?.forEach((r) => (c[r.status] = (c[r.status] ?? 0) + 1));
-    return c;
-  }, [rows]);
-
   return (
     <div className="col" style={{ gap: 14 }}>
       <div className="row wrap" style={{ gap: 8 }}>
         <div className="seg">
           <button className={view === 'board' ? 'on' : ''} onClick={() => setView('board')}>
-            칸반
+            단계별
           </button>
           <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
             전체 목록
@@ -93,7 +88,8 @@ function Leads() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="이름 · 주소 · 단지 · 전화번호"
-          style={{ maxWidth: 260 }}
+          className="lk-find"
+          aria-label="손님 찾기"
         />
         )}
         <span className="grow" />
@@ -121,31 +117,7 @@ function Leads() {
           <Empty>불러오는 중…</Empty>
         </Card>
       ) : view === 'board' ? (
-        <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(230px, 1fr)', gap: 12, overflowX: 'auto', paddingBottom: 6 }}>
-          {LEAD_STATUS_KEYS.map((s) => (
-            <div
-              key={s}
-              className="card"
-              style={{ padding: 10, minHeight: 240, display: 'flex', flexDirection: 'column', gap: 8 }}
-              onDragOver={(e) => canWrite && e.preventDefault()}
-              onDrop={(e) => {
-                const id = e.dataTransfer.getData('text/lead');
-                if (id) void move(id, s);
-              }}
-            >
-              <div className="row sm b" style={{ padding: '2px 4px' }}>
-                {LEAD_STATUS[s]}
-                <span className="grow" />
-                <span className="xs mut">{counts[s] ?? 0}</span>
-              </div>
-              {rows
-                .filter((r) => r.status === s)
-                .map((r) => (
-                  <LeadCard key={r.id} lead={r} draggable={canWrite} onClick={() => open(r.id)} />
-                ))}
-            </div>
-          ))}
-        </div>
+        <Board rows={rows} canWrite={canWrite} onOpen={open} onMove={move} />
       ) : rows.length === 0 ? (
         <Card>
           <Empty>문의가 없어요.</Empty>
@@ -210,39 +182,118 @@ function Leads() {
   );
 }
 
-function LeadCard({ lead, draggable, onClick }: { lead: Lead; draggable: boolean; onClick: () => void }) {
-  const soon = lead.appointmentAt && +new Date(lead.appointmentAt) > Date.now();
+const ACTIVE: LeadStatusKey[] = LEAD_STATUS_KEYS.filter((s) => s !== 'CONTRACTED' && s !== 'ON_HOLD');
+const CLOSED: LeadStatusKey[] = LEAD_STATUS_KEYS.filter((s) => s === 'CONTRACTED' || s === 'ON_HOLD');
+
+/** 단계 칸. 끝난 단계(계약 · 보류)는 접어 두고 누르면 펼친다. 휴대폰은 단계 하나씩 보고 버튼으로 옮긴다 */
+function Board({ rows, canWrite, onOpen, onMove }: { rows: Lead[]; canWrite: boolean; onOpen: (id: string) => void; onMove: (id: string, s: LeadStatusKey) => Promise<void> }) {
+  const [on, setOn] = useState<LeadStatusKey>('NEW');
+  const [wide, setWide] = useState(false);
+  const [over, setOver] = useState<LeadStatusKey | null>(null);
+  const kb = useRef<HTMLDivElement>(null);
+  // 접은 칸을 펼치면 그 칸이 보이게 끝으로 민다
+  useEffect(() => {
+    if (wide) kb.current?.scrollTo({ left: 9999 });
+  }, [wide]);
+  const of = (s: LeadStatusKey) => rows.filter((r) => r.status === s);
+  const drop = (s: LeadStatusKey) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!canWrite) return;
+      e.preventDefault();
+      setOver(s);
+    },
+    onDragLeave: () => setOver(null),
+    onDrop: (e: React.DragEvent) => {
+      setOver(null);
+      const id = e.dataTransfer.getData('text/lead');
+      if (id) void onMove(id, s);
+    },
+  });
+  const lane = (s: LeadStatusKey) => {
+    const l = of(s);
+    const sum = l.reduce((a, r) => a + (r.budget ?? 0), 0);
+    const next = LEAD_STATUS_KEYS[LEAD_STATUS_KEYS.indexOf(s) + 1];
+    return (
+      <section key={s} className={`lane ${on === s ? 'on' : ''} ${over === s ? 'over' : ''}`} {...drop(s)}>
+        <header>
+          <div className="row" style={{ gap: 6 }}>
+            <b>{LEAD_STATUS[s]}</b> <span className="mut">{l.length}</span>
+            <span className="grow" />
+            {CLOSED.includes(s) && (
+              <button className="btn xs ghost shutit" onClick={() => setWide(false)}>
+                접기
+              </button>
+            )}
+          </div>
+          <div className="sm mut">{sum ? `예산 ${won(sum)}` : '\u00a0'}</div>
+        </header>
+        {l.map((r) => (
+          <LeadCard key={r.id} lead={r} draggable={canWrite} onClick={() => onOpen(r.id)} onNext={canWrite && next && ACTIVE.includes(s) ? () => void onMove(r.id, next).then(() => next !== 'CONTRACTED' && setOn(next)) : undefined} />
+        ))}
+        {l.length === 0 && <p className="sm mut none">손님이 없어요</p>}
+      </section>
+    );
+  };
   return (
-    <div
-      draggable={draggable}
-      onDragStart={(e) => e.dataTransfer.setData('text/lead', lead.id)}
-      onClick={onClick}
-      style={{
-        cursor: 'pointer',
-        border: '1px solid var(--line2)',
-        borderRadius: 12,
-        padding: '9px 10px',
-        background: 'var(--bg3)',
-      }}
-    >
-      <div className="row" style={{ gap: 6 }}>
-        <span className="b">{lead.name}</span>
-        {lead.areaPyeong ? <span className="xs mut">{lead.areaPyeong}평</span> : null}
-        <span className="grow" />
-        <span className="xs mut">{md(lead.receivedAt)}</span>
+    <>
+      <div className="lk-stages" role="group" aria-label="단계">
+        {LEAD_STATUS_KEYS.map((s) => (
+          <button key={s} className={`chip ${on === s ? 'on' : ''}`} aria-pressed={on === s} onClick={() => setOn(s)}>
+            {LEAD_STATUS[s]} {of(s).length}
+          </button>
+        ))}
       </div>
-      {(lead.siteName || lead.address) && (
-        <div className="xs mut" style={{ marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {lead.siteName || lead.address}
+      <div ref={kb} className={`lk-kb ${wide ? 'wide' : ''}`}>
+        {ACTIVE.map(lane)}
+        <div className="shut">
+          {CLOSED.map((s) => (
+            <button key={s} className={`fold ${over === s ? 'over' : ''}`} aria-expanded={wide} onClick={() => setWide(!wide)} {...drop(s)}>
+              {LEAD_STATUS[s]}
+              <b>{of(s).length}</b>
+            </button>
+          ))}
         </div>
-      )}
-      <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
-        <span className="tag">{lead.source}</span>
-        {lead.budget ? <span className="tag">{won(lead.budget)}</span> : null}
-        {lead.manager && <span className="tag">{lead.manager.name}</span>}
-        {soon && <span className="tag yel">{mdt(lead.appointmentAt)}</span>}
+        {CLOSED.map(lane)}
       </div>
-    </div>
+    </>
+  );
+}
+
+function LeadCard({ lead, draggable, onClick, onNext }: { lead: Lead; draggable: boolean; onClick: () => void; onNext?: () => void }) {
+  const soon = lead.appointmentAt && +new Date(lead.appointmentAt) > Date.now();
+  const days = dayDiff(lead.receivedAt, today());
+  const active = ACTIVE.includes(lead.status);
+  return (
+    <article className="lk-lead" draggable={draggable} onDragStart={(e) => e.dataTransfer.setData('text/lead', lead.id)} onClick={onClick}>
+      <button className="nm" onClick={(e) => (e.stopPropagation(), onClick())}>
+        {lead.name}
+      </button>
+      <span>{[lead.siteName || lead.address, lead.areaPyeong && !(lead.siteName || lead.address || '').includes(`${lead.areaPyeong}평`) ? `${lead.areaPyeong}평` : ''].filter(Boolean).join(' ')}</span>
+      <span className="sm mut">{[lead.budget ? won(lead.budget) : '', lead.source, lead.manager?.name].filter(Boolean).join(' · ')}</span>
+      {soon ? (
+        <span className="nx acc">
+          <Icon name="sched" size={16} />
+          {mdt(lead.appointmentAt)}
+        </span>
+      ) : active && days >= 7 ? (
+        <span className="nx yel">
+          <Icon name="alert" size={16} />
+          약속 없음 · 접수 {days}일째
+        </span>
+      ) : active ? (
+        <span className="nx mut">
+          <Icon name="clock" size={16} />
+          {days <= 0 ? '오늘 들어왔어요' : days === 1 ? '어제 들어왔어요' : `${days}일 전에 들어왔어요`}
+        </span>
+      ) : (
+        <span className="sm mut">접수 {md(lead.receivedAt)}</span>
+      )}
+      {onNext && (
+        <button className="btn next" onClick={(e) => (e.stopPropagation(), onNext())}>
+          다음 단계로 옮기기
+        </button>
+      )}
+    </article>
   );
 }
 
@@ -316,7 +367,7 @@ function NewLead({ onDone }: { onDone: (id: string) => void }) {
         </div>
         <div>
           <label>접수일</label>
-          <input type="date" value={f.receivedAt} onChange={set('receivedAt')} />
+          <DateInput value={f.receivedAt} onChange={set('receivedAt')} />
         </div>
         <div>
           <label>담당자</label>

@@ -24,7 +24,7 @@ interface Budget {
   alerts: { id: string; key: string; level: string; pct: number | null; at: string }[];
 }
 
-const COLOR: Record<Level, string> = { OK: 'var(--acc2)', WARN: '#d99a1e', OVER: '#d4453b', NOBUDGET: '#d4453b' };
+const COLOR: Record<Level, string> = { OK: 'var(--acc2)', WARN: 'var(--tb-warning)', OVER: 'var(--tb-danger-text)', NOBUDGET: 'var(--tb-danger-text)' };
 const TAG: Record<Level, string> = { OK: '', WARN: 'yel', OVER: 'red', NOBUDGET: 'red' };
 const LABEL: Record<Level, string> = { OK: '', WARN: '90% 넘음', OVER: '예산 초과', NOBUDGET: '견적에 없음' };
 

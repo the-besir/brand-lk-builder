@@ -284,7 +284,7 @@ export function InspectionDialog({
               </a>
             )}
             {!ro && (
-              <button type="button" onClick={() => delPhoto(p.id)} style={{ position: 'absolute', right: -6, top: -6, width: 20, height: 20, borderRadius: 10, border: 'none', background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 11, cursor: 'pointer' }}>
+              <button type="button" onClick={() => delPhoto(p.id)} style={{ position: 'absolute', right: -6, top: -6, width: 20, height: 20, borderRadius: 10, border: 'none', background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 12, cursor: 'pointer' }}>
                 ×
               </button>
             )}
@@ -299,8 +299,8 @@ export function InspectionDialog({
   };
 
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 10, width: 'min(640px, 96vw)', maxHeight: 'calc(100vh - 100px)', overflowY: 'auto' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 10, maxWidth: 640 }}>
         <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => pick(e.target.files)} />
         {!row || !items ? (
           <Empty>불러오는 중…</Empty>

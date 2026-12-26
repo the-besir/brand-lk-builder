@@ -107,11 +107,11 @@ export function DocsTab({ projectId, canWrite }: { projectId: string; canWrite: 
           {canWrite && <UploadForm projectId={projectId} onDone={setD} />}
           {kinds.length > 1 && (
             <div className="row" style={{ gap: 6 }}>
-              <button className={`btn sm ${filter === '' ? 'acc' : 'ghost'}`} onClick={() => setFilter('')}>
+              <button className={`btn sm ${filter === '' ? 'on' : 'ghost'}`} onClick={() => setFilter('')}>
                 전체
               </button>
               {kinds.map((k) => (
-                <button key={k} className={`btn sm ${filter === k ? 'acc' : 'ghost'}`} onClick={() => setFilter(k)}>
+                <button key={k} className={`btn sm ${filter === k ? 'on' : 'ghost'}`} onClick={() => setFilter(k)}>
                   {k}
                 </button>
               ))}

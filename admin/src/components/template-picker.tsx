@@ -121,8 +121,8 @@ export function TemplatePicker({
   };
 
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(760px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 760 }}>
         <div className="row" style={{ gap: 8 }}>
           <h2 style={{ margin: 0 }}>템플릿 · 단가표에서 넣기</h2>
           <span className="grow" />
@@ -131,7 +131,7 @@ export function TemplatePicker({
           </button>
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
-          <div className="seg">
+          <div data-guard-skip className="seg">
             <button className={mode === 'tpl' ? 'on' : ''} onClick={() => setMode('tpl')}>
               표준 템플릿 {cat ? cat.templates.length : ''}
             </button>
@@ -167,7 +167,7 @@ export function TemplatePicker({
                   {trades.map((tr) => {
                     const on = !off.includes(tr);
                     return (
-                      <button key={tr} className={`btn sm ${on ? 'acc' : 'ghost'}`} onClick={() => setOff(on ? [...off, tr] : off.filter((x) => x !== tr))}>
+                      <button key={tr} className={`btn sm ${on ? 'on' : 'ghost'}`} onClick={() => setOff(on ? [...off, tr] : off.filter((x) => x !== tr))}>
                         {on ? '✓ ' : ''}
                         {tr}
                       </button>
@@ -222,7 +222,7 @@ export function TemplatePicker({
           )
         ) : (
           <>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="품명 · 공종 · 규격 찾기" />
+            <input data-guard-skip value={q} onChange={(e) => setQ(e.target.value)} placeholder="품명 · 공종 · 규격 찾기" />
             {items.length === 0 ? (
               <Empty>단가표가 비어 있어요. 마감재 라이브러리 → &lsquo;견적 단가표&rsquo;에서 넣거나 지난 견적에서 가져올 수 있어요.</Empty>
             ) : (

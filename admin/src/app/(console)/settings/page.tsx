@@ -13,7 +13,7 @@ import {
   type CompanyProfile,
 } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useCan, useMe } from '@the-besir/web/client';
 
 type Access = 'NONE' | 'READ' | 'WRITE';
 type ConsoleKind = 'OPERATOR' | 'ADMIN' | 'STAFF';
@@ -55,7 +55,8 @@ function Settings() {
   const { me } = useMe();
   const initial = (useSearchParams().get('tab') as TabKey | null) ?? 'users';
   const isAdmin = me?.user.kind === 'OPERATOR' || me?.user.kind === 'ADMIN';
-  const tabs = TABS.filter((t) => !t.admin || isAdmin);
+  const can = useCan();
+  const tabs = TABS.filter((t) => !t.admin || isAdmin || (t.key === 'company' && me?.access.settings === 'WRITE' && can('set.company')));
   const [tab, setTab] = useState<TabKey>(initial);
   const current = tabs.find((t) => t.key === tab) ? tab : 'me';
 

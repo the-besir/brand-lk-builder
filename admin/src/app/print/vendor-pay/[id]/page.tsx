@@ -121,25 +121,25 @@ export default function VendorPayPrint({ params }: { params: Promise<{ id: strin
 }
 
 const CSS = `
-html,body{background:#e9e9ec!important;color:#111!important}
-.ct{font-size:12.5px;line-height:1.6;color:#111}
-.ct .bar{position:sticky;top:0;display:flex;gap:16px;align-items:center;justify-content:center;padding:10px;background:#111;color:#fff;font-size:13px;z-index:2}
-.ct .bar button{background:#2f5d2a;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
-.ct .page{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:16mm 16mm;box-shadow:0 2px 12px rgba(0,0,0,.12)}
-.ct h1{text-align:center;font-size:22px;letter-spacing:4px;margin:0 0 6px}
-.ct h2{font-size:13px;margin:16px 0 6px;border-left:3px solid #2f5d2a;padding-left:6px}
-.ct .lead{margin:0 0 12px;text-align:center;color:#555;font-size:11px}
+html[data-mood],html[data-mood] body{background:#eff3f8!important;color:#111!important}
+.ct{font-size:13px;line-height:1.6;color:#111}
+.ct .bar{position:sticky;top:0;display:flex;gap:16px;align-items:center;justify-content:center;padding:10px;background:#fff;color:#505966;font-size:13px;z-index:2}
+.ct .bar button{background:#2f5d2a;color:#fff;border:0;border-radius:12px;min-height:40px;padding:0 16px;font-weight:600;cursor:pointer}
+.ct .page{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:16mm 16mm;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+.ct h1{text-align:center;font-size:22px;letter-spacing:0;margin:0 0 6px}
+.ct h2{font-size:13px;margin:16px 0 6px}
+.ct .lead{margin:0 0 12px;text-align:center;color:#505966;font-size:12px}
 .ct table.kv,.ct table.lines{width:100%;border-collapse:collapse}
-.ct table.kv th,.ct table.kv td,.ct table.lines th,.ct table.lines td{border:1px solid #cfcfd4;padding:5px 8px;text-align:left;vertical-align:top;color:#111;background:#fff}
-.ct table.kv th{width:80px;background:#f3f3f5;font-weight:600;white-space:nowrap}
-.ct table.lines thead th{background:#f3f3f5;font-weight:600}
+.ct table.kv th,.ct table.kv td,.ct table.lines th,.ct table.lines td{border:0;border-bottom:1px solid #dcdfe4;padding:6px 8px;text-align:left;vertical-align:top;color:#111;background:#fff}
+.ct table.kv th{width:80px;background:#f8faff;font-weight:600;white-space:nowrap}
+.ct table.lines thead th{background:#f8faff;font-weight:600}
 .ct table th{position:static!important;backdrop-filter:none!important}
 .ct .r{text-align:right!important;font-variant-numeric:tabular-nums}
-.ct .b{font-weight:700}
-.ct .sub{font-size:11px;color:#555;margin:8px 0 0}
+.ct .b{font-weight:600}
+.ct .sub{font-size:12px;color:#505966;margin:8px 0 0}
 @page{size:A4;margin:12mm}
 @media print{
-  html,body{background:#fff!important}
+  html[data-mood],html[data-mood] body{background:#fff!important}
   .ct .no-print{display:none}
   .ct .page{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}
 }

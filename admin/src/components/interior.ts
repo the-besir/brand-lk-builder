@@ -169,6 +169,8 @@ export interface Estimate extends Omit<EstimateSummary, 'itemCount' | 'lead'> {
   items: EstimateItem[];
   projects: Ref[];
   byName: string | null;
+  /** 차수 이름 · 부가세 방식 · 단수 조정 · 요율 (estimateExtra 로 읽는다) */
+  externalRef?: unknown;
 }
 
 export const ESTIMATE_TONE: Record<EstimateStatusKey, string> = {
@@ -239,11 +241,14 @@ export function useManagers() {
 }
 
 export const PROJECT_TONE: Record<ProjectStatusKey, string> = {
+  QUOTING: 'pur',
   CONTRACTED: 'blu',
   STARTED: 'yel',
   IN_PROGRESS: 'yel',
+  HALTED: 'red',
+  ON_HOLD: '',
   COMPLETED: 'grn',
-  AFTER_SERVICE: '',
+  AFTER_SERVICE: 'grn',
 };
 
 /** 공기 경과율(%) — 공정표가 붙기 전까지 착공 ~ 준공 예정일 기준 */
@@ -364,7 +369,7 @@ export async function uploadProjectDoc(file: File): Promise<string> {
 
 async function uploadFile(file: File, path: string, raw = false): Promise<string> {
   if (file.type === 'application/pdf' || raw) {
-    const r = await api<{ id: string; uploadUrl: string }>(path, { body: { name: file.name, mime: file.type, size: file.size } });
+    const r = await api<{ id: string; uploadUrl: string }>(path, { body: { name: file.name, mime: file.type || 'application/octet-stream', size: file.size } });
     const fd = new FormData();
     fd.append('cacheControl', '3600');
     fd.append('', file, file.name);
@@ -544,6 +549,15 @@ export interface Finish {
   confirmedAt: string | null;
   expenseId: string | null;
   expense: { id: string; status: ExpenseStatusKey } | null;
+  /** 발주 목록에서 이 마감재가 있는 자리 */
+  order: { expenseId: string; status: ExpenseStatusKey; state: 'WAIT' | 'DONE' } | null;
+  brand: string | null;
+  model: string | null;
+  w: number | null;
+  d: number | null;
+  h: number | null;
+  /** 이 행에 직접 붙인 사진 (없으면 라이브러리 사진) */
+  ownPhoto: boolean;
   photoUrl: string | null;
 }
 
@@ -560,10 +574,13 @@ export interface ShareStatus {
   sections: string[];
   viewedAt: string | null;
   views: number;
+  /** 서버가 아는 손님 포털 주소와 30분짜리 미리 보기 토큰 */
+  portal?: string | null;
+  peek?: string;
 }
 
 /** 손님 포털 주소. Vercel 환경변수 NEXT_PUBLIC_PORTAL_URL, 없으면 기본 배포 주소 */
-export const PORTAL_URL = (process.env.NEXT_PUBLIC_PORTAL_URL || 'https://lk-builder-landing.vercel.app').replace(/\/$/, '');
+export const PORTAL_URL = (typeof window === 'undefined' ? '/lk' : `${window.location.origin}/lk`).replace(/\/$/, '');
 
 export interface AsTicket {
   id: string;

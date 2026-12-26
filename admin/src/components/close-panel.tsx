@@ -259,8 +259,8 @@ function CloseModal({
   };
 
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(520px, 94vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 520 }}>
         <h2 style={{ margin: 0 }}>{mode === 'reopen' ? '마감 풀기' : mode === 'reclose' ? '지금 숫자로 다시 마감' : '마감 확정'}</h2>
         {mode === 'reopen' ? (
           <div className="sm">마감을 풀면 지출 · 입금을 고친 뒤 다시 마감할 수 있어요. 지금 마감 기록은 지우지 않고 남겨요.</div>

@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AS_PHOTO_KINDS, AS_SOURCES, AS_STATUS, AS_STATUS_KEYS, TRADES, WARRANTY_NOTE, type AsStatusKey } from '@the-besir/shared';
+import { AS_PHOTO_KINDS, AS_SOURCES, AS_STATUS, AS_STATUS_KEYS, WARRANTY_NOTE, type AsStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { TradeOptions } from '@/components/company-trades';
 import {
   AS_TONE,
   dateTimeInput,
@@ -20,6 +21,7 @@ import {
   type AsTicket,
   type Project,
 } from './interior';
+import { DateTimeInput } from '@/components/date-field';
 
 /**
  * A/S 목록 · 접수 · 처리. projectId 가 있으면 그 현장만(현장 상세 탭), 없으면 전체(A/S 메뉴).
@@ -363,9 +365,7 @@ function AsDialog({
             <label>공종</label>
             <select value={f.trade} disabled={ro} onChange={(e) => setF({ ...f, trade: e.target.value })}>
               <option value="">–</option>
-              {TRADES.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
+              <TradeOptions />
             </select>
           </div>
           <div>
@@ -399,7 +399,7 @@ function AsDialog({
           </div>
           <div>
             <label>방문 일시</label>
-            <input type="datetime-local" value={f.visitAt} readOnly={ro} onChange={(e) => setF({ ...f, visitAt: e.target.value })} />
+            <DateTimeInput value={f.visitAt} disabled={ro} onChange={(e) => setF({ ...f, visitAt: e.target.value })} />
           </div>
           <div>
             <label>처리 업체</label>

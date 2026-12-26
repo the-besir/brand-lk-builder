@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PUNCH_LOCATIONS, PUNCH_SOURCE, TRADES } from '@the-besir/shared';
+import { PUNCH_LOCATIONS, PUNCH_SOURCE } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { TradeOptions } from '@/components/company-trades';
 import { md, today, uploadPhoto, useVendorOptions } from './interior';
+import { DateInput } from '@/components/date-field';
 
 interface Photo {
   id: string;
@@ -75,7 +77,7 @@ const Thumb = ({ p }: { p: Photo }) =>
       <img src={p.url} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }} />
       <span
         className="xs"
-        style={{ position: 'absolute', left: 4, top: 4, padding: '0 5px', borderRadius: 6, background: p.kind === '후' ? '#2f7d4a' : 'rgba(0,0,0,.6)', color: '#fff' }}
+        style={{ position: 'absolute', left: 4, top: 4, padding: '0 5px', borderRadius: 6, background: p.kind === '후' ? 'var(--tb-success-text)' : 'rgba(0,0,0,.6)', color: '#fff' }}
       >
         {p.kind}
       </span>
@@ -133,7 +135,7 @@ export function PunchTab({ projectId, canWrite }: { projectId: string; canWrite:
     <div className="col" style={{ gap: 12 }}>
       <div className="card row wrap" style={{ gap: 10 }}>
         <span className="b">손볼 곳</span>
-        <span className={`tag ${s.open ? 'yel' : 'grn'}`}>남음 {s.open}</span>
+        <span className={`tag ${s.open ? 'yel' : ''}`}>남음 {s.open}</span>
         <span className="tag grn">처리함 {s.done}</span>
         {s.late > 0 && <span className="tag red">기한 지남 {s.late}</span>}
         <div className="seg">
@@ -244,8 +246,8 @@ export function PunchTab({ projectId, canWrite }: { projectId: string; canWrite:
         />
       )}
       {editOf && (
-        <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && setEditOf(null)}>
-          <div className="box col" style={{ gap: 10, width: 'min(620px, 96vw)' }}>
+        <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && setEditOf(null)}>
+          <div className="box col" style={{ gap: 10, maxWidth: 620 }}>
             <h2 style={{ margin: 0 }}>#{editOf.no} 고치기</h2>
             <ItemForm
               item={editOf}
@@ -307,9 +309,7 @@ function ItemForm({
           <label>공종</label>
           <select value={f.trade} onChange={(e) => setF({ ...f, trade: e.target.value })}>
             <option value="">–</option>
-            {TRADES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
+            <TradeOptions />
           </select>
         </div>
         <div>
@@ -331,7 +331,7 @@ function ItemForm({
       <div className="row wrap" style={{ gap: 10, alignItems: 'flex-end' }}>
         <div>
           <label>처리 기한</label>
-          <input type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} style={{ width: 170 }} />
+          <DateInput value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} style={{ width: 170 }} />
         </div>
         {ph.input}
         <button type="button" className="btn sm" disabled={ph.busy} onClick={ph.open}>
@@ -372,8 +372,8 @@ export function DoneDialog({ item, onSave, onClose }: { item: PunchItem; onSave:
   const [note, setNote] = useState('');
   const ph = usePhotoPicker();
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 10, width: 'min(480px, 96vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 10, maxWidth: 480 }}>
         <h2 style={{ margin: 0 }}>#{item.no} 처리함</h2>
         <div className="sm mut">
           {item.location ? `${item.location} · ` : ''}

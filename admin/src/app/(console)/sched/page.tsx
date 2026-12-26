@@ -1,186 +1,460 @@
 'use client';
 
-import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { PROJECT_STATUS, type ProjectStatusKey } from '@the-besir/shared';
-import { Card, Empty, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
-import { tradeColor } from '@/components/schedule-tab';
-import { PROJECT_TONE, addDay, dayDiff, md, today, type Task } from '@/components/interior';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PROJECT_STATES, type BoardFilter, type ProjectStateKey } from '@the-besir/shared';
+import { Empty, Icon, toast } from '@the-besir/ui';
+import { api, useMe } from '@the-besir/web/client';
+import { BoardCalendar, BoardLegend, BoardList } from '@/components/board-calendar';
+import { ChecklistBundle } from '@/components/board-checklist';
+import { ColorSettings, CopyDialog, TradeManager, ViewSettings } from '@/components/board-dialogs';
+import {
+  Check,
+  Seg2,
+  dayDiff, addDay,
+  addMonth,
+  md,
+  mdw,
+  monthEnd,
+  monthStart,
+  savePrefs,
+  useBoardMeta,
+  useNarrow,
+  useOutside,
+  weekOf,
+  type BoardMeta,
+  type BoardOverview,
+} from '@/components/board-lib';
+import { BoardTimeline } from '@/components/board-timeline';
+import { MessageModal } from '@/components/message';
 
-interface Board {
-  from: string;
-  to: string;
-  projects: {
-    id: string;
-    name: string;
-    status: ProjectStatusKey;
-    startDate: string | null;
-    endDate: string | null;
-    manager: { name: string } | null;
-    tasks: Task[];
-  }[];
-}
-
-const WEEKS = 8;
-
-/** 이번 주 월요일 */
-function monday(v: string) {
-  const d = new Date(`${v}T00:00:00Z`).getUTCDay();
-  return addDay(v, -((d + 6) % 7));
-}
+const TABS = [
+  ['calendar', '진행 일정'],
+  ['combined', '통합'],
+  ['list', '목록'],
+  ['timeline', '타임라인'],
+] as const;
+type TabKey = (typeof TABS)[number][0];
+const isTab = (v: string | null): v is TabKey => TABS.some(([k]) => k === v);
+/** 칩 순서: 진행중이 맨 앞 */
+const STATE_ORDER: ProjectStateKey[] = ['IN_PROGRESS', 'PLANNED', 'QUOTING', 'COMPLETED', 'HALTED', 'ON_HOLD'];
+const NO_FILTER: BoardFilter = { managers: [], trades: [], vendors: [] };
 
 /**
- * 공정 일정표: 진행 현장(계약 · 착공 · 시공중) 전체를 8주 간트로. 현장마다 한 줄에 공정 막대를 겹쳐 보여 준다.
- * 날짜를 고치는 건 현장 상세 → 공정표에서.
+ * 현장 일정: 여러 현장의 공정 일정을 한 달력에 모아 본다. 여기서는 일정을 만들거나 고치지 않고,
+ * 막대를 누르면 그 현장의 일정 탭으로 간다. 탭 넷: 진행 일정 · 통합(수금 · 팀 일정 같이) · 목록 · 타임라인.
  */
 export default function SchedPage() {
-  const [from, setFrom] = useState(() => monday(today()));
-  const to = addDay(from, WEEKS * 7 - 1);
-  const [b, setB] = useState<Board | null>(null);
-  const [vendor, setVendor] = useState('');
+  const meta = useBoardMeta();
+  if (!meta) return <Empty>불러오는 중…</Empty>;
+  return <Board meta={meta} />;
+}
 
+function Board({ meta }: { meta: BoardMeta }) {
+  const pf = meta.prefs;
+  const today = meta.today;
+  const narrow = useNarrow();
+  const { me } = useMe();
+  const moveEnabled=me?.access.proj==='WRITE' && me?.access.sched==='WRITE';
+  const canWrite = me?.access.sched === 'WRITE';
+  const [tab, setTabState] = useState<TabKey>('calendar');
+  const [anchor, setAnchor] = useState(today);
+  const [data, setData] = useState<BoardOverview | null>(null);
+  const [filter, setFilter] = useState<BoardFilter>(pf.filter ?? NO_FILTER);
+  const [keep, setKeep] = useState(!!pf.filter);
+  const [pop, setPop] = useState(false);
+  const [dlg, setDlg] = useState<null | 'view' | 'colors' | 'trades' | 'copy'>(null);
+  const popRef = useOutside(pop, () => setPop(false));
+
+  // 주소의 ?tab= 을 따른다. 모르는 값이면 마지막에 본 탭. ?vendor= 는 그 협력팀 일정만 거른다
   useEffect(() => {
-    setB(null);
-    api<Board>(`schedule?from=${from}&to=${to}`)
-      .then(setB)
+    const q = new URLSearchParams(window.location.search);
+    const t = q.get('tab');
+    setTabState(isTab(t) ? t : t && isTab(pf.tab) ? pf.tab : 'calendar');
+    const v = q.get('vendor');
+    if (v) setFilter({ ...NO_FILTER, vendors: [v] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setTab = (t: TabKey) => {
+    setTabState(t);
+    savePrefs({ tab: t });
+    const q = new URLSearchParams(window.location.search);
+    if (t === 'calendar') q.delete('tab');
+    else q.set('tab', t);
+    const s = q.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
+  };
+
+  const isCal = tab === 'calendar' || tab === 'combined';
+  const wk = narrow ? 4 : 5;
+  const range = useMemo(() => {
+    if (tab === 'timeline') return { from: addDay(today, -550), to: addDay(today, 550), weeks: [] as string[], label: '', month: undefined as string | undefined };
+    if (tab === 'list') {
+      const from = pf.listSpan === 'week' ? weekOf(anchor, pf.weekStart) : anchor;
+      const to = addDay(from, pf.listSpan === 'week' ? 6 : 13);
+      return { from, to, weeks: [], label: `${mdw(from)} ~ ${mdw(to)}`, month: undefined };
+    }
+    if (pf.span === 'month') {
+      const m = monthStart(anchor);
+      const ws = weekOf(m, pf.weekStart);
+      const last = weekOf(monthEnd(m), pf.weekStart);
+      const weeks: string[] = [];
+      for (let d = ws; d <= last; d = addDay(d, 7)) weeks.push(d);
+      return { from: ws, to: addDay(last, 6), weeks, label: `${m.slice(0, 4)}. ${Number(m.slice(5, 7))}`, month: m.slice(0, 7) };
+    }
+    const ws = weekOf(anchor, pf.weekStart);
+    const weeks = Array.from({ length: wk }, (_, i) => addDay(ws, i * 7));
+    const to = addDay(ws, wk * 7 - 1);
+    return { from: ws, to, weeks, label: `${mdw(ws)} ~ ${mdw(to)}`, month: undefined };
+  }, [tab, anchor, pf.span, pf.listSpan, pf.weekStart, wk, today]);
+
+  const states = pf.states.join(',');
+  const load = useCallback(() => {
+    api<BoardOverview>(`board/overview?from=${range.from}&to=${range.to}&states=${states}`)
+      .then(setData)
       .catch((e: Error) => toast(e.message));
-  }, [from, to]);
+  }, [range.from, range.to, states]);
+  useEffect(load, [load]);
+  useEffect(() => {
+    window.addEventListener('board:reload', load);
+    return () => window.removeEventListener('board:reload', load);
+  }, [load]);
 
-  const days = WEEKS * 7;
-  const now = today();
-  const nowPct = now >= from && now <= to ? (dayDiff(from, now) / days) * 100 : null;
-  const weeks = Array.from({ length: WEEKS }, (_, i) => addDay(from, i * 7));
+  const step = (dir: 1 | -1) => {
+    if (tab === 'list') setAnchor(addDay(range.from, dir * (pf.listSpan === 'week' ? 7 : 14)));
+    else if (pf.span === 'month') setAnchor(addMonth(anchor, dir));
+    else setAnchor(addDay(range.from, dir * wk * 7));
+  };
+  const stepLabel = tab === 'list' ? (pf.listSpan === 'week' ? '1주' : '2주') : pf.span === 'month' ? '달' : `${wk}주`;
 
-  /** 오늘 · 이번 주 공정 (업체에 공유할 목록) */
-  const thisWeek = useMemo(() => {
-    if (!b) return [];
-    const ws = monday(now);
-    const we = addDay(ws, 6);
-    return b.projects
-      .flatMap((p) => p.tasks.map((t) => ({ ...t, project: p.name, projectId: p.id })))
-      .filter((t) => t.startDate.slice(0, 10) <= we && t.endDate.slice(0, 10) >= ws)
-      .filter((t) => !vendor || (t.vendor ?? '').includes(vendor))
-      .sort((a, c) => a.startDate.localeCompare(c.startDate));
-  }, [b, now, vendor]);
+  const toggleState = (k: ProjectStateKey) => {
+    const next = pf.states.includes(k) ? pf.states.filter((x) => x !== k) : [...pf.states, k];
+    if (!next.length) return toast('현장 상태를 하나는 골라 주세요.');
+    savePrefs({ states: next });
+  };
+  const applyFilter = (f: BoardFilter, k = keep) => {
+    setFilter(f);
+    if (k) savePrefs({ filter: f });
+  };
+  const flip = (key: keyof BoardFilter, id: string) => applyFilter({ ...filter, [key]: filter[key].includes(id) ? filter[key].filter((x) => x !== id) : [...filter[key], id] });
+  const nFilter = filter.managers.length + filter.trades.length + filter.vendors.length;
+
+  /** 거른 결과 */
+  const view = useMemo(() => {
+    if (!data) return null;
+    const projects = data.projects.filter((p) => !filter.managers.length || p.managerIds.some((m) => filter.managers.includes(m)) || (filter.managers.includes('none') && !p.managerIds.length));
+    const ok = new Set(projects.map((p) => p.id));
+    const tasks = data.tasks.filter(
+      (t) =>
+        ok.has(t.projectId) &&
+        (!filter.trades.length || filter.trades.includes(t.trade)) &&
+        (!filter.vendors.length || t.vendorIds.some((v) => filter.vendors.includes(v)) || (filter.vendors.includes('none') && !t.vendorIds.length)),
+    );
+    return { projects, tasks, pays: data.pays.filter((x) => ok.has(x.projectId)), office: data.office };
+  }, [data, filter]);
+
+  /** 필터 판의 숫자: 지금 받은 것 기준 */
+  const facets = useMemo(() => {
+    const ps = data?.projects ?? [];
+    const ts = data?.tasks ?? [];
+    return {
+      managers: meta.users.map((u) => ({ u, n: ps.filter((p) => p.managerIds.includes(u.id)).length })).filter((x) => x.n > 0 || filter.managers.includes(x.u.id)),
+      noManager: ps.filter((p) => !p.managerIds.length).length,
+      trades: [...new Set(ts.map((t) => t.trade))],
+      vendors: meta.vendors.map((v) => ({ v, n: ts.filter((t) => t.vendorIds.includes(v.id)).length })).filter((x) => x.n > 0 || filter.vendors.includes(x.v.id)),
+      noVendor: ts.filter((t) => !t.vendorIds.length).length,
+    };
+  }, [data, meta.users, meta.vendors, filter]);
+
+  const print = (form: 'calendar' | 'gantt') => {
+    const m = (pf.span === 'month' && isCal ? monthStart(anchor) : today).slice(0, 7);
+    const q = new URLSearchParams({ form, from: m, to: m, states });
+    if (tab === 'combined') q.set('combined', '1');
+    // 지금 거른 그대로 인쇄한다
+    for (const k of ['managers', 'trades', 'vendors'] as const) if (filter[k].length) q.set(k, filter[k].join(','));
+    window.open(`/print/board?${q}`, '_blank');
+  };
 
   return (
-    <div className="col" style={{ gap: 14 }}>
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn sm" onClick={() => setFrom(addDay(from, -28))}>
-          ‹ 4주
-        </button>
-        <button className="btn sm ghost" onClick={() => setFrom(monday(today()))}>
-          이번 주
-        </button>
-        <button className="btn sm" onClick={() => setFrom(addDay(from, 28))}>
-          4주 ›
-        </button>
-        <span className="sm b">
-          {md(from)} ~ {md(to)}
-        </span>
+    <div className="lk-bt">
+      <div className="tabs" role="tablist">
+        {TABS.map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
+            {l}
+          </button>
+        ))}
       </div>
 
-      <Card>
-        {!b ? (
-          <Empty>불러오는 중…</Empty>
-        ) : b.projects.length === 0 ? (
-          <Empty>진행 중인 현장이 없어요.</Empty>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: 900 }}>
-              <div className="row xs mut" style={{ marginLeft: 220, position: 'relative', height: 18 }}>
-                {weeks.map((w, i) => (
-                  <span key={w} style={{ position: 'absolute', left: `${((i * 7) / days) * 100}%` }}>
-                    {md(w)}
-                  </span>
+      <div className="lk-bt-top">
+        <div className="lk-bt-states" role="group" aria-label="표시할 현장">
+          <span className="xs mut">표시할 현장</span>
+          {STATE_ORDER.map((k) => (
+            <button key={k} className={`chip ${pf.states.includes(k) ? 'on' : ''}`} aria-pressed={pf.states.includes(k)} onClick={() => toggleState(k)}>
+              {PROJECT_STATES[k].label}
+            </button>
+          ))}
+        </div>
+        <div className="lk-bt-pop" ref={popRef}>
+          <button className={`btn sm ${nFilter ? 'on' : ''}`} onClick={() => setPop(!pop)} aria-expanded={pop} aria-haspopup="dialog">
+            <Icon name="filter" size={16} />
+            필터{nFilter ? ` ${nFilter}` : ''}
+            <Icon name="chevD" size={14} />
+          </button>
+          {pop && (
+            <div className="lk-bt-filter" role="dialog" aria-label="담당자 · 공정 · 협력팀으로 보기">
+              <div className="row">
+                <b className="grow">담당자 · 공정 · 협력팀으로 보기</b>
+                <button className="btn xs" onClick={() => applyFilter(NO_FILTER)} disabled={!nFilter}>
+                  초기화
+                </button>
+              </div>
+              <Check
+                on={keep}
+                onChange={(v) => {
+                  setKeep(v);
+                  savePrefs({ filter: v ? filter : null });
+                }}
+                sub="끄면 이번에만 적용돼요."
+              >
+                다음에 볼 때도 이 필터로 보기
+              </Check>
+              <h4>담당자</h4>
+              <div className="opts">
+                {facets.managers.map(({ u, n }) => (
+                  <label key={u.id}>
+                    <input type="checkbox" checked={filter.managers.includes(u.id)} onChange={() => flip('managers', u.id)} />
+                    {u.id === meta.me ? `내 현장 ${n}곳` : `${u.name} ${n}곳`}
+                  </label>
+                ))}
+                <label>
+                  <input type="checkbox" checked={filter.managers.includes('none')} onChange={() => flip('managers', 'none')} />
+                  담당 미지정 {facets.noManager}곳
+                </label>
+              </div>
+              <h4>
+                공정 <small>지금 보이는 기간의 일정에 붙은 공정</small>
+              </h4>
+              <div className="chips">
+                {facets.trades.length === 0 && <span className="xs mut">이 기간에는 일정이 없어요.</span>}
+                {facets.trades.map((t) => (
+                  <button key={t} className={`chip ${filter.trades.includes(t) ? 'on' : ''}`} aria-pressed={filter.trades.includes(t)} onClick={() => flip('trades', t)}>
+                    {t}
+                  </button>
                 ))}
               </div>
-              {b.projects.map((p) => (
-                <div key={p.id} className="row" style={{ gap: 0, borderTop: '1px solid var(--line)', padding: '8px 0', alignItems: 'center' }}>
-                  <div style={{ width: 220, paddingRight: 10 }}>
-                    <Link href={`/proj/${p.id}`} className="b sm">
-                      {p.name}
-                    </Link>
-                    <div className="xs mut">
-                      <span className={`tag ${PROJECT_TONE[p.status]}`} style={{ marginRight: 4 }}>
-                        {PROJECT_STATUS[p.status]}
-                      </span>
-                      {p.manager?.name ?? ''}
-                    </div>
-                  </div>
-                  <div className="grow" style={{ position: 'relative', height: Math.max(22, Math.min(p.tasks.length, 4) * 9 + 8), background: 'var(--bg3)', borderRadius: 6 }}>
-                    {weeks.map((w, i) => (
-                      <div key={w} style={{ position: 'absolute', left: `${((i * 7) / days) * 100}%`, top: 0, bottom: 0, width: 1, background: 'var(--line)' }} />
-                    ))}
-                    {nowPct !== null && <div style={{ position: 'absolute', left: `${nowPct}%`, top: -2, bottom: -2, width: 2, background: 'var(--red)', opacity: 0.6 }} />}
-                    {p.tasks.length === 0 && <span className="xs mut" style={{ position: 'absolute', left: 8, top: 3 }}>공정표 없음</span>}
-                    {p.tasks.map((t, i) => {
-                      const s = t.startDate.slice(0, 10) < from ? from : t.startDate.slice(0, 10);
-                      const e = t.endDate.slice(0, 10) > to ? to : t.endDate.slice(0, 10);
-                      const late = !t.done && t.endDate.slice(0, 10) < now;
-                      return (
-                        <div
-                          key={t.id}
-                          title={`${t.name} ${md(t.startDate)} ~ ${md(t.endDate)}${t.vendor ? ` · ${t.vendor}` : ''}${t.done ? ' (완료)' : ''}`}
-                          style={{
-                            position: 'absolute',
-                            left: `${(dayDiff(from, s) / days) * 100}%`,
-                            width: `${Math.max(((dayDiff(s, e) + 1) / days) * 100, 0.8)}%`,
-                            top: 4 + (i % 4) * 9,
-                            height: 7,
-                            borderRadius: 3,
-                            background: late ? 'var(--red)' : tradeColor(t.trade),
-                            opacity: t.done ? 0.4 : 1,
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+              <h4>
+                협력팀 <small>지금 보이는 기간의 일정에 태그된 팀</small>
+              </h4>
+              <div className="opts">
+                {facets.vendors.map(({ v, n }) => (
+                  <label key={v.id}>
+                    <input type="checkbox" checked={filter.vendors.includes(v.id)} onChange={() => flip('vendors', v.id)} />
+                    {v.name} {n}건
+                  </label>
+                ))}
+                <label>
+                  <input type="checkbox" checked={filter.vendors.includes('none')} onChange={() => flip('vendors', 'none')} />
+                  태그 없는 일정 {facets.noVendor}건
+                </label>
+              </div>
             </div>
-          </div>
-        )}
-      </Card>
+          )}
+        </div>
+      </div>
 
-      <Card
-        title="이번 주 공정"
-        right={<input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="업체로 거르기" style={{ width: 160 }} />}
-      >
-        {thisWeek.length === 0 ? (
-          <Empty>이번 주에 잡힌 공정이 없어요.</Empty>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>기간</th>
-                <th>현장</th>
-                <th>공정</th>
-                <th>업체</th>
-              </tr>
-            </thead>
-            <tbody>
-              {thisWeek.map((t) => (
-                <tr key={t.id} style={{ opacity: t.done ? 0.5 : 1 }}>
-                  <td>
-                    {md(t.startDate)} ~ {md(t.endDate)}
-                  </td>
-                  <td>
-                    <Link href={`/proj/${t.projectId}`}>{t.project}</Link>
-                  </td>
-                  <td>
-                    {t.name}
-                    {t.done && <span className="tag grn" style={{ marginLeft: 6 }}>완료</span>}
-                  </td>
-                  <td>{t.vendor ?? <span className="mut">–</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
-      <div className="xs mut">날짜를 고치거나 공정을 더하는 건 현장 관리 → 현장 → 공정표 탭에서 해요.</div>
+      {tab !== 'timeline' && (
+        <div className="lk-bt-bar">
+          {isCal ? (
+            <Seg2
+              label="달력 기간"
+              value={pf.span}
+              onChange={(v) => {
+                savePrefs({ span: v });
+                setAnchor(today);
+              }}
+              options={[
+                ['today', narrow ? '오늘' : `오늘부터 ${wk}주`],
+                ['month', narrow ? '월' : '한 달'],
+              ]}
+            />
+          ) : (
+            <Seg2
+              label="목록 기간"
+              value={pf.listSpan}
+              onChange={(v) => {
+                savePrefs({ listSpan: v });
+                setAnchor(today);
+              }}
+              options={[
+                ['today', narrow ? '오늘' : '오늘부터 2주'],
+                ['week', narrow ? '주' : '한 주'],
+              ]}
+            />
+          )}
+          <button className="btn sm" onClick={() => setDlg('view')} aria-label="보기 설정" title="보기 설정">
+            <Icon name="settings" size={16} />
+            <span className="lbl">보기 설정</span>
+          </button>
+          <div className="lk-bt-nav">
+            <button className="btn sm" onClick={() => step(-1)} aria-label={`이전 ${stepLabel}`} title={`이전 ${stepLabel}`}>
+              <Icon name="chevL" size={16} />
+            </button>
+            <b>{narrow && !range.month ? `${md(range.from)} ~ ${md(range.to)}` : range.label}</b>
+            <button className="btn sm" onClick={() => step(1)} aria-label={`다음 ${stepLabel}`} title={`다음 ${stepLabel}`}>
+              <Icon name="chevR" size={16} />
+            </button>
+            <button className="btn sm" onClick={() => setAnchor(today)}>
+              오늘
+            </button>
+          </div>
+          {isCal && (
+            <div className="lk-bt-act">
+              <button className="btn sm" onClick={() => setDlg('copy')}>
+                <Icon name="copy" size={16} />
+                일정 복사
+              </button>
+              <button className="btn sm lk-bt-print" onClick={() => print('calendar')}>
+                <Icon name="printer" size={16} />
+                PDF 인쇄
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!view ? (
+        <Empty>불러오는 중…</Empty>
+      ) : tab === 'timeline' ? (
+        <BoardTimeline meta={meta} projects={view.projects} tasks={view.tasks} onPrint={() => print('gantt')} />
+      ) : tab === 'list' ? (
+        <BoardList meta={meta} projects={view.projects} tasks={view.tasks} pays={view.pays} office={view.office} from={range.from} to={range.to} />
+      ) : (
+        <>
+          <div
+            onDragStart={(e) => {
+              const bar = (e.target as HTMLElement).closest<HTMLElement>('[data-task]');
+              if (moveEnabled && bar?.draggable) e.dataTransfer.setData('application/x-lk-task', JSON.stringify([bar.dataset.members, bar.dataset.origin]));
+            }}
+            onDragOver={(e) => {
+              if (moveEnabled && e.dataTransfer.types.includes('application/x-lk-task')) e.preventDefault();
+            }}
+            onDrop={async (e) => {
+              if (!moveEnabled) return;
+              const dest = (e.target as HTMLElement).closest<HTMLElement>('[data-date]')?.dataset.date;
+              const raw = e.dataTransfer.getData('application/x-lk-task');
+              if (!raw || !dest) return;
+              e.preventDefault();
+              try {
+                const [keys, origin] = JSON.parse(raw);
+                const ids = new Set<string>(keys.split(','));
+                const tasks = view.tasks.filter((t) => ids.has(t.id));
+                const first = tasks[0];
+                if (!first || origin === dest || tasks.length !== ids.size || tasks.some((t) => t.projectId !== first.projectId)) return;
+                if (tasks.length > 120) return toast('묶음 표시를 해제한 뒤 나누어 이동해 주세요.');
+                const delta = dayDiff(origin, dest);
+                const items = tasks.map((t) => ({ id: t.id, startDate: addDay(t.startDate, delta), endDate: addDay(t.endDate, delta) }));
+                const from = items.map((t) => t.startDate).sort()[0],
+                  to = items
+                    .map((t) => t.endDate)
+                    .sort()
+                    .pop();
+                if (!confirm(first.name + ' 일정 ' + tasks.length + '건을 ' + from + ' ~ ' + to + '로 이동할까요?')) return;
+                const path = 'board/projects/' + first.projectId + '/tasks';
+                await api(path, { method: 'PATCH', body: { items } });
+                load();
+                toast('일정을 이동했어요.');
+              } catch (err) {
+                load();
+                toast((err as Error).message);
+              }
+            }}
+          >
+            <BoardCalendar
+              moveEnabled={moveEnabled}
+              meta={meta}
+              projects={view.projects}
+              tasks={view.tasks}
+              pays={view.pays}
+              office={tab === 'combined' ? view.office : []}
+              weeks={range.weeks}
+              month={range.month}
+              combined={tab === 'combined'}
+            />
+          </div>
+          <BoardLegend meta={meta} projects={view.projects} combined={tab === 'combined'} />
+          {view.projects.length === 0 && <p className="sm mut">고른 상태의 현장이 없어요. 위에서 표시할 현장을 더 골라 보세요.</p>}
+        </>
+      )}
+
+      {tab === 'calendar' && (
+        <>
+          <ChecklistBundle />
+          {canWrite && <VendorShare />}
+        </>
+      )}
+      <p className="xs mut lk-bt-foot">일정을 만들거나 고치는 건 막대를 눌러 그 현장의 일정 탭에서 해요.</p>
+
+      {dlg === 'view' && <ViewSettings meta={meta} mode={tab === 'list' ? 'list' : 'calendar'} onClose={() => setDlg(null)} onColors={() => setDlg('colors')} />}
+      {dlg === 'colors' && <ColorSettings meta={meta} onClose={() => setDlg(null)} onTrades={() => setDlg('trades')} />}
+      {dlg === 'trades' && <TradeManager meta={meta} onClose={() => setDlg('colors')} />}
+      {dlg === 'copy' && <CopyDialog meta={meta} onClose={() => setDlg(null)} />}
     </div>
+  );
+}
+
+interface UpcomingVendor {
+  vendorId: string;
+  name: string;
+  trade: string;
+  hasPhone: boolean;
+  tasks: number;
+  first: string;
+  lastSentAt: string | null;
+}
+
+/** 앞으로 2주 안에 공정이 있는 협력업체(일정에 태그된 협력업체)에 일정 문자. 승인함을 거친다 */
+function VendorShare() {
+  const [d, setD] = useState<{ ready: boolean; vendors: UpcomingVendor[] } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api<{ ready: boolean; vendors: UpcomingVendor[] }>('messages/vendors')
+      .then(setD)
+      .catch(() => setD(null));
+  }, []);
+  useEffect(load, [load]);
+  if (!d) return null;
+  return (
+    <section className="lk-pan lk-bt-share" id="vendor-share">
+      <h3>업체에 2주 공정 보내기</h3>
+      <p className="sm mut">{d.ready ? '승인함을 거쳐 문자로 나가요.' : '문자 연결 전이라 글을 복사해서 직접 보내요.'}</p>
+      {d.vendors.length === 0 ? (
+        <p className="sm mut">앞으로 2주 안에 공정이 있는 협력업체가 없어요. 일정에 협력업체를 태그하면 여기에 나와요.</p>
+      ) : (
+        d.vendors.map((v) => (
+          <div key={v.vendorId} className="it">
+            <div className="grow">
+              <b>{v.name}</b>
+              {!v.hasPhone && <span className="tag red">번호 없음</span>}
+              <div className="sm mut">
+                {v.trade} · 공정 {v.tasks}건 · 첫 공정 {md(v.first.slice(0, 10))}
+                {v.lastSentAt ? ` · 마지막 안내 ${md(v.lastSentAt.slice(0, 10))}` : ''}
+              </div>
+            </div>
+            <button className="btn sm" onClick={() => setOpen(v.vendorId)}>
+              문자
+            </button>
+          </div>
+        ))
+      )}
+      {open && (
+        <MessageModal
+          kind="vendor.schedule"
+          refId={open}
+          onClose={() => {
+            setOpen(null);
+            load();
+          }}
+        />
+      )}
+    </section>
   );
 }

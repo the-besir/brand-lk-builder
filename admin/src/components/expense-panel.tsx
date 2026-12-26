@@ -1,4 +1,7 @@
 'use client';
+import { OrderBoard } from './projx-order';
+import { Fold } from './projx-deal-kit';
+import { OrderPreview } from './lk-spec';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,6 +15,7 @@ import {
 } from '@the-besir/shared';
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { TradeOptions } from '@/components/company-trades';
 import {
   EXPENSE_TONE,
   dateInput,
@@ -28,6 +32,7 @@ import {
 import { OrderPlan } from './order-plan';
 import { BudgetCard, BudgetOverview } from './budget-card';
 import { ReceiveDialog, ResolveDialog, receiptSummary } from './receipt-dialogs';
+import { DateInput } from '@/components/date-field';
 
 const NEXT: Partial<Record<ExpenseStatusKey, ExpenseStatusKey>> = {
   REQUESTED: 'ORDERED',
@@ -52,6 +57,8 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [paying, setPaying] = useState<Expense | null>(null);
   const [planning, setPlanning] = useState(false);
+  /** 견적으로 만든 발주가 위 발주 목록에도 바로 보이게 */
+  const [planned, setPlanned] = useState(0);
   const [receiving, setReceiving] = useState<Expense | null>(null);
   const [resolving, setResolving] = useState<Expense | null>(null);
   /** 따로 보기: 입고 기다림(발주 완료) · 입고 문제 */
@@ -60,7 +67,7 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
 
   const reload = useCallback(() => {
     api<Expense[]>(`expenses${projectId ? `?projectId=${projectId}` : ''}`)
-      .then(setRows)
+      .then(rs=>setRows(rs.filter(r=>!!r.projectId&&!!r.project)))
       .catch((e: Error) => toast(e.message));
   }, [projectId]);
   useEffect(reload, [reload]);
@@ -78,7 +85,7 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
         (!status || r.status === status) &&
         (special !== 'wait' || r.status === 'ORDERED') &&
         (special !== 'issue' || r.receiptIssue) &&
-        (!s || [r.item, r.trade, r.vendor?.name ?? '', r.project.name, r.memo ?? ''].some((x) => x.includes(s))),
+        (!s || [r.item, r.trade, r.vendor?.name ?? '', r.project?.name??'',...(r.lines??[]).map(l=>l.name+' '+(l.spec??'')),r.memo ?? ''].some((x) => x.includes(s))),
     );
   }, [rows, status, q, special]);
 
@@ -119,6 +126,8 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
   const byTrade = canSeeCost
     ? TRADES.map((t) => ({ t, v: sum(rows.filter((r) => r.trade === t && r.status !== 'REQUESTED')) })).filter((x) => x.v > 0)
     : [];
+  /** 입고 · 결제를 바꾸면 위 발주 목록도 다시 읽는다 */
+  const ordersKey = planned + rows.reduce((a, r) => a + EXPENSE_STATUS_KEYS.indexOf(r.status) * 7 + (r.receipt ? 1 : 0) + (r.amount ?? 0), rows.length * 1000);
   const maxTrade = Math.max(1, ...byTrade.map((x) => x.v));
   const waiting = rows.filter((r) => r.status === 'ORDERED');
   const soonDay = new Date(Date.now() + 2 * 86_400_000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -127,8 +136,9 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
   /** 지출이 바뀌면 예산 막대를 다시 불러온다 */
   const budgetKey = rows.reduce((a, r) => a + (r.amount ?? 0) + r.trade.length, rows.length);
 
-  return (
+  const body = (
     <div className="col" style={{ gap: 12 }}>
+      {!projectId && <OrderPreview rows={shown} />}
       <div className="grid g4">
         <Kpi label="발주 요청" value={`${counts.REQUESTED}건`} sub="처리 기다림" />
         <Kpi label="발주 완료 · 입고" value={`${counts.ORDERED + counts.RECEIVED}건`} sub="결제 전" />
@@ -148,32 +158,15 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
       {canSeeCost && projectId && <BudgetCard projectId={projectId} version={budgetKey} />}
       {canSeeCost && !projectId && <BudgetOverview />}
 
-      {!projectId && byTrade.length > 0 && (
-        <div className="card col" style={{ gap: 6 }}>
-          <span className="b sm">공종별 지출</span>
-          {byTrade.map((x) => (
-            <div key={x.t} className="row sm" style={{ gap: 8 }}>
-              <span style={{ width: 80 }} className="mut">
-                {x.t}
-              </span>
-              <div className="grow" style={{ height: 10, borderRadius: 5, background: 'var(--line)' }}>
-                <div style={{ width: `${(x.v / maxTrade) * 100}%`, height: 10, borderRadius: 5, background: 'var(--acc2)' }} />
-              </div>
-              <span style={{ width: 70, textAlign: 'right' }}>{won(x.v)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
       {(waiting.length > 0 || issueCount > 0) && (
         <div className="row wrap" style={{ gap: 8 }}>
           {issueCount > 0 && (
-            <button className={`btn sm ${special === 'issue' ? 'acc' : ''}`} onClick={() => setSpecial((x) => (x === 'issue' ? '' : 'issue'))}>
+            <button className={`btn sm ${special === 'issue' ? 'on' : ''}`} onClick={() => setSpecial((x) => (x === 'issue' ? '' : 'issue'))}>
               <span className={special === 'issue' ? 'b' : 'red b'}>입고 문제 {issueCount}</span>&nbsp;처리 기다림
             </button>
           )}
           {waiting.length > 0 && (
-            <button className={`btn sm ${special === 'wait' ? 'acc' : ''}`} onClick={() => setSpecial((x) => (x === 'wait' ? '' : 'wait'))}>
+            <button className={`btn sm ${special === 'wait' ? 'on' : ''}`} onClick={() => setSpecial((x) => (x === 'wait' ? '' : 'wait'))}>
               입고 기다림 {waiting.length}
               {soon > 0 && <span className={special === 'wait' ? '' : 'red'}>&nbsp;· 2일 안 {soon}</span>}
             </button>
@@ -189,16 +182,11 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
             </button>
           ))}
         </div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="품목 · 업체 · 현장" style={{ maxWidth: 200 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="품목 · 규격 · 업체 · 현장" style={{ maxWidth: 200 }} />
         <span className="grow" />
-        {canWrite && projectId && (
-          <button className="btn sm" onClick={() => setPlanning(true)}>
-            견적으로 발주 만들기
-          </button>
-        )}
         {canWrite && (
-          <button className="btn sm acc" onClick={() => setAdding((x) => !x)}>
-            {adding ? '닫기' : '+ 발주 요청'}
+          <button className={`btn sm ${projectId ? '' : 'acc'}`} onClick={() => setAdding((x) => !x)}>
+            {adding ? '닫기' : projectId ? '+ 영수증 · 금액으로 적기' : '+ 발주 요청'}
           </button>
         )}
       </div>
@@ -217,15 +205,15 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
         />
       )}
 
-      <div className="card" style={{ overflowX: 'auto' }}>
+      <div className="card lk-dl-tbl" style={{ overflowX: 'auto' }}>
         {shown.length === 0 ? (
           <Empty>{rows.length ? '조건에 맞는 지출이 없어요.' : '아직 발주 · 지출이 없어요. 자재 · 인력 발주를 요청하면 여기서 결제까지 따라가요.'}</Empty>
         ) : (
-          <table style={{ minWidth: 820 }}>
+          <table className="lk-tight" style={{ minWidth: 820 }}>
             <thead>
               <tr>
                 <th>날짜</th>
-                {!projectId && <th>현장</th>}
+                {!projectId && <th style={{ minWidth: 104 }}>현장</th>}
                 <th>공종</th>
                 <th>품목</th>
                 <th>업체</th>
@@ -265,7 +253,7 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
                         <Link href={`/proj/${e.projectId}`}>{e.project.name}</Link>
                       </td>
                     )}
-                    <td>{e.trade}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{e.trade}</td>
                     <td style={{ whiteSpace: 'normal' }}>
                       <span className="b">{e.item}</span>
                       {e.lines && e.lines.length > 0 && (
@@ -351,18 +339,6 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
         )}
       </div>
 
-      {planning && projectId && (
-        <OrderPlan
-          projectId={projectId}
-          canSeeCost={canSeeCost}
-          onClose={() => setPlanning(false)}
-          onMade={() => {
-            setPlanning(false);
-            reload();
-          }}
-        />
-      )}
-
       {receiving && (
         <ReceiveDialog
           e={receiving}
@@ -389,6 +365,45 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
           e={paying}
           onClose={() => setPaying(null)}
           onPay={async (b) => (await patch(paying.id, { status: 'PAID', ...b }, '결제 완료로 바꿨어요.')) && setPaying(null)}
+        />
+      )}
+
+      {/* 자세히: 할 일 목록 다음에 둔다 */}
+      {!projectId && byTrade.length > 0 && (
+        <div className="card col" style={{ gap: 6 }}>
+          <span className="b sm">공종별 지출</span>
+          {byTrade.map((x) => (
+            <div key={x.t} className="row sm" style={{ gap: 8 }}>
+              <span style={{ width: 80 }} className="mut">
+                {x.t}
+              </span>
+              <div className="grow" style={{ height: 10, borderRadius: 5, background: 'var(--line)' }}>
+                <div style={{ width: `${(x.v / maxTrade) * 100}%`, height: 10, borderRadius: 5, background: 'var(--acc2)' }} />
+              </div>
+              <span style={{ width: 70, textAlign: 'right' }}>{won(x.v)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  if (!projectId) return body;
+  return (
+    <div className="col" style={{ gap: 24 }}>
+      <OrderBoard projectId={projectId} version={ordersKey} onChanged={reload} onPlan={canWrite ? () => setPlanning(true) : undefined} />
+      <Fold title="입고 · 결제 내역" side={<span className="sm mut">{rows.length}건</span>}>
+        {body}
+      </Fold>
+      {planning && projectId && (
+        <OrderPlan
+          projectId={projectId}
+          canSeeCost={canSeeCost}
+          onClose={() => setPlanning(false)}
+          onMade={() => {
+            setPlanning(false);
+            reload();
+            setPlanned((x) => x + 1);
+          }}
         />
       )}
     </div>
@@ -499,9 +514,7 @@ function ExpenseForm({
         <div>
           <label>공종</label>
           <select value={f.trade} onChange={(e) => setF({ ...f, trade: e.target.value })}>
-            {TRADES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
+            <TradeOptions />
           </select>
         </div>
         <div>
@@ -542,11 +555,11 @@ function ExpenseForm({
         </div>
         <div>
           <label>{edit ? '날짜' : '요청일'}</label>
-          <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+          <DateInput value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
         </div>
         <div>
           <label>필요한 날 (현장 투입)</label>
-          <input type="date" value={f.needBy} onChange={(e) => setF({ ...f, needBy: e.target.value })} />
+          <DateInput value={f.needBy} onChange={(e) => setF({ ...f, needBy: e.target.value })} />
         </div>
         <div>
           <label>메모</label>
@@ -574,7 +587,7 @@ function ExpenseForm({
             <select
               value={x.kind}
               onChange={(e) => setFiles((fs) => fs.map((y, j) => (j === i ? { ...y, kind: e.target.value } : y)))}
-              style={{ width: 'auto', padding: '0 4px', fontSize: 11 }}
+              style={{ width: 'auto', padding: '0 4px', fontSize: 12 }}
             >
               {EXPENSE_FILE_KINDS.map((k) => (
                 <option key={k}>{k}</option>
@@ -667,7 +680,7 @@ function PayDialog({ e, onClose, onPay }: { e: Expense; onClose: () => void; onP
         <div className="fg fg2">
           <div>
             <label>결제일</label>
-            <input type="date" value={f.paidAt} onChange={(ev) => setF({ ...f, paidAt: ev.target.value })} />
+            <DateInput value={f.paidAt} onChange={(ev) => setF({ ...f, paidAt: ev.target.value })} />
           </div>
           <div>
             <label>방법</label>

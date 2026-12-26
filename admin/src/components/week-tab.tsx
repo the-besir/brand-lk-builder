@@ -5,6 +5,7 @@ import { WEEK_REPORT_STATUS, type WeekReportData, type WeekReportStatusKey } fro
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { md, today } from './interior';
+import { DateInput } from '@/components/date-field';
 
 interface Report {
   id: string;
@@ -65,7 +66,7 @@ export function WeekTab({ projectId, canWrite }: { projectId: string; canWrite: 
         <span className="sm mut grow">월요일 아침마다 공사 중인 현장의 지난주 보고 초안이 만들어지고 담당에게 알림이 가요. 확인하고 고객 페이지에 올려 주세요.</span>
         {canWrite && (
           <>
-            <input type="date" value={week} max={today()} onChange={(e) => setWeek(e.target.value)} style={{ width: 150 }} aria-label="보고할 주" />
+            <DateInput value={week} max={today()} onChange={(e) => setWeek(e.target.value)} style={{ width: 150 }} aria-label="보고할 주" />
             <button className="btn sm acc" onClick={create}>
               그 주 보고 만들기
             </button>
@@ -82,7 +83,7 @@ export function WeekTab({ projectId, canWrite }: { projectId: string; canWrite: 
             {list.map((r) => (
               <button
                 key={r.id}
-                className={`btn sm ${r.id === sel ? 'acc' : 'ghost'}`}
+                className={`btn sm ${r.id === sel ? 'on' : 'ghost'}`}
                 style={{ justifyContent: 'space-between', display: 'flex', width: '100%' }}
                 onClick={() => setSel(r.id)}
               >
@@ -193,7 +194,7 @@ function Editor({ r, projectId, canWrite, onChanged }: { r: Report; projectId: s
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {p.url && <img src={p.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                  <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 10, color: '#fff', background: 'rgba(0,0,0,.5)', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 12, color: '#fff', background: 'rgba(0,0,0,.5)', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {on ? '✓ ' : ''}
                     {md(p.takenAt)} {p.trade ?? ''}
                   </span>

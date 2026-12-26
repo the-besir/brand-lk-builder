@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TRADES, WEATHER } from '@the-besir/shared';
+import { WEATHER } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { TradeOptions } from '@/components/company-trades';
 import { md, today, uploadPhoto, type SiteLog, type SitePhoto } from './interior';
+import { DateInput } from '@/components/date-field';
 
 interface SiteData {
   logs: SiteLog[];
@@ -163,12 +165,10 @@ function PickedStrip({ picker }: { picker: ReturnType<typeof usePicker> }) {
           <select
             value={p.trade}
             onChange={(e) => picker.setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, trade: e.target.value } : y)))}
-            style={{ fontSize: 11, padding: '2px 4px' }}
+            style={{ fontSize: 12, padding: '2px 4px' }}
           >
             <option value="">공종 –</option>
-            {TRADES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
+            <TradeOptions />
           </select>
         </div>
       ))}
@@ -205,7 +205,7 @@ function LogComposer({ projectId, storage, onSaved }: { projectId: string; stora
   return (
     <div className="note col" style={{ gap: 8 }}>
       <div className="row wrap" style={{ gap: 8 }}>
-        <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} style={{ width: 'auto' }} />
+        <DateInput value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} style={{ width: 'auto' }} />
         <div className="seg">
           {WEATHER.map((w) => (
             <button key={w} className={f.weather === w ? 'on' : ''} onClick={() => setF({ ...f, weather: f.weather === w ? '' : w })}>
@@ -401,9 +401,7 @@ function PhotoViewer({
             <>
               <select value={trade} onChange={(e) => setTrade(e.target.value)} style={{ width: 'auto' }}>
                 <option value="">공종 –</option>
-                {TRADES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
+                <TradeOptions />
               </select>
               <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="설명" style={{ flex: 1, minWidth: 160 }} />
               <label className="row sm" style={{ gap: 4, width: 'auto', margin: 0 }} title="고객 페이지에 이 사진을 보여 주지 않아요">

@@ -1,0 +1,155 @@
+.tools,
+.dock,
+.tools button,
+.dock button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.tools button,
+.dock button {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0 10px;
+  height: 38px;
+  border-radius: 7px;
+}
+.tools svg,
+.dock svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+.tools {
+  font-size: 13px;
+  color: #566272;
+}
+.tools button:disabled,
+.dock button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.tools button:enabled:hover,
+.popup button:hover {
+  background: #eff3f5;
+}
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 45;
+  background: #202e28;
+  color: white;
+  padding: 8px 10px;
+  border-radius: 13px;
+  box-shadow: 0 6px 26px #12271d38;
+  gap: 4px;
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+.dock strong {
+  padding: 0 15px 0 6px;
+  border-right: 1px solid #ffffff38;
+  color: #d8edaa;
+  display: flex;
+  gap: 4px;
+}
+.dock strong span {
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock > button:last-child {
+  border-left: 1px solid #ffffff38;
+  border-radius: 0;
+  padding-right: 5px;
+}
+.dock > button:hover,
+.more > button:hover,
+.more > button[aria-expanded='true'] {
+  background: #ffffff20;
+}
+.dock kbd {
+  font: 12px system-ui;
+  border: 1px solid #ffffff42;
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: #d4ded8;
+}
+.more {
+  position: relative;
+}
+.popup {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 16px);
+  background: white;
+  color: #202e28;
+  padding: 6px;
+  border-radius: 12px;
+  box-shadow: 0 5px 22px #12271d29;
+  border: 1px solid #e0e6e1;
+  width: 156px;
+}
+.popup button {
+  width: 100%;
+  justify-content: space-between;
+}
+.popup button:last-child {
+  color: #c12332;
+  border-top: 1px solid #eee;
+}
+.popup kbd {
+  color: #69736d;
+}
+@media (max-width: 860px) {
+  .dock {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    left: 50% !important;
+  }
+  .dock strong span,
+  .dock > button kbd,
+  .tools span {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .dock {
+    gap: 0;
+    padding: 5px;
+    font-size: 13px;
+  }
+  .dock button,
+  .tools button {
+    padding: 0 7px;
+  }
+  .dock strong {
+    padding: 0 8px 0 4px;
+  }
+  .dock > button:not(:last-child) svg,
+  .more > button svg {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .dock button {
+    padding: 0 4px;
+  }
+}
+@media print {
+  .dock,
+  .tools {
+    display: none;
+  }
+}

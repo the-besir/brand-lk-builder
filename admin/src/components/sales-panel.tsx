@@ -209,7 +209,7 @@ export function SalesPanel({ onOpen, ver = 0 }: { onOpen: (id: string) => void; 
           ).map(([l, v, n]) => (
             <div key={l} className="col" style={{ gap: 2 }}>
               <span className="xs mut">{l}</span>
-              <span className="b" style={{ fontSize: 22 }}>
+              <span className="b" style={{ fontSize: 24 }}>
                 {days(v)}
               </span>
               <span className="xs mut">{n}건 기준</span>
@@ -243,7 +243,7 @@ export function SalesPanel({ onOpen, ver = 0 }: { onOpen: (id: string) => void; 
                 {[...d.managers, t].map((r) => {
                   const sum = r === t;
                   return (
-                    <tr key={sum ? 'total' : (r.managerId ?? 'none')} style={sum ? { fontWeight: 700 } : undefined}>
+                    <tr key={sum ? 'total' : (r.managerId ?? 'none')} style={sum ? { fontWeight: 600 } : undefined}>
                       <td className={sum ? '' : 'b'}>{r.name}</td>
                       <td style={R}>{r.leads}</td>
                       <td style={R}>{r.consulted}</td>
@@ -288,7 +288,7 @@ export function SalesPanel({ onOpen, ver = 0 }: { onOpen: (id: string) => void; 
                         width: `${(l.count / lostMax) * 100}%`,
                         height: '100%',
                         borderRadius: 6,
-                        background: '#d4453b',
+                        background: 'var(--tb-danger-text)',
                       }}
                     />
                   </span>

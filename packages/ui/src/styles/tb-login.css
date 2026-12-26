@@ -1,0 +1,390 @@
+/* 로그인 화면 (본사 · 점주 공통, LoginShell). 2026-12-21 사용자 고름:
+ * A 노을 통 배경 · 유리 카드 · 폭 1280 안에 · 배경 빛 천천히 움직임 · 칩 있음.
+ * 옛 kk 스타일과 섞이지 않게 .tbl 안에서만 쓴다. 높이 · 모서리는 2차 토큰. */
+.tbl {
+  --tbl-r: 12px; /* 입력 · 버튼 모서리 (2차 --tb-r-m 과 같은 값) */
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--tb-text);
+  font-family: var(--tb-font);
+  -webkit-font-smoothing: antialiased;
+  isolation: isolate;
+}
+
+/* 화면 전체 한 장 배경: 왼쪽 · 오른쪽이 끊기지 않게 고정 */
+.tbl-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--cool-25);
+}
+.tbl-bg i {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(96px);
+  will-change: transform;
+  animation: tbl-drift1 24s ease-in-out infinite alternate;
+}
+.tbl-bg i:nth-child(1) {
+  width: 900px;
+  height: 900px;
+  left: -280px;
+  top: -300px;
+  background: var(--brand-200);
+  opacity: 0.85;
+}
+.tbl-bg i:nth-child(2) {
+  width: 760px;
+  height: 760px;
+  left: 360px;
+  top: 180px;
+  background: #f3d6ec; /* 분홍 빛 (브랜드와 무관한 중간 색) */
+  opacity: 0.75;
+  animation-name: tbl-drift2;
+  animation-duration: 28s;
+}
+.tbl-bg i:nth-child(3) {
+  width: 820px;
+  height: 820px;
+  right: -240px;
+  top: -200px;
+  background: #dfe6fb; /* 하늘 빛 */
+  opacity: 0.9;
+  animation-name: tbl-drift3;
+  animation-duration: 32s;
+}
+.tbl-bg i:nth-child(4) {
+  width: 560px;
+  height: 560px;
+  right: 120px;
+  bottom: -320px;
+  background: var(--brand-100);
+  opacity: 0.8;
+  animation-name: tbl-drift2;
+  animation-duration: 20s;
+  animation-direction: alternate-reverse;
+}
+@keyframes tbl-drift1 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(12vw, 8vh) scale(1.12); }
+  100% { transform: translate(4vw, -6vh) scale(0.94); }
+}
+@keyframes tbl-drift2 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-10vw, -10vh) scale(0.9); }
+  100% { transform: translate(6vw, 6vh) scale(1.1); }
+}
+@keyframes tbl-drift3 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-8vw, 12vh) scale(1.08); }
+  100% { transform: translate(-14vw, -4vh) scale(0.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tbl-bg i {
+    animation: none;
+  }
+}
+
+/* 배치: 폭 1280 안에 왼쪽 소개 · 오른쪽 카드 */
+.tbl-page {
+  display: flex;
+  align-items: center;
+  gap: 64px;
+  max-width: 1280px;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 720px;
+  margin: 0 auto;
+  padding: 56px 64px;
+}
+.tbl-intro {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+.tbl-logo {
+  align-self: flex-start;
+  width: auto;
+  height: 40px;
+}
+.tbl-mid {
+  margin: auto 0;
+}
+.tbl-h {
+  margin: 0 0 16px;
+  font: var(--tb-hero);
+  letter-spacing: -0.02em;
+  color: var(--tb-text);
+}
+.tbl-p {
+  max-width: 440px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--cool-700);
+}
+.tbl-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 520px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tbl-tags li {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--tb-r-pill);
+  background: rgba(255, 255, 255, 0.64);
+  backdrop-filter: blur(8px);
+  font: var(--tb-label);
+  color: var(--tb-text);
+}
+.tbl-cap {
+  margin: 0;
+  font: var(--tb-label);
+  font-weight: 400;
+  color: var(--tb-text-3);
+}
+.tbl-cap.is-under {
+  display: none;
+}
+
+/* 유리 카드: 뒤 빛이 비치는 흰 반투명 면 */
+.tbl-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 520px;
+  padding: 56px;
+  border-radius: var(--tb-r-xl);
+  background: rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 8px 40px rgba(18, 22, 28, 0.05);
+}
+.tbl-t {
+  margin: 0;
+  font: var(--tb-title-xl);
+  color: var(--tb-text);
+}
+.tbl-st {
+  margin: 4px 0 32px;
+  font: var(--tb-body-s);
+  font-weight: 400;
+  color: var(--tb-text-3);
+}
+.tbl-fld {
+  margin-bottom: 20px;
+}
+.tbl-fld label {
+  display: block;
+  margin: 0 0 8px;
+  font: var(--tb-label);
+  color: var(--cool-700);
+}
+/* 입력칸: 유리 위에서도 보이게 옅은 회색 면(검정 6%), 누르면 흰 칸.
+ * 본사 앱에 남은 옛 kk.css 의 html[data-theme='light'] input{...!important} 를 이기려고 몇 속성에 !important */
+.tbl .tbl-in,
+.tbl .tbl-fld .pw-wrap input {
+  width: 100%;
+  height: var(--tb-btn-h-l);
+  padding: 0 16px;
+  border: 0 !important;
+  border-radius: var(--tbl-r) !important;
+  background: rgba(18, 22, 28, 0.06) !important;
+  box-shadow: none !important;
+  font: var(--tb-body-s);
+  font-weight: 400;
+  color: var(--tb-text);
+  outline: none;
+  appearance: none;
+}
+.tbl .tbl-fld .pw-wrap {
+  position: relative;
+}
+.tbl .tbl-fld .pw-wrap input {
+  padding-right: 48px;
+}
+.tbl .tbl-fld .pw-eye {
+  right: 4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--tb-text-2);
+}
+.tbl .tbl-in::placeholder,
+.tbl .tbl-fld .pw-wrap input::placeholder {
+  color: var(--tb-text-3);
+}
+.tbl .tbl-in:focus,
+.tbl .tbl-fld .pw-wrap input:focus {
+  background: var(--white) !important;
+  box-shadow: 0 0 0 2px var(--tb-text) !important;
+}
+.tbl select.tbl-in {
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%234a525e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%234a525e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 16px center !important;
+}
+.tbl-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 24px;
+  font: var(--tb-body-xs);
+  color: var(--cool-700);
+  cursor: pointer;
+}
+.tbl .tbl-check input {
+  border-radius: 4px !important;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--tb-text);
+}
+.tbl-err {
+  margin: -8px 0 16px;
+  font: var(--tb-body-xs);
+  color: var(--tb-danger-text);
+}
+/* 큰 버튼 L (48) — 버튼 높이 4단계 토큰 */
+.tbl .tbl-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--tb-btn-h-l);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--tbl-r);
+  background: var(--tb-accent);
+  font: var(--tb-body-s);
+  color: var(--white);
+  cursor: pointer;
+}
+.tbl .tbl-btn:hover:not(:disabled) {
+  background: var(--tb-accent-strong);
+}
+.tbl .tbl-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tbl .tbl-btn.is-dark {
+  background: var(--cool-900);
+}
+.tbl .tbl-btn.is-dark:hover:not(:disabled) {
+  background: var(--cool-800);
+}
+.tbl .tbl-btn:focus-visible,
+.tbl .tbl-link:focus-visible {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: 2px;
+}
+.tbl-foot {
+  margin: 24px 0 0;
+  font: var(--tb-label);
+  font-weight: 400;
+  text-align: center;
+  color: var(--tb-text-3);
+}
+.tbl .tbl-link {
+  padding: 0;
+  margin-left: 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--tb-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tbl-sec-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tbl-note {
+  margin: 4px 0 24px;
+  font: var(--tb-body-xs);
+  color: var(--tb-text-3);
+}
+
+/* 1180 아래: 왼쪽 글이 카드에 닿기 전부터 위아래로 쌓고, 폭 560 한 줄로 가운데 */
+@media (max-width: 1180px) {
+  .tbl-page {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 40px;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 40px 40px 56px;
+  }
+  .tbl-intro,
+  .tbl-card,
+  .tbl-cap.is-under {
+    width: 100%;
+    max-width: 560px;
+    align-self: center;
+  }
+  .tbl-intro {
+    flex: none;
+    height: auto;
+  }
+  .tbl-mid {
+    margin: 56px 0 0;
+  }
+  .tbl-intro .tbl-cap {
+    display: none;
+  }
+  .tbl-cap.is-under {
+    display: block;
+  }
+}
+/* 폰 */
+@media (max-width: 640px) {
+  .tbl-page {
+    gap: 32px;
+    padding: 24px 16px 40px;
+  }
+  .tbl-logo {
+    height: 32px;
+  }
+  .tbl-mid {
+    margin-top: 40px;
+  }
+  .tbl-h {
+    margin-bottom: 12px;
+    font-size: 32px;
+    line-height: 40px;
+  }
+  .tbl-p {
+    font-size: 15px;
+    line-height: 24px;
+  }
+  .tbl-tags {
+    margin-top: 20px;
+  }
+  .tbl-card {
+    max-width: none;
+    padding: 32px 24px;
+  }
+  .tbl-t {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .tbl-st {
+    margin-bottom: 24px;
+  }
+}

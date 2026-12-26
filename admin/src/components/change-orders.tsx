@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { CHANGE_PAY_MODE, CHANGE_STATUS, DUE_RULE, ESTIMATE_UNITS, changeTotals, type ChangeLine, type ChangePayMode, type ChangeStatusKey, type DueRuleKey } from '@the-besir/shared';
-import { toast } from '@the-besir/ui';
+import { Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { full, num } from './interior';
 
@@ -54,7 +54,24 @@ const dt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'nume
  * 수금 탭 위 '변경 · 추가 공사': 공사 중 생긴 추가 · 감액 공사를 적고, 손님 동의(고객 페이지 서명 또는 담당자 기록)를 받으면
  * 계약 금액 · 수금 회차에 반영된다. 반영된 건 고칠 수 없고, 되돌리려면 감액 건을 새로 만든다.
  */
-export function ChangeOrders({ projectId, canWrite, onApplied }: { projectId: string; canWrite: boolean; onApplied: () => void }) {
+export function ChangeOrders({
+  projectId,
+  canWrite,
+  onApplied,
+  milestones = [],
+  hidden,
+  onHide,
+}: {
+  projectId: string;
+  canWrite: boolean;
+  onApplied: () => void;
+  /** 추가비를 같이 받을 회차 */
+  milestones?: { id: string; label: string; state: string }[];
+  /** 고객 페이지에서 내린 변경 공사 */
+  hidden?: string[];
+  onHide?: (id: string, hidden: boolean) => void;
+}) {
+  const [mid, setMid] = useState('');
   const [l, setL] = useState<ChangeList | null>(null);
   const [form, setForm] = useState<ChangeOrder | 'new' | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -151,18 +168,38 @@ export function ChangeOrders({ projectId, canWrite, onApplied }: { projectId: st
               {o.approvedVia === 'CUSTOMER' ? `${o.signerName}님 고객 페이지 서명` : `${o.approvedByName ?? ''} 기록 · ${o.approveNote}`} · {o.approvedAt ? dt(o.approvedAt) : ''} · 계약 {full(o.prevAmount)} → {full(o.nextAmount)}원
             </div>
           )}
+          {o.status === 'APPROVED' && canWrite && onHide && hidden && (
+            <div className="row">
+              <button className="btn sm ghost" aria-pressed={!hidden.includes(o.id)} onClick={() => onHide(o.id, !hidden.includes(o.id))}>
+                <Icon name={hidden.includes(o.id) ? 'eyeOff' : 'eye'} size={16} />
+                {hidden.includes(o.id) ? '고객 페이지에 안 보여요' : '고객 페이지에 보여요'}
+              </button>
+            </div>
+          )}
           {o.status === 'REQUESTED' && <div className="xs mut">{o.requestedAt ? dt(o.requestedAt) : ''}에 동의를 요청했어요. 손님이 고객 페이지에서 서명하면 알려 드려요.</div>}
 
           {open === o.id && <ChangeDetail o={o} />}
 
           {approving === o.id && (
-            <div className="note row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-              <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="어떻게 동의받았나요? 예: 12/22 통화로 동의" maxLength={200} />
+            <div className="note row wrap" style={{ gap: 8 }}>
+              {o.total > 0 && milestones.some((x) => x.state !== 'PAID') && (
+                <select aria-label="받는 회차" value={mid} onChange={(e) => setMid(e.target.value)} style={{ width: 'auto' }}>
+                  <option value="">{CHANGE_PAY_MODE[o.payMode]}</option>
+                  {milestones
+                    .filter((x) => x.state !== 'PAID')
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.label}에 더해 받기
+                      </option>
+                    ))}
+                </select>
+              )}
+              <input className="grow" autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="어떻게 동의받았나요? 예: 12/22 통화로 동의" maxLength={200} />
               <button
                 className="btn sm acc"
                 disabled={busy || note.trim().length < 2}
                 onClick={async () => {
-                  if (await run(`/${o.id}/approve`, 'POST', { note }, '동의를 기록하고 계약 금액 · 수금에 반영했어요.', true)) setApproving(null);
+                  if (await run(`/${o.id}/approve`, 'POST', { note, ...(mid && o.total > 0 ? { milestoneId: mid } : {}) }, '동의를 기록하고 계약 금액 · 수금에 반영했어요.', true)) setApproving(null);
                 }}
                 style={{ whiteSpace: 'nowrap' }}
               >
@@ -198,6 +235,7 @@ export function ChangeOrders({ projectId, canWrite, onApplied }: { projectId: st
                     disabled={busy || !o.total}
                     onClick={() => {
                       setNote('');
+                      setMid('');
                       setApproving(o.id);
                     }}
                   >
@@ -232,7 +270,7 @@ function ChangeDetail({ o }: { o: ChangeOrder }) {
   return (
     <div className="col" style={{ gap: 8 }}>
       {o.reason && <div className="sm">사유: {o.reason}</div>}
-      <div style={{ overflowX: 'auto' }}>
+      <div className="lk-dl-tbl" style={{ overflowX: 'auto' }}>
         <table>
           <thead>
             <tr>
@@ -357,7 +395,7 @@ function ChangeForm({
           <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="예: 현장 확인 중 손님 요청" />
         </div>
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="lk-dl-tbl in" style={{ overflowX: 'auto' }}>
         <table className="chg-lines">
           <thead>
             <tr>
@@ -378,10 +416,10 @@ function ChangeForm({
                   <input value={r.name} maxLength={100} onChange={(e) => set(k, { name: e.target.value })} placeholder="예: 매입등 추가" />
                 </td>
                 <td>
-                  <input value={r.spec} maxLength={100} onChange={(e) => set(k, { spec: e.target.value })} />
+                  <input value={r.spec} maxLength={100} placeholder="규격" onChange={(e) => set(k, { spec: e.target.value })} />
                 </td>
                 <td>
-                  <input value={r.qty} inputMode="decimal" onChange={(e) => set(k, { qty: e.target.value.replace(/[^\d.]/g, '') })} />
+                  <input value={r.qty} aria-label="수량" inputMode="decimal" onChange={(e) => set(k, { qty: e.target.value.replace(/[^\d.]/g, '') })} />
                 </td>
                 <td>
                   <select value={r.unit} onChange={(e) => set(k, { unit: e.target.value })}>
@@ -395,12 +433,12 @@ function ChangeForm({
                     <button type="button" className={`btn sm ${r.minus ? 'dan' : 'ghost'}`} title="감액(빼는 공사)" onClick={() => set(k, { minus: !r.minus })} style={{ minWidth: 34 }}>
                       {r.minus ? '−' : '+'}
                     </button>
-                    <input value={r.price} inputMode="numeric" onChange={(e) => set(k, { price: full(num(e.target.value)) })} />
+                    <input value={r.price} placeholder="단가 (부가세 별도)" inputMode="numeric" onChange={(e) => set(k, { price: full(num(e.target.value)) })} />
                   </div>
                 </td>
                 {canSeeCost && (
                   <td>
-                    <input value={r.cost} inputMode="numeric" onChange={(e) => set(k, { cost: full(num(e.target.value)) })} />
+                    <input value={r.cost} placeholder="원가 단가" inputMode="numeric" onChange={(e) => set(k, { cost: full(num(e.target.value)) })} />
                   </td>
                 )}
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{signed(Math.round((Number(r.qty) || 0) * (num(r.price) ?? 0) * (r.minus ? -1 : 1)))}</td>

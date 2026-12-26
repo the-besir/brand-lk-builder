@@ -14,9 +14,10 @@ import {
   type LeadStatusKey,
 } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useCan, useMe } from '@the-besir/web/client';
 import { DesignTab } from './design-tab';
 import { EstimateTab } from './estimate-editor';
+import { MessageButton } from './message';
 import {
   dateInput,
   full,
@@ -30,6 +31,7 @@ import {
   type EstimateSummary,
   type LeadDetail,
 } from './interior';
+import { DateInput, DateTimeInput } from '@/components/date-field';
 
 /**
  * 손님 상담 창 (수플렉스 프로젝트 화면처럼 손님 한 명의 모든 것을 한 창에).
@@ -62,6 +64,7 @@ export function LeadWindow({
   estimateId?: string;
 }) {
   const { me } = useMe();
+  const can = useCan();
   const canWrite = me?.access.lead === 'WRITE';
   const canConvert = me?.access.proj === 'WRITE';
   const estAccess = me?.access.studio ?? 'NONE';
@@ -120,6 +123,7 @@ export function LeadWindow({
               <span className="tag">{lead.source}</span>
               <span className="grow" />
               <select
+                data-guard-skip
                 value={lead.status}
                 disabled={!canWrite}
                 onChange={(e) =>
@@ -134,6 +138,7 @@ export function LeadWindow({
                 ))}
               </select>
               <select
+                data-guard-skip
                 value={lead.managerId ?? ''}
                 disabled={!canWrite}
                 onChange={(e) =>
@@ -155,7 +160,7 @@ export function LeadWindow({
                 닫기
               </button>
             </div>
-            <div className="xs mut" style={{ marginBottom: 12 }}>
+            <div className="row wrap xs mut" style={{ gap: 8, marginBottom: 12 }}>
               {[
                 lead.address,
                 lead.areaPyeong ? `${lead.areaPyeong}평` : '',
@@ -164,16 +169,19 @@ export function LeadWindow({
               ]
                 .filter(Boolean)
                 .join(' · ')}
+              <span className="grow" />
+              {canWrite && lead.status === 'NEW' && <MessageButton kind="lead.received" refId={lead.id} label="접수 안내 문자" />}
+              {canWrite && lead.status !== 'CONTRACTED' && <MessageButton kind="lead.decline" refId={lead.id} label="거절 안내 문자" />}
             </div>
             <div className="tabs">
-              {TABS.map((t) => (
+              {TABS.filter((t) => t.key !== '3d' || can('est.studio')).map((t) => (
                 <button
                   key={t.key}
                   className={`tab ${tab === t.key ? 'on' : ''}`}
                   onClick={() => setTab(t.key)}
-                  style={'soon' in t ? { opacity: 0.45 } : undefined}
                 >
                   {t.label}
+                  {'soon' in t && <span className="tag" style={{ marginLeft: 6 }}>준비 중</span>}
                   {t.key === 'log' && lead.logs.length > 0 && (
                     <span className="c">{lead.logs.length}</span>
                   )}
@@ -289,7 +297,8 @@ function InfoTab({
     memo: lead.memo ?? '',
   });
   const [f, setF] = useState(init);
-  useEffect(() => setF(init()), [lead]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 다른 문의를 열 때만 다시 채운다. 상태 · 담당자를 바꿔 새로 불러와도 적던 내용은 그대로 둔다
+  useEffect(() => setF(init()), [lead.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF({ ...f, [k]: e.target.value });
 
@@ -403,8 +412,7 @@ function InfoTab({
         </div>
         <div>
           <label>접수일</label>
-          <input
-            type="date"
+          <DateInput
             value={f.receivedAt}
             onChange={set('receivedAt')}
             disabled={!canWrite}
@@ -513,8 +521,7 @@ function LogComposer({
             </option>
           ))}
         </select>
-        <input
-          type="datetime-local"
+        <DateTimeInput
           value={at}
           onChange={(e) => setAt(e.target.value)}
           style={{ width: 'auto' }}
@@ -838,23 +845,21 @@ function ContractTab({
             </div>
             <div>
               <label>계약일</label>
-              <input
-                type="date"
+              <DateInput
                 value={f.contractDate}
                 onChange={set('contractDate')}
               />
             </div>
             <div>
               <label>착공 예정일</label>
-              <input
-                type="date"
+              <DateInput
                 value={f.startDate}
                 onChange={set('startDate')}
               />
             </div>
             <div>
               <label>준공 예정일</label>
-              <input type="date" value={f.endDate} onChange={set('endDate')} />
+              <DateInput value={f.endDate} onChange={set('endDate')} />
             </div>
             <div>
               <label>현장 담당</label>

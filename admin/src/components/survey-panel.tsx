@@ -28,7 +28,7 @@ interface Data {
 }
 
 const Stars = ({ n }: { n: number }) => (
-  <span style={{ color: n <= SURVEY_LOW ? '#d4453b' : '#d99a1e', letterSpacing: 1 }} title={SURVEY_SCORE_LABEL[n]}>
+  <span style={{ color: n <= SURVEY_LOW ? 'var(--tb-danger-text)' : 'var(--tb-warning)', letterSpacing: 1 }} title={SURVEY_SCORE_LABEL[n]}>
     {'★'.repeat(n)}
     <span style={{ color: 'var(--line)' }}>{'★'.repeat(5 - n)}</span>
   </span>
@@ -104,7 +104,7 @@ export function SurveyPanel() {
       )}
 
       {low.length > 0 && (
-        <div className="card col" style={{ gap: 8, borderColor: '#d4453b' }}>
+        <div className="card col" style={{ gap: 8, borderColor: 'var(--tb-danger-text)' }}>
           <span className="b sm red">후속 연락 {low.length}건 · 낮은 점수를 준 손님께 먼저 연락해 주세요</span>
           {low.map((r) => (
             <Item key={r.id} r={r} canWrite={canWrite} onFollow={() => setFollow(r)} onChanged={load} />
@@ -132,8 +132,8 @@ export function SurveyPanel() {
       </div>
 
       {follow && (
-        <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && setFollow(null)}>
-          <div className="box col" style={{ gap: 10, width: 'min(520px, 96vw)' }}>
+        <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && setFollow(null)}>
+          <div className="box col" style={{ gap: 10, maxWidth: 520 }}>
             <h2 style={{ margin: 0 }}>후속 연락 기록</h2>
             <div className="sm mut">
               {follow.project.name} · {follow.score}점{follow.improve ? ` · "${follow.improve}"` : ''}

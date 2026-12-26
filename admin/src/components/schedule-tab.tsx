@@ -4,8 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TRADES } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { TradeOptions } from '@/components/company-trades';
 import { ReviewCard } from './vendor-review';
 import { addDay, dateInput, dayDiff, md, today, useVendorOptions, type Task } from './interior';
+import { taskState } from './project-overview';
+import { DateInput } from '@/components/date-field';
 
 /** 공종별 막대 색 (14개를 4가지 톤으로 돌려 쓴다) */
 const TONES = ['var(--acc2)', 'var(--blu)', 'var(--yel)', 'var(--grn)'];
@@ -114,7 +117,7 @@ export function ScheduleTab({
           </Empty>
           {canWrite && (
             <div className="row" style={{ justifyContent: 'center', gap: 8 }}>
-              <input type="date" value={autoStart} onChange={(e) => setAutoStart(e.target.value)} style={{ width: 'auto' }} />
+              <DateInput value={autoStart} onChange={(e) => setAutoStart(e.target.value)} style={{ width: 'auto' }} />
               <button className="btn acc" onClick={() => auto(false)}>
                 공정표 자동 생성
               </button>
@@ -191,8 +194,7 @@ export function ScheduleTab({
                         {t.name !== t.trade && <div className="xs mut">{t.trade}</div>}
                       </td>
                       <td>
-                        <input
-                          type="date"
+                        <DateInput
                           value={s}
                           disabled={!canWrite}
                           onChange={(ev) => {
@@ -205,12 +207,11 @@ export function ScheduleTab({
                         />
                       </td>
                       <td>
-                        <input
-                          type="date"
+                        <DateInput
                           value={e}
                           min={s}
                           disabled={!canWrite}
-                          className={late ? 'red' : ''}
+                          style={late ? { color: 'var(--red)' } : undefined}
                           onChange={(ev) => ev.target.value && run(`tasks/${t.id}`, { endDate: ev.target.value, shiftFollowing: shift }, 'PATCH', '기간을 바꿨어요.')}
                         />
                       </td>
@@ -235,7 +236,7 @@ export function ScheduleTab({
                               top: 2,
                               bottom: 2,
                               borderRadius: 3,
-                              background: late ? 'var(--red)' : tradeColor(t.trade),
+                              background: { done: 'var(--brand-300)', late: 'var(--red)', now: 'var(--acc)', plan: 'var(--cool-300)' }[taskState(t)],
                             }}
                           />
                         </div>
@@ -307,9 +308,7 @@ function TaskForm({
         <div style={{ width: 130 }}>
           <label>공종</label>
           <select value={f.trade} onChange={(e) => setF({ ...f, trade: e.target.value })}>
-            {TRADES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
+            <TradeOptions />
           </select>
         </div>
         <div className="grow" style={{ minWidth: 140 }}>
@@ -318,11 +317,11 @@ function TaskForm({
         </div>
         <div style={{ width: 140 }}>
           <label>시작</label>
-          <input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value, endDate: e.target.value > f.endDate ? e.target.value : f.endDate })} />
+          <DateInput value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value, endDate: e.target.value > f.endDate ? e.target.value : f.endDate })} />
         </div>
         <div style={{ width: 140 }}>
           <label>끝</label>
-          <input type="date" value={f.endDate} min={f.startDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} />
+          <DateInput value={f.endDate} min={f.startDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} />
         </div>
         <div style={{ width: 120 }}>
           <label>업체</label>

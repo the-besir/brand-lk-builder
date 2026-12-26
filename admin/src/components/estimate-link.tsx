@@ -50,8 +50,8 @@ function EstimateLinkModal({ estimateId, canWrite, dirty, onClose }: { estimateI
   };
 
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(560px, 94vw)' }}>
+    <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, maxWidth: 560 }}>
         <div className="row" style={{ gap: 8 }}>
           <h2 style={{ margin: 0 }}>손님 견적 링크</h2>
           {s && <span className={`tag ${s.on ? 'grn' : ''}`}>{s.on ? '열림' : '닫힘'}</span>}
