@@ -40,13 +40,13 @@ export function panoSpot(data0: DesignData, r0: DesignRoom): { x: number; y: num
 }
 
 /** 로드뷰 자리 간격 (mm): 사람이 한두 걸음 걷는 만큼 */
-export const PANO_STEP = 1000;
+export const PANO_STEP = 700;
 /** 방 하나에 자리 최대 개수 (아주 큰 방에서 굽는 시간이 끝없이 늘지 않게) */
-const ROOM_MAX = 30;
+const ROOM_MAX = 60;
 
 /**
  * 방 하나의 360° 자리들 (로드뷰식: 화살표로 자리에서 자리로 걷는다). 첫 자리는 panoSpot.
- * 그다음은 방 안을 1m 간격 바둑판으로 찍어 설 수 있는 곳만 (첫 자리 가까운 순서, 서로 60cm 안쪽이면 하나로)
+ * 그다음은 방 안을 70cm 간격 바둑판으로 찍어 설 수 있는 곳만 (첫 자리 가까운 순서, 서로 42cm 안쪽이면 하나로)
  */
 export function panoSpots(data0: DesignData, r0: DesignRoom): { x: number; y: number }[] {
   const data = canon(data0);
@@ -78,7 +78,7 @@ export function panoSpots(data0: DesignData, r0: DesignRoom): { x: number; y: nu
     if (out.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < PANO_STEP * 0.6)) continue;
     out.push(p);
   }
-  // 복도처럼 좁은 곳은 1m 바둑판 줄이 벽에 붙어 다 빠진다: 10cm 촘촘히 훑어 남은 빈 곳(가까운 자리에서 90cm 넘게 떨어진 곳)을 채운다.
+  // 복도처럼 좁은 곳은 바둑판 줄이 벽에 붙어 다 빠진다: 10cm 촘촘히 훑어 남은 빈 곳(가까운 자리에서 간격의 0.9배(63cm) 넘게 떨어진 곳)을 채운다.
   // 벽에서 넉넉한(55cm) 곳 → 40cm 곳 순서로 골라 좁은 길 한가운데에 서게. 앞 자리들 뒤에 붙으니 이미 구운 자리 이름은 그대로
   const FINE = 100;
   for (const wall of [550, 400]) {
