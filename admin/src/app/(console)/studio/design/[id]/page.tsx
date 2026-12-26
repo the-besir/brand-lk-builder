@@ -52,8 +52,6 @@ import { Design3D, type Design3DHandle } from '@/components/design-3d';
 import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
-import { panoHash, panoSpotList } from '@/components/design-pano';
-import { uploadDesignPano } from '@/components/interior';
 
 type Menu = 'furn' | 'build' | 'rooms' | 'qty' | 'shots' | 'help' | 'source';
 
@@ -154,38 +152,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       document.body.style.overflow = o;
     };
   }, []);
-  /** 방마다 구운 360° 실사 (서버에 저장된 것) */
-  const [panos, setPanos] = useState<PanoRec[]>([]);
-  /** 지금 굽는 중인 방 (이 화면 브라우저가 굽는다) */
-  const [baking, setBaking] = useState<{ room: string; left: number; pct: number } | null>(null);
-  // 끌고 있는 동안 · 휠 · 키를 누른 뒤 0.4초만 굽기를 쉬어 평면도 작업이 버벅이지 않게 (마우스를 그냥 움직이는 것으로는 안 쉰다 — 그러면 평면도에서 거의 안 구워졌다)
-  const lastInput = useRef(0);
-  const pressed = useRef(false);
-  useEffect(() => {
-    const on = () => (lastInput.current = performance.now());
-    const down = () => ((pressed.current = true), on());
-    const up = () => ((pressed.current = false), on());
-    // 떼는 신호를 놓쳐도(오른쪽 클릭 메뉴 · 창 밖에서 떼기) 움직이는 순간 실제 버튼 상태로 바로잡는다 — 전에는 '누르는 중'이 남아 마무리에서 영원히 쉬었다
-    const move = (e: PointerEvent) => {
-      if (pressed.current && e.buttons === 0) pressed.current = false;
-    };
-    const reset = () => (pressed.current = false);
-    const evs = ['wheel', 'keydown'] as const;
-    for (const e of evs) window.addEventListener(e, on, { capture: true, passive: true });
-    window.addEventListener('pointerdown', down, { capture: true, passive: true });
-    window.addEventListener('pointerup', up, { capture: true, passive: true });
-    window.addEventListener('pointercancel', up, { capture: true, passive: true });
-    window.addEventListener('pointermove', move, { capture: true, passive: true });
-    window.addEventListener('blur', reset);
-    return () => {
-      window.removeEventListener('pointermove', move, { capture: true });
-      window.removeEventListener('blur', reset);
-      for (const e of evs) window.removeEventListener(e, on, { capture: true });
-      window.removeEventListener('pointerdown', down, { capture: true });
-      window.removeEventListener('pointerup', up, { capture: true });
-      window.removeEventListener('pointercancel', up, { capture: true });
-    };
-  }, []);
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
@@ -197,7 +163,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         setV(r);
         setData(r.data);
         setName(r.name);
-        setPanos(r.panos ?? []);
         setMats((m) => merge(m, r.materials));
         setDirty(false);
       })
@@ -267,42 +232,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const photos = useMemo(() => Object.fromEntries(mats.map((m) => [m.id, m.photoUrl])), [mats]);
   // 3D 는 평면도를 볼 때도 숨겨서 띄워 둔다 (위치 부채꼴 · 360° 굽기). 실사 계산은 3D 를 볼 때만
   const show3d = true;
-  // 로드뷰식 360° 자리 (큰 방은 2~3곳). 저장 이름(key)은 첫 자리 방 id, 그다음 방id#1 · #2
-  const spots = useMemo(() => (data ? panoSpotList(data) : []), [data]);
-  const roomHash = useMemo(() => new Map((data?.rooms ?? []).map((r) => [r.id, panoHash(data!, r)])), [data]);
-  // 지금 시안과 맞는 360° 만 (방 · 그 방 가구 · 마감이 바뀐 방은 다시 굽는다)
-  const fresh = useMemo(
-    () =>
-      spots.flatMap((sp) => {
-        const h = roomHash.get(sp.roomId);
-        const p = panos.find((q) => q.roomId === sp.key && q.hash === h && q.x === sp.x && q.y === sp.y);
-        return p?.url ? [{ key: sp.key, roomId: sp.roomId, x: p.x, y: p.y, url: p.url }] : [];
-      }),
-    [spots, roomHash, panos],
-  );
-  const freshPanos = fresh;
-  // 모든 자리가 지금 시안대로 구워져 있어야 3D 로 들어갈 수 있다 (다 구우면 바로 열린다)
-  const allBaked = !!data && freshPanos.length >= spots.length;
-  /** 전체 진행률 0~1 (다 구운 자리 + 지금 굽는 자리 진행) */
-  const bakePct = spots.length ? Math.min(1, (freshPanos.length + (baking?.pct ?? 0)) / spots.length) : 0;
-  // 굽는 중에 나가면 한 번 묻는다 (다시 들어오면 남은 방부터 이어서 굽는다)
-  const bakingNow = !!baking;
-  useEffect(() => {
-    if (!bakingNow) return;
-    const h = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', h);
-    return () => window.removeEventListener('beforeunload', h);
-  }, [bakingNow]);
-  // 3D 는 집 전체가 다 구워진 뒤에 연다 (움직일 때마다 안 된 자리를 기다리는 게 번거로워서, 2026-12-26 되돌림).
-  // 굽는 순서는 서 있는 자리 → 가까운 자리부터
-  const [here, setHere] = useState<{ x: number; y: number } | null>(null);
-  /** 지금 굽고 있는 자리 key */
-  const curBake = useRef<string | null>(null);
-  const hereSpot = here ? spots.find((sp) => Math.abs(sp.x - here.x) < 30 && Math.abs(sp.y - here.y) < 30) : undefined;
-  /** 3D 가 진행률 화면으로 덮여 집 전체 굽기를 기다리는 중: 만질 게 없으니 굽기를 쉬지 않는다 */
-  const waitBake = mode === '3d' && look === 'pano' && !allBaked && !!data?.rooms.length;
-  const blockedRef = useRef(false);
-  blockedRef.current = waitBake;
+  // 빛 굽기 (2026-12-27): 자리마다 360° 를 굽던 것을 집 전체 빛을 한 번에 굽는 것으로 바꿈 (32평 20초 안팎).
+  // 다 구우면 어디로 움직여도 계산 없이 바로 실사처럼 보인다. 3D 는 다 구운 뒤에 연다
+  const [light, setLight] = useState<{ pct: number; ok: boolean }>({ pct: 0, ok: false });
+  /** 구운 빛이 장면과 안 맞아 버려졌거나 실패해 다시 굽기 */
+  const [lightGen, setLightGen] = useState(0);
+  const hasRooms = !!data?.rooms.length;
+  /** 3D 가 진행률 화면으로 덮여 빛 굽기를 기다리는 중 */
+  const waitBake = mode === '3d' && look === 'pano' && hasRooms && !light.ok;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
   const has3d = show3d && !!data;
   useEffect(() => {
@@ -320,101 +257,45 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     if (look === 'iso') view3d.current?.view('iso', selRoom);
     else if (selRoom) view3d.current?.view('walk', selRoom);
   }, [selRoom, show3d, look]);
-  // 360° 굽기: 화면에 들어오면 바로, 아직 없는(또는 바뀐) 방을 하나씩 굽고 올린다 — 방 하나가 아니라 집 전체.
-  // 굽던 방은 그 방 그림이 바뀔 때(지문이 바뀔 때)만 다시 시작한다. 방을 고르거나 다른 방 가구를 옮겨도 하던 것은 그대로 이어 간다
-  // (예전에는 고를 때마다 · 고칠 때마다 처음부터 다시 굽어서 평면도에 다녀오면 0% 로 돌아갔다)
+  // 빛 굽기: 화면에 들어오면 바로, 고치면(가구 · 방 · 문창 · 마감) 2.5초 쉬었다가 다시 (계속 고치는 중일 수 있어서).
+  // 고르기만 바뀐 것은 3D 가 구운 빛을 그대로 다시 단다 (lightReady)
   const editedAt = useRef(0);
   useEffect(() => {
     editedAt.current = Date.now();
   }, [data]);
-  const bakeData = useRef(data);
-  bakeData.current = data;
-  const todo = spots.filter((sp) => !freshPanos.some((f) => f.key === sp.key));
-  const livingId = data?.rooms.find((r) => r.kind === 'living')?.id;
-  const hereTodo = hereSpot && todo.find((sp) => sp.key === hereSpot.key);
-  const near = here ? [...todo].sort((a, b) => Math.hypot(a.x - here.x, a.y - here.y) - Math.hypot(b.x - here.x, b.y - here.y))[0] : undefined;
-  // 서 있는 자리가 아직이면 그것부터 (굽던 것을 멈추고), 아니면 굽던 것 · 서 있는 곳에서 가까운 자리 · 고른 방 · 거실 순서
-  const nextSpot = hereTodo ?? todo.find((sp) => sp.key === curBake.current) ?? near ?? todo.find((sp) => sp.roomId === selRoom) ?? todo.find((sp) => sp.roomId === livingId) ?? todo[0];
-  // 자리 · 그 방 지문이 그대로면 다시 시작하지 않는다 (자리 좌표도 넣는다: 가구를 옮겨 자리가 바뀌면 다시)
-  const nextKey = canWrite && data && show3d && nextSpot ? `${nextSpot.key}|${nextSpot.x},${nextSpot.y}|${roomHash.get(nextSpot.roomId)}` : '';
-  const todoN = todo.length;
-  /** 실패하면 잠시 뒤 다시 (서버가 재시작 중이거나 인터넷이 잠깐 끊긴 경우 — 전에는 한 번 실패하면 렌더링이 아예 멈췄다) */
-  const [bakeRetry, setBakeRetry] = useState(0);
-  const bakeFails = useRef(0);
   useEffect(() => {
-    if (!nextKey) {
-      curBake.current = null;
-      setBaking(null);
+    if (!data || !data.rooms.length) return;
+    if (view3d.current?.lightReady()) {
+      setLight({ pct: 1, ok: true });
       return;
     }
-    const spotKey = nextKey.slice(0, nextKey.indexOf('|'));
+    setLight({ pct: 0, ok: false });
     const ac = new AbortController();
     let retryT: ReturnType<typeof setTimeout> | undefined;
-    // 방금 고쳤으면 2.5초 쉬었다가 (계속 고치는 중일 수 있어서), 아니면 바로
     const since = Date.now() - editedAt.current;
-    const wait = since < 2500 ? 2500 - since : 0;
     const t = setTimeout(async () => {
-      const d = bakeData.current;
-      const sp = d ? panoSpotList(d).find((q) => q.key === spotKey) : undefined;
-      const room = sp && d?.rooms.find((r) => r.id === sp.roomId);
-      if (!d || !sp || !room) return;
-      const roomId = room.id;
-      curBake.current = spotKey;
-      const hash = panoHash(d, room);
       let last = -1;
-      setBaking({ room: room.name, left: todoN, pct: 0 });
-      /** 어느 단계에서 실패했는지 알림에 같이 보여 준다 (굽기 · 파일 올리기 · 저장) */
-      let stage = '굽기';
-      let pauseAt = 0;
       try {
-        const res = await view3d.current!.bake(roomId, {
+        await view3d.current!.bakeLight({
           signal: ac.signal,
-          paused: () => {
-            const now = performance.now();
-            const p = !blockedRef.current && (pressed.current || now - lastInput.current < 400);
-            if (!p) return (pauseAt = 0), false;
-            // 3초 넘게 쉬면 한 번은 지나가게 (계속 만지고 있어도 조금씩은 진행, 멈춰 서 있지 않게)
-            if (!pauseAt) pauseAt = now;
-            if (now - pauseAt > 3000) return (pauseAt = 0), false;
-            return true;
-          },
           onProgress: (pct) => {
             const k = Math.floor(pct * 50);
-            if (k !== last) (last = k), setBaking({ room: pct >= 1 ? `${room.name} 마무리 중` : room.name, left: todoN, pct });
+            if (k !== last) (last = k), setLight({ pct, ok: false });
           },
-        }, { x: sp.x, y: sp.y });
-        setBaking({ room: `${room.name} 올리는 중`, left: todoN, pct: 1 });
-        // 다 구운 그림은 아까우니 올리기는 몇 번 더 해 본다 (2 · 4 · 8초 뒤)
-        const rec = await again(ac.signal, async () => {
-          stage = '파일 올리기';
-          const fileId = await uploadDesignPano(res.blob);
-          stage = '저장';
-          return api<PanoRec>(`designs/${id}/panos`, { body: { fileId, roomId: spotKey, x: res.x, y: res.y, hash } });
         });
-        curBake.current = null;
-        bakeFails.current = 0;
-        setPanos((ps) => [...ps.filter((p) => p.roomId !== spotKey), rec]);
+        setLight({ pct: 1, ok: true });
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
-        bakeFails.current += 1;
-        const st = (e as { status?: number }).status;
-        const raw = (e as Error).message;
-        const msg = `${stage}${st ? ` ${st}` : ''}: ${raw === 'Failed to fetch' ? '연결이 끊겼어요(Failed to fetch)' : raw}`;
-        // 같은 방을 15초 뒤 다시. 처음 실패는 바로 알리고(원인 확인용), 그 뒤로는 3번마다
-        if (bakeFails.current === 1 || bakeFails.current % 3 === 0) toast(`360° 실사 ${room.name} 실패 — ${msg}. 15초 뒤 다시 해 볼게요.`);
-        console.warn('360° 굽기 실패', stage, st, e);
-        setBaking({ room: `${room.name} 다시 시도 대기`, left: todoN, pct: 0 });
-        retryT = setTimeout(() => setBakeRetry((n) => n + 1), 15000);
+        console.warn('빛 굽기 실패', e);
+        retryT = setTimeout(() => setLightGen((n) => n + 1), 3000);
       }
-    }, wait);
+    }, since < 2500 ? 2500 - since : 0);
     return () => {
       clearTimeout(t);
       clearTimeout(retryT);
       ac.abort();
     };
-    // nextKey 가 그대로면(같은 방 · 같은 그림) 다시 시작하지 않는다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nextKey, id, bakeRetry]);
+  }, [data, lightGen]);
   if (!v || !data) {
     return (
       <Card>
@@ -731,14 +612,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         {data.rooms.length > 0 && (
           <span
             className="sm"
-            title="360° 실사를 이 화면에서 미리 구워 둬요(한 자리 15초 남짓). 다 되면 3D 에서 어디로 움직여도 바로 보여요. 평면도를 만지는 동안은 잠깐 쉬고, 고친 방만 다시 구워요"
-            style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: allBaked ? 'transparent' : '#eff6ff', color: allBaked ? 'var(--muted)' : '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap' }}
+            title="집 전체의 빛(햇빛 · 천장 등 · 벽에 튕긴 빛)을 이 화면에서 한 번에 계산해요(32평 20초 안팎). 다 되면 3D 에서 어디로 움직여도 바로 보여요. 가구 · 방을 고치면 그 뒤에 다시 계산해요"
+            style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: light.ok ? 'transparent' : '#eff6ff', color: light.ok ? 'var(--muted)' : '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap' }}
           >
-            {allBaked
-              ? `실사 렌더링 완료`
-              : !canWrite
-                ? `실사 렌더링 ${Math.round(bakePct * 100)}%`
-                : `실사 렌더링 중 ${Math.round(bakePct * 100)}%`}
+            {light.ok ? `실사 렌더링 완료` : `실사 렌더링 중 ${Math.round(light.pct * 100)}%`}
           </span>
         )}
         <span className="grow" />
@@ -758,7 +635,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           style={{ textDecoration: 'none' }}
           title={`${v.lead.name}님 화면으로 나가요`}
           onClick={(e) => {
-            const why = [dirty && '저장하지 않은 변경이 있어요.', baking && '실사 렌더링 중이에요. 나가면 멈추고, 다시 들어오면 남은 방부터 이어서 구워요.'].filter(Boolean).join('\n');
+            const why = [dirty && '저장하지 않은 변경이 있어요.'].filter(Boolean).join('\n');
             if (why && !confirm(`${why}\n그래도 나갈까요?`)) e.preventDefault();
           }}
         >
@@ -794,23 +671,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           </div>
           <div className="studio-pane" style={{ visibility: mode === '3d' ? 'visible' : 'hidden', zIndex: mode === '3d' ? 1 : 0 }}>
             <div style={{ position: 'relative', height: '100%' }}>
-              <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} panos={freshPanos} onStand={setHere} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} onItemResize={canWrite ? resizeItem3d : undefined} height="100%" />
+              <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} onLightLost={() => setLightGen((n) => n + 1)} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} onItemResize={canWrite ? resizeItem3d : undefined} height="100%" />
               {waitBake && (
                 <div className="col" style={{ position: 'absolute', inset: 0, zIndex: 5, alignItems: 'center', justifyContent: 'center', gap: 14, background: 'rgba(17, 24, 39, 0.82)', color: '#fff', textAlign: 'center', padding: 24 }}>
-                  <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(bakePct * 100)}%</div>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(light.pct * 100)}%</div>
                   <div style={{ width: 'min(420px, 80%)', height: 8, borderRadius: 4, background: 'rgba(255,255,255,0.2)' }}>
-                    <div style={{ width: `${Math.round(bakePct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
+                    <div style={{ width: `${Math.round(light.pct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
                   </div>
                   <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
-                    {canWrite ? (
-                      <>
-                        {`${freshPanos.length}/${spots.length}곳 완료 · 집 전체가 다 되면 어디로 움직여도 바로 보여요.`}
-                        <br />
-                        한 번 다 되면 저장돼서 다음부터는 기다리지 않아요. 그동안 평면도에서 계속 작업해도 렌더링은 이어져요.
-                      </>
-                    ) : (
-                      '편집 권한이 있는 사람이 이 시안을 열면 렌더링돼요.'
-                    )}
+                    집 전체의 빛을 한 번에 계산해요 (32평 20초 안팎).
+                    <br />
+                    다 되면 어디로 움직여도 기다리지 않고 바로 보여요.
                   </div>
                   <button className="btn sm" onClick={() => setMode('plan')}>
                     평면도 보면서 기다리기
@@ -822,14 +693,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <div className="seg" style={{ background: 'rgba(255,255,255,.94)' }}>
                     {(
                       [
-                        ['pano', '360° 실사'],
+                        ['pano', '실사'],
                         ['iso', '아이소메트릭'],
                       ] as const
                     ).map(([k, l]) => (
                       <button
                         key={k}
                         className={look === k ? 'on' : ''}
-                        title={k === 'iso' ? '위에서 비스듬히 (고른 방, 없으면 집 전체). 끌면 돌리기 · 휠 확대' : '방 안 눈높이로 미리 구운 360° 실사'}
+                        title={k === 'iso' ? '위에서 비스듬히 (고른 방, 없으면 집 전체). 끌면 돌리기 · 휠 확대' : '방 안 눈높이로 실사처럼 (집 전체 빛을 미리 계산해 어디로 움직여도 바로 보여요)'}
                         onClick={() => {
                           setLook(k);
                           if (k === 'pano') view3d.current?.view('walk', selRoom);
@@ -839,11 +710,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       </button>
                     ))}
                   </div>
-                  {look === 'pano' && (
-                    <div className="xs" title="파란 원은 방마다 360° 실사 자리: 누르면 그 자리로 가서 바로 사진처럼 보여요. 그 밖의 곳은 일반 3D 로 보여요. 평면에서 방을 고르면 그 방으로 들어가요" style={{ padding: '5px 10px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.66)', color: '#fff' }}>
-                      {`360° 실사 ${freshPanos.length}/${spots.length}곳 준비됨`}
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -1508,26 +1374,4 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
       </div>
     </div>
   );
-}
-
-/** 네트워크 일을 몇 번 더 해 본다 (2 · 4 · 8초 쉬고). 서버 재시작 · 잠깐 끊김에 그림을 버리지 않게 */
-async function again<T>(signal: AbortSignal, fn: () => Promise<T>, tries = 4): Promise<T> {
-  for (let i = 0; ; i++) {
-    try {
-      // 응답 없이 매달려 있으면 1분에 끊고 다시 (전에는 끝없이 기다려 진행률이 멈춰 보였다)
-      let t: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<never>((_, no) => (t = setTimeout(() => no(new Error('응답이 1분 넘게 없어요')), 60000)));
-      try {
-        return await Promise.race([fn(), timeout]);
-      } finally {
-        clearTimeout(t);
-      }
-    } catch (e) {
-      const st = (e as { status?: number }).status;
-      // 4xx(잘못된 요청 · 권한)은 다시 해도 같으니 바로
-      if (i >= tries - 1 || signal.aborted || (st && st >= 400 && st < 500 && st !== 408 && st !== 429)) throw e;
-      await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i));
-      if (signal.aborted) throw new DOMException('취소했어요.', 'AbortError');
-    }
-  }
 }
