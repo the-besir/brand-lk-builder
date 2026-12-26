@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, itemCenter, isDoorKind, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { RELIEF, patternImage, plasterRelief, reliefOf, weaveRelief } from './design-tex';
 import { disposeObject, furnitureModelsReady, furnitureObject, loadFurnitureModels } from './design-furniture';
+import { applyPbr, loadPbr, PATTERN_PBR, pbrReady, pbrSize } from './design-pbr';
 import { downlightSpots, LiveHq } from './design-hq';
 import { bakePano, panoSpot, panoSpotList, type BakeOptions } from './design-pano';
 import { buildDoor } from './design-door';
@@ -109,7 +110,9 @@ function setRelief(m: THREE.MeshStandardMaterial, c: HTMLCanvasElement | null, r
   m.needsUpdate = true;
 }
 /** 천 씌운 가구 (몸통이 무늬 없는 색이면 패브릭 짜임) */
-const FABRIC = new Set(['sofa', 'lsofa', 'bed', 'curtain']);
+const FABRIC = new Set(['sofa', 'lsofa', 'bed', 'bedk', 'beds', 'curtain']);
+/** 나무 가구 (몸통이 무늬 없는 색이면 오크 결) */
+const WOODY = new Set(['table', 'roundtable', 'bench', 'stool', 'desk', 'tv', 'nightstand', 'wallshelf', 'coffee', 'sidetable']);
 
 /**
  * 3D 보기: 방(다각형)마다 바닥 · 천장(아래에서만 보임) · 벽(변마다 방 안쪽으로 얇게, 문 · 창 자리는 비우고 위아래만),
@@ -170,12 +173,12 @@ export const Design3D = forwardRef<
   const navGo = useRef<((i: number) => void) | null>(null);
   const [liveN, setLiveN] = useState<number | null>(null);
   const [walking, setWalking] = useState(false);
-  // 실제 가구 모델(소파 · 테이블 · 의자 · 화분)을 받으면 다시 짓는다. 360° 굽기는 모델로 지은 장면을 기다린다
-  const [modelsOn, setModelsOn] = useState(furnitureModelsReady());
+  // 실제 가구 모델 · 재질 사진을 받으면 다시 짓는다. 360° 굽기는 그걸로 지은 장면을 기다린다
+  const [modelsOn, setModelsOn] = useState(furnitureModelsReady() && pbrReady());
   const builtModels = useRef(false);
   useEffect(() => {
     let alive = true;
-    void loadFurnitureModels().then(() => alive && setModelsOn(true));
+    void Promise.all([loadFurnitureModels(), loadPbr()]).then(() => alive && setModelsOn(true));
     return () => {
       alive = false;
     };
@@ -648,7 +651,11 @@ export const Design3D = forwardRef<
         m.emissiveIntensity = 0.22;
       }
       const pat = patternImage(f.pattern, f.color, f.tile);
-      if (pat) {
+      // 실제 재질 사진이 있는 무늬(마루 · 헤링본 · 콘크리트 · 벽지)는 사진 결 + 고른 색
+      const pk = PATTERN_PBR[f.pattern];
+      if (pk && pbrReady() && applyPbr(m, pk, f.color, [sizeM[0] / pbrSize(pk, f.tile), sizeM[1] / pbrSize(pk, f.tile)])) {
+        // 다 달았다
+      } else if (pat) {
         const t = canvasTex(pat.canvas).clone();
         t.needsUpdate = true;
         t.repeat.set(sizeM[0] / M(pat.mmX), sizeM[1] / M(pat.mmY));
@@ -666,6 +673,8 @@ export const Design3D = forwardRef<
           t.repeat.set(sizeM[0] / M(f.tile), sizeM[1] / M(f.tile));
           m.map = t;
           m.color = new THREE.Color('#ffffff');
+          m.roughnessMap = null;
+          m.roughness = 0.85;
           // 사진 밝기로 요철 (줄눈 · 결). 사진은 무늬보다 약하게
           const rel = p.image ? reliefOf(p.image as HTMLImageElement, 256) : null;
           if (rel) setRelief(m, rel, [t.repeat.x, t.repeat.y], Math.min(0.8, RELIEF[f.pattern] * 0.7 + 0.2));
@@ -793,8 +802,12 @@ export const Design3D = forwardRef<
       const body = mat({ materialId: null, color: it.color, pattern: it.pattern, tile: DESIGN_PATTERNS[it.pattern].tile }, [0.6, 0.6]);
       body.roughness = Math.min(body.roughness, 0.7);
       if (FABRIC.has(it.kind) && it.pattern === 'plain') {
+        // 천: 실제 마 짜임 사진 (없으면 그린 짜임 요철)
         body.roughness = 0.95;
-        setRelief(body, weaveRelief(), [30, 30], 0.6);
+        if (!applyPbr(body, 'fabric', it.color, [6, 6])) setRelief(body, weaveRelief(), [30, 30], 0.6);
+      } else if (WOODY.has(it.kind) && it.pattern === 'plain') {
+        // 원목 가구: 오크 무늬목 결 + 고른 색
+        if (applyPbr(body, 'oak', it.color, [0.6 / pbrSize('oak', 0), 0.6 / pbrSize('oak', 0)])) body.roughness = 0.75;
       }
       const obj = furnitureObject(it, body, selected === it.id);
       obj.userData.itemId = it.id;
@@ -841,7 +854,7 @@ export const Design3D = forwardRef<
     s.spots = panoSpotList(data).map((p) => ({ roomId: p.roomId, x: M(p.x), z: M(p.y) }));
     // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
     s.live?.update(data, !lowWalls);
-    builtModels.current = furnitureModelsReady();
+    builtModels.current = furnitureModelsReady() && pbrReady();
     return () => {
       alive = false;
     };

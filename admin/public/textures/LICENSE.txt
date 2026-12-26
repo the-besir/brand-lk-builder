@@ -1,0 +1,3 @@
+Material textures from Poly Haven (https://polyhaven.com), CC0 1.0 (public domain).
+laminate_floor_02, herringbone_parquet, smooth_concrete_floor, plastered_wall_04, rough_linen, oak_veneer_01
+1k JPG (diffuse · normal GL · roughness), recompressed. Colour is re-tinted in the browser (design-pbr).

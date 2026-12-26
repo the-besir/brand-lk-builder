@@ -110,8 +110,8 @@ export function panoHash(data: DesignData, r: DesignRoom) {
     const { fw, fd } = itemFoot(it);
     return inPoly([it.x + fw / 2, it.y + fd / 2], room.pts);
   });
-  // v6: 1인 소파 · 거실 테이블 · 사이드 테이블 · 의자 · 화분이 실제 3D 모델로 바뀌어 다시 굽는다
-  return 'v6' + fnv(JSON.stringify([c.rooms.map((x) => [x.pts, x.h]), c.openings, room, inRoom]));
+  // v7: 마루 · 헤링본 · 콘크리트 · 벽지 · 천 · 원목 가구가 실제 재질 사진으로, 식탁 · TV장이 실제 모델로 바뀌어 다시 굽는다
+  return 'v7' + fnv(JSON.stringify([c.rooms.map((x) => [x.pts, x.h]), c.openings, room, inRoom]));
 }
 /** 같은 시안이면 한 번만 정리 (방마다 부르니까) */
 const canonCache = new WeakMap<DesignData, DesignData>();

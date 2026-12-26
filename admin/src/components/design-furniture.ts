@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { weaveRelief } from './design-tex';
+import { applyPbr } from './design-pbr';
 import { DESIGN_FURNITURE, type DesignFurnitureKind, type DesignItem } from '@the-besir/shared';
 
 /**
@@ -34,6 +35,8 @@ function weaveMap() {
 /** 거칠기 0.9 이상은 천으로 보고 짜임 요철을 단다 */
 const std = (color: string, roughness = 0.6, metalness = 0) => {
   const m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  // 침구 · 쿠션: 실제 마 짜임 사진 (못 받았으면 그린 짜임 요철)
+  if (roughness >= 0.9 && applyPbr(m, 'fabric', color, [5, 5])) return m;
   const w = roughness >= 0.9 ? weaveMap() : null;
   if (w) {
     m.normalMap = w;
@@ -586,6 +589,7 @@ const MODELS: Partial<Record<DesignFurnitureKind, { file: string; rot?: number; 
   sidetable: { file: 'side_table_01', tint: 'side_table' },
   chair: { file: 'dining_chair_02', tint: 'chair' },
   plant: { file: 'potted_plant_02', uniform: true },
+  tv: { file: 'modern_wooden_cabinet', tint: 'modern_wooden_cabinet' },
 };
 type Tpl = { scene: THREE.Group; size: THREE.Vector3; center: THREE.Vector3; minY: number };
 const tpls = new Map<DesignFurnitureKind, Tpl>();
