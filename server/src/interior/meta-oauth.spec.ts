@@ -54,7 +54,11 @@ describe('MetaOauthService', () => {
     const { svc, jwt } = setup();
     const { url } = svc.start(u, 'th', 'http://ignored');
     const q = new URL(url).searchParams;
-    expect(url.startsWith('https://threads.net/oauth/authorize?')).toBe(true);
+    expect(url.startsWith('https://www.threads.com/oauth/authorize?')).toBe(
+      true,
+    );
+    // 휴대폰에서 스레드 앱이 로그인 주소를 가로채지 않게
+    expect(new URL(url).hash).toBe('#weblink');
     expect(q.get('redirect_uri')).toBe(
       'https://api.example/api/v1/meta-oauth/th/callback',
     );

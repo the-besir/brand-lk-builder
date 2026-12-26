@@ -257,11 +257,12 @@ export class MetaOauthService {
       scope: (ch === 'ig' ? IG_SCOPES : TH_SCOPES).join(','),
       state,
     });
+    // 스레드 #weblink: 휴대폰에서 스레드 앱이 이 주소를 가로채 열지 않게 (스레드 앱 링크 설정의 제외 표시)
     return {
       url:
         ch === 'ig'
           ? `https://www.instagram.com/oauth/authorize?${qs}`
-          : `https://threads.net/oauth/authorize?${qs}`,
+          : `https://www.threads.com/oauth/authorize?${qs}#weblink`,
     };
   }
 
