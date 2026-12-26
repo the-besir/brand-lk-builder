@@ -536,3 +536,6 @@ dl.kv dd { margin: 0; }
   .lk3 .dr { top: 72px; right: 8px; bottom: 76px; left: 8px; max-height: none; }
   .lk3.clean .stg { right: 0; bottom: 72px; left: 0; }
 }
+
+/* 3D 스튜디오 · 인스타 화면이 쓰는 예전 이름 */
+:root { --bgs: var(--white); }
