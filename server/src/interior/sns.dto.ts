@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsOptional,
@@ -86,4 +87,10 @@ export class SnsCaptionsDto {
 
 export class SnsReplyDto {
   @IsString() @Length(1, 2000) body!: string;
+}
+
+/** 댓글 답글 설정: 말투 · 자동 답글 (기본 꺼짐) */
+export class SnsReplySettingsDto {
+  @IsOptional() @IsBoolean() autoReply?: boolean;
+  @IsOptional() @IsString() @MaxLength(200) tone?: string;
 }

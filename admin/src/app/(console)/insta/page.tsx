@@ -66,8 +66,15 @@ interface Comment {
   writtenAt: string;
   post: { id: string; caption: string; thumb: string | null; url: string | null };
   draft: string | null;
-  reply: { status: SnsReplyStatus; body: string | null; at: string | null; error: string | null };
+  reply: { status: SnsReplyStatus; body: string | null; at: string | null; error: string | null; auto?: boolean };
+  /** 자동 답글 예정 시각 (자동 답글 대상일 때만) */
+  autoAt?: string | null;
 }
+interface ReplySettings {
+  autoReply: boolean;
+  tone: string;
+}
+type CommentsRes = { ready: Ready; counts: { todo: number; ig: number; th: number }; settings?: ReplySettings; items: Comment[] };
 
 const TONE: Record<SnsStatusKey, string> = {
   draft: '',
@@ -84,6 +91,11 @@ const HINT: Record<SnsChannel, string> = { ig: '사진 · 4:5', reel: '동영상
 const IDEAS = ['시공 완료', '공정 진행 중', '비포 · 애프터', '자재 · 마감 소개', '상담 · 실측 이벤트', '고객 후기'];
 
 const err = (e: unknown) => toast((e as Error).message);
+/** 14:32 */
+const hm = (iso: string) => {
+  const t = new Date(iso);
+  return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+};
 const thumbStyle = { width: '100%', height: '100%', objectFit: 'cover' as const, display: 'block' };
 
 function Thumb({ m, controls }: { m: { kind: 'image' | 'video'; url: string | null }; controls?: boolean }) {
@@ -894,12 +906,13 @@ function SitePicker({
 function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: number) => void }) {
   const [status, setStatus] = useState<'todo' | 'done' | 'all'>('todo');
   const [channel, setChannel] = useState<SnsAccount | 'all'>('all');
-  const [d, setD] = useState<{ ready: Ready; counts: { todo: number; ig: number; th: number }; items: Comment[] } | null>(null);
+  const [d, setD] = useState<CommentsRes | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [toneEdit, setToneEdit] = useState<string | null>(null);
 
   const reload = useCallback(() => {
-    api<{ ready: Ready; counts: { todo: number; ig: number; th: number }; items: Comment[] }>(`sns/comments?status=${status}${channel === 'all' ? '' : `&channel=${channel}`}`)
+    api<CommentsRes>(`sns/comments?status=${status}${channel === 'all' ? '' : `&channel=${channel}`}`)
       .then((r) => {
         setD(r);
         onCount(r.counts.todo);
@@ -924,6 +937,19 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
       err(e);
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const st = d?.settings;
+  const saveSettings = async (b: Partial<ReplySettings>) => {
+    try {
+      await api('sns/comments/settings', { method: 'PUT', body: b });
+      if (b.autoReply != null) toast(b.autoReply ? '이제부터 달리는 댓글에 50 ~ 60분 뒤 AI 답글을 자동으로 달아요.' : '자동 답글을 껐어요.');
+      else toast('말투를 저장했어요.');
+      setToneEdit(null);
+      reload();
+    } catch (e) {
+      err(e);
     }
   };
 
@@ -973,9 +999,42 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
             ))}
           </div>
           <span className="xs mut" style={{ alignSelf: 'center' }}>
-            15분마다 자동으로 모으고 AI 가 답글 초안을 써 둬요.
+            10분마다 자동으로 모으고 AI 가 답글 초안을 써 둬요.
           </span>
         </div>
+        {st && (
+          <div className="row wrap" style={{ gap: 8, marginBottom: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, alignItems: 'center' }}>
+            <label className="row" style={{ gap: 6, alignItems: 'center', cursor: canWrite ? 'pointer' : 'default' }} title="켜 두면 새 댓글에 말투대로 AI 답글을 써서, 댓글이 달린 뒤 50 ~ 60분 사이(댓글마다 다르게)에 바로 달아요. 켠 뒤 달린 댓글만, 앱에서 이미 답한 댓글은 건너뛰어요.">
+              <input type="checkbox" checked={st.autoReply} disabled={!canWrite} onChange={(e) => void saveSettings({ autoReply: e.target.checked })} />
+              <b className="sm">댓글 자동 답글</b>
+              <span className={`tag ${st.autoReply ? 'grn' : ''}`}>{st.autoReply ? '켜짐' : '꺼짐'}</span>
+            </label>
+            <span className="xs mut">댓글 단 뒤 50 ~ 60분에 AI 답글을 바로 달아요</span>
+            <span className="grow" />
+            {toneEdit == null ? (
+              <>
+                <span className="xs">
+                  말투: <b>{st.tone}</b>
+                </span>
+                {canWrite && (
+                  <button className="btn sm" onClick={() => setToneEdit(st.tone)}>
+                    말투 바꾸기
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <input style={{ minWidth: 240, width: 'auto' }} maxLength={200} value={toneEdit} onChange={(e) => setToneEdit(e.target.value)} placeholder="예: 믿음직하고 따뜻하게, 과장 없이" />
+                <button className="btn sm acc" onClick={() => void saveSettings({ tone: toneEdit })}>
+                  저장
+                </button>
+                <button className="btn sm" onClick={() => setToneEdit(null)}>
+                  취소
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {!d ? (
           <Empty>불러오는 중…</Empty>
         ) : items.length === 0 ? (
@@ -995,7 +1054,13 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
                       {c.author ?? '익명'}
                     </span>
                     <span className="grow" />
-                    {c.reply.status !== 'none' && <span className={`tag ${RTONE[c.reply.status]}`}>{SNS_REPLY_STATUS[c.reply.status]}</span>}
+                    {c.reply.status !== 'none' && (
+                      <span className={`tag ${RTONE[c.reply.status]}`}>
+                        {SNS_REPLY_STATUS[c.reply.status]}
+                        {c.reply.auto ? ' · 자동' : ''}
+                      </span>
+                    )}
+                    {c.autoAt && <span className="tag blu">{Date.parse(c.autoAt) <= Date.now() ? '자동 답글 다는 중' : `자동 답글 ${hm(c.autoAt)}`}</span>}
                   </div>
                   <div className="sm" style={{ marginTop: 4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                     {c.body}

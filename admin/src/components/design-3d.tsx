@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { DESIGN_FURNITURE, DESIGN_PATTERNS, inPoly, itemCenter, isDoorKind, ITEM_H_MAX, ITEM_H_MIN, ITEM_MAX, ITEM_MIN, itemFoot, labelPoint, roomOpenings, snapItem, type DesignData, type DesignFinish, type DesignItem } from '@the-besir/shared';
 import { RELIEF, patternImage, plasterRelief, reliefOf, weaveRelief } from './design-tex';
 import { disposeObject, furnitureModelsReady, furnitureObject, loadFurnitureModels } from './design-furniture';
+import { bakeLight, type LightBake, type LightBakeOptions } from './design-light';
 import { applyPbr, loadPbr, PATTERN_PBR, pbrReady, pbrSize } from './design-pbr';
 import { downlightSpots, LiveHq } from './design-hq';
 import { bakePano, panoSpot, panoSpotList, type BakeOptions } from './design-pano';
@@ -30,6 +31,10 @@ export interface Design3DHandle {
   /** 방 하나의 360° 실사 굽기 (보이지 않는 캔버스에서, 화면은 그대로 쓸 수 있다). 자리(mm)와 그림 */
   /** at: 굽는 자리(mm, 없으면 그 방 첫 자리) */
   bake: (roomId: string, o?: BakeOptions, at?: { x: number; y: number }) => Promise<{ x: number; y: number; blob: Blob }>;
+  /** 집 전체 빛 굽기 (라이트맵). 다 되면 바로 구운 빛으로 보이고, 걸린 시간(ms)을 돌려준다. 시안이 바뀌면 풀린다 */
+  bakeLight: (o?: LightBakeOptions) => Promise<number>;
+  /** 지금 장면에 구운 빛이 달려 있나 */
+  lightReady: () => boolean;
 }
 
 /** 미리 구운 360° 실사 (지금 시안과 지문이 같은 것만 넘긴다) */
@@ -136,8 +141,10 @@ export const Design3D = forwardRef<
     panos?: DesignPanoView[];
     /** 걷기 중 멈춰 선 자리(mm)가 바뀔 때 (걷기가 아니거나 옮기는 중이면 null). 그 자리부터 먼저 굽게 */
     onStand?: (p: { x: number; y: number } | null) => void;
+    /** 구운 빛이 장면과 맞지 않아 버려졌을 때 (다시 구워야 한다) */
+    onLightLost?: () => void;
   }
->(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, onItemResize, height = 520, panos = [], onStand }, ref) {
+>(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, onItemResize, height = 520, panos = [], onStand, onLightLost }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const st = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -164,6 +171,8 @@ export const Design3D = forwardRef<
     isoRoom: string | null;
     /** 바깥 경치 · 360° 자리 원 (아이소메트릭에서 숨김) */
     outdoor: THREE.Object3D[];
+    /** 구운 빛 (없으면 평소 실시간 빛) */
+    lightBake?: LightBake | null;
   } | null>(null);
   /** 문마다 열림 (open: 목표, a: 0 닫힘 ~ 1 열림). 다시 지어도 그대로 */
   const doorState = useRef(new Map<string, { open: boolean; a: number }>());
@@ -171,6 +180,8 @@ export const Design3D = forwardRef<
   panosRef.current = panos;
   const onStandRef = useRef(onStand);
   onStandRef.current = onStand;
+  const lightLostRef = useRef(onLightLost);
+  lightLostRef.current = onLightLost;
   const [atPano, setAtPano] = useState(false);
   // 로드뷰 화살표 틀 · 누르면 그 이웃 자리로 (장면 쪽에서 채운다)
   const navRef = useRef<HTMLDivElement>(null);
@@ -651,6 +662,8 @@ export const Design3D = forwardRef<
     const s = st.current;
     if (!s) return;
     let alive = true;
+    // 구운 빛은 떼어 두고 다시 지은 뒤 다시 단다 (고르기만 바뀌면 모양이 같아 그대로 맞는다)
+    s.lightBake?.detach();
     disposeGroup(s.group);
 
     /** 면 재질: 면의 가로 · 세로(m) 를 알면 무늬를 실제 크기로 반복 */
@@ -803,6 +816,7 @@ export const Design3D = forwardRef<
         const rim = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.068, 28), rimM);
         rim.rotation.x = Math.PI / 2;
         rim.position.set(p.x, p.y - 0.005, p.z);
+        disc.userData.noBake = true;
         s.group.add(disc, rim);
       }
     }
@@ -865,6 +879,13 @@ export const Design3D = forwardRef<
     // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
     s.live?.update(data, !lowWalls);
     builtModels.current = furnitureModelsReady() && pbrReady();
+    // 구운 빛 다시 달기. 모양이 바뀌었으면(가구 · 방 · 문창을 고침) 버리고 알린다 → 편집 화면이 다시 굽는다
+    if (s.lightBake && !s.lightBake.applyTo(s.group)) {
+      s.lightBake.dispose();
+      s.lightBake = null;
+      s.renderer.toneMappingExposure = 1.05;
+      lightLostRef.current?.();
+    }
     return () => {
       alive = false;
     };
@@ -894,6 +915,32 @@ export const Design3D = forwardRef<
       setLiveN(s.live ? 0 : null);
     },
     liveSamples: () => (st.current?.live ? st.current.live.samples : 0),
+    lightReady: () => !!st.current?.lightBake,
+    bakeLight: async (o) => {
+      const s = st.current;
+      if (!s) throw new Error('3D 가 아직 준비되지 않았어요.');
+      if (s.lightBake) {
+        s.lightBake.dispose();
+        s.lightBake = null;
+      }
+      // 가구 모델 · 재질 사진을 다 불러 장면을 다시 지은 뒤에 굽는다 (먼저 구우면 모델이 들어오며 버려진다)
+      await Promise.all([loadFurnitureModels(), loadPbr()]);
+      while (!builtModels.current) {
+        if (o?.signal?.aborted) throw new DOMException('aborted', 'AbortError');
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      // 손잡이 · 글자는 빼고 굽는다 (collect 가 거른다)
+      const b = await bakeLight(s.renderer, s.group, dataRef.current, o);
+      // 굽는 동안 장면이 다시 지어졌으면 맞지 않는다 → 버리고 다시
+      if (st.current !== s || !b.applyTo(s.group)) {
+        b.dispose();
+        throw new Error('굽는 동안 장면이 바뀌었어요.');
+      }
+      s.lightBake = b;
+      // 구운 빛은 실사 계산과 같은 노출로
+      s.renderer.toneMappingExposure = 0.78;
+      return b.ms;
+    },
     bake: async (roomId, o, at) => {
       const s = st.current;
       if (!s) throw new Error('3D 화면이 아직 없어요.');
