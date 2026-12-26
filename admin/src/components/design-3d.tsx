@@ -134,8 +134,10 @@ export const Design3D = forwardRef<
     height?: number | string;
     /** 방마다 미리 구운 360° 실사: 그 자리에 서면 계산 없이 바로 보인다 */
     panos?: DesignPanoView[];
+    /** 걷기 중 멈춰 선 자리(mm)가 바뀔 때 (걷기가 아니거나 옮기는 중이면 null). 그 자리부터 먼저 굽게 */
+    onStand?: (p: { x: number; y: number } | null) => void;
   }
->(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, onItemResize, height = 520, panos = [] }, ref) {
+>(function Design3D({ data, photos, selected, lowWalls, onPick, onItemMove, onItemResize, height = 520, panos = [], onStand }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const st = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -167,6 +169,8 @@ export const Design3D = forwardRef<
   const doorState = useRef(new Map<string, { open: boolean; a: number }>());
   const panosRef = useRef(panos);
   panosRef.current = panos;
+  const onStandRef = useRef(onStand);
+  onStandRef.current = onStand;
   const [atPano, setAtPano] = useState(false);
   // 로드뷰 화살표 틀 · 누르면 그 이웃 자리로 (장면 쪽에서 채운다)
   const navRef = useRef<HTMLDivElement>(null);
@@ -253,6 +257,7 @@ export const Design3D = forwardRef<
     // 360° 보기: 구운 그림을 배경으로만 그리는 장면
     const panoScene = new THREE.Scene();
     let lastAt = false;
+    let lastStand = '';
     /** 걷기 중 지금 서 있는 곳이 구운 360° 자리면 그 그림 (불러오는 중이면 null) */
     const panoHere = (w: Walk | null) => {
       if (!w || w.anim) return null;
@@ -382,6 +387,11 @@ export const Design3D = forwardRef<
         else if (s.iso) isoFrame(s, dataRef.current, renderer, scene, camera, controls.target);
         else renderer.render(scene, camera);
         if (!!pano !== lastAt) setAtPano((lastAt = !!pano));
+        const stand = w && !w.anim ? `${Math.round(w.x * 1000)},${Math.round(w.z * 1000)}` : '';
+        if (stand !== lastStand) {
+          lastStand = stand;
+          onStandRef.current?.(w && !w.anim ? { x: Math.round(w.x * 1000), y: Math.round(w.z * 1000) } : null);
+        }
         drawNav(w);
         // 평면도 부채꼴: 카메라 자리 · 바라보는 쪽 · 가로 화각 (3D x · z = 평면 x · y)
         camera.getWorldDirection(look3);
