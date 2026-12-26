@@ -6,14 +6,14 @@ import { cleanDesign, inPoly, itemFoot, labelPoint, type DesignData, type Design
  */
 
 /** 이 자리에 설 수 있나: 방 안, 벽에서 40cm, 가구(둘레 40cm)에 안 걸림 */
-function clearAt(data: DesignData, r: DesignRoom, x: number, y: number) {
+function clearAt(data: DesignData, r: DesignRoom, x: number, y: number, wall = 400) {
   return (
     inPoly([x, y], r.pts) &&
     [
-      [400, 0],
-      [-400, 0],
-      [0, 400],
-      [0, -400],
+      [wall, 0],
+      [-wall, 0],
+      [0, wall],
+      [0, -wall],
     ].every(([dx, dy]) => inPoly([x + dx, y + dy], r.pts)) &&
     !data.items.some((it) => {
       const { fw, fd } = itemFoot(it);
@@ -77,6 +77,20 @@ export function panoSpots(data0: DesignData, r0: DesignRoom): { x: number; y: nu
     if (out.length >= ROOM_MAX) break;
     if (out.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < PANO_STEP * 0.6)) continue;
     out.push(p);
+  }
+  // 복도처럼 좁은 곳은 1m 바둑판 줄이 벽에 붙어 다 빠진다: 10cm 촘촘히 훑어 남은 빈 곳(가까운 자리에서 90cm 넘게 떨어진 곳)을 채운다.
+  // 벽에서 넉넉한(55cm) 곳 → 40cm 곳 순서로 골라 좁은 길 한가운데에 서게. 앞 자리들 뒤에 붙으니 이미 구운 자리 이름은 그대로
+  const FINE = 100;
+  for (const wall of [550, 400]) {
+    const fill: { x: number; y: number }[] = [];
+    for (let x = Math.ceil(x0 / FINE) * FINE; x <= x1; x += FINE)
+      for (let y = Math.ceil(y0 / FINE) * FINE; y <= y1; y += FINE) if (clearAt(data, r, x, y, wall)) fill.push({ x, y });
+    fill.sort((a, b) => Math.hypot(a.x - first.x, a.y - first.y) - Math.hypot(b.x - first.x, b.y - first.y) || a.x - b.x || a.y - b.y);
+    for (const p of fill) {
+      if (out.length >= ROOM_MAX) break;
+      if (out.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < PANO_STEP * 0.9)) continue;
+      out.push(p);
+    }
   }
   return out;
 }
