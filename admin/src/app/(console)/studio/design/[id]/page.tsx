@@ -293,17 +293,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
   }, [bakingNow]);
-  // 상담 중 바로 보여 줘야 해서 집 전체를 기다리지 않는다: 지금 서 있는 자리만 구워지면 3D 를 연다 (방 하나 15초 남짓).
-  // 그다음은 서 있는 자리에서 가까운 자리(화살표로 갈 곳)부터 뒤에서 굽는다
+  // 3D 는 집 전체가 다 구워진 뒤에 연다 (움직일 때마다 안 된 자리를 기다리는 게 번거로워서, 2026-12-26 되돌림).
+  // 굽는 순서는 서 있는 자리 → 가까운 자리부터
   const [here, setHere] = useState<{ x: number; y: number } | null>(null);
   /** 지금 굽고 있는 자리 key */
   const curBake = useRef<string | null>(null);
   const hereSpot = here ? spots.find((sp) => Math.abs(sp.x - here.x) < 30 && Math.abs(sp.y - here.y) < 30) : undefined;
-  const hereReady = !hereSpot || freshPanos.some((f) => f.key === hereSpot.key);
-  /** 3D 가 진행률 화면으로 덮여 이 자리 굽기를 기다리는 중: 만질 게 없으니 굽기를 쉬지 않는다 */
-  const waitBake = mode === '3d' && look === 'pano' && !allBaked && !hereReady;
-  /** 서 있는 자리 굽기 진행 (덮개에 보여 준다) */
-  const herePct = hereSpot && curBake.current === hereSpot.key ? (baking?.pct ?? 0) : 0;
+  /** 3D 가 진행률 화면으로 덮여 집 전체 굽기를 기다리는 중: 만질 게 없으니 굽기를 쉬지 않는다 */
+  const waitBake = mode === '3d' && look === 'pano' && !allBaked && !!data?.rooms.length;
   const blockedRef = useRef(false);
   blockedRef.current = waitBake;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
@@ -734,7 +731,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         {data.rooms.length > 0 && (
           <span
             className="sm"
-            title="360° 실사를 이 화면에서 미리 구워 둬요(한 자리 15초 남짓). 3D 에서 서 있는 자리를 먼저, 그다음 가까운 자리부터 구워서 집 전체를 기다리지 않고 바로 들어가 볼 수 있어요. 평면도를 만지는 동안은 잠깐 쉬고, 고친 방만 다시 구워요"
+            title="360° 실사를 이 화면에서 미리 구워 둬요(한 자리 15초 남짓). 다 되면 3D 에서 어디로 움직여도 바로 보여요. 평면도를 만지는 동안은 잠깐 쉬고, 고친 방만 다시 구워요"
             style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: allBaked ? 'transparent' : '#eff6ff', color: allBaked ? 'var(--muted)' : '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap' }}
           >
             {allBaked
@@ -800,16 +797,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} panos={freshPanos} onStand={setHere} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} onItemResize={canWrite ? resizeItem3d : undefined} height="100%" />
               {waitBake && (
                 <div className="col" style={{ position: 'absolute', inset: 0, zIndex: 5, alignItems: 'center', justifyContent: 'center', gap: 14, background: 'rgba(17, 24, 39, 0.82)', color: '#fff', textAlign: 'center', padding: 24 }}>
-                  <div style={{ fontSize: 18, fontWeight: 700 }}>이 자리 실사 렌더링 중 {Math.round(herePct * 100)}%</div>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(bakePct * 100)}%</div>
                   <div style={{ width: 'min(420px, 80%)', height: 8, borderRadius: 4, background: 'rgba(255,255,255,0.2)' }}>
-                    <div style={{ width: `${Math.round(herePct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
+                    <div style={{ width: `${Math.round(bakePct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
                   </div>
                   <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
                     {canWrite ? (
                       <>
-                        한 자리에 15초 남짓 걸려요. 다 되면 바로 둘러볼 수 있어요.
+                        {`${freshPanos.length}/${spots.length}곳 완료 · 집 전체가 다 되면 어디로 움직여도 바로 보여요.`}
                         <br />
-                        둘러보는 동안 화살표로 갈 수 있는 옆 자리부터 이어서 렌더링해요.
+                        한 번 다 되면 저장돼서 다음부터는 기다리지 않아요. 그동안 평면도에서 계속 작업해도 렌더링은 이어져요.
                       </>
                     ) : (
                       '편집 권한이 있는 사람이 이 시안을 열면 렌더링돼요.'
@@ -881,7 +878,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 {mode === 'plan' && (
                   <button
                     className="pb pri wide"
-                    title="3D 를 이 방 360° 자리에서 시작해요. 그 자리가 아직이면 먼저 렌더링해서(15초 남짓) 바로 보여요"
+                    title="3D 를 이 방 360° 자리에서 시작해요. 집 전체 렌더링이 아직이면 진행률을 보여 주고, 다 되면 바로 보여요"
                     onClick={() => {
                       setLook('pano');
                       setMode('3d');
