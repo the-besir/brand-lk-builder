@@ -146,6 +146,7 @@ model FileObject {
   inspectionPhoto InspectionPhoto?
   designShot      DesignShot?
   snsMedia        SnsMedia[]
+  driveDocs       DriveDoc[]
 }
 
 /// 키-값 설정. 키 목록은 명세 "설정 키"

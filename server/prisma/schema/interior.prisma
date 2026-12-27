@@ -134,12 +134,12 @@ model Project {
   customerPhone  String? // 암호화(enc:v1:...)
   customerEmail  String?
   extraCustomers String? // 추가 고객 [{ name, phone }] JSON 을 암호화
-  managerIds     String[]  @default([]) // 담당자 여럿 (첫 사람이 managerId)
+  managerIds     String[]      @default([]) // 담당자 여럿 (첫 사람이 managerId)
   doorCode       String? // 출입 번호 (암호화)
   source         String? // 유입 경로
   expectedAmount Int? // 예상 금액 (계약 전)
   siteInfo       String? // 현장 특이사항
-  asMonths       Int       @default(12) // A/S 기간(개월)
+  asMonths       Int           @default(12) // A/S 기간(개월)
   deletedAt      DateTime? // 휴지통 (30일 뒤 지운다)
   deletedBy      String?
   estimateId     String? // 계약한 견적 버전
@@ -180,6 +180,8 @@ model Project {
   careTasks     CareTask[]
   closes        ProjectClose[]
   docs          ProjectDoc[]
+  memos         ProjectMemo[]
+  driveDocs     DriveDoc[]
 
   @@index([status])
   @@index([leadId])
@@ -313,6 +315,10 @@ model SiteLog {
   weather   String?
   workers   String? // 투입 인원 · 업체 (예: 목공 3, 전기 1)
   content   String
+  /// 그날 한 공정 (화면이 고른 것)
+  trades    String[]    @default([])
+  /// 고객 페이지에 보임
+  open      Boolean     @default(false)
   by        String? // userId
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
@@ -1145,4 +1151,47 @@ model DesignTask {
 
   @@index([leadId, createdAt])
   @@index([kind, createdAt])
+}
+
+/// 메모. 현장 메모(projectId, tag)와 회사 메모(projectId 없음, folder · homePinned)
+model ProjectMemo {
+  id         String   @id @default(uuid(7))
+  projectId  String?
+  tag        String   @default("기타") // MEMO_TAGS
+  title      String?
+  content    String
+  fileIds    String[] @default([]) // 붙인 사진 (FileObject)
+  pinned     Boolean  @default(false)
+  folder     String?
+  homePinned Boolean  @default(false)
+  by         String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+/// 현장 드라이브 자료. 같은 자료의 새 버전은 root 가 같고 no 가 하나씩 는다. 지우면 휴지통(30일)
+model DriveDoc {
+  id        String     @id @default(uuid(7))
+  projectId String
+  fileId    String
+  folder    String
+  sub       String?
+  title     String
+  shared    Boolean    @default(false) // 고객 페이지에 보임
+  root      String? // 첫 버전 id (없으면 자기 자신)
+  no        Int        @default(1)
+  by        String?
+  deletedAt DateTime?
+  deletedBy String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, folder])
+  @@index([root])
+  @@index([fileId])
 }
