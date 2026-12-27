@@ -1,0 +1,53 @@
+// 프로젝트 > 거래 탭(견적 · 계약 · 마감재 · 발주)과 고객 페이지 꾸미기가 더 두는 값.
+// 다른 파일의 모델과 관계를 걸지 않는다(projectId 는 Project.id, finishId 는 FinishSelection.id).
+// 회사 공통 설정(문구 · 표준 그룹 · 문의 폼 · 고객 페이지 덧붙임)은 Setting 에 둔다.
+
+/// 현장 하나의 거래 탭 값: 계약 금액 메모 · 회차별 받는 방식 · 마감재 그룹 · 발주 공정 순서 · 현장 계약 조항
+model DealProject {
+  projectId    String   @id
+  /// { vat?: number | null, memos: [], plan: {}, checks: {} }
+  money        Json?
+  /// 마감재 그룹 [{ name, kind }] (FinishGroup)
+  finishGroups Json?
+  /// 발주 탭 공정 순서
+  tradeSort    String[] @default([])
+  /// 이 현장 계약 조항 { terms: [{ title, body }] | null, attach: string[] }
+  contract     Json?
+  updatedAt    DateTime @updatedAt
+}
+
+/// 마감재 한 줄에 덧붙는 값 (브랜드 · 모델 · 치수 · 직접 붙인 사진)
+model DealFinishExtra {
+  finishId  String   @id
+  projectId String
+  brand     String?
+  model     String?
+  w         Int?
+  d         Int?
+  h         Int?
+  /// FileObject.id (이 줄에 직접 붙인 사진)
+  photoId   String?
+  /// 발주 줄로 넘긴 뒤 원본이 바뀐 것을 '확인'한 때의 모습 (줄의 changed 를 끈다)
+  ackAt     DateTime?
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId])
+}
+
+/// 고객 페이지 현장 소식에 남긴 의견 (손님 · 직원)
+model DealShareComment {
+  id        String   @id @default(uuid(7))
+  projectId String
+  /// 어느 현장일지에 남긴 글인지 (SiteLog.id), 없으면 소식 전체
+  logId     String?
+  /// customer · staff
+  from      String
+  name      String
+  text      String
+  seen      Boolean  @default(false)
+  /// 직원이 쓴 글이면 userId
+  by        String?
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}

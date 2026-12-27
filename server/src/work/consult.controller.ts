@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -101,10 +100,12 @@ export class ConsultController {
 
   @Post(':id/consult/pending/:tid/calendar')
   @Menu('proj', 'WRITE')
-  toCalendar() {
-    throw new BadRequestException(
-      '사무실 달력은 아직 준비 중이에요. 날짜는 여기에 남아 있어요.',
-    );
+  toCalendar(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('tid') tid: string,
+  ) {
+    return this.consult.todoToCalendar(u, id, tid);
   }
 
   @Patch(':id/consult/pending/:tid')

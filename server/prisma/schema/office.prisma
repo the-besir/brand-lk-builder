@@ -1,0 +1,100 @@
+// 사무실(office): 팀 일정 · 할 일 · 연차 · 회사 드라이브.
+// 다른 파일의 모델과 관계를 걸지 않는다(projectId · userId 는 문자열로만 둔다). 지울 때 딸린 것은 서비스가 직접 지운다.
+// 회사 메모는 따로 두지 않고 ProjectMemo(projectId 없음)를 쓴다. 현장일지 · 현장 드라이브 · 수금도 기존 표를 읽기만 한다.
+
+/// 팀 일정 (사무실 달력). 반복 일정은 한 줄로 두고 볼 때 날마다 펼친다(repeat · repeatUntil)
+model OfficeEvent {
+  id          String    @id @default(uuid(7))
+  title       String
+  date        DateTime  @db.Date
+  endDate     DateTime? @db.Date
+  /// 'HH:MM'. 없으면 종일
+  time        String?
+  /// OFFICE_ALARMS 키 (시간이 있을 때만)
+  alarm       String?
+  assigneeIds String[]  @default([])
+  allStaff    Boolean   @default(false)
+  /// 미팅 · 연차 · 반차 · 반반차 · 출장 · A/S 또는 회사가 만든 태그
+  tag         String?
+  /// 연차에서 빠지는 일수 (연차 1 · 반차 0.5 · 반반차 0.25). 기간 연차는 하루마다 이만큼
+  leaveDays   Float?
+  memo        String?
+  projectId   String?
+  place       String?
+  /// OFFICE_REPEATS 키
+  repeat      String?
+  repeatUntil DateTime? @db.Date
+  isPrivate   Boolean   @default(false)
+  /// 다른 화면에서 만든 일정의 출처: consultTodo(상담 할 일) · as(A/S 방문) · request(승인된 연차 요청)
+  refType     String?
+  refId       String?
+  by          String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([date])
+  @@index([repeat, repeatUntil])
+  @@index([projectId])
+  @@index([refType, refId])
+}
+
+/// 회사 할 일 (현장 체크리스트와 따로). 공개 범위 TODO_VISIBILITY, 담당자는 범위와 상관없이 본다
+model OfficeTodo {
+  id          String    @id @default(uuid(7))
+  title       String
+  detail      String?
+  startDate   DateTime? @db.Date
+  dueDate     DateTime? @db.Date
+  dueTime     String?
+  assigneeIds String[]  @default([])
+  tag         String?
+  visibility  String    @default("ALL")
+  important   Boolean   @default(false)
+  doneAt      DateTime?
+  by          String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([doneAt])
+  @@index([dueDate])
+}
+
+/// 사람 · 해마다 직접 정한 연차 일수. 없으면 연차 기준(Setting office.leave.basis)대로 계산한다
+model OfficeLeaveGrant {
+  userId    String
+  year      Int
+  days      Float
+  memo      String?
+  by        String?
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, year])
+}
+
+/// 회사 드라이브 폴더. parent 가 '' 면 맨 위. 잠근 폴더는 대표 · 총괄만 본다
+model OfficeDriveFolder {
+  id        String   @id @default(uuid(7))
+  parent    String   @default("")
+  name      String
+  locked    Boolean  @default(false)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([parent, sort])
+}
+
+/// 회사 드라이브 파일. 같은 폴더에 같은 이름을 올리면 version 이 하나 늘고 앞 버전은 숨는다(old = true)
+model OfficeDriveAsset {
+  id        String    @id @default(uuid(7))
+  folder    String
+  name      String
+  fileId    String
+  version   Int       @default(1)
+  old       Boolean   @default(false)
+  by        String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([folder, name])
+  @@index([deletedAt])
+}

@@ -30,6 +30,7 @@ import type { SharePunchDto } from './punch.dto';
 import type { ChangeSignDto } from './change.dto';
 import type { UploadDto } from '../files/files.dto';
 import type { ContractSignDto, UpdateShareDto } from './share.dto';
+import { dealShareView } from '../work/deal/deal-share.view';
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -274,7 +275,7 @@ export class ShareService {
       ? await this.inspections.forShare(p.id)
       : null;
 
-    return {
+    const out = {
       as,
       docs,
       weeks,
@@ -300,6 +301,8 @@ export class ShareService {
       finishes,
       pay,
     };
+    // 고객 페이지 덧붙임(extra) · 가전 가구(items) · 공개 현장일지(siteLogs), 하나씩 내린 것 빼기 (work/deal)
+    return dealShareView(this.prisma, this.files, p.id, out);
   }
 
   /** 손님 만족도 답 */

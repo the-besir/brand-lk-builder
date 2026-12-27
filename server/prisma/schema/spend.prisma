@@ -1,0 +1,143 @@
+// 지출 관리(메뉴 exp, 새 화면 spend-*). 현장 지출은 기존 Expense 를 그대로 쓰고, Expense 에 없는 칸만 여기에 둔다.
+// 다른 파일의 모델과 관계를 걸지 않는다(projectId · vendorId · fileId · userId 는 문자열로만 둔다).
+
+/// 지출 한 줄의 덧붙임.
+/// - 현장 지출: id = Expense.id (Expense 한 줄마다 하나, 없으면 기본값으로 본다). 기본 칸(date · amount …)은 비워 두고 Expense 의 값을 쓴다
+/// - 사무실 지출(현장 없음, office = true): Expense.projectId 가 필수라 Expense 에 못 넣는다. 이 줄이 지출 본체라 기본 칸을 채운다
+model SpendEntry {
+  id          String    @id @default(uuid(7))
+  office      Boolean   @default(false)
+  // ── 사무실 지출만 쓰는 기본 칸 (현장 지출은 Expense 에 있다)
+  date        DateTime? @db.Date
+  trade       String?
+  vendorId    String?
+  item        String?
+  /// 부가세 포함 원. 환불은 음수
+  amount      Int?
+  /// ExpenseStatus 값 (REQUESTED · ORDERED · RECEIVED · PAID)
+  status      String?
+  paidAt      DateTime? @db.Date
+  payDue      DateTime? @db.Date
+  method      String?
+  memo        String?
+  evidence    String?
+  requestedBy String?
+  /// 품목 줄 [{ ref, name, spec, unit, qty, cost }] (현장 지출은 Expense.lines)
+  lines       Json?
+  // ── 덧붙임 (현장 · 사무실 공통)
+  /// 자재 · 인건 · 외주 · 경비 (EXPENSE_KINDS) 또는 직접 적은 말
+  kind        String    @default("자재")
+  /// 실제로 쓴 날 (지급 일정 관리를 켰을 때). 현장 지출은 Expense.needBy 를 쓴다
+  usedOn      DateTime? @db.Date
+  /// 등록 안 한 거래처 이름 (vendorId 가 없을 때)
+  payeeName   String?
+  /// 보낼 계좌 한 줄 (암호화)
+  accountEnc  String?
+  /// 카드 별명 (method = 카드일 때)
+  cardAlias   String?
+  /// 부가세 구분 SPEND_VAT (없으면 포함)
+  vatType     String?
+  refund      Boolean   @default(false)
+  /// 적립 포인트(원)
+  points      Int?
+  /// 세금계산서 받음
+  invoiceOn   Boolean   @default(false)
+  /// 비공개 (프로젝트 손익 권한이 있는 사람 · 적은 사람만 본다)
+  isPrivate   Boolean   @default(false)
+  /// 인건비 공제 tax33 · employ09
+  deduct      String?
+  /// 세금 우리 부담
+  bear        Boolean   @default(false)
+  tax         Int?
+  net         Int?
+  /// 작업자 [{ name, accountEnc, days, rate, meal, fare }]
+  workers     Json?
+  /// 나눠 낸 회차 묶음 · 회차 이름
+  splitGroup  String?
+  splitLabel  String?
+  recurringId String?
+  /// manual · receipt · excel · recurring
+  src         String?
+  /// 공정을 서버가 짐작해 넣었다
+  auto        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([office, date])
+  @@index([splitGroup])
+  @@index([recurringId])
+  @@index([cardAlias])
+}
+
+/// 사무실 지출의 첨부 (현장 지출은 ExpenseFile). fileId 는 FileObject.id
+model SpendFile {
+  id        String   @id @default(uuid(7))
+  entryId   String
+  fileId    String   @unique
+  kind      String   @default("영수증")
+  createdAt DateTime @default(now())
+
+  @@index([entryId])
+}
+
+/// 반복 지출 (월세 · 통신비). 날이 되면 사무실 지출 · 결제 대기로 만든다
+model SpendRecurring {
+  id         String    @id @default(uuid(7))
+  /// MONTHLY · N_MONTHS · YEARLY (SPEND_EVERY)
+  every      String    @default("MONTHLY")
+  months     Int       @default(1)
+  day        Int
+  nextOn     DateTime  @db.Date
+  endOn      DateTime? @db.Date
+  active     Boolean   @default(true)
+  item       String
+  amount     Int
+  method     String?
+  cardAlias  String?
+  vendorId   String?
+  payeeName  String?
+  by         String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([active, nextOn])
+}
+
+/// 기타수입 (현장 수금이 아닌 돈)
+model SpendIncome {
+  id        String   @id @default(uuid(7))
+  date      DateTime @db.Date
+  cat       String
+  amount    Int
+  /// INCOME_METHODS
+  method    String   @default("계좌이체")
+  /// INCOME_VAT: 없음 · 포함 · 별도
+  vat       String   @default("없음")
+  /// INCOME_EVIDENCE
+  evidence  String   @default("발급안함")
+  issued    Boolean  @default(false)
+  received  Boolean  @default(true)
+  memo      String?
+  by        String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+}
+
+/// 현장 정산: 공정별 실행가(직접 적은 값) · 초과 사유 메모
+model SpendSettleNote {
+  id        String   @id @default(uuid(7))
+  projectId String
+  trade     String
+  /// 직접 적은 실행가 (없으면 견적 원가 × 1.1)
+  plan      Int?
+  text      String?
+  /// SETTLE_OVER_TAGS
+  tags      String[] @default([])
+  by        String?
+  at        DateTime @default(now())
+
+  @@unique([projectId, trade])
+  @@index([trade])
+}

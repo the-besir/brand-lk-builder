@@ -13,6 +13,7 @@ import {
   verifySecret,
 } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { teamPermsOf } from '../work/team/team-perms';
 import { CONSOLE_KINDS, type AuthUser, type JwtPayload } from './auth.types';
 import { ThrottleService } from './throttle.service';
 
@@ -147,6 +148,8 @@ export class AuthService {
         canSeeCost: user.canSeeCost,
       },
       access: user.access,
+      /** 팀 관리의 권한 항목 (TEAM_PERMS). 화면 버튼을 숨기는 데 쓰고, 서버가 한 번 더 막는다 */
+      perms: await teamPermsOf(this.prisma, user),
     };
   }
 

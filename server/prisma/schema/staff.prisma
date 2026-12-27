@@ -1,0 +1,20 @@
+// 새 화면(work) 묶음들이 같이 쓰는 직원 정보. 로그인 계정(User)마다 하나.
+// 다른 파일의 모델과 관계를 걸지 않는다(userId 는 User.id). 팀 관리(team)가 고치고, 사무실 · 프로젝트 등이 읽는다.
+
+/// 직원 정보: 직무 · 직급(ORG_ROLES) · 팀 · 입사일 · 순서 · 팀 권한(TEAM_PERMS)
+model StaffProfile {
+  userId    String    @id
+  jobRole   String? // 직무 이름 (JobRole.label)
+  orgRole   String    @default("MEMBER") // OWNER · GM · LEAD · MEMBER
+  teamId    String?
+  joinedOn  DateTime? @db.Date
+  sort      Int       @default(0)
+  /// 팀 권한 { [TEAM_PERMS key]: boolean }. 없으면 기본값
+  perms     Json?
+  /// 퇴사 처리한 때 (User.active 도 false 가 된다)
+  leftAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([teamId])
+}

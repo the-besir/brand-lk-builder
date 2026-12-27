@@ -12,6 +12,13 @@ import { AiModule } from './ai/ai.module';
 import { FilesModule } from './files/files.module';
 import { InteriorModule } from './interior/interior.module';
 import { WorkModule } from './work/work.module';
+import { OfficeModule } from './work/office/office.module';
+import { HomeModule } from './work/home/home.module';
+import { ChatModule } from './work/chat/chat.module';
+import { BoardModule } from './work/board/board.module';
+import { TeamModule } from './work/team/team.module';
+import { SpendModule } from './work/spend/spend.module';
+import { DealModule } from './work/deal/deal.module';
 
 @Module({
   imports: [
@@ -28,6 +35,13 @@ import { WorkModule } from './work/work.module';
     FilesModule,
     InteriorModule,
     WorkModule,
+    OfficeModule,
+    HomeModule,
+    ChatModule,
+    BoardModule,
+    TeamModule,
+    SpendModule,
+    DealModule,
   ],
 })
 export class AppModule {}

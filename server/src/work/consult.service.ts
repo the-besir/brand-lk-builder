@@ -124,12 +124,57 @@ export class ConsultService {
       where: { projectId },
       orderBy: [{ done: 'asc' }, { createdAt: 'asc' }],
     });
+    // 사무실 달력에 올린 것 (office.prisma OfficeEvent, refType consultTodo)
+    const evs = rows.length
+      ? await this.prisma.officeEvent.findMany({
+          where: {
+            refType: 'consultTodo',
+            refId: { in: rows.map((t) => t.id) },
+          },
+          select: { id: true, refId: true },
+        })
+      : [];
+    const ev = new Map(evs.map((e) => [e.refId, e.id]));
     return rows.map((t: ConsultTodo) => ({
       id: t.id,
       text: t.text,
       date: t.date ? iso(t.date) : null,
       done: t.done,
+      eventId: ev.get(t.id),
     }));
+  }
+
+  /** 상담 할 일을 사무실 달력 일정으로 (현장 · 날짜 · 올린 사람 담당). 이미 올렸으면 날짜만 맞춘다 */
+  async todoToCalendar(u: AuthUser, projectId: string, id: string) {
+    const p = await this.lib.project(projectId);
+    const t = await this.prisma.consultTodo.findFirst({
+      where: { id, projectId },
+    });
+    if (!t) throw new NotFoundException('찾지 못했어요.');
+    if (!t.date) throw new BadRequestException('날짜를 먼저 정해 주세요.');
+    const was = await this.prisma.officeEvent.findFirst({
+      where: { refType: 'consultTodo', refId: t.id },
+      select: { id: true },
+    });
+    const data = {
+      title: `${t.text} · ${p.name}`.slice(0, 80),
+      date: t.date,
+      projectId,
+      assigneeIds: [u.id],
+      tag: '미팅',
+    };
+    const e = was
+      ? await this.prisma.officeEvent.update({ where: { id: was.id }, data })
+      : await this.prisma.officeEvent.create({
+          data: { ...data, refType: 'consultTodo', refId: t.id, by: u.id },
+        });
+    await this.audit.log({
+      actor: u,
+      action: 'consult.todo.calendar',
+      target: 'OfficeEvent',
+      targetId: e.id,
+    });
+    return this.todos(projectId);
   }
 
   private async quote(projectId: string) {
@@ -339,11 +384,30 @@ export class ConsultService {
         done: d.done,
       },
     });
+    // 달력에 올린 일정의 날짜를 따라 바꾼다 (날짜를 지우면 일정도 지운다)
+    if (d.date !== undefined) {
+      if (d.date)
+        await this.prisma.officeEvent.updateMany({
+          where: { refType: 'consultTodo', refId: id },
+          data: { date: day(d.date) },
+        });
+      else
+        await this.prisma.officeEvent.deleteMany({
+          where: { refType: 'consultTodo', refId: id },
+        });
+    }
     return this.todos(projectId);
   }
 
   async removeTodo(projectId: string, id: string) {
-    await this.prisma.consultTodo.deleteMany({ where: { id, projectId } });
+    const n = await this.prisma.consultTodo.deleteMany({
+      where: { id, projectId },
+    });
+    // 달력에 올린 일정도 같이 지운다
+    if (n.count)
+      await this.prisma.officeEvent.deleteMany({
+        where: { refType: 'consultTodo', refId: id },
+      });
     return this.todos(projectId);
   }
 

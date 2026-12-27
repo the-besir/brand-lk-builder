@@ -1,0 +1,95 @@
+// 팀 관리(team): 팀 · 직무 · 초대장 · 협력팀 · 거래처 덧붙임 칸.
+// 다른 파일의 모델과 관계를 걸지 않는다(id 만 문자열로 둔다). 직원 정보는 staff.prisma 의 StaffProfile.
+
+/// 팀 (조직 · 권한 관리를 켰을 때). 기본팀은 하나이고 지울 수 없다
+model OrgTeam {
+  id        String   @id @default(uuid(7))
+  name      String
+  colorKey  String   @default("cobalt") // JOB_COLORS
+  isDefault Boolean  @default(false)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// 직무 (JOB_ROLES_DEFAULT 로 시작, 최대 JOB_ROLE_LIMIT). 직원 · 초대장은 이름(label)으로 가리킨다
+model JobRole {
+  id        String   @id @default(uuid(7))
+  label     String   @unique
+  colorKey  String   @default("cool")
+  system    Boolean  @default(false) // 기본 직무는 지울 수 없다
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+/// 현장 → 팀 배정 (Project 에 칸을 늘리지 않으려고 따로 둔다)
+model ProjectTeam {
+  projectId String   @id
+  teamId    String
+  updatedAt DateTime @updatedAt
+
+  @@index([teamId])
+}
+
+/// 팀원 초대장. 토큰은 해시로 찾고, 콘솔에서 다시 복사할 수 있게 암호화해 둔다
+model StaffInvite {
+  id             String    @id @default(uuid(7))
+  name           String
+  jobRole        String?
+  method         String // ALIMTALK · LINK
+  phoneEnc       String?
+  tokenHash      String    @unique
+  tokenEnc       String
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  acceptedUserId String?
+  sentAt         DateTime  @default(now())
+  createdBy      String?
+  createdAt      DateTime  @default(now())
+
+  @@index([createdAt])
+}
+
+/// 협력팀 · 거래처: 기존 Vendor(협력업체)에 덧붙이는 칸. vendorId 하나에 한 줄, 없으면 협력팀 기본값
+model VendorExtra {
+  vendorId      String    @id
+  kind          String    @default("PARTNER") // VENDOR_KINDS
+  alias         String    @default("")
+  trades        String[]  @default([])
+  payType       String? // PAY_TYPES
+  unitPrice     Int?
+  unit          String    @default("일")
+  taxOnUs       Boolean   @default(false)
+  payMethod     String    @default("")
+  address       String    @default("")
+  homepage      String    @default("")
+  favorite      Boolean   @default(false)
+  /// 일정 모아보기 링크 (landing /v/:token)
+  linkOn        Boolean   @default(false)
+  linkTokenHash String?   @unique
+  linkTokenEnc  String?
+  linkOpens     Int       @default(0)
+  linkLastAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([kind])
+}
+
+/// 협력팀 팀원 · 거래처 담당자. 전화 · 계좌는 암호화
+model VendorPerson {
+  id         String   @id @default(uuid(7))
+  vendorId   String
+  name       String
+  phoneEnc   String?
+  role       String?
+  dayPay     Int?
+  accountEnc String?
+  tax33      Boolean  @default(false)
+  lead       Boolean  @default(false) // 반장
+  sort       Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([vendorId, sort])
+}

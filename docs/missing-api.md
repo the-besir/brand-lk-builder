@@ -1,212 +1,34 @@
 # 새 화면(2026-12-27)이 부르지만 서버에 아직 없는 API
 
-프로젝트 목록 · 상세 · 만들기 · 휴지통 · 고정 · 설정 · 수금 요약(1단계), 메모 · 현장일지 · 사진 모아보기 · 드라이브(2단계), 상담 · 출근부 · 출퇴근 QR(site-qr) · A/S 추가 항목(3단계)은 2026-12-27 server/src/work 에 붙였다(마이그레이션 20261227100000_projx · 20261227110000_projx_site · 20261227120000_projx_consult). projx 는 이제 빠진 것이 없다.
+2026-12-27 기준으로 문자 · 알림톡을 뺀 나머지는 모두 server/src/work 에 붙였다(1차 초벌).
 
-화면 코드에서 자동으로 뽑은 목록이라 몇 개는 빠지거나 다를 수 있다. 응답 모양은 부르는 파일의 타입과 the-besir-demo 의 `packages/lk-web/src/demo.ts` · `lk/public/demo/data.json`(샘플 응답)을 보면 된다.
+- 프로젝트(projx): 마이그레이션 20261227100000_projx · 20261227110000_projx_site · 20261227120000_projx_consult
+- 사무실 · 알림 설정 · 홈 · 팀 · 채팅 · 지출 · 견적계약(deal · projects · share · inquiry) · 일정판(board): 마이그레이션 20261227130000_work_all (새 테이블만 만들고 기존 테이블은 건드리지 않는다)
+  - 폴더: server/src/work/{office,home,team,chat,spend,deal,board}, 스키마: server/prisma/schema/{office,home,team,staff,chat,spend,deal,board}.prisma
+- `auth/me` 의 `perms`, `share/:token` 의 `extra` · `items` · `siteLogs` 도 붙였다.
+- `vat/:id` 는 원래 있던 VatController 가 처리하고, `xl/sharedStrings.xml` 은 API 가 아니라 엑셀 파일 안쪽 경로를 잘못 뽑은 것이다.
+
 없는 API 를 부르면 화면에는 "아직 준비 중인 기능이에요."가 뜬다.
-
-같이 필요한 것: `auth/me` 의 `perms`(팀 권한 항목, 없으면 막지 않음), `share/:token` 의 `extra` · `items` · `siteLogs`(없으면 그 구획만 안 보임).
 문자 버튼은 `admin/src/components/message.tsx` 의 `SMS_ON` 으로 꺼 두었다.
 
-## board (18)
-
-- `board/checklist` ← admin/components/board-checklist.tsx
-- `board/checklist/:id` ← admin/components/board-checklist.tsx
-- `board/checklist/from-schedule` ← admin/components/board-checklist.tsx
-- `board/checklist/reorder` ← admin/components/board-checklist.tsx
-- `board/checklist/sort` ← admin/components/board-checklist.tsx
-- `board/checklist/templates` ← admin/components/board-checklist.tsx
-- `board/checklist/templates/:id` ← admin/components/board-checklist.tsx
-- `board/checklist/templates/remove` ← admin/components/board-checklist.tsx
-- `board/checklist/templates/set` ← admin/components/board-checklist.tsx
-- `board/checklist/to-store` ← admin/components/board-checklist.tsx
-- `board/colors` ← admin/components/board-dialogs.tsx
-- `board/copy` ← admin/components/board-dialogs.tsx
-- `board/meta` ← admin/components/board-lib.tsx
-- `board/notice` ← admin/components/project-notice.tsx
-- `board/overview` ← admin/app/(console)/sched/page.tsx, admin/app/print/board/page.tsx, admin/components/board-dialogs.tsx
-- `board/prefs` ← admin/components/board-lib.tsx
-- `board/projects/:id` ← admin/app/print/schedule/[id]/page.tsx, admin/components/board-checklist.tsx, admin/components/board-dialogs.tsx
-- `board/trades` ← admin/components/board-dialogs.tsx
-
-## chat (17)
-
-- `chat/files` ← admin/components/chat-room.tsx
-- `chat/files/:id/url` ← admin/components/chat-room.tsx
-- `chat/members` ← admin/app/(console)/chat/page.tsx
-- `chat/messages/:id` ← admin/components/chat-room.tsx
-- `chat/messages/:id/redact` ← admin/components/chat-room.tsx
-- `chat/projects/startable` ← admin/app/(console)/chat/page.tsx
-- `chat/rooms` ← admin/app/(console)/chat/page.tsx
-- `chat/rooms/:id` ← admin/components/chat-room.tsx
-- `chat/rooms/:id/candidates` ← admin/components/chat-room.tsx
-- `chat/rooms/:id/export` ← admin/components/chat-room.tsx
-- `chat/rooms/:id/messages` ← admin/components/chat-room.tsx
-- `chat/rooms/:id/participants` ← admin/components/chat-room.tsx
-- `chat/rooms/:id/photos` ← admin/components/chat-room.tsx
-- `chat/rooms/:id/search` ← admin/components/chat-room.tsx
-- `chat/rooms/by-project/:id` ← admin/app/(console)/chat/page.tsx, admin/components/chat-room.tsx
-- `chat/search` ← admin/app/(console)/chat/page.tsx
-- `chat/summary` ← admin/components/lk-alerts.tsx, admin/components/lk-week.tsx
-
-## deal (21)
-
-- `deal/:id/finish` ← admin/components/finish-tab.tsx
-- `deal/:id/finish/from-estimate` ← admin/components/projx-deal-kit.tsx
-- `deal/:id/finish/groups` ← admin/components/finish-tab.tsx
-- `deal/:id/finish/standard` ← admin/components/finish-tab.tsx
-- `deal/:id/finish/standard/save` ← admin/components/finish-tab.tsx
-- `deal/:id/guide` ← admin/components/projx-quote.tsx
-- `deal/:id/money` ← admin/components/projx-money.tsx
-- `deal/:id/money/:id` ← admin/components/projx-money.tsx
-- `deal/:id/orders` ← admin/components/projx-order.tsx
-- `deal/:id/orders/collect` ← admin/components/finish-tab.tsx
-- `deal/:id/orders/sort` ← admin/components/projx-order.tsx
-- `deal/:id/quotes` ← admin/components/estimate-editor.tsx, admin/components/projx-deal-kit.tsx
-- `deal/:id/quotes/:id/label` ← admin/components/estimate-editor.tsx
-- `deal/:id/quotes/:id/state` ← admin/components/estimate-editor.tsx
-- `deal/:id/quotes/past` ← admin/components/projx-quote.tsx
-- `deal/config` ← admin/components/projx-money.tsx, admin/components/projx-order.tsx, admin/components/projx-warehouse.tsx
-- `deal/copy/:id` ← admin/components/projx-deal-kit.tsx
-- `deal/standard` ← admin/components/finish-tab.tsx
-- `deal/trades` ← admin/components/company-trades.ts
-- `deal/warehouse-sort` ← admin/components/projx-warehouse.tsx
-- `deal/warehouse/:id` ← admin/components/projx-warehouse.tsx
-
-## home (16)
-
-- `home/feedback` ← admin/components/lk-pulse.tsx
-- `home/groups` ← admin/components/lk-work.tsx
-- `home/items` ← admin/components/client-items.tsx
-- `home/layout` ← admin/components/lk-work.tsx
-- `home/logo` ← admin/components/lk-logos.tsx
-- `home/materials/:id` ← admin/app/print/finish/[id]/page.tsx, admin/components/finish-tab.tsx
-- `home/memos` ← admin/components/lk-work.tsx
-- `home/notice` ← admin/components/lk-notice.tsx
-- `home/notice/:id/dismiss` ← admin/components/lk-notice.tsx
-- `home/notices` ← admin/components/lk-notice.tsx
-- `home/pulse` ← admin/components/lk-pulse.tsx
-- `home/task-alarm` ← admin/components/lk-task-alarm.tsx
-- `home/today` ← admin/app/(console)/page.tsx
-- `home/warehouse` ← admin/components/projx-order.tsx, admin/components/projx-warehouse.tsx
-- `home/warehouse/:id` ← admin/components/projx-warehouse.tsx
-- `home/warehouse/example` ← admin/components/projx-warehouse.tsx
-
-## inquiry (2)
-
-- `inquiry/form` ← admin/components/projx-inquiry.tsx, landing/app/inquiry/page.tsx
-- `inquiry/stats` ← admin/components/projx-inquiry.tsx
-
-## messages (4)
+## 남은 것: 문자 · 알림톡 (일부러 뺐다)
 
 - `messages` ← admin/components/message.tsx
 - `messages/:id/withdraw` ← admin/components/message.tsx
 - `messages/draft` ← admin/components/message.tsx
 - `messages/vendors` ← admin/app/(console)/sched/page.tsx
-
-## notifications (1)
-
-- `notifications/preferences` ← admin/components/lk-alerts.tsx
-
-## office (18)
-
-- `office/base` ← admin/components/office-lib.ts
-- `office/calendar` ← admin/components/office-calendar.tsx
-- `office/drive` ← admin/components/office-drive.tsx
-- `office/events` ← admin/components/office-add-dialog.tsx
-- `office/events/:id` ← admin/components/office-add-dialog.tsx, admin/components/office-calendar.tsx
-- `office/leave` ← admin/components/office-leave.tsx
-- `office/leave/basis` ← admin/components/office-leave.tsx
-- `office/leave/grants/:id` ← admin/components/office-leave.tsx
-- `office/logs` ← admin/components/office-logs.tsx
-- `office/logs/:id/shared` ← admin/components/office-logs.tsx
-- `office/logs/projects` ← admin/components/office-logs.tsx
-- `office/memo-folders` ← admin/components/office-memos.tsx
-- `office/memo-folders/remove` ← admin/components/office-memos.tsx
-- `office/memos` ← admin/components/lk-work.tsx, admin/components/office-memo-dialog.tsx, admin/components/office-memos.tsx
-- `office/memos/:id` ← admin/components/office-memo-dialog.tsx, admin/components/office-memos.tsx
 - `office/msgs` ← admin/components/office-msgs.tsx
 - `office/msgs/kinds/:id` ← admin/components/office-msgs.tsx
-- `office/todos` ← admin/components/lk-work.tsx, admin/components/office-todo.tsx
 
-## projects (9)
+알림톡으로 보내는 자리(초대, 협력팀 일정 링크 보내기)는 보내지 않고 `example: true` 만 돌려준다.
 
-- `projects/:id/contract/terms` ← admin/components/projx-contract-terms.tsx
-- `projects/:id/finishes/:id/extra` ← admin/components/finish-tab.tsx
-- `projects/:id/share/comments` ← admin/components/projx-site.tsx, admin/components/share-studio.tsx
-- `projects/:id/share/comments/:id` ← admin/components/share-studio.tsx
-- `projects/:id/share/comments/seen` ← admin/components/share-studio.tsx
-- `projects/:id/share/extra` ← admin/components/projx-tools.tsx, admin/components/share-studio.tsx
-- `projects/:id/share/picks` ← admin/components/share-studio.tsx
-- `projects/:id/share/picks/:id` ← admin/components/share-studio.tsx
-- `projects/:id/share/picks/design` ← admin/components/share-studio.tsx
+## 1차 초벌에서 덜 된 것
 
-## share (3)
-
-- `share/:id/comments` ← landing/app/p/[token]/actions.ts
-- `share/:id/items` ← landing/app/p/[token]/actions.ts
-- `share/:id/notice` ← landing/app/p/[token]/actions.ts
-
-## spend (22)
-
-- `spend` ← admin/components/spend-form.tsx
-- `spend/:id` ← admin/components/spend-dialogs.tsx, admin/components/spend-income.tsx, admin/components/spend-list.tsx
-- `spend/:id/invoice` ← admin/components/spend-list.tsx
-- `spend/:id/split` ← admin/components/spend-dialogs.tsx
-- `spend/attendance` ← admin/components/spend-form.tsx
-- `spend/boot` ← admin/components/spend-lib.tsx
-- `spend/bulk` ← admin/components/spend-form.tsx
-- `spend/cards` ← admin/components/spend-dialogs.tsx
-- `spend/due` ← admin/components/office-calendar.tsx
-- `spend/import` ← admin/components/spend-dialogs.tsx
-- `spend/incomes` ← admin/components/spend-income.tsx, admin/components/spend-reports.tsx
-- `spend/list` ← admin/components/spend-dialogs.tsx, admin/components/spend-list.tsx, admin/components/spend-settle.tsx
-- `spend/paid` ← admin/components/spend-list.tsx, admin/components/spend-settle.tsx
-- `spend/prices` ← admin/components/spend-dialogs.tsx
-- `spend/prices/alias` ← admin/components/spend-dialogs.tsx
-- `spend/project` ← admin/components/spend-form.tsx
-- `spend/receipt/read` ← admin/components/spend-form.tsx
-- `spend/recurring` ← admin/components/spend-dialogs.tsx
-- `spend/recurring/:id` ← admin/components/spend-dialogs.tsx
-- `spend/settle/:id` ← admin/app/print/book/[id]/page.tsx
-- `spend/settle/:id/:id` ← admin/components/spend-settle.tsx
-- `spend/trades` ← admin/components/spend-form.tsx
-
-## team (28)
-
-- `team/invites` ← admin/components/team-members.tsx
-- `team/invites/:id` ← admin/components/team-members.tsx
-- `team/invites/:id/resend` ← admin/components/team-members.tsx
-- `team/invites/open/:id` ← admin/app/login/join/[token]/page.tsx
-- `team/invites/open/:id/accept` ← admin/app/login/join/[token]/page.tsx
-- `team/job-roles` ← admin/components/team-org.tsx
-- `team/job-roles/:id` ← admin/components/team-org.tsx
-- `team/members/:id` ← admin/components/team-members.tsx
-- `team/members/:id/leave` ← admin/components/team-members.tsx
-- `team/members/:id/password` ← admin/components/team-members.tsx
-- `team/members/order` ← admin/components/team-members.tsx
-- `team/org` ← admin/components/team-members.tsx
-- `team/overview` ← admin/components/team-members.tsx
-- `team/project-teams` ← admin/components/team-org.tsx
-- `team/project-teams/:id` ← admin/components/team-org.tsx
-- `team/role-perms` ← admin/components/team-org.tsx
-- `team/role-perms/undo` ← admin/components/team-org.tsx
-- `team/teams` ← admin/components/team-org.tsx
-- `team/teams/:id` ← admin/components/team-org.tsx
-- `team/vendor-view/:id` ← landing/app/v/[token]/page.tsx
-- `team/vendors` ← admin/components/team-vendors.tsx
-- `team/vendors/:id` ← admin/components/team-vendors.tsx
-- `team/vendors/:id/link` ← admin/components/board-dialogs.tsx, admin/components/team-vendors.tsx
-- `team/vendors/:id/link/send` ← admin/components/team-vendors.tsx
-- `team/vendors/:id/members` ← admin/components/team-vendors.tsx
-- `team/vendors/import` ← admin/components/team-import.tsx
-- `team/vendors/link-setting` ← admin/components/team-vendors.tsx
-- `team/vendors/remove` ← admin/components/team-vendors.tsx
-
-## vat (1)
-
-- `vat/:id` ← admin/components/vat-panel.tsx
-
-## xl (1)
-
-- `xl/sharedStrings.xml` ← admin/components/team-import.tsx
+- 기존 API 가 새 칸을 아직 안 돌려준다: `GET projects/:id/contract` 의 `terms`(계약 조항 화면 첫 열기), `GET projects/:id/finishes` 의 브랜드 · 모델 · 크기. deal 쪽(`DealMiscService.contract`, `DealFinishService.list`)에 새 모양이 있으니 기존 서비스가 그걸 쓰게 바꾸면 된다.
+- 고객 화면 미리보기 링크(`ShareStatus.peek` · `portal`)
+- 사무실 지출은 Expense.projectId 가 필수라 SpendEntry 에 따로 두어 부가세 · 월마감에 안 잡힌다. spend-dialogs 의 첨부 · 상태 바꾸기는 `expenses/:id/*` 를 불러 사무실 지출에서 404 가 난다(`spend/:id/files` 로 바꾸면 된다).
+- 알림이 실제로 나가지 않는 것: 일정 미리 알림(HomeTaskAlarm), 사무실 일정 알람, 알림 설정에 따른 거르기
+- 채팅 첨부의 드라이브 백업, 실시간 연결(지금은 폴링)
+- 날씨(home/today), 영수증 읽기, 창고 품목 읽기, 상담 요약은 예시 값(AI 2차)
+- 일정판의 `hideFromClient` 는 저장만 하고 고객 화면에서 아직 안 숨긴다
+- admin BFF 가 `content-disposition` 을 넘기지 않아 회사 자료실 내려받기에 파일 이름이 빠진다

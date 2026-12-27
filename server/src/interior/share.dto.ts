@@ -14,9 +14,11 @@ export class UpdateShareDto {
   /** sched · photos · finish · pay */
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(20)
   @IsString({ each: true })
   sections?: string[];
+  /** 순서만 바꿀 때 화면이 함께 보내요. 순서는 sections 배열 순서 그대로 저장돼요. */
+  @IsOptional() @IsBoolean() saveOrder?: boolean;
   /** 링크를 새로 만든다(전 링크는 막힌다) */
   @IsOptional() @IsBoolean() regenerate?: boolean;
 }

@@ -1,0 +1,97 @@
+// 홈(home) 묶음: 공지 · 피드백 · 현장 일정 미리 알림 · 고객이 등록한 가전/가구 · 발주 창고.
+// 다른 파일의 모델과 관계를 걸지 않는다(projectId · userId · taskId 는 문자열로만 둔다).
+// 홈 화면 구성 · 프로젝트 칸 · 회사 로고 · 마감재 보기 설정은 Setting(key-value)에 둔다 (server/src/work/home).
+
+/// 회사 공지: 모든 화면 맨 위 띠. 보이는 것 가운데 가장 최근 것 하나가 나온다
+model HomeNotice {
+  id        String    @id @default(uuid(7))
+  title     String
+  body      String    @default("")
+  startsOn  DateTime? @db.Date
+  endsOn    DateTime? @db.Date
+  active    Boolean   @default(true)
+  by        String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([active, createdAt])
+}
+
+/// 공지를 '다시 보지 않기' 한 사람
+model HomeNoticeDismiss {
+  noticeId String
+  userId   String
+  at       DateTime @default(now())
+
+  @@id([noticeId, userId])
+  @@index([userId])
+}
+
+/// 구성원 피드백. shared 면 홈을 볼 수 있는 구성원 모두에게, 아니면 쓴 사람과 대표 · 운영자에게만
+model HomeFeedback {
+  id        String   @id @default(uuid(7))
+  title     String
+  content   String
+  shared    Boolean  @default(false)
+  by        String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([by])
+}
+
+/// 피드백 공감
+model HomeFeedbackLike {
+  feedbackId String
+  userId     String
+  at         DateTime @default(now())
+
+  @@id([feedbackId, userId])
+}
+
+/// 현장 일정(ScheduleTask) 하나에 거는 미리 알림 (OFFICE_ALARMS 키)
+model HomeTaskAlarm {
+  taskId    String    @id
+  projectId String
+  alarm     String
+  by        String?
+  sentAt    DateTime? // 보낸 시각 (일정이 바뀌면 비운다)
+  updatedAt DateTime  @updatedAt
+
+  @@index([projectId])
+}
+
+/// 고객이 고객 페이지에서 등록한 가전 · 가구
+model HomeClientItem {
+  id        String    @id @default(uuid(7))
+  projectId String
+  kind      String // APPLIANCE · FURNITURE
+  name      String
+  model     String?
+  size      String?
+  url       String?
+  checked   Boolean   @default(false)
+  checkedBy String?
+  checkedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([projectId, createdAt])
+  @@index([createdAt])
+}
+
+/// 회사 발주 창고: 자주 쓰는 품목 묶음. 품목이 하나면 '품목', 둘 이상이면 '세트'로도 보인다
+model HomeWarehousePack {
+  id        String   @id @default(uuid(7))
+  title     String
+  trade     String
+  /// [{ name, brand, spec, unit, qty, note }]
+  items     Json
+  sort      Int      @default(0)
+  by        String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([trade, sort])
+}

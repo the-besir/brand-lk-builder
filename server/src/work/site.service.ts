@@ -382,10 +382,10 @@ export class SiteService {
 
   /* ───────── 사진 모아보기 ───────── */
 
-  /** 현장일지 · 사진만 · 메모 · A/S · 도면(드라이브 '도면' 칸 사진). 채팅 사진은 채팅이 붙으면 더한다 */
+  /** 현장일지 · 사진만 · 메모 · A/S · 도면(드라이브 '도면' 칸 사진) · 채팅(현장 채팅방 사진, 지운 말 · 파기한 말 제외) */
   async photos(projectId: string) {
     await this.lib.project(projectId);
-    const [site, memos, as, plans, tasks] = await Promise.all([
+    const [site, memos, as, plans, tasks, chat] = await Promise.all([
       this.prisma.sitePhoto.findMany({
         where: { projectId },
         include: { file: { select: { id: true, key: true } } },
@@ -420,13 +420,37 @@ export class SiteService {
         include: { file: { select: { id: true, key: true } } },
       }),
       this.lib.tasks(projectId),
+      this.prisma.chatRoom
+        .findUnique({ where: { projectId }, select: { id: true } })
+        .then((room) =>
+          room
+            ? this.prisma.chatAttachment.findMany({
+                where: {
+                  roomId: room.id,
+                  image: true,
+                  message: { deletedAt: null, redactedAt: null },
+                },
+                include: { message: { select: { userId: true, text: true } } },
+                orderBy: { createdAt: 'desc' },
+                take: 1000,
+              })
+            : [],
+        ),
     ]);
-    const memoFiles = memos.length
-      ? await this.prisma.fileObject.findMany({
-          where: { id: { in: memos.flatMap((m) => m.fileIds) } },
-          select: { id: true, key: true },
-        })
-      : [];
+    const memoFiles =
+      memos.length || chat.length
+        ? await this.prisma.fileObject.findMany({
+            where: {
+              id: {
+                in: [
+                  ...memos.flatMap((m) => m.fileIds),
+                  ...chat.map((c) => c.fileId),
+                ],
+              },
+            },
+            select: { id: true, key: true },
+          })
+        : [];
     const urls = await this.files.urls([
       ...site.map((p) => p.file),
       ...memoFiles,
@@ -437,6 +461,7 @@ export class SiteService {
       ...site.map((p) => p.by),
       ...memos.map((m) => m.by),
       ...plans.map((p) => p.by),
+      ...chat.map((c) => c.message.userId),
     ]);
     const by = (id: string | null) => (id ? (names[id] ?? null) : null);
     const photos = [
@@ -482,6 +507,16 @@ export class SiteService {
         trade: null,
         byName: by(p.by),
         at: p.createdAt.toISOString(),
+      })),
+      ...chat.map((c) => ({
+        id: c.id,
+        source: '채팅',
+        url: urls[c.fileId] ?? null,
+        date: c.createdAt.toISOString().slice(0, 10),
+        caption: c.message.text.slice(0, 60),
+        trade: null,
+        byName: by(c.message.userId),
+        at: c.createdAt.toISOString(),
       })),
     ].sort((a, b) =>
       a.date === b.date

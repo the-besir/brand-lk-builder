@@ -1,0 +1,73 @@
+// 현장 일정판(board) · 공정 체크리스트. 다른 파일의 모델과 관계를 걸지 않는다(id 는 문자열로만 둔다).
+// 회사 공통 설정(공정 목록 · 색 · 복사 문구 · 입주민 안내문)과 사람마다 보기 설정은 Setting(board.*)에 둔다.
+
+/// 공정(ScheduleTask)에 일정판이 더 붙이는 칸. taskId = ScheduleTask.id (공정이 지워지면 서버가 같이 지운다)
+model BoardTaskExtra {
+  taskId         String   @id
+  projectId      String
+  /// 협력팀 여럿 (첫 팀이 ScheduleTask.vendorId 로도 들어간다)
+  vendorIds      String[] @default([])
+  /// 같이 가는 직원
+  userIds        String[] @default([])
+  /// 시작 시각 "HH:MM"
+  startTime      String?
+  /// 확정 · 가예약 (둘 다 아니면 보통)
+  confirmed      Boolean  @default(false)
+  tentative      Boolean  @default(false)
+  /// 고객 페이지에서 숨김
+  hideFromClient Boolean  @default(false)
+  /// 적은 사람 userId
+  by             String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([projectId])
+}
+
+/// 현장 체크리스트 항목. 사무실 할 일 화면(office/todos)도 같은 표를 읽는다.
+/// 마감은 날짜 고정(dueDate) 이거나 공정 연동(dueTaskId + dueOffset 일 + dueBase 첫날/마지막날). 연동 마감은 읽을 때 계산한다
+model ProjectCheck {
+  id          String    @id @default(uuid(7))
+  projectId   String
+  title       String
+  detail      String?
+  trade       String?
+  startDate   DateTime? @db.Date
+  dueDate     DateTime? @db.Date
+  dueTime     String? // "HH:MM"
+  dueTaskId   String? // ScheduleTask.id
+  dueOffset   Int?
+  dueBase     String? // START · END
+  assigneeIds String[]  @default([])
+  tag         String?
+  /// TODO_VISIBILITY: ALL · EXEC · ME
+  visibility  String    @default("ALL")
+  important   Boolean   @default(false)
+  doneAt      DateTime?
+  doneBy      String? // userId
+  by          String? // 적은 사람 userId
+  sort        Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([projectId, sort])
+  @@index([dueTaskId])
+  @@index([doneAt])
+}
+
+/// 체크리스트 창고: 공정별로 모아 둔 항목. offset 이 있으면 담을 때 그 공정 일정에 연동한다
+model CheckTemplate {
+  id        String   @id @default(uuid(7))
+  trade     String
+  text      String
+  /// 세트 이름 (같은 이름끼리 한 묶음)
+  setName   String?
+  offset    Int?
+  base      String   @default("START") // START · END
+  sort      Int      @default(0)
+  by        String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([trade, sort])
+}

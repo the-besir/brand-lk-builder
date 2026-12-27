@@ -418,8 +418,7 @@ export class LaborService {
 
   async setAsExtra(u: AuthUser, id: string, d: AsExtraDto) {
     const t = await this.ticket(id);
-    // visitDate 는 방문 일정(AsTicket.visitAt)이 이미 가진다. 사무실 달력이 붙으면 거기에도 올린다
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // visitDate 는 방문 일정(AsTicket.visitAt)이 이미 가진다. 사무실 달력에도 A/S 방문 일정으로 올린다
     const { visitDate, ...rest } = d;
     const next = { ...t.extra };
     for (const [k, v] of Object.entries(rest))
@@ -429,6 +428,8 @@ export class LaborService {
       where: { id },
       data: { extra: next as Prisma.InputJsonValue },
     });
+    if (visitDate !== undefined)
+      await this.asVisitEvent(u, id, visitDate, next.visitTime);
     await this.audit.log({
       actor: u,
       action: 'as.extra',
@@ -436,6 +437,47 @@ export class LaborService {
       targetId: id,
     });
     return next;
+  }
+
+  /** A/S 방문 일정을 사무실 달력(OfficeEvent, refType as)에 맞춘다. 날짜를 지우면 일정도 지운다 */
+  private async asVisitEvent(
+    u: AuthUser,
+    id: string,
+    date: string | null,
+    time: unknown,
+  ) {
+    const was = await this.prisma.officeEvent.findFirst({
+      where: { refType: 'as', refId: id },
+      select: { id: true },
+    });
+    if (!date) {
+      if (was) await this.prisma.officeEvent.delete({ where: { id: was.id } });
+      return;
+    }
+    const a = await this.prisma.asTicket.findUnique({
+      where: { id },
+      select: { title: true, projectId: true, assigneeId: true },
+    });
+    if (!a) return;
+    const hm =
+      typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+        ? time
+        : null;
+    const data = {
+      title: `[A/S] ${a.title}`.slice(0, 80),
+      date: day(date),
+      time: hm,
+      tag: 'A/S',
+      projectId: a.projectId,
+      assigneeIds: a.assigneeId ? [a.assigneeId] : [],
+      allStaff: !a.assigneeId,
+    };
+    if (was)
+      await this.prisma.officeEvent.update({ where: { id: was.id }, data });
+    else
+      await this.prisma.officeEvent.create({
+        data: { ...data, refType: 'as', refId: id, by: u.id },
+      });
   }
 
   async addAsNote(u: AuthUser, id: string, text: string) {

@@ -452,16 +452,35 @@ export class ProjxService {
       this.setting<number>(KEY.asMonths, 12),
       this.prisma.user.findMany({
         where: { active: true, kind: { in: ['ADMIN', 'STAFF'] } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, kind: true },
         orderBy: { createdAt: 'asc' },
       }),
     ]);
+    // 직무 · 직급은 팀 관리(StaffProfile). 없으면 대표 계정은 대표, 직원은 팀원
+    const profs = await this.prisma.staffProfile.findMany({
+      where: { userId: { in: staff.map((s) => s.id) } },
+      select: { userId: true, jobRole: true, orgRole: true, sort: true },
+    });
+    const pm = new Map(profs.map((p) => [p.userId, p]));
+    const rows = staff
+      .map((s) => {
+        const p = pm.get(s.id);
+        return {
+          id: s.id,
+          name: s.name,
+          jobRole: p?.jobRole ?? null,
+          orgRole: s.kind === 'ADMIN' ? 'OWNER' : (p?.orgRole ?? 'MEMBER'),
+          sort: p?.sort ?? 1_000_000,
+        };
+      })
+      .sort((a, b) => a.sort - b.sort)
+      .map(({ sort: _s, ...r }) => r);
     return {
       labels,
       tabs,
       copy,
       asMonths,
-      staff: staff.map((s) => ({ ...s, jobRole: null, orgRole: 'MEMBER' })),
+      staff: rows,
     };
   }
 
