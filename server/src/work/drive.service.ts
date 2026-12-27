@@ -384,7 +384,14 @@ export class DriveService {
       where: { fileIds: { hasSome: fileIds } },
       select: { fileIds: true },
     });
-    const inMemo = new Set(memoUse.flatMap((m) => m.fileIds));
+    const consultUse = await this.prisma.consultLog.findMany({
+      where: { fileIds: { hasSome: fileIds } },
+      select: { fileIds: true },
+    });
+    const inMemo = new Set([
+      ...memoUse.flatMap((m) => m.fileIds),
+      ...consultUse.flatMap((m) => m.fileIds),
+    ]);
     const free = still
       .filter(
         (f) =>

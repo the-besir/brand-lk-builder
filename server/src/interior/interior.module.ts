@@ -178,5 +178,7 @@ import { AiModule } from '../ai/ai.module';
     SnsMediaService,
     CollectorService,
   ],
+  // 새 화면 API(work) 가 출역 원가 경고를 같이 쓴다
+  exports: [BudgetService],
 })
 export class InteriorModule {}

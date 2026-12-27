@@ -1,0 +1,370 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { ConsultLog, ConsultTodo, LeadLog, Prisma } from '@prisma/client';
+import { TRADES } from '@the-besir/shared';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser } from '../auth/auth.types';
+import { FilesService } from '../files/files.service';
+import { PrismaService } from '../prisma/prisma.service';
+import type { ConsultLogDto, QuoteDto, TodoDto } from './consult.dto';
+import { day, iso, kstToday, WorkLib } from './work-lib';
+
+export interface Summary {
+  text: string;
+  trades: { trade: string; note: string }[];
+  todos: { text: string; date: string | null }[];
+  at: string;
+}
+
+/** 2026-12-27 + 지금 시각 → 그날 그 시각 (적은 날을 고르면 기록 시각도 그날로) */
+const atDay = (date: string | undefined, base = new Date()) =>
+  date ? new Date(`${date.slice(0, 10)}${base.toISOString().slice(10)}`) : base;
+
+/** '12/30' · '12월 30일' · '2026-12-30' 을 날짜로 */
+function findDate(s: string): string | null {
+  const y = Number(kstToday().slice(0, 4));
+  const full = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  const short = /(\d{1,2})\s*(?:\/|월\s*)(\d{1,2})\s*일?/.exec(s);
+  const [yy, mm, dd] = full
+    ? [Number(full[1]), Number(full[2]), Number(full[3])]
+    : short
+      ? [y, Number(short[1]), Number(short[2])]
+      : [0, 0, 0];
+  if (!yy || mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  const at = (n: number) =>
+    `${n}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  // 해를 안 적은 날짜가 이미 지났으면 내년으로 본다 (12월에 '1/5')
+  return !full && at(yy) < kstToday() ? at(yy + 1) : at(yy);
+}
+
+/**
+ * 예시 요약 (AI 는 2차). 문장을 나눠서
+ * - 공정 이름(가설·철거 → 가설 · 철거 둘 다)이 나오는 문장은 공정별 메모로
+ * - '하기로 · 까지 · 예정 · 보내 · 알려 · 확인' 이 나오는 문장은 할 일로 (날짜가 보이면 날짜도)
+ */
+export function exampleSummary(content: string): Summary {
+  const lines = content
+    .split(/(?<=[.!?。])\s+|\n+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const trades: Summary['trades'] = [];
+  for (const t of TRADES) {
+    const words = t.split('·').map((w) => w.trim());
+    const hit = lines.find((l) => words.some((w) => w && l.includes(w)));
+    if (hit) trades.push({ trade: t, note: hit.slice(0, 120) });
+  }
+  const todos = lines
+    .filter((l) => /하기로|까지|예정|보내|알려|확인|정하/.test(l))
+    .slice(0, 10)
+    .map((l) => ({ text: l.slice(0, 200), date: findDate(l) }));
+  return {
+    text: lines.slice(0, 2).join(' ').slice(0, 300) || content.slice(0, 300),
+    trades,
+    todos,
+    at: new Date().toISOString(),
+  };
+}
+
+/** 프로젝트 > 상담: 상담 기록 · 안 정해진 것 · 견적상담 */
+@Injectable()
+export class ConsultService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly files: FilesService,
+    private readonly lib: WorkLib,
+  ) {}
+
+  private async logs(projectId: string) {
+    const rows = await this.prisma.consultLog.findMany({
+      where: { projectId },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
+    const fileIds = [
+      ...new Set(rows.flatMap((r) => [...r.fileIds, ...r.openFileIds])),
+    ];
+    const [fs, names] = await Promise.all([
+      fileIds.length
+        ? this.prisma.fileObject.findMany({
+            where: { id: { in: fileIds } },
+            select: { id: true, key: true },
+          })
+        : [],
+      this.lib.names([
+        ...rows.map((r) => r.by),
+        ...rows.flatMap((r) => r.tags),
+      ]),
+    ]);
+    const urls = await this.files.urls(fs);
+    return rows.map((r: ConsultLog) => ({
+      id: r.id,
+      content: r.content,
+      createdAt: r.createdAt.toISOString(),
+      byName: r.by ? (names[r.by] ?? null) : null,
+      kind: r.kind,
+      who: r.who,
+      tags: r.tags
+        .filter((t) => names[t])
+        .map((t) => ({ id: t, name: names[t] })),
+      photos: r.fileIds.map((f) => ({ fileId: f, url: urls[f] ?? null })),
+      summary: (r.summary as Summary | null) ?? null,
+      confirmed: r.confirmed,
+      open: r.open,
+      openText: r.openText,
+      openFileIds: r.open ? r.openFileIds : null,
+    }));
+  }
+
+  private async todos(projectId: string) {
+    const rows = await this.prisma.consultTodo.findMany({
+      where: { projectId },
+      orderBy: [{ done: 'asc' }, { createdAt: 'asc' }],
+    });
+    return rows.map((t: ConsultTodo) => ({
+      id: t.id,
+      text: t.text,
+      date: t.date ? iso(t.date) : null,
+      done: t.done,
+    }));
+  }
+
+  private async quote(projectId: string) {
+    const p = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { consultQuote: true },
+    });
+    return (
+      (p?.consultQuote as unknown as QuoteDto | null) ?? {
+        checked: [],
+        memos: [],
+      }
+    );
+  }
+
+  async get(projectId: string) {
+    await this.lib.project(projectId);
+    const p = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { leadId: true },
+    });
+    const [logs, pending, quote, upcoming] = await Promise.all([
+      this.logs(projectId),
+      this.todos(projectId),
+      this.quote(projectId),
+      p?.leadId
+        ? this.prisma.leadLog.findMany({
+            where: {
+              leadId: p.leadId,
+              done: false,
+              scheduledAt: { gte: day(kstToday()) },
+            },
+            orderBy: { scheduledAt: 'asc' },
+            take: 10,
+          })
+        : Promise.resolve([] as LeadLog[]),
+    ]);
+    return {
+      leadId: p?.leadId ?? null,
+      logs,
+      upcoming: upcoming.map((l) => {
+        const k = new Date(
+          l.scheduledAt!.getTime() + 9 * 3600_000,
+        ).toISOString();
+        const time = k.slice(11, 16);
+        return {
+          id: l.id,
+          title: l.content.slice(0, 60),
+          date: k.slice(0, 10),
+          time: time === '00:00' ? null : time,
+        };
+      }),
+      pending,
+      quote,
+    };
+  }
+
+  /* ───────── 상담 기록 ───────── */
+
+  private async checkTags(tags: string[] | undefined) {
+    if (!tags?.length) return tags;
+    const us = await this.prisma.user.findMany({
+      where: { id: { in: tags }, kind: { in: ['ADMIN', 'STAFF', 'OPERATOR'] } },
+      select: { id: true },
+    });
+    return us.map((u) => u.id);
+  }
+
+  async addLog(u: AuthUser, projectId: string, d: ConsultLogDto) {
+    await this.lib.project(projectId);
+    const fileIds = [...new Set(d.fileIds ?? [])];
+    await this.lib.ownFiles(u, fileIds);
+    if (!d.content?.trim() && !fileIds.length)
+      throw new BadRequestException('상담 내용을 적어 주세요.');
+    const l = await this.prisma.consultLog.create({
+      data: {
+        projectId,
+        kind: d.kind ?? '통화',
+        who: d.who?.trim() ?? '',
+        content: d.content?.trim() ?? '',
+        tags: (await this.checkTags(d.tags)) ?? [],
+        fileIds,
+        by: u.id,
+        createdAt: atDay(d.date),
+      },
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'consult.create',
+      target: 'ConsultLog',
+      targetId: l.id,
+    });
+    return { id: l.id };
+  }
+
+  private async log(projectId: string, id: string) {
+    const l = await this.prisma.consultLog.findFirst({
+      where: { id, projectId },
+    });
+    if (!l) throw new NotFoundException('상담 기록을 찾지 못했어요.');
+    return l;
+  }
+
+  async editLog(u: AuthUser, projectId: string, id: string, d: ConsultLogDto) {
+    const l = await this.log(projectId, id);
+    if (d.fileIds)
+      await this.lib.ownFiles(
+        u,
+        d.fileIds.filter((f) => !l.fileIds.includes(f)),
+      );
+    if (d.openFileIds) {
+      const mine = new Set(d.fileIds ?? l.fileIds);
+      if (d.openFileIds.some((f) => !mine.has(f)))
+        throw new BadRequestException(
+          '이 기록의 사진만 고객에게 보일 수 있어요.',
+        );
+    }
+    await this.prisma.consultLog.update({
+      where: { id },
+      data: {
+        content: d.content?.trim(),
+        kind: d.kind,
+        who: d.who?.trim(),
+        tags: await this.checkTags(d.tags),
+        fileIds: d.fileIds ? [...new Set(d.fileIds)] : undefined,
+        createdAt: d.date ? atDay(d.date, l.createdAt) : undefined,
+        open: d.open,
+        openText:
+          d.openText === undefined ? undefined : d.openText?.trim() || null,
+        openFileIds: d.openFileIds,
+        confirmed: d.confirmed,
+      },
+    });
+    // 요약을 확인하면 요약의 할 일을 '안 정해진 것'으로 (한 번만)
+    if (d.confirmed && !l.confirmed && l.summary) {
+      const s = l.summary as unknown as Summary;
+      if (s.todos.length)
+        await this.prisma.consultTodo.createMany({
+          data: s.todos.map((t) => ({
+            projectId,
+            logId: id,
+            text: t.text,
+            date: t.date ? day(t.date) : null,
+          })),
+        });
+    }
+    await this.audit.log({
+      actor: u,
+      action: 'consult.update',
+      target: 'ConsultLog',
+      targetId: id,
+      diff: { open: d.open, confirmed: d.confirmed },
+    });
+    return { id };
+  }
+
+  async removeLog(u: AuthUser, projectId: string, id: string) {
+    await this.log(projectId, id);
+    await this.prisma.consultLog.delete({ where: { id } });
+    await this.audit.log({
+      actor: u,
+      action: 'consult.delete',
+      target: 'ConsultLog',
+      targetId: id,
+    });
+    return { ok: true };
+  }
+
+  async summarize(u: AuthUser, projectId: string, id: string) {
+    const l = await this.log(projectId, id);
+    const summary = exampleSummary(l.content);
+    await this.prisma.consultLog.update({
+      where: { id },
+      data: {
+        summary: summary as unknown as Prisma.InputJsonValue,
+        confirmed: false,
+      },
+    });
+    return { summary };
+  }
+
+  /* ───────── 안 정해진 것 ───────── */
+
+  async addTodo(u: AuthUser, projectId: string, d: TodoDto) {
+    await this.lib.project(projectId);
+    if (!d.text?.trim()) throw new BadRequestException('한 줄을 적어 주세요.');
+    await this.prisma.consultTodo.create({
+      data: {
+        projectId,
+        text: d.text.trim(),
+        date: d.date ? day(d.date) : null,
+      },
+    });
+    return this.todos(projectId);
+  }
+
+  async editTodo(projectId: string, id: string, d: TodoDto) {
+    const t = await this.prisma.consultTodo.findFirst({
+      where: { id, projectId },
+    });
+    if (!t) throw new NotFoundException('찾지 못했어요.');
+    await this.prisma.consultTodo.update({
+      where: { id },
+      data: {
+        text: d.text?.trim(),
+        date: d.date === undefined ? undefined : d.date ? day(d.date) : null,
+        done: d.done,
+      },
+    });
+    return this.todos(projectId);
+  }
+
+  async removeTodo(projectId: string, id: string) {
+    await this.prisma.consultTodo.deleteMany({ where: { id, projectId } });
+    return this.todos(projectId);
+  }
+
+  /* ───────── 견적상담 ───────── */
+
+  async setQuote(u: AuthUser, projectId: string, d: QuoteDto) {
+    await this.lib.project(projectId);
+    const q = {
+      checked: [...new Set(d.checked)],
+      memos: d.memos.map((m) => ({
+        id: m.id,
+        trade: m.trade ?? null,
+        text: m.text.trim(),
+        at: m.at || new Date().toISOString(),
+        by: m.by || u.name,
+      })),
+    };
+    await this.prisma.project.update({
+      where: { id: projectId },
+      data: { consultQuote: q },
+    });
+    return q;
+  }
+}

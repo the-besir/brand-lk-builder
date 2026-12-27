@@ -1,6 +1,6 @@
 # 새 화면(2026-12-27)이 부르지만 서버에 아직 없는 API
 
-프로젝트 목록 · 상세 · 만들기 · 휴지통 · 고정 · 설정 · 수금 요약(1단계)과 메모 · 현장일지 · 사진 모아보기 · 드라이브(2단계)는 2026-12-27 server/src/work 에 붙였다(마이그레이션 20261227100000_projx · 20261227110000_projx_site).
+프로젝트 목록 · 상세 · 만들기 · 휴지통 · 고정 · 설정 · 수금 요약(1단계), 메모 · 현장일지 · 사진 모아보기 · 드라이브(2단계), 상담 · 출근부 · 출퇴근 QR(site-qr) · A/S 추가 항목(3단계)은 2026-12-27 server/src/work 에 붙였다(마이그레이션 20261227100000_projx · 20261227110000_projx_site · 20261227120000_projx_consult). projx 는 이제 빠진 것이 없다.
 
 화면 코드에서 자동으로 뽑은 목록이라 몇 개는 빠지거나 다를 수 있다. 응답 모양은 부르는 파일의 타입과 the-besir-demo 의 `packages/lk-web/src/demo.ts` · `lk/public/demo/data.json`(샘플 응답)을 보면 된다.
 없는 API 를 부르면 화면에는 "아직 준비 중인 기능이에요."가 뜬다.
@@ -141,31 +141,11 @@
 - `projects/:id/share/picks/:id` ← admin/components/share-studio.tsx
 - `projects/:id/share/picks/design` ← admin/components/share-studio.tsx
 
-## projx (13)
-
-- `projx/:id/consult` ← admin/components/projx-consult.tsx
-- `projx/:id/consult/logs` ← admin/components/projx-consult.tsx
-- `projx/:id/consult/logs/:id` ← admin/components/projx-consult.tsx
-- `projx/:id/consult/logs/:id/summary` ← admin/components/projx-consult.tsx
-- `projx/:id/consult/pending` ← admin/components/projx-consult.tsx
-- `projx/:id/consult/quote` ← admin/components/projx-consult.tsx
-- `projx/:id/labor` ← admin/components/projx-site-labor.tsx
-- `projx/:id/labor/copy` ← admin/components/projx-site-labor.tsx
-- `projx/:id/qr` ← admin/components/site-qr.tsx
-- `projx/:id/qr/confirm` ← admin/components/site-qr.tsx
-- `projx/as/:id/extra` ← admin/components/projx-as.tsx
-- `projx/as/:id/notes` ← admin/components/projx-as.tsx
-- `projx/as/extras` ← admin/components/projx-as.tsx
-
 ## share (3)
 
 - `share/:id/comments` ← landing/app/p/[token]/actions.ts
 - `share/:id/items` ← landing/app/p/[token]/actions.ts
 - `share/:id/notice` ← landing/app/p/[token]/actions.ts
-
-## site-qr (1)
-
-- `site-qr/:id` ← landing/app/w/[token]/actions.ts, landing/app/w/[token]/page.tsx
 
 ## spend (22)
 

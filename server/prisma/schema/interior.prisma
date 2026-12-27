@@ -142,6 +142,13 @@ model Project {
   asMonths       Int           @default(12) // A/S 기간(개월)
   deletedAt      DateTime? // 휴지통 (30일 뒤 지운다)
   deletedBy      String?
+  /// 견적상담: 고른 공정과 공정별 메모 { checked, memos }
+  consultQuote   Json?
+  /// 출퇴근 QR (landing /w/:token). 토큰은 해시로 찾고, 콘솔에 다시 보여 주려고 암호화해 둔다
+  qrOn           Boolean       @default(false)
+  qrLabel        String?
+  qrTokenHash    String?       @unique
+  qrTokenEnc     String?
   estimateId     String? // 계약한 견적 버전
   externalRef    Json? // { suplexId }
   /// 고객 페이지: 링크 토큰은 해시로 찾고, 콘솔에 다시 보여 주려고 암호화해 둔다
@@ -181,6 +188,9 @@ model Project {
   closes        ProjectClose[]
   docs          ProjectDoc[]
   memos         ProjectMemo[]
+  consultLogs   ConsultLog[]
+  consultTodos  ConsultTodo[]
+  stamps        SiteStamp[]
   driveDocs     DriveDoc[]
 
   @@index([status])
@@ -512,6 +522,8 @@ model AsTicket {
   resolution       String?
   doneAt           DateTime?
   by               String? // 접수한 userId, 고객 페이지 접수면 null
+  /// 프로젝트 A/S 화면이 더 적는 것 { space, fault, faultMemo, bearer, receivedOn, visitTime, memo, notes[] }
+  extra            Json?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -1194,4 +1206,61 @@ model DriveDoc {
   @@index([projectId, folder])
   @@index([root])
   @@index([fileId])
+}
+
+/// 상담 기록 (프로젝트 > 상담). kind 는 CONSULT_KINDS 의 이름(통화 · 방문 · 상담 · 문자 · 회의)
+model ConsultLog {
+  id          String   @id @default(uuid(7))
+  projectId   String
+  kind        String
+  who         String   @default("")
+  content     String
+  tags        String[] @default([]) // 함께 본 직원 userId
+  fileIds     String[] @default([])
+  /// 요약 { text, trades[], todos[], at }
+  summary     Json?
+  confirmed   Boolean  @default(false)
+  /// 고객 페이지에 보일 때 글 · 사진
+  open        Boolean  @default(false)
+  openText    String?
+  openFileIds String[] @default([])
+  by          String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+/// 안 정해진 것 (상담에서 나온 정할 것 · 약속)
+model ConsultTodo {
+  id        String    @id @default(uuid(7))
+  projectId String
+  logId     String?
+  text      String
+  date      DateTime? @db.Date
+  done      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+/// 출퇴근 QR 로 작업자가 남긴 기록. 확인하면 출근부(PayDay)로 들어간다
+model SiteStamp {
+  id        String    @id @default(uuid(7))
+  projectId String
+  date      DateTime  @db.Date
+  name      String
+  trade     String?
+  inAt      DateTime?
+  outAt     DateTime?
+  /// PENDING · DONE · DROPPED
+  status    String    @default("PENDING")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@index([projectId, date, name])
 }
