@@ -238,8 +238,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   /** 구운 빛이 장면과 안 맞아 버려졌거나 실패해 다시 굽기 */
   const [lightGen, setLightGen] = useState(0);
   const hasRooms = !!data?.rooms.length;
-  /** 3D 가 진행률 화면으로 덮여 빛 굽기를 기다리는 중 */
-  const waitBake = mode === '3d' && look === 'pano' && hasRooms && !light.ok;
+  /** 이 화면에서 빛을 한 번이라도 다 구웠는지. 그 뒤로 고쳐서 다시 굽는 동안은 3D 를 막지 않는다 */
+  const [bakedOnce, setBakedOnce] = useState(false);
+  /** 3D 가 진행률 화면으로 덮여 빛 굽기를 기다리는 중 (처음 한 번만) */
+  const waitBake = mode === '3d' && look === 'pano' && hasRooms && !light.ok && !bakedOnce;
+  /** 고친 뒤 뒤에서 다시 굽는 중: 3D 는 그대로 보여 주고(구운 빛 없이 기본 조명) 작은 표시만 */
+  const rebaking = mode === '3d' && look === 'pano' && hasRooms && !light.ok && bakedOnce;
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
   const has3d = show3d && !!data;
   useEffect(() => {
@@ -284,6 +288,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           },
         });
         setLight({ pct: 1, ok: true });
+        setBakedOnce(true);
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
         console.warn('빛 굽기 실패', e);
@@ -686,6 +691,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <button className="btn sm" onClick={() => setMode('plan')}>
                     평면도 보면서 기다리기
                   </button>
+                </div>
+              )}
+              {rebaking && (
+                <div
+                  className="xs"
+                  style={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', zIndex: 6, padding: '6px 14px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.78)', color: '#fff', fontWeight: 600, pointerEvents: 'none', whiteSpace: 'nowrap' }}
+                >
+                  고친 내용으로 실사 다시 계산 중 {Math.round(light.pct * 100)}%
                 </div>
               )}
               {data.rooms.length > 0 && (

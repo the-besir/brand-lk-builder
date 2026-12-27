@@ -29,7 +29,7 @@ const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 type Drag =
   | { kind: 'vertex'; id: string; i: number; pts: Pt[] }
   | { kind: 'edge'; id: string; i: number; sx: number; sy: number; rooms: DesignRoom[]; ops: DesignOpening[] }
-  | { kind: 'item'; id: string; mode: 'move'; sx: number; sy: number; ox: number; oy: number }
+  | { kind: 'item'; id: string; mode: 'move'; sx: number; sy: number; ox: number; oy: number; cx: number; cy: number; moved?: boolean }
   | { kind: 'size'; id: string; edges: ItemEdge[]; sx: number; sy: number; orig: DesignItem }
   | { kind: 'opening'; id: string }
   | { kind: 'owidth'; id: string; fixed: Pt; u: Pt };
@@ -234,8 +234,13 @@ export function DesignPlan({
       const ops = drag.ops.map((o) => (onLine([o.x, o.y]) ? { ...o, x: o.x + dx, y: o.y + dy } : o));
       onChange({ ...data, rooms, openings: ops });
     } else if (drag.kind === 'item') {
+      // 누르기만 했을 때 손떨림(몇 px)으로 가구가 몇 mm 움직여 편집으로 잡히지 않게: 4px 넘게 끌어야 옮기기 시작
+      if (!drag.moved && Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) < 4) return;
+      drag.moved = true;
       const it = data.items.find((i) => i.id === drag.id)!;
       const next = snapItem({ ...it, x: Math.round((drag.ox + x - drag.sx) / 10) * 10, y: Math.round((drag.oy + y - drag.sy) / 10) * 10 }, data.rooms);
+      // 자리가 그대로면 바꾸지 않는다 (바뀐 것으로 치면 3D 빛을 다시 굽는다)
+      if (next.x === it.x && next.y === it.y) return;
       onChange({ ...data, items: data.items.map((i) => (i.id === drag.id ? next : i)) });
     } else if (drag.kind === 'size') {
       // 잡은 변만 움직이고 반대쪽 변은 그대로 (10mm 단위)
@@ -376,7 +381,7 @@ export function DesignPlan({
                 style={{ cursor: readOnly ? 'pointer' : 'move' }}
                 onPointerDown={(e) => {
                   const [sx, sy] = pt(e);
-                  begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y });
+                  begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y, cx: e.clientX, cy: e.clientY });
                 }}
               />
               <line x1={front[0]} y1={front[1]} x2={front[2]} y2={front[3]} stroke={on ? '#3b82f6' : '#3b3833'} strokeWidth={4 * k} strokeLinecap="round" pointerEvents="none" />
