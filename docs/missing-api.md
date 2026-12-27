@@ -26,7 +26,7 @@
 
 - 기존 API 가 새 칸을 아직 안 돌려준다: `GET projects/:id/contract` 의 `terms`(계약 조항 화면 첫 열기), `GET projects/:id/finishes` 의 브랜드 · 모델 · 크기. deal 쪽(`DealMiscService.contract`, `DealFinishService.list`)에 새 모양이 있으니 기존 서비스가 그걸 쓰게 바꾸면 된다.
 - 고객 화면 미리보기 링크(`ShareStatus.peek` · `portal`)
-- 사무실 지출은 Expense.projectId 가 필수라 SpendEntry 에 따로 두어 부가세 · 월마감에 안 잡힌다. spend-dialogs 의 첨부 · 상태 바꾸기는 `expenses/:id/*` 를 불러 사무실 지출에서 404 가 난다(`spend/:id/files` 로 바꾸면 된다).
+- 부가세 화면에서 사무실 지출 줄을 누르면 현장 링크(`/proj/?tab=exp`)로 가서 빈 화면이 된다. 서버는 현장 이름 자리에 '사무실'을 넣어 보낸다.
 - 알림이 실제로 나가지 않는 것: 일정 미리 알림(HomeTaskAlarm), 사무실 일정 알람, 알림 설정에 따른 거르기
 - 채팅 첨부의 드라이브 백업, 실시간 연결(지금은 폴링)
 - 날씨(home/today), 영수증 읽기, 창고 품목 읽기, 상담 요약은 예시 값(AI 2차)

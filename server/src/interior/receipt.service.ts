@@ -160,7 +160,7 @@ export class ReceiptService {
           : undefined,
       },
     });
-    if (issue) {
+    if (issue && e.project) {
       const to = await this.people(e.project.managerId, e.requestedBy, u.id);
       await this.notifications.notifyUsers(to, {
         kind: 'expense.receipt',

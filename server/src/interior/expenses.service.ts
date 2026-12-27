@@ -210,7 +210,7 @@ export class ExpensesService {
         ...(d.status ? { from: e.status } : {}),
       },
     });
-    if (d.amount !== undefined || d.trade !== undefined)
+    if ((d.amount !== undefined || d.trade !== undefined) && e.projectId)
       await this.budget.check(e.projectId);
     return this.one(u, id);
   }
@@ -241,7 +241,7 @@ export class ExpensesService {
         status: e.status,
       },
     });
-    await this.budget.check(e.projectId);
+    if (e.projectId) await this.budget.check(e.projectId);
   }
 
   async addFiles(u: AuthUser, id: string, d: AddExpenseFilesDto) {

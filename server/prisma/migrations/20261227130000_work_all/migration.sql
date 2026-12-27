@@ -1,4 +1,7 @@
--- 사무실 · 홈 · 팀 · 채팅 · 지출 · 견적계약 · 일정판 (1차 초벌)
+-- 사무실 · 홈 · 팀 · 채팅 · 지출 · 견적계약 · 일정판 (1차 초벌). 사무실 지출은 Expense.projectId 가 비어 있는 행
+-- AlterTable
+ALTER TABLE "Expense" ALTER COLUMN "projectId" DROP NOT NULL;
+
 -- CreateTable
 CREATE TABLE "BoardTaskExtra" (
     "taskId" TEXT NOT NULL,
@@ -349,20 +352,6 @@ CREATE TABLE "OfficeDriveAsset" (
 -- CreateTable
 CREATE TABLE "SpendEntry" (
     "id" TEXT NOT NULL,
-    "office" BOOLEAN NOT NULL DEFAULT false,
-    "date" DATE,
-    "trade" TEXT,
-    "vendorId" TEXT,
-    "item" TEXT,
-    "amount" INTEGER,
-    "status" TEXT,
-    "paidAt" DATE,
-    "payDue" DATE,
-    "method" TEXT,
-    "memo" TEXT,
-    "evidence" TEXT,
-    "requestedBy" TEXT,
-    "lines" JSONB,
     "kind" TEXT NOT NULL DEFAULT '자재',
     "usedOn" DATE,
     "payeeName" TEXT,
@@ -387,17 +376,6 @@ CREATE TABLE "SpendEntry" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "SpendEntry_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "SpendFile" (
-    "id" TEXT NOT NULL,
-    "entryId" TEXT NOT NULL,
-    "fileId" TEXT NOT NULL,
-    "kind" TEXT NOT NULL DEFAULT '영수증',
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "SpendFile_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -673,9 +651,6 @@ CREATE INDEX "OfficeDriveAsset_folder_name_idx" ON "OfficeDriveAsset"("folder", 
 CREATE INDEX "OfficeDriveAsset_deletedAt_idx" ON "OfficeDriveAsset"("deletedAt");
 
 -- CreateIndex
-CREATE INDEX "SpendEntry_office_date_idx" ON "SpendEntry"("office", "date");
-
--- CreateIndex
 CREATE INDEX "SpendEntry_splitGroup_idx" ON "SpendEntry"("splitGroup");
 
 -- CreateIndex
@@ -683,12 +658,6 @@ CREATE INDEX "SpendEntry_recurringId_idx" ON "SpendEntry"("recurringId");
 
 -- CreateIndex
 CREATE INDEX "SpendEntry_cardAlias_idx" ON "SpendEntry"("cardAlias");
-
--- CreateIndex
-CREATE UNIQUE INDEX "SpendFile_fileId_key" ON "SpendFile"("fileId");
-
--- CreateIndex
-CREATE INDEX "SpendFile_entryId_idx" ON "SpendFile"("entryId");
 
 -- CreateIndex
 CREATE INDEX "SpendRecurring_active_nextOn_idx" ON "SpendRecurring"("active", "nextOn");

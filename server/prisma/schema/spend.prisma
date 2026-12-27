@@ -5,25 +5,8 @@
 /// - 현장 지출: id = Expense.id (Expense 한 줄마다 하나, 없으면 기본값으로 본다). 기본 칸(date · amount …)은 비워 두고 Expense 의 값을 쓴다
 /// - 사무실 지출(현장 없음, office = true): Expense.projectId 가 필수라 Expense 에 못 넣는다. 이 줄이 지출 본체라 기본 칸을 채운다
 model SpendEntry {
-  id          String    @id @default(uuid(7))
-  office      Boolean   @default(false)
-  // ── 사무실 지출만 쓰는 기본 칸 (현장 지출은 Expense 에 있다)
-  date        DateTime? @db.Date
-  trade       String?
-  vendorId    String?
-  item        String?
-  /// 부가세 포함 원. 환불은 음수
-  amount      Int?
-  /// ExpenseStatus 값 (REQUESTED · ORDERED · RECEIVED · PAID)
-  status      String?
-  paidAt      DateTime? @db.Date
-  payDue      DateTime? @db.Date
-  method      String?
-  memo        String?
-  evidence    String?
-  requestedBy String?
-  /// 품목 줄 [{ ref, name, spec, unit, qty, cost }] (현장 지출은 Expense.lines)
-  lines       Json?
+  /// Expense.id 와 같다 (현장 · 사무실 지출 모두 Expense 가 본체)
+  id          String    @id
   // ── 덧붙임 (현장 · 사무실 공통)
   /// 자재 · 인건 · 외주 · 경비 (EXPENSE_KINDS) 또는 직접 적은 말
   kind        String    @default("자재")
@@ -63,22 +46,11 @@ model SpendEntry {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  @@index([office, date])
   @@index([splitGroup])
   @@index([recurringId])
   @@index([cardAlias])
 }
 
-/// 사무실 지출의 첨부 (현장 지출은 ExpenseFile). fileId 는 FileObject.id
-model SpendFile {
-  id        String   @id @default(uuid(7))
-  entryId   String
-  fileId    String   @unique
-  kind      String   @default("영수증")
-  createdAt DateTime @default(now())
-
-  @@index([entryId])
-}
 
 /// 반복 지출 (월세 · 통신비). 날이 되면 사무실 지출 · 결제 대기로 만든다
 model SpendRecurring {

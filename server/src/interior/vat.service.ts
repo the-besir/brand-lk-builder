@@ -115,7 +115,8 @@ export class VatService {
       return {
         id: e.id,
         date: iso(e.date)!,
-        project: e.project,
+        // 사무실 지출은 현장이 없다 (화면은 이름만 쓴다)
+        project: e.project ?? { id: '', name: '사무실' },
         vendor: e.vendor?.name ?? null,
         trade: e.trade,
         item: e.item,

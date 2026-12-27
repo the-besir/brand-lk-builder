@@ -296,7 +296,7 @@ export class PayablesService {
         item: r.item,
         amount: r.amount,
         method: r.method,
-        project: r.project.name,
+        project: r.project?.name ?? '사무실',
       });
     }
     const vendors = [...groups.values()].sort((a, b) => b.total - a.total);

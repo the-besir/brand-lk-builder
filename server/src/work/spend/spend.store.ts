@@ -50,7 +50,7 @@ export interface WorkerStored {
   fare: number;
 }
 
-/** 현장 지출(Expense + 덧붙임)과 사무실 지출(SpendEntry)을 한 모양으로 */
+/** 현장 · 사무실 지출(Expense + SpendEntry 덧붙임)을 한 모양으로 */
 export interface Rec {
   id: string;
   office: boolean;
@@ -118,6 +118,8 @@ export interface Who {
   pnl: boolean;
   /** 정산 탭 */
   settle: boolean;
+  /** 대표 · 총괄 (수입 · 정산 · 손익보고는 이 사람들만, 수플렉스와 같다) */
+  boss: boolean;
   can: (key: string) => boolean;
 }
 
@@ -162,7 +164,7 @@ const asWorkers = (v: unknown): WorkerStored[] =>
 
 /**
  * 지출 관리의 자료 층: 권한 · 설정 · 지출 불러오기 · 화면 모양(SpendRow).
- * 현장 지출은 Expense 가 본체이고 SpendEntry(id 같음)가 덧붙임, 사무실 지출은 SpendEntry(office) 가 본체다.
+ * 현장 · 사무실 지출 모두 Expense 가 본체이고(사무실은 projectId 가 비어 있다) SpendEntry(id 같음)가 덧붙임이다.
  */
 @Injectable()
 export class SpendStore {
@@ -176,11 +178,13 @@ export class SpendStore {
   async who(u: AuthUser): Promise<Who> {
     const full = isFullAccess(u.kind);
     let perms: TeamPermMap | null = null;
+    let boss = full;
     if (!full) {
       const sp = await this.prisma.staffProfile.findUnique({
         where: { userId: u.id },
         select: { perms: true, orgRole: true },
       });
+      boss = sp?.orgRole === 'OWNER' || sp?.orgRole === 'GM';
       if (sp?.perms && typeof sp.perms === 'object')
         perms = teamPermResolve({
           ...teamPermDefault(sp.orgRole),
@@ -193,9 +197,10 @@ export class SpendStore {
       full,
       cost: u.canSeeCost,
       write: full || (u.access.exp === 'WRITE' && can('exp.edit')),
-      pnl: u.canSeeCost && can('settle.pnl'),
-      // 팀 권한이 있으면 그 값, 없으면 원가 열람 권한으로 (화면의 탭 규칙과 같다)
-      settle: full || (perms ? perms['settle.tab'] !== false : u.canSeeCost),
+      pnl: boss || (u.canSeeCost && perms?.['settle.pnl'] === true),
+      // 정산은 대표 · 총괄 전용. 개인 권한으로 따로 켜 준 사람만 더 본다
+      settle: boss || perms?.['settle.tab'] === true,
+      boss,
       can,
     };
   }
@@ -244,89 +249,34 @@ export class SpendStore {
             ...(q.to ? { lte: day(q.to) } : {}),
           }
         : undefined;
-    const [exps, offs] = await Promise.all([
-      q.office === true
-        ? Promise.resolve([] as ExpRow[])
-        : this.prisma.expense.findMany({
-            where: {
-              project: { deletedAt: null },
-              ...(q.ids ? { id: { in: q.ids } } : {}),
-              ...(q.projectId ? { projectId: q.projectId } : {}),
-              ...(q.projectIds ? { projectId: { in: q.projectIds } } : {}),
-              ...(date ? { date } : {}),
-            },
-            include: expInclude,
-            orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-            take: 20_000,
-          }),
-      q.office === false || q.projectId || q.projectIds
-        ? Promise.resolve([] as SpendEntry[])
-        : this.prisma.spendEntry.findMany({
-            where: {
-              office: true,
-              ...(q.ids ? { id: { in: q.ids } } : {}),
-              ...(date ? { date } : {}),
-            },
-            orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-            take: 20_000,
-          }),
-    ]);
+    // 현장 · 사무실 지출 모두 Expense (사무실은 projectId 가 비어 있다). 휴지통 현장 지출은 뺀다
+    const exps = await this.prisma.expense.findMany({
+      where: {
+        ...(q.projectId
+          ? { projectId: q.projectId, project: { deletedAt: null } }
+          : q.projectIds
+            ? { projectId: { in: q.projectIds }, project: { deletedAt: null } }
+            : q.office === true
+              ? { projectId: null }
+              : q.office === false
+                ? { projectId: { not: null }, project: { deletedAt: null } }
+                : {
+                    OR: [{ projectId: null }, { project: { deletedAt: null } }],
+                  }),
+        ...(q.ids ? { id: { in: q.ids } } : {}),
+        ...(date ? { date } : {}),
+      },
+      include: expInclude,
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+      take: 20_000,
+    });
     const metas = exps.length
       ? await this.prisma.spendEntry.findMany({
           where: { id: { in: exps.map((e) => e.id) } },
         })
       : [];
     const byId = new Map(metas.map((m) => [m.id, m]));
-    const offFiles = offs.length
-      ? await this.prisma.spendFile.findMany({
-          where: { entryId: { in: offs.map((o) => o.id) } },
-          orderBy: { createdAt: 'asc' },
-        })
-      : [];
-    const fileObjs = offFiles.length
-      ? await this.prisma.fileObject.findMany({
-          where: { id: { in: offFiles.map((f) => f.fileId) } },
-          select: { id: true, key: true, name: true, mime: true },
-        })
-      : [];
-    const fo = new Map(fileObjs.map((f) => [f.id, f]));
-    const vIds = [
-      ...new Set(offs.map((o) => o.vendorId).filter((x): x is string => !!x)),
-    ];
-    const vendors = vIds.length
-      ? await this.prisma.vendor.findMany({
-          where: { id: { in: vIds } },
-          select: { id: true, name: true },
-        })
-      : [];
-    const vn = new Map(vendors.map((v) => [v.id, v.name]));
-
-    const out: Rec[] = exps.map((e) => this.fromExpense(e, byId.get(e.id)));
-    for (const o of offs)
-      out.push(
-        this.fromOffice(
-          o,
-          o.vendorId ? (vn.get(o.vendorId) ?? null) : null,
-          offFiles
-            .filter((f) => f.entryId === o.id)
-            .flatMap((f) => {
-              const x = fo.get(f.fileId);
-              return x
-                ? [
-                    {
-                      id: f.id,
-                      kind: f.kind,
-                      fileId: f.fileId,
-                      name: x.name,
-                      mime: x.mime,
-                      key: x.key,
-                    },
-                  ]
-                : [];
-            }),
-        ),
-      );
-    return out;
+    return exps.map((e) => this.fromExpense(e, byId.get(e.id)));
   }
 
   private extras(m: SpendEntry | undefined | null) {
@@ -356,11 +306,11 @@ export class SpendStore {
   private fromExpense(e: ExpRow, m: SpendEntry | undefined): Rec {
     return {
       id: e.id,
-      office: false,
+      office: !e.projectId,
       projectId: e.projectId,
       project: e.project,
       date: iso(e.date),
-      usedOn: e.needBy ? iso(e.needBy) : null,
+      usedOn: e.needBy ? iso(e.needBy) : m?.usedOn ? iso(m.usedOn) : null,
       payDue: e.payDue ? iso(e.payDue) : null,
       trade: e.trade,
       vendorId: e.vendorId,
@@ -387,40 +337,6 @@ export class SpendStore {
       })),
       createdAt: e.createdAt,
       ...this.extras(m),
-    };
-  }
-
-  private fromOffice(
-    o: SpendEntry,
-    vendorName: string | null,
-    files: Rec['files'],
-  ): Rec {
-    return {
-      id: o.id,
-      office: true,
-      projectId: null,
-      project: null,
-      date: o.date ? iso(o.date) : iso(o.createdAt),
-      usedOn: o.usedOn ? iso(o.usedOn) : null,
-      payDue: o.payDue ? iso(o.payDue) : null,
-      trade: o.trade ?? '',
-      vendorId: o.vendorId,
-      vendorName,
-      item: o.item ?? '',
-      amount: o.amount ?? 0,
-      status: o.status ?? 'RECEIVED',
-      paidAt: o.paidAt ? iso(o.paidAt) : null,
-      method: o.method,
-      memo: o.memo,
-      evidence: o.evidence,
-      requestedBy: o.requestedBy,
-      lines: asLines(o.lines),
-      receipt: null,
-      receiptIssue: false,
-      finish: null,
-      files,
-      createdAt: o.createdAt,
-      ...this.extras(o),
     };
   }
 

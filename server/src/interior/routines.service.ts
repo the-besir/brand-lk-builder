@@ -402,7 +402,7 @@ export class RoutinesService
     const due = ms.filter((m) => m.due && m.due <= soon && m.due >= today);
     const overdue = ms.filter((m) => m.state === 'OVERDUE');
     const lines = [
-      `공정 진행 현장 ${sites}곳${starting.length ? ` · 오늘 시작 ${starting.map((x) => `${x.project.name} ${x.trade}`).join(', ')}` : ''}`,
+      `공정 진행 현장 ${sites}곳${starting.length ? ` · 오늘 시작 ${starting.map((x) => `${x.project?.name ?? '사무실'} ${x.trade}`).join(', ')}` : ''}`,
       `오늘 상담 · 실측 약속 ${logs.length}건${
         logs.length
           ? ` (${logs
@@ -620,7 +620,7 @@ export class RoutinesService
     const n = (v: number) => v.toLocaleString('ko-KR');
     const lines = due.map(
       (x) =>
-        `${x.vendor?.name ?? '업체 미지정'} · ${x.project.name} · ${x.item} · ${n(x.amount)}원`,
+        `${x.vendor?.name ?? '업체 미지정'} · ${x.project?.name ?? '사무실'} · ${x.item} · ${n(x.amount)}원`,
     );
     if (late.length)
       lines.push(

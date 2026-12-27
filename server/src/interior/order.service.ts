@@ -382,9 +382,9 @@ export class OrderService {
       amount: show ? e.amount : null,
       lines,
       project: {
-        name: e.project.name,
-        address: e.project.address,
-        manager: e.project.manager?.name ?? null,
+        name: e.project?.name ?? '사무실',
+        address: e.project?.address ?? null,
+        manager: e.project?.manager?.name ?? null,
       },
       vendor: e.vendor
         ? {

@@ -128,7 +128,7 @@ export class VendorTeamService {
     ]);
     const sets = new Map<string, Set<string>>();
     for (const x of [...tasks, ...exps]) {
-      if (!x.vendorId) continue;
+      if (!x.vendorId || !x.projectId) continue;
       const s = sets.get(x.vendorId) ?? new Set<string>();
       s.add(x.projectId);
       sets.set(x.vendorId, s);

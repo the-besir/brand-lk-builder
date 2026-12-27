@@ -387,7 +387,8 @@ model Vendor {
 /// 발주 · 지출. 발주 요청 → 발주 완료 → 입고 → 결제 완료. 금액은 VAT 포함(원)
 model Expense {
   id           String        @id @default(uuid(7))
-  projectId    String
+  /// 비어 있으면 사무실(회사) 지출
+  projectId    String?
   date         DateTime      @db.Date // 요청일(또는 지출일)
   trade        String // TRADES
   vendorId     String?
@@ -412,7 +413,7 @@ model Expense {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
   vendor  Vendor?          @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   files   ExpenseFile[]
   finish  FinishSelection?

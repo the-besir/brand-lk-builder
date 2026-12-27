@@ -96,7 +96,8 @@ export class SpendReportService {
 
   private async needSettle(u: AuthUser) {
     const w = await this.store.who(u);
-    if (!w.settle) throw new ForbiddenException('정산 탭을 볼 권한이 없어요.');
+    if (!w.settle)
+      throw new ForbiddenException('정산은 대표 · 총괄만 볼 수 있어요.');
     return w;
   }
 
@@ -642,8 +643,8 @@ export class SpendReportService {
   /* ───────── 손익 보고 ───────── */
 
   async ledger(u: AuthUser, q: Record<string, string | undefined>) {
-    if (!u.canSeeCost)
-      throw new ForbiddenException('손익 보고는 원가 열람 권한이 있어야 봐요.');
+    if (!(await this.store.who(u)).boss)
+      throw new ForbiddenException('손익 보고는 대표 · 총괄만 볼 수 있어요.');
     const w = await this.store.who(u);
     const today = kstToday();
     const sv = q.vat === 'supply';

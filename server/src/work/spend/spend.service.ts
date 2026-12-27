@@ -405,11 +405,11 @@ export class SpendService {
       SPEND_KIND_LABEL[kind] ||
       kind;
     const payDue = x.payDue ?? d.payDue ?? null;
-    let id: string;
-    if (company) {
-      const e = await this.prisma.spendEntry.create({
+    // 현장 · 사무실 모두 Expense 가 본체 (사무실은 projectId 가 비어 있다)
+    const id = await this.prisma.$transaction(async (tx) => {
+      const e = await tx.expense.create({
         data: {
-          office: true,
+          projectId: company ? null : projectId!,
           date: day(date),
           trade,
           vendorId: vendor?.id ?? null,
@@ -417,41 +417,18 @@ export class SpendService {
           amount: m.stored,
           status,
           paidAt: status === 'PAID' ? day(kstToday()) : null,
+          needBy: d.usedOn ? day(d.usedOn) : null,
           payDue: payDue ? day(payDue) : null,
-          usedOn: d.usedOn ? day(d.usedOn) : null,
           method,
           memo: d.memo?.trim() || null,
           requestedBy: u.id,
-          lines: json(lines ?? null),
-          ...extras,
+          lines: lines ? json(lines) : undefined,
         },
       });
-      id = e.id;
-    } else {
-      id = await this.prisma.$transaction(async (tx) => {
-        const e = await tx.expense.create({
-          data: {
-            projectId: projectId!,
-            date: day(date),
-            trade,
-            vendorId: vendor?.id ?? null,
-            item,
-            amount: m.stored,
-            status,
-            paidAt: status === 'PAID' ? day(kstToday()) : null,
-            needBy: d.usedOn ? day(d.usedOn) : null,
-            payDue: payDue ? day(payDue) : null,
-            method,
-            memo: d.memo?.trim() || null,
-            requestedBy: u.id,
-            lines: lines ? json(lines) : undefined,
-          },
-        });
-        await tx.spendEntry.create({ data: { id: e.id, ...extras } });
-        return e.id;
-      });
-    }
-    if (d.files?.length) await this.attach(u, id, company, d.files);
+      await tx.spendEntry.create({ data: { id: e.id, ...extras } });
+      return e.id;
+    });
+    if (d.files?.length) await this.attach(u, id, d.files);
     if (d.remember && memKey && !noTrade)
       await this.store.put(u, SK.memory, {
         ...memory,
@@ -460,7 +437,7 @@ export class SpendService {
     await this.audit.log({
       actor: u,
       action: 'spend.create',
-      target: company ? 'SpendEntry' : 'Expense',
+      target: 'Expense',
       targetId: id,
       diff: { projectId, item, amount: m.stored, kind, status },
     });
@@ -468,34 +445,20 @@ export class SpendService {
     return id;
   }
 
-  /** 첨부 붙이기: 이 사람이 올린 파일만. 현장 지출은 ExpenseFile, 사무실 지출은 SpendFile */
-  private async attach(
-    u: AuthUser,
-    id: string,
-    office: boolean,
-    files: SpendFileDto[],
-  ) {
+  /** 첨부 붙이기: 이 사람이 올린 파일만 (현장 · 사무실 모두 ExpenseFile) */
+  private async attach(u: AuthUser, id: string, files: SpendFileDto[]) {
     await this.lib.ownFiles(
       u,
       files.map((f) => f.fileId),
     );
     try {
-      if (office)
-        await this.prisma.spendFile.createMany({
-          data: files.map((f) => ({
-            entryId: id,
-            fileId: f.fileId,
-            kind: f.kind ?? '영수증',
-          })),
-        });
-      else
-        await this.prisma.expenseFile.createMany({
-          data: files.map((f) => ({
-            expenseId: id,
-            fileId: f.fileId,
-            kind: f.kind ?? '영수증',
-          })),
-        });
+      await this.prisma.expenseFile.createMany({
+        data: files.map((f) => ({
+          expenseId: id,
+          fileId: f.fileId,
+          kind: f.kind ?? '영수증',
+        })),
+      });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
@@ -663,104 +626,28 @@ export class SpendService {
     };
     const finalLines = lines ? json(lines) : undefined;
 
+    // 현장 ↔ 사무실로 옮겨도 같은 Expense 에서 projectId 만 바뀐다
     await this.prisma.$transaction(async (tx) => {
-      if (!company) {
-        const exp = {
+      await tx.expense.update({
+        where: { id },
+        data: {
           ...base,
           status: base.status as Prisma.ExpenseCreateInput['status'],
-          projectId: projectId!,
+          projectId: company ? null : projectId!,
           needBy: usedOn,
           ...(finalLines !== undefined ? { lines: finalLines } : {}),
-        };
-        if (r.office) {
-          // 사무실 → 현장: Expense 를 같은 id 로 만들고 첨부를 옮긴다
-          await tx.expense.create({
-            data: {
-              id,
-              ...exp,
-              lines: finalLines ?? json(r.lines.length ? r.lines : null),
-              evidence: r.evidence,
-              requestedBy: r.requestedBy,
-              createdAt: r.createdAt,
-            },
-          });
-          const fs = await tx.spendFile.findMany({ where: { entryId: id } });
-          await tx.spendFile.deleteMany({ where: { entryId: id } });
-          if (fs.length)
-            await tx.expenseFile.createMany({
-              data: fs.map((f) => ({
-                expenseId: id,
-                fileId: f.fileId,
-                kind: f.kind,
-              })),
-            });
-          await tx.spendEntry.update({
-            where: { id },
-            data: {
-              office: false,
-              date: null,
-              trade: null,
-              vendorId: null,
-              item: null,
-              amount: null,
-              status: null,
-              paidAt: null,
-              payDue: null,
-              method: null,
-              memo: null,
-              evidence: null,
-              requestedBy: null,
-              lines: Prisma.DbNull,
-              usedOn: null,
-              ...extras,
-            },
-          });
-        } else {
-          await tx.expense.update({ where: { id }, data: exp });
-          await tx.spendEntry.upsert({
-            where: { id },
-            create: { id, ...extras },
-            update: extras,
-          });
-        }
-      } else {
-        const off = {
-          office: true,
-          ...base,
-          usedOn,
-          evidence: r.evidence,
-          requestedBy: r.requestedBy,
-          ...(finalLines !== undefined
-            ? { lines: finalLines }
-            : { lines: json(r.lines.length ? r.lines : null) }),
-          ...extras,
-        };
-        if (!r.office) {
-          // 현장 → 사무실: SpendEntry 에 본체를 옮기고 Expense 를 지운다(첨부는 SpendFile 로)
-          const fs = await tx.expenseFile.findMany({
-            where: { expenseId: id },
-          });
-          await tx.spendEntry.upsert({
-            where: { id },
-            create: { id, ...off, createdAt: r.createdAt },
-            update: off,
-          });
-          await tx.expense.delete({ where: { id } });
-          if (fs.length)
-            await tx.spendFile.createMany({
-              data: fs.map((f) => ({
-                entryId: id,
-                fileId: f.fileId,
-                kind: f.kind,
-              })),
-            });
-        } else await tx.spendEntry.update({ where: { id }, data: off });
-      }
+        },
+      });
+      await tx.spendEntry.upsert({
+        where: { id },
+        create: { id, ...extras },
+        update: extras,
+      });
     });
     await this.audit.log({
       actor: u,
       action: 'spend.update',
-      target: company ? 'SpendEntry' : 'Expense',
+      target: 'Expense',
       targetId: id,
       diff: {
         projectId,
@@ -789,15 +676,14 @@ export class SpendService {
       throw new ForbiddenException('다른 사람이 적은 지출은 지울 수 없어요.');
     const fileIds = r.files.map((f) => f.fileId);
     await this.prisma.$transaction(async (tx) => {
-      if (!r.office) await tx.expense.delete({ where: { id } });
-      await tx.spendFile.deleteMany({ where: { entryId: id } });
+      await tx.expense.delete({ where: { id } });
       await tx.spendEntry.deleteMany({ where: { id } });
     });
     await this.files.remove(fileIds);
     await this.audit.log({
       actor: u,
       action: 'spend.delete',
-      target: r.office ? 'SpendEntry' : 'Expense',
+      target: 'Expense',
       targetId: id,
       diff: {
         projectId: r.projectId,
@@ -810,13 +696,13 @@ export class SpendService {
     return { ok: true };
   }
 
-  /** 첨부 더하기 (현장 · 사무실 지출 모두. 기존 expenses/:id/files 는 현장 지출만 된다) */
+  /** 첨부 더하기 (현장 · 사무실 지출 모두) */
   async addFiles(u: AuthUser, id: string, d: SpendFilesDto) {
     const w = await this.store.who(u);
     const r = await this.rec(u, w, id);
     if (!w.write && r.requestedBy !== u.id)
       throw new ForbiddenException('다른 사람이 적은 지출은 고칠 수 없어요.');
-    if (d.files.length) await this.attach(u, id, r.office, d.files);
+    if (d.files.length) await this.attach(u, id, d.files);
     return (await this.views(u, [id]))[0];
   }
 
@@ -827,7 +713,6 @@ export class SpendService {
       throw new ForbiddenException('다른 사람이 적은 지출은 고칠 수 없어요.');
     const f = r.files.find((x) => x.id === fid);
     if (!f) throw new NotFoundException('첨부를 찾지 못했어요.');
-    if (r.office) await this.prisma.spendFile.delete({ where: { id: fid } });
     await this.files.remove([f.fileId]);
     return (await this.views(u, [id]))[0];
   }
@@ -846,7 +731,7 @@ export class SpendService {
     await this.audit.log({
       actor: u,
       action: 'spend.invoice',
-      target: r.office ? 'SpendEntry' : 'Expense',
+      target: 'Expense',
       targetId: id,
       diff: { invoiceOn: !r.invoiceOn },
     });
@@ -917,20 +802,14 @@ export class SpendService {
       tax: m.tax,
       net: m.net,
     };
-    if (r.office)
-      await this.prisma.spendEntry.update({
+    await this.prisma.$transaction([
+      this.prisma.expense.update({ where: { id }, data: base }),
+      this.prisma.spendEntry.upsert({
         where: { id },
-        data: { ...base, ...meta },
-      });
-    else
-      await this.prisma.$transaction([
-        this.prisma.expense.update({ where: { id }, data: base }),
-        this.prisma.spendEntry.upsert({
-          where: { id },
-          create: { id, kind: r.kind, ...meta },
-          update: meta,
-        }),
-      ]);
+        create: { id, kind: r.kind, ...meta },
+        update: meta,
+      }),
+    ]);
     const ids = [id];
     const save = this.toSave(r);
     for (const x of rest)
@@ -950,7 +829,7 @@ export class SpendService {
     await this.audit.log({
       actor: u,
       action: 'spend.split',
-      target: r.office ? 'SpendEntry' : 'Expense',
+      target: 'Expense',
       targetId: id,
       diff: { rounds: rounds.map((x) => [x.label, x.amount]), ids },
     });
@@ -1014,15 +893,10 @@ export class SpendService {
     const data = d.paid
       ? { status: 'PAID' as const, paidAt: day(kstToday()) }
       : { status: 'RECEIVED' as const, paidAt: null };
-    const proj = change.filter((r) => !r.office).map((r) => r.id);
-    const off = change.filter((r) => r.office).map((r) => r.id);
-    await this.prisma.$transaction([
-      this.prisma.expense.updateMany({ where: { id: { in: proj } }, data }),
-      this.prisma.spendEntry.updateMany({
-        where: { id: { in: off }, office: true },
-        data,
-      }),
-    ]);
+    await this.prisma.expense.updateMany({
+      where: { id: { in: change.map((r) => r.id) } },
+      data,
+    });
     if (change.length)
       await this.audit.log({
         actor: u,
@@ -1271,24 +1145,31 @@ export class SpendService {
           : { active: false, nextOn: day(plan.due.at(-1) ?? iso(r.nextOn)) },
       });
       if (!moved.count) continue;
-      if (plan.due.length)
-        await this.prisma.spendEntry.createMany({
-          data: plan.due.map((d) => ({
-            office: true,
-            date: day(d),
-            trade: '',
-            vendorId: r.vendorId,
-            item: r.item,
-            amount: r.amount,
-            status: 'RECEIVED',
-            method: r.method,
-            cardAlias: r.method === '카드' ? r.cardAlias : null,
-            payeeName: r.vendorId ? null : r.payeeName,
-            requestedBy: r.by,
-            kind: '경비',
-            recurringId: r.id,
-            src: 'recurring',
-          })),
+      for (const d of plan.due)
+        await this.prisma.$transaction(async (tx) => {
+          const e = await tx.expense.create({
+            data: {
+              projectId: null,
+              date: day(d),
+              trade: '',
+              vendorId: r.vendorId,
+              item: r.item,
+              amount: r.amount,
+              status: 'RECEIVED',
+              method: r.method,
+              requestedBy: r.by,
+            },
+          });
+          await tx.spendEntry.create({
+            data: {
+              id: e.id,
+              cardAlias: r.method === '카드' ? r.cardAlias : null,
+              payeeName: r.vendorId ? null : r.payeeName,
+              kind: '경비',
+              recurringId: r.id,
+              src: 'recurring',
+            },
+          });
         });
       made += plan.due.length;
     }

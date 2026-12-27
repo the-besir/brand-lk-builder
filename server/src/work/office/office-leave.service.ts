@@ -24,10 +24,11 @@ export class OfficeLeaveService {
   ) {}
 
   private async basis(): Promise<LeaveBasisKey> {
-    const b = await this.people.setting<string>(BASIS_KEY, 'FISCAL');
+    // 기본은 직접 입력 (엘케이빌더가 수플렉스에서 쓰는 기준)
+    const b = await this.people.setting<string>(BASIS_KEY, 'MANUAL');
     return (LEAVE_BASIS_KEYS as string[]).includes(b)
       ? (b as LeaveBasisKey)
-      : 'FISCAL';
+      : 'MANUAL';
   }
 
   async get(u: AuthUser, year = Number(kstToday().slice(0, 4))) {

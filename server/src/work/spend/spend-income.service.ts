@@ -32,13 +32,14 @@ export class SpendIncomeService {
     private readonly store: SpendStore,
   ) {}
 
-  private needCost(u: AuthUser) {
-    if (!u.canSeeCost)
-      throw new ForbiddenException('수입은 원가 열람 권한이 있어야 봐요.');
+  private async needCost(u: AuthUser) {
+    const w = await this.store.who(u);
+    if (!w.boss)
+      throw new ForbiddenException('수입은 대표 · 총괄만 볼 수 있어요.');
   }
 
   private async needWrite(u: AuthUser) {
-    this.needCost(u);
+    await this.needCost(u);
     const w = await this.store.who(u);
     if (!w.write)
       throw new ForbiddenException('지출 관리 수정 권한이 있어야 적어요.');
@@ -52,7 +53,7 @@ export class SpendIncomeService {
   }
 
   async list(u: AuthUser, q: Record<string, string | undefined>) {
-    this.needCost(u);
+    await this.needCost(u);
     const today = kstToday();
     const { from, to } = q;
     const range =

@@ -49,7 +49,8 @@ export interface MonthInput {
   /** 그 달 지출일의 원가(발주 완료 이후) */
   expenses: {
     amount: number;
-    projectId: string;
+    /** 비어 있으면 사무실 지출 (합계에만 들어가요) */
+    projectId: string | null;
     trade: string;
     evidence: string | null;
     method: string | null;
@@ -112,7 +113,7 @@ export function buildMonth(x: MonthInput) {
   // 현장별
   const ids = new Set([
     ...x.payments.map((p) => p.projectId),
-    ...x.expenses.map((e) => e.projectId),
+    ...x.expenses.map((e) => e.projectId).filter((v): v is string => !!v),
     ...x.labor.map((l) => l.projectId).filter((v): v is string => !!v),
   ]);
   const projects = [...ids]
@@ -324,7 +325,7 @@ export class MonthReportService {
     const ids = [
       ...new Set([
         ...payments.map((p) => p.projectId),
-        ...expenses.map((e) => e.projectId),
+        ...expenses.map((e) => e.projectId).filter((v): v is string => !!v),
         ...labor.map((l) => l.projectId).filter((v): v is string => !!v),
       ]),
     ];
