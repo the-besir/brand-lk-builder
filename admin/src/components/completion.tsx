@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { COMPLETION_STATUS, warrantyRows } from '@the-besir/shared';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
@@ -140,7 +141,8 @@ function CompletionModal({
       ? c.snapshot
       : { ...s.live, completedOn: on, punch: lines, warranty: on ? warrantyRows(s.live.warranty.flatMap((w) => w.trades), on) : s.live.warranty };
 
-  return (
+  // 현장 정보 칸의 글자 · 버튼 모양을 물려받지 않게 화면 맨 바깥에 그린다
+  return createPortal(
     <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="box col" style={{ gap: 12, maxWidth: 620 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
@@ -272,7 +274,8 @@ function CompletionModal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

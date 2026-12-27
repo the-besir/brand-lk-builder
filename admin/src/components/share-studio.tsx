@@ -21,6 +21,7 @@ import { Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { DateField, TimeField } from './date-field';
 import { PORTAL_URL, uploadProjectDoc, type ShareStatus } from './interior';
+import { LoadState } from './load-state';
 import { Confirm, Modal, ago, hit, usePxConfig, ymd } from './projx-kit';
 
 type Key = keyof typeof SHARE_SECTION_LABEL;
@@ -84,10 +85,12 @@ export function ShareStudio({ projectId, s, canWrite, onStatus }: { projectId: s
   const [reset, setReset] = useState(false);
   const drag = useRef<Key | null>(null);
 
+  const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
+    setFailed(false);
     api<Extra>(`projects/${projectId}/share/extra`)
       .then(setX)
-      .catch((e: Error) => toast(e.message));
+      .catch((e: Error) => (setFailed(true), toast(e.message)));
   }, [projectId]);
   useEffect(load, [load]);
 
@@ -107,7 +110,7 @@ export function ShareStudio({ projectId, s, canWrite, onStatus }: { projectId: s
   const save = (body: Record<string, unknown>, msg = '저장했어요.') => run(async () => setX(await api<Extra>(`projects/${projectId}/share/extra`, { method: 'PUT', body })), msg);
   const sections = (next: string[], msg: string, saveOrder = false) => run(async () => onStatus(await api<ShareStatus>(`projects/${projectId}/share`, { method: 'PUT', body: { sections: next, saveOrder } })), msg);
 
-  if (!x) return <p className="sm mut">불러오는 중…</p>;
+  if (!x) return <LoadState failed={failed} onRetry={load} />;
   const lock = !canWrite || busy;
   const on = s.sections.filter((k): k is Key => KEYS.includes(k as Key));
   const off = KEYS.filter((k) => !on.includes(k));

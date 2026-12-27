@@ -1,16 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ESTIMATE_STATUS, ESTIMATE_STATUS_KEYS, type EstimateStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useCan, useMe } from '@the-besir/web/client';
+import { lastPlace } from '@/components/came-from';
 import { DesignCards, type DesignRow } from '@/components/design-tab';
-import { LeadWindow } from '@/components/lead-window';
 import { ESTIMATE_TONE, md, won, type EstimateSummary } from '@/components/interior';
 
 /**
- * 견적 · 상담 스튜디오: 모든 손님의 견적 목록. 줄을 누르면 그 손님의 상담 창이 견적서 탭으로 열린다.
+ * 견적 · 상담 스튜디오: 모든 손님의 견적 목록. 줄을 누르면 견적서 화면(/studio/est/견적id)으로 간다.
  * 새 견적은 손님마다 만들므로 문의 · 상담에서 손님을 열고 견적서 탭에서 시작한다. 3D 시안도 손님 상담 창 '3D 렌더링' 탭에서 만들고, 여기에는 최근 시안을 모아 보여 준다.
  */
 export default function StudioPage() {
@@ -20,7 +21,32 @@ export default function StudioPage() {
   const [rows, setRows] = useState<EstimateSummary[] | null>(null);
   const [filter, setFilter] = useState<EstimateStatusKey | ''>('');
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState<{ leadId: string; estimateId: string } | null>(null);
+  const router = useRouter();
+  // 견적서를 보고 돌아와도 고르던 조건이 남아 있게 한다
+  const [ready, setReady] = useState(false);
+  const top = useRef<number | null>(null);
+  useEffect(() => {
+    setReady(true);
+    if (!lastPlace()?.startsWith('/studio/')) return;
+    try {
+      const s = JSON.parse(sessionStorage.getItem('studio-list') ?? '{}') as { filter?: EstimateStatusKey | ''; q?: string; top?: number };
+      top.current = s.top ?? null;
+      if (s.filter) setFilter(s.filter);
+      if (s.q) setQ(s.q);
+    } catch {
+      /* 저장된 조건이 없으면 전체 */
+    }
+  }, []);
+  const keep = useRef({ filter, q });
+  keep.current = { filter, q };
+  useEffect(() => {
+    if (!ready) return;
+    // 견적 · 3D 시안을 누르는 순간의 조건과 스크롤 자리를 남긴다
+    const save = () => sessionStorage.setItem('studio-list', JSON.stringify({ ...keep.current, top: window.scrollY }));
+    window.addEventListener('click', save, true);
+    return () => window.removeEventListener('click', save, true);
+  }, [ready]);
+  const go = (id: string) => router.push(`/studio/est/${id}`);
 
   const reload = useCallback(() => {
     api<EstimateSummary[]>('estimates')
@@ -34,7 +60,12 @@ export default function StudioPage() {
       .then(setDesigns)
       .catch(() => setDesigns([]));
   }, []);
-  const close = useCallback(() => setOpen(null), []);
+
+  useEffect(() => {
+    if (!rows || !designs || top.current === null) return;
+    window.scrollTo(0, top.current);
+    top.current = null;
+  }, [rows, designs]);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -98,10 +129,21 @@ export default function StudioPage() {
               </thead>
               <tbody>
                 {shown.map((r) => (
-                  <tr key={r.id} onClick={() => setOpen({ leadId: r.leadId, estimateId: r.id })} style={{ cursor: 'pointer' }}>
+                  <tr key={r.id} onClick={(e) => !(e.target as Element).closest('a') && go(r.id)} style={{ cursor: 'pointer' }}>
                     <td>{md(r.date)}</td>
                     <td className="sm">
-                      {r.no} <span className="mut">v{r.version}</span>
+                      <Link
+                        href={`/studio/est/${r.id}`}
+                        style={{ color: 'inherit' }}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                          e.preventDefault();
+                          go(r.id);
+                        }}
+                      >
+                        {r.no}
+                      </Link>{' '}
+                      <span className="mut">v{r.version}</span>
                     </td>
                     <td className="b">{r.lead.name}</td>
                     <td style={{ whiteSpace: 'normal' }}>{r.title}</td>
@@ -134,15 +176,6 @@ export default function StudioPage() {
         )}
       </Card>}
 
-      {open && (
-        <LeadWindow
-          id={open.leadId}
-          initialTab="est"
-          estimateId={open.estimateId}
-          onClose={close}
-          onChanged={reload}
-        />
-      )}
     </div>
   );
 }

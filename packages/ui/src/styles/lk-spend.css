@@ -155,11 +155,9 @@
 .lk-sp-kindsum,
 .lk-sp-kindseg button,
 .lk-sp-modeseg button,
-.lk-sp-pay,
 .lk-sp-inv,
 .lk-sp-calc button,
 .lk-sp-calcbtn,
-.lk-sp-pop > button,
 .lk-sp-search > button,
 .lk-sp-switch {
   border: 0;
@@ -179,7 +177,6 @@
   background: var(--tb-text);
   color: var(--white);
 }
-.lk-sp-pay.on,
 .lk-sp-inv.on {
   background: var(--tb-success-soft, #ddf4e6);
   color: var(--tb-success-text, #176344);
@@ -206,9 +203,9 @@
   overflow: auto;
   width: min(300px, 80vw);
   display: grid;
-  gap: 5px;
+  gap: 2px;
   background: var(--white);
-  padding: 12px;
+  padding: 8px;
   box-shadow: var(--tb-shadow-pop);
   border-radius: 16px;
 }
@@ -217,18 +214,29 @@
   width: 100%;
   min-width: 174px;
 }
+/* 다른 메뉴(.lk-menu)와 같게: 평소에는 배경이 없고 올렸을 때만 칠한다 */
 .lk-sp-pop > button {
-  text-align: left;
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: var(--tb-label);
+  color: var(--tb-text);
+  text-align: left;
+}
+.lk-sp-pop > button:is(:hover, :focus-visible, .on) {
+  background: var(--tb-ctl-bg);
 }
 .lk-sp-menu,
 .lk-sp-calc {
   left: auto;
   right: 0;
 }
-.lk-sp-menu .danger {
+.lk-sp-menu > .danger {
   color: var(--tb-danger-text);
 }
 .lk-sp-calc .keys,
@@ -260,8 +268,9 @@
   font: inherit;
   border-radius: 10px;
 }
-.lk-sp-row .body:hover,
+.lk-sp-row:hover,
 .lk-sp-row.sel,
+.lk-sp-row.cur,
 .lk-sp-bundle .head {
   background: var(--tb-ctl-bg);
 }
@@ -436,7 +445,6 @@
 }
 .lk-sp-paysel,
 .lk-sp-kindseg button,
-.lk-sp-pay,
 .lk-sp-inv,
 .lk-sp-calcbtn,
 .lk-sp-check > span,
@@ -446,7 +454,6 @@
   align-items: center;
 }
 .lk-sp-kindseg button,
-.lk-sp-pay,
 .lk-sp-inv,
 .lk-sp-calcbtn {
   justify-content: center;
@@ -470,12 +477,6 @@
 .lk-sp-paysel {
   flex-wrap: nowrap;
   white-space: nowrap;
-}
-.lk-sp-pay.sm {
-  min-height: var(--tb-btn-h-s);
-}
-.lk-sp-pay i:empty {
-  display: none;
 }
 
 .lk-sp-payee .lk-sp-ac {
@@ -1443,7 +1444,6 @@
   background-color: var(--white) !important;
 }
 .lk-sp-bundle {
-  overflow: hidden;
   border-radius: 12px;
   background: var(--tb-bg);
 }
@@ -1465,19 +1465,77 @@
 .lk-sp-row {
   flex-wrap: wrap;
 }
-.lk-sp-row .xtra {
-  display: flex;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
+/* 계좌 · 작업자는 내용 칸의 맨 아랫줄이다. 칸 나눔을 .body 와 똑같이 맞춘다 */
+.lk-sp-row .cell {
+  --xh: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  border-radius: 10px;
 }
-.lk-sp-row .xtra .lk-sp-acct {
-  max-width: 280px;
+.lk-sp-row .cell > * {
+  grid-area: 1 / 1;
+}
+.lk-sp-row .cell.more .what {
+  padding-bottom: calc(var(--xh) + 4px);
+}
+.lk-sp-row .xtra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 0.75fr);
+  gap: 12px;
+  align-self: end;
+  padding: 0 8px 8px;
+  pointer-events: none;
+}
+.lk-sp-row .xtra > div {
+  display: flex;
+  grid-column: 2;
+  gap: 16px;
+  min-width: 0;
+}
+.lk-sp-row .xtra .ln {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: var(--xh);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--tb-body-xs);
+  color: var(--tb-text-2);
+  pointer-events: auto;
+}
+.lk-sp-row .xtra .ln:hover {
+  color: var(--tb-text);
+}
+.lk-sp-row .xtra .ln:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lk-sp-row .xtra .ln span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lk-sp-row .xtra .ln svg {
+  flex: none;
 }
 @media (max-width: 860px) {
+  .lk-sp-row .cell {
+    --xh: 44px;
+  }
   .lk-sp-row .xtra {
-    justify-content: flex-start;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 4px 4px;
+  }
+  .lk-sp-row .cell.more .amt {
+    padding-bottom: calc(var(--xh) + 4px);
+  }
+  .lk-sp-row .xtra > div {
+    grid-column: 1;
   }
 }
 .lk-sp-fab {
@@ -1525,10 +1583,10 @@
   .lk-sp-row .acts {
     flex: none;
     justify-content: flex-end;
-    width: 128px;
+    width: 136px;
   }
   .lk-sp:has(.lk-sp-row .lk-sp-inv) .lk-sp-row .acts {
-    width: 224px;
+    width: 232px;
   }
 }
 /* 공정 고르기: 칩끼리 8 띄운다 */
@@ -1546,3 +1604,376 @@
 .lk-sp-ac > .st.tag {
   margin-top: 4px;
 }
+/* ───────── 옆 패널: 지출 추가 · 거래 상세 ───────── */
+.lk-sp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lk-sp-head .lk-sp-tabs {
+  min-width: 0;
+}
+.lk-sp-acts {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.lk-side .lk-sp-form {
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.lk-side .lk-sp-fields {
+  gap: 12px 8px;
+}
+.lk-side .lk-sp-f {
+  flex: 1 1 160px;
+}
+.lk-side .lk-sp-f:is(.grow2, .grow3, .payee) {
+  flex: 1 1 100%;
+}
+.lk-side :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.lk-side .lk-sp-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.lk-side .lk-sp-inline .lk-sp-money {
+  width: 140px;
+}
+.lk-sp-morebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tb-block);
+  font: inherit;
+  color: var(--tb-text);
+  text-align: left;
+}
+.lk-sp-morebar b {
+  flex: none;
+  font-weight: 600;
+}
+.lk-sp-morebar .grow {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--tb-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lk-sp-morebar .flip {
+  transform: rotate(180deg);
+}
+.lk-sp-ftadd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lk-sp-ftadd .seg {
+  flex: none;
+}
+.lk-sp-ftadd .seg button {
+  height: 40px;
+}
+.lk-side .lk-sp-ftadd > .btn {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.lk-side .lk-sp-kindseg button {
+  padding: 0 10px;
+}
+.lk-side .lk-sp-sec .lk-sp-drop {
+  flex-wrap: wrap;
+}
+.lk-side .lk-sp-sec .lk-sp-drop > .grow {
+  flex: 1 1 100%;
+}
+.lk-side .big {
+  margin-top: 4px;
+  font: 600 24px/32px var(--tb-font);
+  font-variant-numeric: tabular-nums;
+}
+.lk-side .sub .lk-sp-dot {
+  display: inline-block;
+  margin-right: 2px;
+}
+.lk-side .facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.lk-side .facts > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
+}
+.lk-side .facts dt {
+  color: var(--tb-text-2);
+}
+.lk-side .facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lk-side .log b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lk-side .lk-sp-sec {
+  margin-top: 0;
+}
+.lk-side .cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lk-side .ft .two .btn {
+  min-width: 0;
+}
+.lk-side .lk-sp-mrow {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--tb-block);
+}
+.lk-side .lk-sp-mrow > :is(select, input, .lk-sp-money, .lk-sp-trade, .tb-date) {
+  flex: 1 1 40%;
+}
+.lk-side .lk-sp-lines .ln {
+  flex-wrap: wrap;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--tb-block);
+}
+.lk-side .lk-sp-lines .ln > input {
+  flex: 1 1 28%;
+}
+.lk-side .lk-sp-lines .ln.wk > .ac {
+  flex: 1 1 100%;
+}
+.lk-side :is(.lk-sp-mrow, .ln) :is(input, select, .lk-sp-select) {
+  background-color: var(--white) !important;
+}
+@media (min-width: 1181px) and (max-width: 1680px) {
+  /* 옆 패널이 열려 좁아져도 탭이 버튼 뒤로 가려지지 않게 줄을 나눈다 */
+  .app:has(.lk-side) .lk-sp-head {
+    flex-wrap: wrap;
+  }
+  .app:has(.lk-side) .lk-sp-head #lk-sp-acts {
+    margin-left: auto;
+  }
+  .app:has(.lk-side) .lk-sp-row .body {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .app:has(.lk-side) .lk-sp-row .xtra {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app:has(.lk-side) .lk-sp-row .cell.more .amt {
+    padding-bottom: calc(var(--xh) + 4px);
+  }
+  .app:has(.lk-side) .lk-sp-row .xtra > div {
+    grid-column: 1;
+  }
+  .app:has(.lk-side) .lk-sp-row .where {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 860px) {
+  .lk-sp-head {
+    flex-wrap: wrap;
+  }
+  .lk-sp-head .lk-sp-tabs {
+    width: 100%;
+  }
+  .lk-sp-head #lk-sp-acts {
+    margin-left: auto;
+  }
+}
+.lk-side .lk-sp-pickrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tb-block);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.lk-side .lk-sp-pickrow .grow {
+  min-width: 0;
+}
+.lk-side .lk-sp-pickrow :is(b, small) {
+  font-weight: 600;
+}
+.lk-side .lk-sp-pickrow small {
+  font-weight: 400;
+  color: var(--tb-text-2);
+}
+.lk-side .red {
+  color: var(--tb-danger-text, #b42318);
+}
+.lk-side .w100 {
+  width: 100%;
+}
+.lk-side .flip {
+  transform: rotate(180deg);
+}
+/* 줄 끝 … 메뉴는 글자 길이만큼만 */
+.lk-sp-menu.right {
+  width: max-content;
+  min-width: 168px;
+}
+.lk-sp-pop > button small {
+  font: var(--tb-body-xs);
+  color: var(--tb-text-2);
+}
+.lk-sp-row .amt > .tag {
+  align-self: flex-end;
+}
+.lk-sp-bundle > .head {
+  border-radius: 12px 12px 0 0;
+}
+/* 패널 소제목(.st)과 이름이 겹쳐 늘어나지 않게 */
+.lk-side .lk-sp-ac > .st.tag {
+  display: inline-flex;
+  justify-content: flex-start;
+  width: fit-content;
+}
+/* 태블릿: 계좌가 잘리지 않게 금액 칸 아래까지 쓴다 */
+@media (min-width: 861px) and (max-width: 1080px) {
+  .lk-sp-row .xtra > div {
+    grid-column: 2 / -1;
+  }
+  .lk-sp-row .cell.more .amt {
+    padding-bottom: calc(var(--xh) + 4px);
+  }
+}
+
+/* 지출 한 줄: ⋯ 버튼까지 한 덩어리로 칠하고, 빈 곳 어디를 눌러도 열린다. 줄 사이 선은 칠한 칸 밖에 둔다 */
+.lk-sp-row,
+.lk-sp-bundle > .lk-sp-row {
+  position: relative;
+  margin: 17px 0 8px;
+  padding: 4px 0;
+  border-top: 0;
+  border-radius: 12px;
+}
+.lk-sp-row::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--tb-line, #e5e7eb);
+}
+.lk-sp-row .body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.lk-sp-row .body:focus-visible {
+  outline: 0;
+}
+.lk-sp-row .body:focus-visible::after {
+  outline: 2px solid var(--tb-focus);
+}
+/* 넓힌 누르는 자리 위로 버튼을 올린다. z-index 를 주지 않아 ⋯ 메뉴가 다음 줄에 가리지 않는다 */
+.lk-sp-row :is(.acts, .xtra) {
+  position: relative;
+  pointer-events: none;
+}
+.lk-sp-row .acts > * {
+  pointer-events: auto;
+}
+.lk-sp-row .pick {
+  position: relative;
+  z-index: 1;
+  padding-left: 8px;
+}
+.lk-sp-row .acts {
+  padding-right: 8px;
+}
+@media (min-width: 861px) {
+  .lk-sp-row .acts {
+    width: 144px;
+  }
+  .lk-sp:has(.lk-sp-row .lk-sp-inv) .lk-sp-row .acts {
+    width: 240px;
+  }
+}
+/* 칠한 줄 위에서도 이름표와 ⋯ 버튼이 묻히지 않게 */
+.lk-sp-row:is(:hover, .cur, .sel) :is(.where, .what) .tag:is([class='tag'], .pre),
+.lk-sp-row:is(:hover, .cur, .sel) .acts > :is(.btn:not(.ghost), .lk-sp-inv:not(.on)) {
+  background: var(--tb-onblock-bg) !important;
+}
+.lk-sp-row .acts > .btn:not(.ghost):hover {
+  background: var(--tb-onblock-hover) !important;
+}
+.lk-sp-row .lk-sp-dots:is(:hover, [aria-expanded='true']) {
+  background: var(--tb-onblock-bg) !important;
+}
+@media (max-width: 860px) {
+  .lk-sp-row .body {
+    padding: 4px 8px;
+  }
+  .lk-sp-row .xtra {
+    padding: 0 8px 4px;
+  }
+}
+
+/* 카드 관리 한 줄: 순서 바꾸기 | 별명과 건수 | 설정 버튼. 모두 별명 칸 높이에 맞춘다 */
+.lk-sp-cards { gap: 16px; margin-bottom: 8px; }
+.lk-sp-card { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.lk-sp-card > .ord { display: flex; flex: none; margin: 0 4px 0 -8px; }
+.lk-sp-card > .ord .btn { justify-content: center; width: 28px; min-height: 40px; padding: 0; color: var(--tb-text-3); }
+.lk-sp-card > .grow { display: grid; gap: 4px; min-width: 0; margin-right: 4px; }
+.lk-sp-card > .grow input { width: 100%; }
+.lk-sp-card > .grow small { font: var(--tb-body-xs); color: var(--tb-text-2); }
+.lk-sp-card > .btn { flex: none; min-height: 40px; }
+.lk-sp-card > .btn.ic { justify-content: center; width: 32px; padding: 0; }
+.lk-sp-card > .btn:is(.def, .use) { justify-content: center; width: 84px; padding: 0; }
+.lk-sp-card > .btn.use { margin-left: 4px; }
+.lk-sp-card.off input { color: var(--tb-text-3); }
+.lk-sp-opt .grow b { font: 600 15px/24px var(--tb-font); }
+.lk-sp-opt .grow small { font: var(--tb-body-xs); color: var(--tb-text-2); text-wrap: pretty; }
+.lk-sp-opt { gap: 24px; }
+@media (max-width: 860px) {
+  .lk-sp-card { flex-wrap: wrap; }
+  .lk-sp-card > .ord .btn { width: 32px; min-height: 44px; }
+  .lk-sp-card > .grow { flex: 1 1 calc(100% - 120px); margin-right: 0; }
+  .lk-sp-card > .grow input { min-height: 44px; }
+  .lk-sp-card > .btn:is(.def, .use) { order: 1; }
+  .lk-sp-card > .btn { min-height: 44px; }
+  .lk-sp-card > .btn.ic { width: 44px; }
+  .lk-sp-card > .btn:is(.def, .use) { flex: 1; }
+}
+
+/* 카드 관리: 등록한 카드 | 새 카드 */
+.lk-sp-cards > h3, .lk-sp-cardnew > h3 { margin: 0; font: 600 15px/24px var(--tb-font); }
+.lk-sp-cards > h3 { margin-bottom: -4px; }
+.lk-sp-cardnew { margin-top: 12px; padding-top: 20px; border-top: 1px solid var(--tb-line); }
+.lk-sp-cardnew > div { display: flex; gap: 8px; margin-top: 12px; }
+.lk-sp-cardnew input { flex: 1; min-width: 0; }
+.lk-sp-cardnew .btn { flex: none; }

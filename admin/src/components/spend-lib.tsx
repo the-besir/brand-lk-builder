@@ -368,7 +368,7 @@ export function Dlg({ title, sub, wide, onClose, children, foot }: { title: Reac
   return (
     <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className={`box col lk-sp-dlg ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true">
-        <div className="row" style={{ flexWrap: 'nowrap' }}>
+        <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
           <div className="grow">
             <h2>{title}</h2>
             {sub && <p className="sm mut">{sub}</p>}
@@ -501,30 +501,25 @@ export function KindTag({ kind }: { kind: string }) {
   return <span className={`lk-sp-kind k-${kind}`}>{kindLabel(kind)}</span>;
 }
 
-/** 결제 대기 ↔ 확인. 누르는 즉시 바뀐다 */
-export function PayPill({ paid, onToggle, disabled, small }: { paid: boolean; onToggle?: () => void; disabled?: boolean; small?: boolean }) {
-  // 누를 수 없는 자리(다른 단추 안)에서는 글자로만 보인다
-  if (!onToggle)
-    return (
-      <span className={`lk-sp-pay ${paid ? 'on' : ''} ${small ? 'sm' : ''}`}>
-        {paid ? <Icon name="check" size={14} /> : <i />}
-        {paid ? '확인' : '대기'}
-      </span>
-    );
+/** 결제 상태. 보기만 하는 표시이고, 바꾸는 것은 PayButton 이 한다 */
+export function PayTag({ paid }: { paid: boolean }) {
+  return <span className={`tag ${paid ? 'grn' : 'yel'}`}>{paid ? '결제 완료' : '결제 대기'}</span>;
+}
+
+/** 대기면 [결제 확인], 완료면 [되돌리기]. 지금 상태가 아니라 누르면 일어날 일을 적는다 */
+export function PayButton({ paid, onToggle, disabled }: { paid: boolean; onToggle: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
-      className={`lk-sp-pay ${paid ? 'on' : ''} ${small ? 'sm' : ''}`}
+      className={`btn sm ${paid ? 'ghost' : ''}`}
       disabled={disabled}
-      aria-pressed={paid}
-      title={paid ? '대기로 되돌리기' : '결제 확인으로 표시'}
       onClick={(e) => {
         e.stopPropagation();
-        onToggle();
+        // 두 번 눌러 바로 되돌려지지 않게
+        if (e.detail < 2) onToggle();
       }}
     >
-      {paid ? <Icon name="check" size={14} /> : <i />}
-      {paid ? '확인' : '대기'}
+      {paid ? '되돌리기' : '결제 확인'}
     </button>
   );
 }
@@ -615,3 +610,11 @@ export function pickFiles(list: FileList | File[] | null | undefined) {
   }
   return ok;
 }
+
+/** 보여 줄 지급 예정일. 서버는 정한 날도 거래처 결제 조건도 없으면 쓴 날을 그대로 채워 보내므로 그때는 비운다 */
+export const dueOf = (r: { paid: boolean; due: string | null; payDue: string | null; date: string }) => {
+  if (r.paid) return null;
+  if (r.payDue) return r.payDue.slice(0, 10);
+  const due = r.due?.slice(0, 10);
+  return due && due !== r.date.slice(0, 10) ? due : null;
+};

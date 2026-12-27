@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
   DESIRED_TIMING,
@@ -16,7 +17,6 @@ import {
 import { Empty, toast } from '@the-besir/ui';
 import { api, useCan, useMe } from '@the-besir/web/client';
 import { DesignTab } from './design-tab';
-import { EstimateTab } from './estimate-editor';
 import { MessageButton } from './message';
 import {
   dateInput,
@@ -55,6 +55,7 @@ export function LeadWindow({
   onChanged,
   initialTab = 'info',
   estimateId,
+  onGone,
 }: {
   id: string;
   onClose: () => void;
@@ -62,6 +63,8 @@ export function LeadWindow({
   initialTab?: LeadTabKey;
   /** 견적서 탭에서 처음 열어 둘 버전 */
   estimateId?: string;
+  /** 문의를 지운 뒤. 없으면 onClose */
+  onGone?: () => void;
 }) {
   const { me } = useMe();
   const can = useCan();
@@ -72,6 +75,21 @@ export function LeadWindow({
   const managers = useManagers();
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [tab, setTab] = useState<LeadTabKey>(initialTab);
+  const router = useRouter();
+  // 견적서는 화면 하나로 연다. 예전 주소(?tab=est)로 와도 그리로 보낸다
+  const estUrl = estimateId ? `/studio/est/${estimateId}?from=lead` : `/studio/est/new?lead=${id}&from=lead`;
+  /** 탭을 주소에도 남긴다. 3D 시안에 들어갔다 나오면 보던 탭으로 돌아온다 */
+  const pick = (k: LeadTabKey) => {
+    setTab(k);
+    if (k === 'page' || k === 'chat') return;
+    const u = new URL(location.href);
+    u.searchParams.set('tab', k);
+    window.history.replaceState(null, '', u.pathname + u.search);
+  };
+  const toEst = initialTab === 'est' && estAccess !== 'NONE';
+  useEffect(() => {
+    if (toEst) router.replace(estUrl);
+  }, [toEst, estUrl, router]);
 
   const reload = useCallback(() => {
     api<LeadDetail>(`leads/${id}`)
@@ -103,6 +121,7 @@ export function LeadWindow({
   const upcoming =
     lead?.logs.filter((l) => l.scheduledAt && !l.done).length ?? 0;
 
+  if (!me || toEst) return null;
   return (
     <div
       className="modal show"
@@ -178,7 +197,7 @@ export function LeadWindow({
                 <button
                   key={t.key}
                   className={`tab ${tab === t.key ? 'on' : ''}`}
-                  onClick={() => setTab(t.key)}
+                  onClick={() => (t.key === 'est' && estAccess !== 'NONE' ? router.push(estUrl) : pick(t.key))}
                 >
                   {t.label}
                   {'soon' in t && <span className="tag" style={{ marginLeft: 6 }}>준비 중</span>}
@@ -198,7 +217,7 @@ export function LeadWindow({
                 onSave={patch}
                 onDeleted={() => {
                   onChanged();
-                  onClose();
+                  (onGone ?? onClose)();
                 }}
               />
             )}
@@ -223,23 +242,12 @@ export function LeadWindow({
               />
             )}
             {tab === 'est' &&
-              (estAccess === 'NONE' ? (
+              estAccess === 'NONE' && (
                 <Empty>
                   견적서는 &lsquo;견적 · 상담 스튜디오&rsquo; 메뉴 권한이 있어야
                   볼 수 있어요.
                 </Empty>
-              ) : (
-                <EstimateTab
-                  leadId={lead.id}
-                  canWrite={estAccess === 'WRITE'}
-                  canSeeCost={canSeeCost}
-                  initialId={estimateId}
-                  onChanged={() => {
-                    reload();
-                    onChanged();
-                  }}
-                />
-              ))}
+              )}
             {tab === 'contract' && (
               <ContractTab
                 lead={lead}
@@ -272,7 +280,7 @@ export function LeadWindow({
 
 /* ───────────── 개요 ───────────── */
 
-function InfoTab({
+export function InfoTab({
   lead,
   canWrite,
   onSave,
@@ -474,7 +482,7 @@ function InfoTab({
 
 const LOG_KINDS = Object.keys(LEAD_LOG_KIND) as LeadLogKindKey[];
 
-function LogComposer({
+export function LogComposer({
   leadId,
   defaultKind,
   needDate,

@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from 'react';
 import { api } from '@the-besir/web/client';
 import { full, tel, type AsTicket, type Expense, type Task } from '@/components/interior';
-import { AS_STATE_LABEL } from '@the-besir/shared';
+import { AS_STATUS } from '@the-besir/shared';
 import { period, type PxDetail } from '@/components/projx-kit';
 import { PRINT_CSS, kDay, type Company } from '@/components/projx-print';
 
@@ -349,7 +349,7 @@ export default function BookPrint({ params }: { params: Promise<{ id: string }> 
                   <td style={{ whiteSpace: 'nowrap' }}>{kDay(t.createdAt)}</td>
                   <td>{t.title}</td>
                   <td>{t.trade ?? ''}</td>
-                  <td>{AS_STATE_LABEL[t.status]}</td>
+                  <td>{AS_STATUS[t.status]}</td>
                   <td>{t.resolution ?? ''}</td>
                 </tr>
               ))}

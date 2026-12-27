@@ -8,6 +8,7 @@ import { TradePicker, useOutside } from './board-lib';
 import { TradeManager } from './board-dialogs';
 import { useCompany, useTradeColor } from './company-trades';
 import { uploadPhoto, type Finish } from './interior';
+import { LoadState } from './load-state';
 import { MaterialPicker } from './material-picker';
 import { AskName, Cell, EstimateToFinish, splitUnit, useQuotes } from './projx-deal-kit';
 import { Confirm, Lightbox, Modal, copyText } from './projx-kit';
@@ -56,11 +57,12 @@ export function FinishTab({ projectId: pid, projectName, canWrite }: { projectId
       }),
     [pid],
   );
+  const [failed, setFailed] = useState(false);
   const reload = useCallback(
     () =>
       Promise.all([api<Finish[]>(`projects/${pid}/finishes`).then(setRows), api<Config>(`home/materials/${pid}`).then(setConfig), loadGroups()])
         .then(() => undefined)
-        .catch((e: Error) => void toast(e.message)),
+        .catch((e: Error) => (setFailed(true), void toast(e.message))),
     [pid, loadGroups],
   );
   useEffect(() => void reload(), [reload]);
@@ -136,7 +138,7 @@ export function FinishTab({ projectId: pid, projectName, canWrite }: { projectId
   const text = (ns: string[]) =>
     [`[${projectName}] 마감재 · 가전 ${shown.filter((r) => ns.includes(keyOf(r))).length}개`, ...ns.map((n) => ({ n, rs: shown.filter((r) => keyOf(r) === n) })).filter((x) => x.rs.length).map((x) => `■ ${x.n} (${x.rs.length}개)\n${x.rs.map(line).join('\n')}`)].join('\n\n');
 
-  if (!rows) return <Empty>불러오는 중…</Empty>;
+  if (!rows) return <LoadState failed={failed} onRetry={() => (setFailed(false), void reload())} />;
   const done = list.filter((r) => r.status !== 'CANDIDATE').length;
   const writing = canWrite && mode === 'edit';
   const shots = shown.filter((r) => r.photoUrl);

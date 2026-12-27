@@ -687,7 +687,7 @@ export function furnitureObject(it: DesignItem, body: THREE.Material, selected =
       // 몸통 재질은 같이 쓰니 고른 표시는 복제한 재질에
       const m = (o.material as THREE.MeshStandardMaterial).clone();
       m.userData = {};
-      m.emissive = new THREE.Color('#3b82f6');
+      m.emissive = new THREE.Color('#47803e');
       m.emissiveIntensity = 0.28;
       o.material = m;
     }

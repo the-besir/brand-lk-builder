@@ -31,7 +31,7 @@ export const ADMIN_MENUS = {
   ohou: { label: '오늘의집', title: '오늘의집', sub: '시공 사례 · 상담 신청 · 리뷰 관리' },
   fin: { label: '수금 · 손익', title: '수금 · 손익', sub: '계약액 · 수금 · 미수 · 현장별 이익률 · 수금 일정', costOnly: true },
   pay: { label: '급여 관리', title: '급여 관리', sub: '직원 · 현장 인력 급여 · 일당 · 지급 내역', costOnly: true },
-  as: { label: 'A/S', title: 'A/S 관리', sub: '접수 · 일정확정 · 처리완료' },
+  as: { label: 'A/S', title: 'A/S 관리', sub: '접수 · 방문 예정 · 처리 완료' },
   vend: { label: '협력업체', title: '협력업체', sub: '공종 · 담당 · 연락처 · 평가 · 진행 현장' },
   conn: { label: '연결', title: '연결', sub: '수플렉스 · 오톤도 · 오늘의집 · 인스타 계정 상태와 동기화' },
   approvals: { label: '승인함', title: '승인함', sub: '견적 링크 발송 · 인스타 · 스레드 게시 전 확인' },

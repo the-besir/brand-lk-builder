@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CHECKLIST_SORTS, holidayName, type ChecklistSort } from '@the-besir/shared';
 import { Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
@@ -1261,6 +1261,16 @@ export function ChecklistBundle() {
   const [d, setD] = useState<{ projects: CProject[]; items: CItem[] } | null>(null);
   const [pid, setPid] = useState('');
   const [more, setMore] = useState(false);
+  /** 방금 체크한 일. 잠깐 제자리에 두었다가 완료된 일로 한꺼번에 옮긴다 (줄이 밀려 다른 것을 누르지 않게) */
+  const [held, setHeld] = useState<string[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busy = useRef(new Set<string>());
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     // 프로젝트 메뉴 권한이 없으면 조용히 아무것도 그리지 않는다
@@ -1272,17 +1282,26 @@ export function ChecklistBundle() {
 
   const name = (id: string) => d.projects.find((p) => p.id === id)?.name ?? '현장';
   const items = d.items.filter((i) => !pid || i.projectId === pid);
-  const todo = items.filter((i) => !i.doneAt).sort(byDue);
-  const done = items.filter((i) => i.doneAt).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
+  const left = items.filter((i) => !i.doneAt).length;
+  const todo = items.filter((i) => !i.doneAt || held.includes(i.id)).sort(byDue);
+  const finished = items.filter((i) => i.doneAt).length;
+  const done = items.filter((i) => i.doneAt && !held.includes(i.id)).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
   const now = todayStr();
 
   const toggle = async (it: CItem) => {
+    if (busy.current.has(it.id)) return;
+    busy.current.add(it.id);
     try {
       const r = await api<CItem>(`board/checklist/${it.id}`, { method: 'PATCH', body: { done: !it.doneAt } });
-      setD({ ...d, items: d.items.map((x) => (x.id === it.id ? r : x)) });
+      setD((v) => v && { ...v, items: v.items.map((x) => (x.id === it.id ? r : x)) });
+      setHeld((v) => (r.doneAt ? [...v, it.id] : v.filter((x) => x !== it.id)));
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setHeld([]), 5000);
       toast(r.doneAt ? '완료로 표시했어요.' : '해야할 일로 되돌렸어요.');
     } catch (e) {
       fail(e);
+    } finally {
+      busy.current.delete(it.id);
     }
   };
   const del = async (it: CItem) => {
@@ -1299,9 +1318,16 @@ export function ChecklistBundle() {
     const late = !it.doneAt && it.due && it.due < now;
     return (
       <li key={it.id} className={`lk-cl-row ${it.doneAt ? 'done' : ''}`}>
-        <button type="button" className={`lk-cl-state ${it.doneAt ? 'done' : ''}`} disabled={!canWrite} onClick={() => void toggle(it)} title={it.doneAt ? '눌러서 되돌리기' : '눌러서 완료'}>
-          {it.doneAt && <Icon name="check" size={14} />}
-          {it.doneAt ? '완료' : '미완료'}
+        <button
+          type="button"
+          className="chk"
+          disabled={!canWrite}
+          aria-pressed={!!it.doneAt}
+          aria-label={`${it.text} ${it.doneAt ? '완료 되돌리기' : '완료로 표시'}`}
+          title={it.doneAt ? '완료 되돌리기' : '완료로 표시'}
+          onClick={() => void toggle(it)}
+        >
+          {it.doneAt && <Icon name="check" size={16} />}
         </button>
         <div className="body">
           <p>{it.text}</p>
@@ -1323,6 +1349,11 @@ export function ChecklistBundle() {
           </div>
         </div>
         <div className="acts">
+          {canWrite && held.includes(it.id) && (
+            <button className="btn sm" onClick={() => void toggle(it)}>
+              되돌리기
+            </button>
+          )}
           <button className="btn sm ghost lk-cl-ic" onClick={() => void copyText(talkText(name(it.projectId), [it]), '작업자에게 보낼 글을 복사했어요.')} aria-label="카톡 글 복사" title="작업자에게 카톡 복사">
             <Icon name="copy" size={18} />
           </button>
@@ -1341,7 +1372,7 @@ export function ChecklistBundle() {
         <h3>
           체크리스트
           <small>
-            총 {items.length}건 · 진행 {todo.length} · 완료 {done.length}
+            총 {items.length}건 · 진행 {left} · 완료 {finished}
           </small>
         </h3>
         <span className="grow" />
@@ -1354,7 +1385,7 @@ export function ChecklistBundle() {
           ))}
         </select>
       </header>
-      <h4 className="lk-cl-sub">해야할 일 ({todo.length})</h4>
+      <h4 className="lk-cl-sub">해야할 일 ({left})</h4>
       {todo.length === 0 ? (
         <p className="lk-cl-empty">해야할 항목이 없어요. 현장 → 일정 탭 아래에서 넣어요.</p>
       ) : (

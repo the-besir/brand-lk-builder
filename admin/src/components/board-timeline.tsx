@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { PROJECT_STATES } from '@the-besir/shared';
 import { Empty, Icon } from '@the-besir/ui';
-import { swVars } from './board-calendar';
+import { openInstead, swVars } from './board-calendar';
 import { WD, addDay, barKind, barSwatch, dayDiff, dow, md, orderProjects, savePrefs, weekOf, type BProject, type BTask, type BoardMeta } from './board-lib';
 
 const MIN_DAYS = 14;
@@ -24,7 +24,7 @@ interface View {
  * 타임라인: 계단식 공정표(현장마다 공정이 한 층씩)에 현장 한 줄 보기 · 확대 · 이동 · D+N · 내 담당을 더했다.
  * 휠(또는 두 손가락 벌리기)로 확대 · 축소, 끌어서 좌우로 옮긴다. 왼쪽 현장 칸을 끌면 줄 순서가 바뀐다(내 계정에 저장).
  */
-export function BoardTimeline({ meta, projects, tasks, onPrint }: { meta: BoardMeta; projects: BProject[]; tasks: BTask[]; onPrint?: () => void }) {
+export function BoardTimeline({ meta, projects, tasks, onPrint, onOpen, openId }: { meta: BoardMeta; projects: BProject[]; tasks: BTask[]; onPrint?: () => void; onOpen?: (t: BTask, p: BProject) => void; openId?: string }) {
   const now = meta.today;
   const mode = meta.prefs.timeline;
   const home = (m: 'line' | 'stairs'): View => (m === 'line' ? { from: addDay(now, -30), days: 182 } : { from: addDay(weekOf(now, 1), -7), days: 35 });
@@ -380,7 +380,8 @@ export function BoardTimeline({ meta, projects, tasks, onPrint }: { meta: BoardM
                         <Link
                           key={t.id}
                           href={`/proj/${p.id}?tab=sched`}
-                          className={`bar g-${taskState(t, now)} ${out ? 'out' : ''} ${out && l > 80 ? 'left' : ''}`}
+                          className={`bar g-${taskState(t, now)} ${out ? 'out' : ''} ${out && l > 80 ? 'left' : ''} ${t.id === openId ? 'sel' : ''}`}
+                          onClick={onOpen ? openInstead(() => onOpen(t, p)) : undefined}
                           title={`${t.name} ${md(t.startDate)} ~ ${md(t.endDate)} · ${t.vendor ?? '업체 미정'}`}
                           style={{ left: `${l}%`, width: `${w}%`, top: i * 32 }}
                           draggable={false}

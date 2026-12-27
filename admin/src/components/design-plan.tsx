@@ -286,7 +286,7 @@ export function DesignPlan({
       <svg
         ref={svg}
         viewBox={vb.join(' ')}
-        style={{ display: 'block', width: '100%', height: '100%', background: '#fbfbfa', borderRadius: 12, border: '1px solid var(--line)', touchAction: 'none', userSelect: 'none' }}
+        style={{ display: 'block', width: '100%', height: '100%', background: '#fbfbfa', borderRadius: 20, border: '1px solid var(--line)', touchAction: 'none', userSelect: 'none' }}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
@@ -304,9 +304,9 @@ export function DesignPlan({
             <polygon
               key={r.id}
               points={r.pts.map((p) => p.join(',')).join(' ')}
-              fill={on ? '#3b82f6' : r.floor.color}
+              fill={on ? '#47803e' : r.floor.color}
               fillOpacity={on ? 0.16 : 0.35}
-              stroke={on ? '#2563eb' : '#4b4740'}
+              stroke={on ? '#2f5d2a' : '#4b4740'}
               strokeWidth={(on ? 5 : 3) * k}
               strokeLinejoin="round"
               style={{ cursor: 'pointer' }}
@@ -321,7 +321,7 @@ export function DesignPlan({
           return (
             <g key={`l-${r.id}`} pointerEvents="none">
               {r.w / k > 34 && r.d / k > 18 && (
-                <text x={lx} y={ly + (big ? -4 : 4) * k} textAnchor="middle" fontSize={13 * k} fontWeight={700} fill={selected === r.id ? '#1d4ed8' : '#2b2925'}>
+                <text x={lx} y={ly + (big ? -4 : 4) * k} textAnchor="middle" fontSize={13 * k} fontWeight={700} fill={selected === r.id ? '#234720' : '#2b2925'}>
                   {r.name}
                 </text>
               )}
@@ -366,7 +366,7 @@ export function DesignPlan({
           const upper = DESIGN_FURNITURE[it.kind].lift > 0;
           return (
             <g key={it.id}>
-              {on && <rect x={it.x - 5 * k} y={it.y - 5 * k} width={w + 10 * k} height={d + 10 * k} rx={7 * k} fill="#3b82f6" fillOpacity={0.12} stroke="#3b82f6" strokeOpacity={0.45} strokeWidth={6 * k} pointerEvents="none" />}
+              {on && <rect x={it.x - 5 * k} y={it.y - 5 * k} width={w + 10 * k} height={d + 10 * k} rx={7 * k} fill="#47803e" fillOpacity={0.12} stroke="#47803e" strokeOpacity={0.45} strokeWidth={6 * k} pointerEvents="none" />}
               <rect
                 x={it.x}
                 y={it.y}
@@ -375,7 +375,7 @@ export function DesignPlan({
                 rx={4 * k}
                 fill={it.color}
                 fillOpacity={upper ? 0.55 : 1}
-                stroke={on ? '#3b82f6' : '#6b665e'}
+                stroke={on ? '#47803e' : '#6b665e'}
                 strokeWidth={(on ? 3.5 : 1.5) * k}
                 strokeDasharray={upper ? `${6 * k} ${4 * k}` : undefined}
                 style={{ cursor: readOnly ? 'pointer' : 'move' }}
@@ -384,7 +384,7 @@ export function DesignPlan({
                   begin(e, it.id, { kind: 'item', id: it.id, mode: 'move', sx, sy, ox: it.x, oy: it.y, cx: e.clientX, cy: e.clientY });
                 }}
               />
-              <line x1={front[0]} y1={front[1]} x2={front[2]} y2={front[3]} stroke={on ? '#3b82f6' : '#3b3833'} strokeWidth={4 * k} strokeLinecap="round" pointerEvents="none" />
+              <line x1={front[0]} y1={front[1]} x2={front[2]} y2={front[3]} stroke={on ? '#47803e' : '#3b3833'} strokeWidth={4 * k} strokeLinecap="round" pointerEvents="none" />
               {Math.min(w, d) > 30 * k && (
                 <text x={it.x + w / 2} y={it.y + d / 2 + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#3b3833" pointerEvents="none">
                   {DESIGN_FURNITURE[it.kind].label}
@@ -399,7 +399,7 @@ export function DesignPlan({
           const b: Pt = [o.x + (ux * o.w) / 2, o.y + (uy * o.w) / 2];
           const on = selected === o.id;
           const door = isDoorKind(o.kind);
-          const col = on ? '#3b82f6' : o.kind === 'entry' ? '#3f444b' : door ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
+          const col = on ? '#47803e' : o.kind === 'entry' ? '#3f444b' : door ? '#8a5a2b' : o.kind === 'opening' ? '#9ca3af' : '#3a86c8';
           return (
             <g
               key={o.id}
@@ -408,7 +408,7 @@ export function DesignPlan({
               // 문을 두 번 누르면 열리는 쪽(방 안 ↔ 밖)을 바꾼다
               onDoubleClick={() => !readOnly && door && onChange({ ...data, openings: data.openings.map((x) => (x.id === o.id ? { ...x, swing: !x.swing } : x)) })}
             >
-              {on && <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#3b82f6" strokeOpacity={0.3} strokeWidth={22 * k} strokeLinecap="round" />}
+              {on && <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#47803e" strokeOpacity={0.3} strokeWidth={22 * k} strokeLinecap="round" />}
               {/* 벽을 지우는 흰 띠 + 표시 */}
               <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#fbfbfa" strokeWidth={9 * k} />
               {o.kind === 'double' ? (
@@ -505,7 +505,7 @@ export function DesignPlan({
           return (
             <g>
               <g transform={`translate(${tx} ${ty})`} pointerEvents="none">
-                <rect x={-(t.length * 3.6 + 6) * k} y={-8 * k} width={(t.length * 7.2 + 12) * k} height={16 * k} rx={4 * k} fill="#3b82f6" />
+                <rect x={-(t.length * 3.6 + 6) * k} y={-8 * k} width={(t.length * 7.2 + 12) * k} height={16 * k} rx={4 * k} fill="#47803e" />
                 <text x={0} y={4 * k} textAnchor="middle" fontSize={11 * k} fontWeight={700} fill="#fff">
                   {t}
                 </text>
@@ -521,7 +521,7 @@ export function DesignPlan({
                     cy={end[1]}
                     r={5 * k}
                     fill="#fff"
-                    stroke="#3b82f6"
+                    stroke="#47803e"
                     strokeWidth={1.8 * k}
                     style={{ cursor: cur }}
                     onPointerDown={(e) => begin(e, o.id, { kind: 'owidth', id: o.id, fixed, u })}
@@ -542,7 +542,7 @@ export function DesignPlan({
               const mx = (p[0] + q[0]) / 2 - uy * 14 * k;
               const my = (p[1] + q[1]) / 2 + ux * 14 * k;
               return (
-                <text key={`len${i}`} x={mx} y={my + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#1d4ed8" pointerEvents="none">
+                <text key={`len${i}`} x={mx} y={my + 4 * k} textAnchor="middle" fontSize={10 * k} fill="#234720" pointerEvents="none">
                   {m(L)}
                 </text>
               );
@@ -565,8 +565,8 @@ export function DesignPlan({
                           begin(e, sel.id, { kind: 'vertex', id: sel.id, i: i + 1, pts });
                         }}
                       >
-                        <circle cx={mid[0]} cy={mid[1]} r={5 * k} fill="#fff" stroke="#3b82f6" strokeWidth={1.2 * k} />
-                        <text x={mid[0]} y={mid[1] + 3 * k} textAnchor="middle" fontSize={9 * k} fontWeight={700} fill="#3b82f6" pointerEvents="none">
+                        <circle cx={mid[0]} cy={mid[1]} r={5 * k} fill="#fff" stroke="#47803e" strokeWidth={1.2 * k} />
+                        <text x={mid[0]} y={mid[1] + 3 * k} textAnchor="middle" fontSize={9 * k} fontWeight={700} fill="#47803e" pointerEvents="none">
                           +
                         </text>
                       </g>
@@ -575,7 +575,7 @@ export function DesignPlan({
                       cx={p[0]}
                       cy={p[1]}
                       r={5 * k}
-                      fill="#3b82f6"
+                      fill="#47803e"
                       stroke="#fff"
                       strokeWidth={1.5 * k}
                       style={{ cursor: 'grab' }}
@@ -603,11 +603,11 @@ export function DesignPlan({
         if (!what) return null;
         const tip = sel ? '벽을 끌면 크기, 점을 끌면 모양' : selItem ? '끌어서 옮기기, 바깥 점으로 크기' : '벽을 따라 끌어 옮기기, 양 끝 점으로 폭';
         return (
-          <div style={{ position: 'absolute', right: 10, top: 10, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 6px 6px 12px', borderRadius: 999, background: '#2563eb', color: '#fff', fontSize: 13, boxShadow: '0 2px 8px rgba(0,0,0,.15)' }}>
+          <div style={{ position: 'absolute', right: 10, top: 10, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 6px 6px 12px', borderRadius: 999, background: 'var(--cool-900)', color: '#fff', fontSize: 13, boxShadow: '0 2px 8px rgba(0,0,0,.15)' }}>
             <b>{what}</b>
             {!readOnly && <span style={{ opacity: 0.8, fontSize: 12 }}>{tip}</span>}
             <button type="button" onClick={() => onSelect(null)} title="고르기 풀기" style={{ border: 0, background: 'rgba(255,255,255,.2)', color: '#fff', borderRadius: 999, width: 22, height: 22, cursor: 'pointer', lineHeight: '22px', padding: 0 }}>
-              ✕
+              <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" style={{ display: 'block', margin: '4px auto' }}><path d="M18 6L6 18M6 6l12 12" /></svg>
             </button>
           </div>
         );
@@ -636,7 +636,7 @@ function SpotDots({ data, k }: { data: DesignData; k: number }) {
   return (
     <g pointerEvents="none">
       {spots.map((p) => (
-        <circle key={p.key} cx={p.x} cy={p.y} r={5 * k} fill="#fff" stroke="#2563eb" strokeWidth={2 * k} opacity={0.9} />
+        <circle key={p.key} cx={p.x} cy={p.y} r={5 * k} fill="#fff" stroke="#2f5d2a" strokeWidth={2 * k} opacity={0.9} />
       ))}
     </g>
   );
@@ -650,7 +650,7 @@ function ViewFan({ k }: { k: number }) {
   const v = useViewPose();
   if (!v) return null;
   const R = Math.max(1600, 80 * k);
-  const c = '#2563eb';
+  const c = '#2f5d2a';
   const base = Math.atan2(v.dy, v.dx);
   const half = Math.min(v.fov, Math.PI * 0.95) / 2;
   const a = [v.x + R * Math.cos(base - half), v.y + R * Math.sin(base - half)];
@@ -681,14 +681,14 @@ function ItemSize({ it, k, readOnly, grab }: { it: DesignItem; k: number; readOn
   const cm = (v: number) => `${Math.round(v / 10)}`;
   const tag = (x: number, y: number, t: string, rot = 0) => (
     <g transform={`translate(${x} ${y}) rotate(${rot})`} pointerEvents="none">
-      <rect x={-(t.length * 3.6 + 6) * k} y={-8 * k} width={(t.length * 7.2 + 12) * k} height={16 * k} rx={4 * k} fill="#3b82f6" />
+      <rect x={-(t.length * 3.6 + 6) * k} y={-8 * k} width={(t.length * 7.2 + 12) * k} height={16 * k} rx={4 * k} fill="#47803e" />
       <text x={0} y={4 * k} textAnchor="middle" fontSize={11 * k} fontWeight={700} fill="#fff">
         {t}
       </text>
     </g>
   );
   const tick = 6 * k;
-  const line = { stroke: '#3b82f6', strokeWidth: 1.4 * k, pointerEvents: 'none' as const };
+  const line = { stroke: '#47803e', strokeWidth: 1.4 * k, pointerEvents: 'none' as const };
   // 손잡이는 가구 테두리 바깥에 둔다 (작은 가구도 몸통을 잡아 옮길 수 있게)
   const o = 8 * k;
   const handles: { edges: ItemEdge[]; x: number; y: number; cursor: string }[] = [
@@ -722,7 +722,7 @@ function ItemSize({ it, k, readOnly, grab }: { it: DesignItem; k: number; readOn
             height={9 * k}
             rx={h.edges.length > 1 ? 2 * k : 4.5 * k}
             fill="#fff"
-            stroke="#3b82f6"
+            stroke="#47803e"
             strokeWidth={1.8 * k}
             style={{ cursor: h.cursor }}
             onPointerDown={(e) => grab(e, h.edges)}

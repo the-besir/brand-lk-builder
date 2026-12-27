@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { EXPENSE_KINDS, SPEND_METHODS, spendDeduct } from '@the-besir/shared';
 import { Empty, Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { full } from './interior';
-import { CardsDlg, DetailDlg, ExcelDlg, ExportDlg, OptDlg, PricesDlg, PrintPickDlg, RecurringDlg, exportSpend } from './spend-dialogs';
+import { CardsDlg, ExcelDlg, ExportDlg, OptDlg, PricesDlg, PrintPickDlg, RecurringDlg, SpendDetail, exportSpend } from './spend-dialogs';
 import { SpendForm, type SpendTool } from './spend-form';
-import { Dlg, KindTag, PayPill, PeriodPick, SiteDot, W, copyText, isDone, kindLabel, man, mdw, methodLabel, periodInit, periodLabel, periodRange, pickFiles, siteName, useOutside, usePhone, vatLabel, type Boot, type Period, type SpendList, type SpendRow } from './spend-lib';
+import { Dlg, KindTag, PayButton, PayTag, PeriodPick, SiteDot, W, copyText, isDone, kindLabel, man, mdw, methodLabel, periodInit, periodLabel, periodRange, pickFiles, siteName, useOutside, usePhone, vatLabel, type Boot, type Period, type SpendList, type SpendRow, dueOf } from './spend-lib';
 
 type Filter = { kind: string; method: string; vendor: string; sort: 'new' | 'old' };
 const NO_FILTER: Filter = { kind: '', method: '', vendor: '', sort: 'new' };
@@ -18,7 +19,7 @@ const PAGE = 50;
 const KINDS = [...EXPENSE_KINDS, '기타'];
 
 /**
- * 지출 목록. 위에 거래 추가 카드(휴대폰은 떠 있는 버튼), 아래에 날짜별 거래 줄.
+ * 지출 목록. 합계와 날짜별 거래가 먼저 나오고, 추가와 자세히 보기는 옆 패널에서 한다(휴대폰의 추가는 떠 있는 버튼).
  * fixedProjectId 가 있으면 그 현장 것만 보여 주고 보기 방식(전체 · 공정별 · 거래처별)을 고를 수 있다.
  */
 export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: Boot; onBoot: (b: Boot) => void; fixedProjectId?: string; onChanged?: () => void }) {
@@ -37,10 +38,22 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
   const [open, setOpen] = useState<string | null>(null);
   const [tool, setTool] = useState<SpendTool | 'filter' | 'prices' | 'print' | 'export' | null>(null);
   const [menu, setMenu] = useState(false);
-  const [sheet, setSheet] = useState<{ quick?: File[] } | null>(null);
+  const [adding, setAdding] = useState<{ quick?: File[] } | null>(null);
+  /** 방금 넣은 지출: 목록에서 눈에 띄게 */
+  const [fresh, setFresh] = useState<string[]>([]);
+  /** 결제 대기 · 확인만 볼 때 방금 바꾼 지출. 바로 사라지지 않게 그 자리에 둔다 */
+  const [kept, setKept] = useState<SpendRow[]>([]);
+  /** 방금 결제 확인한 지출. 그 자리에서 되돌릴 수 있게 */
+  const [justPaid, setJustPaid] = useState<string[]>([]);
+  const [setup, setSetup] = useState(false);
+  const setupRef = useRef<HTMLDivElement>(null);
+  /** 지출 관리 메뉴에서는 탭 줄 오른쪽에 버튼을 둔다 */
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById('lk-sp-acts')), []);
   const menuRef = useRef<HTMLDivElement>(null);
   const quickIn = useRef<HTMLInputElement>(null);
   useOutside(menuRef, () => setMenu(false), menu);
+  useOutside(setupRef, () => setSetup(false), setup);
   const fabOff = useScrollDown(phone);
 
   const qs = useMemo(() => {
@@ -61,6 +74,10 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
     return p;
   }, [fixedProjectId, scope, period, boot.today, q, pay, filter, only]);
   const grouped = view !== 'date';
+  useEffect(() => {
+    setKept([]);
+    setJustPaid([]);
+  }, [qs]);
 
   const load = useCallback(() => {
     const p = new URLSearchParams(qs);
@@ -78,7 +95,13 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
     onChanged?.();
   };
 
-  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const rows = useMemo(() => {
+    const list = data?.rows ?? [];
+    const more = kept.filter((k) => !list.some((r) => r.id === k.id));
+    if (!more.length) return list;
+    const way = filter.sort === 'old' ? 1 : -1;
+    return [...list, ...more].sort((a, b) => way * a.date.localeCompare(b.date));
+  }, [data, kept, filter.sort]);
   const filterCount = (filter.kind ? 1 : 0) + (filter.method ? 1 : 0) + (filter.vendor ? 1 : 0) + (filter.sort === 'old' ? 1 : 0);
   const picked = rows.filter((r) => sel.has(r.id));
   const pickedSum = picked.reduce((a, r) => a + (r.signed ?? 0), 0);
@@ -87,8 +110,11 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
     try {
       const out = await api<SpendRow[]>('spend/paid', { body: { ids, paid } });
       setData((d) => (d ? { ...d, rows: d.rows.map((r) => out.find((o) => o.id === r.id) ?? r) } : d));
-      toast(paid ? (ids.length > 1 ? `${ids.length}건을 결제 확인으로 바꿨어요.` : '결제 확인으로 바꿨어요.') : '결제 대기로 되돌렸어요.');
+      if (pay) setKept((k) => [...k.filter((x) => !out.some((o) => o.id === x.id)), ...out]);
+      setJustPaid((x) => [...x.filter((id) => !ids.includes(id)), ...(paid ? ids : [])]);
+      toast(paid ? (ids.length > 1 ? `${ids.length}건을 결제 완료로 바꿨어요.` : '결제 완료로 바꿨어요.') : '결제 대기로 되돌렸어요.');
       changed();
+      return out;
     } catch (e) {
       toast((e as Error).message);
     }
@@ -98,6 +124,8 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
     try {
       await api(`spend/${r.id}`, { method: 'DELETE' });
       toast('지웠어요.');
+      setKept((k) => k.filter((x) => x.id !== r.id));
+      if (open === r.id) setOpen(null);
       changed();
     } catch (e) {
       toast((e as Error).message);
@@ -124,23 +152,84 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
     return view === 'date' ? list : list.sort((a, b) => b.sum - a.sum);
   }, [rows, view]);
 
-  const form = boot.canAdd ? (
-    <SpendForm
-      boot={boot}
-      fixedProjectId={fixedProjectId}
-      quick={sheet?.quick}
-      onBoot={onBoot}
-      onTool={setTool}
-      onSaved={() => {
-        setSheet(null);
-        changed();
-      }}
-    />
-  ) : null;
+  const show = (id: string) => {
+    setAdding(null);
+    setOpen(id);
+  };
+  const add = (quick?: File[]) => {
+    setOpen(null);
+    setFresh([]);
+    setAdding((x) => x ?? { quick });
+  };
+  // 방금 넣었거나 패널에서 넘긴 지출이 목록 밖에 있으면 그 줄이 보이게 따라간다
+  const target = open ?? fresh[0];
+  const shown = !!target && rows.some((r) => r.id === target);
+  useEffect(() => {
+    if (!shown) return;
+    const el = document.querySelector('.lk-sp-row.cur');
+    const b = el?.getBoundingClientRect();
+    if (!b || (b.top >= 0 && b.bottom <= window.innerHeight)) return;
+    el!.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [target, shown]);
+  const closeDetail = useCallback(() => setOpen(null), []);
+  const closeAdd = useCallback(() => {
+    setAdding(null);
+    setFresh([]);
+  }, []);
+  const go = (t: SpendTool) => {
+    setSetup(false);
+    setTool(t);
+  };
+  const acts = (
+    <div className="lk-sp-acts">
+      {boot.canWrite && (
+        <div className="lk-sp-menuwrap" ref={setupRef}>
+          <button type="button" className="btn" aria-haspopup="menu" aria-expanded={setup} onClick={() => setSetup((x) => !x)}>
+            반복 · 엑셀 등록
+            <Icon name="chevD" size={14} />
+          </button>
+          {setup && (
+            <div className="lk-sp-pop lk-sp-menu" role="menu">
+              <button role="menuitem" onClick={() => go('recurring')}>
+                <Icon name="refresh" size={16} />
+                반복 지출
+                <small>월세 · 통신비처럼 정해진 날마다</small>
+              </button>
+              <button role="menuitem" onClick={() => go('excel')}>
+                <Icon name="upload" size={16} />
+                엑셀로 등록
+                <small>여러 건을 한 번에</small>
+              </button>
+              <button role="menuitem" onClick={() => go('cards')}>
+                <Icon name="coin" size={16} />
+                카드 관리
+              </button>
+              <button role="menuitem" onClick={() => go('paySchedule')}>
+                <Icon name="cal" size={16} />
+                지급 일정 관리
+                <small>{boot.opts.paySchedule ? '켜짐' : '꺼짐'}</small>
+              </button>
+              <button role="menuitem" onClick={() => go('invoice')}>
+                <Icon name="file" size={16} />
+                계산서 관리
+                <small>{boot.opts.invoice ? '켜짐' : '꺼짐'}</small>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {boot.canAdd && !phone && (
+        <button type="button" className="btn acc" data-leave onClick={() => add()}>
+          <Icon name="plus" size={16} />
+          지출 추가
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className="lk-sp">
-      {!phone && form}
+      {slot ? createPortal(acts, slot) : acts}
 
       {/* 요약 */}
       {data && (
@@ -149,7 +238,7 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
             <span className="l">{title}</span>
             <b className="v">{boot.canSeeCost || data.sum ? W(data.sum) : '금액은 내가 적은 것만 보여요'}</b>
             <span className="s">
-              {data.total}건{data.waitCount > 0 ? ` · 결제 대기 ${data.waitCount}건${boot.canSeeCost || data.waitSum ? ` ${W(data.waitSum)}` : ''}` : ' · 모두 결제 확인'}
+              {data.total}건{data.waitCount > 0 ? ` · 결제 대기 ${data.waitCount}건${boot.canSeeCost || data.waitSum ? ` ${W(data.waitSum)}` : ''}` : ' · 모두 결제 완료'}
             </span>
           </div>
           <div className="kinds">
@@ -194,7 +283,7 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
             [
               ['', '전체'],
               ['wait', '대기'],
-              ['done', '확인'],
+              ['done', '완료'],
             ] as const
           ).map(([k, l]) => (
             <button key={k} type="button" className={pay === k ? 'on' : ''} onClick={() => setPay(k)}>
@@ -298,7 +387,7 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
       {!data ? (
         <p className="empty">불러오는 중…</p>
       ) : rows.length === 0 ? (
-        <Empty>조건에 맞는 지출이 없어요. {q || pay || filterCount || only || period.mode !== 'all' ? '기간이나 필터를 바꿔 보세요.' : '위 카드에서 첫 지출을 추가해 보세요. 영수증을 올리면 읽어서 채워 줘요.'}</Empty>
+        <Empty>조건에 맞는 지출이 없어요. {q || pay || filterCount || only || period.mode !== 'all' ? '기간이나 필터를 바꿔 보세요.' : '지출 추가를 눌러 첫 지출을 적어 보세요. 영수증을 올리면 읽어서 채워 줘요.'}</Empty>
       ) : (
         <div className="lk-sp-feed">
           {groups.map((g) => (
@@ -330,8 +419,10 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
                         return n;
                       })
                     }
-                    onOpen={() => setOpen(r.id)}
-                    onPay={() => toggle([r.id], !r.paid)}
+                    cur={open ? r.id === open : fresh.includes(r.id)}
+                    just={justPaid.includes(r.id)}
+                    onOpen={() => show(r.id)}
+                    onPay={() => void toggle([r.id], !r.paid)}
                     onInvoice={async () => {
                       try {
                         const o = await api<SpendRow>(`spend/${r.id}/invoice`, { body: {} });
@@ -345,7 +436,7 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
                     onRemove={() => remove(r)}
                   />
                 )}
-                onPayAll={(ids, paid) => toggle(ids, paid)}
+                onPayAll={(ids, paid) => void toggle(ids, paid)}
                 canPay={boot.canSeeCost && boot.canWrite}
               />
             </section>
@@ -369,7 +460,7 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
           onPaid={
             boot.canSeeCost && boot.canWrite && picked.some((r) => !r.paid)
               ? () =>
-                  toggle(
+                  void toggle(
                     picked.filter((r) => !r.paid).map((r) => r.id),
                     true,
                   )
@@ -380,15 +471,15 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
       )}
 
       {/* 휴대폰: 떠 있는 추가 버튼 */}
-      {phone && boot.canAdd && !sheet && !open && !tool && (
+      {phone && boot.canAdd && !adding && !open && !tool && (
         <div className={`lk-sp-fab ${fabOff ? 'off' : ''}`}>
           <button type="button" className="btn" onClick={() => quickIn.current?.click()}>
             <Icon name="camera" size={18} />
             빠른추가
           </button>
-          <button type="button" className="btn acc" onClick={() => setSheet({})}>
+          <button type="button" className="btn acc" onClick={() => add()}>
             <Icon name="plus" size={18} />
-            거래추가
+            지출 추가
           </button>
           <input
             ref={quickIn}
@@ -399,18 +490,41 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
             onChange={(e) => {
               const fs = pickFiles(e.target.files);
               e.target.value = '';
-              if (fs.length) setSheet({ quick: fs });
+              if (fs.length) add(fs);
             }}
           />
         </div>
       )}
-      {phone && sheet && (
-        <Dlg title="거래 추가" sub="영수증을 올리면 읽어서 채워요." onClose={() => setSheet(null)} wide>
-          {form}
-        </Dlg>
+      {adding && boot.canAdd && (
+        <SpendForm
+          boot={boot}
+          fixedProjectId={fixedProjectId}
+          quick={adding.quick}
+          onBoot={onBoot}
+          hidden={fresh.length > 0 && !rows.some((r) => fresh.includes(r.id))}
+          onOpen={show}
+          onClose={closeAdd}
+          onSaved={(out) => {
+            setFresh(out.map((x) => x.id));
+            changed();
+          }}
+        />
       )}
-
-      {open && <DetailDlg id={open} boot={boot} onBoot={onBoot} siblings={rows} onClose={() => setOpen(null)} onChanged={changed} onOpen={setOpen} />}
+      {open && (
+        <SpendDetail
+          id={open}
+          boot={boot}
+          onBoot={onBoot}
+          siblings={rows}
+          onPay={async (id, paid) => (await toggle([id], paid))?.find((x) => x.id === id)}
+          onClose={closeDetail}
+          onChanged={(x) => {
+            setKept((k) => (x ? k.map((y) => (y.id === x.id ? x : y)) : k.filter((y) => y.id !== open)));
+            changed();
+          }}
+          onOpen={setOpen}
+        />
+      )}
       {tool === 'filter' && <FilterDlg boot={boot} value={filter} onChange={setFilter} onClose={() => setTool(null)} />}
       {tool === 'recurring' && <RecurringDlg boot={boot} onClose={() => setTool(null)} onChanged={changed} />}
       {tool === 'excel' && <ExcelDlg boot={boot} onClose={() => setTool(null)} onDone={changed} />}
@@ -476,7 +590,7 @@ function Bundles({ items, view, render, onPayAll, canPay }: { items: SpendRow[];
                 )
               }
             >
-              묶음 전체 {allPaid ? '대기로' : '확인으로'}
+              {allPaid ? '묶음 전체 되돌리기' : '묶음 전체 결제 확인'}
             </button>
           )}
         </div>
@@ -487,22 +601,26 @@ function Bundles({ items, view, render, onPayAll, canPay }: { items: SpendRow[];
   return <>{out}</>;
 }
 
-function Row({ r, boot, showDate, hideSite, selecting, checked, onCheck, onOpen, onPay, onInvoice, onRemove }: { r: SpendRow; boot: Boot; showDate: boolean; hideSite: boolean; selecting: boolean; checked: boolean; onCheck: (v: boolean) => void; onOpen: () => void; onPay: () => void; onInvoice: () => void; onRemove: () => void }) {
+function Row({ r, boot, cur, just, showDate, hideSite, selecting, checked, onCheck, onOpen, onPay, onInvoice, onRemove }: { r: SpendRow; boot: Boot; cur: boolean; just: boolean; showDate: boolean; hideSite: boolean; selecting: boolean; checked: boolean; onCheck: (v: boolean) => void; onOpen: () => void; onPay: () => void; onInvoice: () => void; onRemove: () => void }) {
+  const canPay = boot.canSeeCost && boot.canWrite;
   const [all, setAll] = useState(false);
   const [wk, setWk] = useState(false);
   const mine = boot.canSeeCost || r.amount != null;
+  const due = dueOf(r);
+  const extra = !!r.account || r.workers.length > 0;
   // 계산서는 부가세를 넣어 계좌이체한 돈에만 챙긴다 (서버의 '계산서 미확인'과 같은 기준)
   const invoice = boot.opts.invoice && !r.company && (r.invoiceOn || (r.method === '계좌이체' && (r.vatType ?? '포함') === '포함'));
   const sub = [r.payee, methodLabel(r), r.vatType ? vatLabel(r.vatType) : '', r.requestedByName ? `${r.requestedByName} 적음` : ''].filter(Boolean).join(' · ');
   const stageTag = r.status === 'REQUESTED' ? '발주 요청' : r.status === 'ORDERED' ? '발주 완료 · 입고 전' : null;
   return (
     <>
-      <article className={`lk-sp-row ${checked ? 'sel' : ''} ${r.refund ? 'refund' : ''}`}>
+      <article className={`lk-sp-row ${checked ? 'sel' : ''} ${r.refund ? 'refund' : ''} ${cur ? 'cur' : ''}`}>
         {selecting && (
           <label className="pick">
             <input type="checkbox" checked={checked} aria-label={`${r.item} 고르기`} onChange={(e) => onCheck(e.target.checked)} />
           </label>
         )}
+        <div className={`cell ${extra ? 'more' : ''}`}>
         <button type="button" className="body" onClick={selecting ? () => onCheck(!checked) : onOpen}>
           <span className="where">
             {!hideSite && (
@@ -564,7 +682,12 @@ function Row({ r, boot, showDate, hideSite, selecting, checked, onCheck, onOpen,
                   {stageTag ? '필요한 날' : '사용일'} {r.usedOn.slice(5, 10).replace('-', '/')}
                 </span>
               )}
-              {r.due && !r.paid && <span className="tag">지급 예정 {r.due.slice(5).replace('-', '/')}</span>}
+              {due && (
+                <span className={`tag ${due < boot.today ? 'red' : ''}`}>
+                  지급 예정 {due.slice(5).replace('-', '/')}
+                  {due < boot.today && ` · ${Math.round((Date.parse(boot.today) - Date.parse(due)) / 86400000)}일 지남`}
+                </span>
+              )}
             </span>
           </span>
           <span className="amt">
@@ -580,8 +703,29 @@ function Row({ r, boot, showDate, hideSite, selecting, checked, onCheck, onOpen,
             ) : (
               <span className="mut">금액 비공개</span>
             )}
+            <PayTag paid={r.paid} />
           </span>
         </button>
+        {/* 내용 칸의 맨 아랫줄. 줄 전체가 버튼이라 그 안에 넣지 못하고 같은 자리에 겹쳐 둔다 */}
+        {extra && (
+          <div className="xtra">
+            <div>
+              {r.account && (
+                <button type="button" className="ln" title={`${r.account} 복사`} aria-label={`계좌 복사: ${r.account}`} onClick={() => void copyText(r.account!, '계좌를 복사했어요.')}>
+                  <span>{r.account}</span>
+                  <Icon name="copy" size={14} />
+                </button>
+              )}
+              {r.workers.length > 0 && (
+                <button type="button" className="ln" aria-expanded={wk} onClick={() => setWk((x) => !x)}>
+                  <span>작업자 {r.workers.length}명</span>
+                  <Icon name="chevD" size={14} className={wk ? 'flip' : ''} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        </div>
         <div className="acts">
           {invoice && (
             <button type="button" className={`lk-sp-inv ${r.invoiceOn ? 'on' : ''}`} disabled={!boot.canWrite} aria-pressed={r.invoiceOn} title="계산서 받음 표시" onClick={onInvoice}>
@@ -589,25 +733,9 @@ function Row({ r, boot, showDate, hideSite, selecting, checked, onCheck, onOpen,
               계산서
             </button>
           )}
-          <PayPill paid={r.paid} disabled={!boot.canSeeCost || !boot.canWrite} onToggle={onPay} />
-          <RowMenu items={[...(r.item.length > 24 ? [{ label: all ? '내역 한 줄로' : '내역 전체 보기', run: () => setAll((x) => !x) }] : []), { label: '자세히 · 고치기', run: onOpen }, ...(boot.canWrite ? [{ label: '지우기', run: onRemove, danger: true }] : [])]} />
+          {canPay && (!r.paid || just) && <PayButton paid={r.paid} onToggle={onPay} />}
+          <RowMenu items={[...(r.item.length > 24 ? [{ label: all ? '내역 한 줄로' : '내역 전체 보기', run: () => setAll((x) => !x) }] : []), { label: '자세히 · 고치기', run: onOpen, leave: true }, ...(canPay && r.paid ? [{ label: '결제 대기로 되돌리기', run: onPay }] : []), ...(boot.canWrite ? [{ label: '지우기', run: onRemove, danger: true }] : [])]} />
         </div>
-        {(r.account || r.workers.length > 0) && (
-          <div className="xtra">
-            {r.workers.length > 0 && (
-              <button type="button" className="btn xs" aria-expanded={wk} onClick={() => setWk((x) => !x)}>
-                작업자 {r.workers.length}명
-                <Icon name="chevD" size={14} className={wk ? 'flip' : ''} />
-              </button>
-            )}
-            {r.account && (
-              <button type="button" className="btn xs lk-sp-acct" title={`${r.account} 복사`} onClick={() => void copyText(r.account!, '계좌를 복사했어요.')}>
-                <Icon name="copy" size={14} />
-                <span>{r.account}</span>
-              </button>
-            )}
-          </div>
-        )}
       </article>
       {wk && (
         <div className="lk-sp-mini lk-sp-wks">
@@ -645,7 +773,7 @@ function Row({ r, boot, showDate, hideSite, selecting, checked, onCheck, onOpen,
   );
 }
 
-function RowMenu({ items }: { items: { label: string; run: () => void; danger?: boolean }[] }) {
+function RowMenu({ items }: { items: { label: string; run: () => void; danger?: boolean; leave?: boolean }[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useOutside(ref, () => setOpen(false), open);
@@ -661,6 +789,7 @@ function RowMenu({ items }: { items: { label: string; run: () => void; danger?: 
               key={it.label}
               role="menuitem"
               className={it.danger ? 'danger' : ''}
+              data-leave={it.leave || undefined}
               onClick={() => {
                 setOpen(false);
                 it.run();
@@ -717,7 +846,7 @@ function SelectBox({ count, sum, onAll, onNone, onPrint, onPaid, onEnd }: { coun
       </button>
       {onPaid && (
         <button type="button" className="btn xs" onClick={onPaid}>
-          결제 확인으로
+          결제 확인
         </button>
       )}
       <button type="button" className="btn xs ghost" onClick={onEnd}>

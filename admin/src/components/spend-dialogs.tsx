@@ -8,13 +8,40 @@ import { DateInput } from './date-field';
 import { full, uploadDoc, type Expense } from './interior';
 import { PayablesPanel } from './payables-panel';
 import { ReceiveDialog, ResolveDialog, receiptSummary } from './receipt-dialogs';
-import { Lightbox } from './projx-kit';
+import { Confirm, Lightbox } from './projx-kit';
+import { SidePanel } from './side-panel';
 import { LineEditor, PayeeInput, TradePick, vendorFill } from './spend-form';
-import { Check, Dlg, KindTag, MoneyInput, PayPill, PeriodPick, SiteDot, W, amountOf, copyText, isDone, kindLabel, methodLabel, openPrint, periodInit, periodLabel, periodRange, pickFiles, siteName, vatLabel, type Boot, type BootCard, type Period, type PrintDoc, type PrintSection, type SpendLineV, type SpendList, type SpendRow, type SpendWorkerV } from './spend-lib';
+import { Check, Dlg, KindTag, MoneyInput, PayTag, PeriodPick, SiteDot, W, amountOf, copyText, isDone, kindLabel, mdw, methodLabel, openPrint, periodInit, periodLabel, periodRange, pickFiles, siteName, vatLabel, type Boot, type BootCard, type Period, type PrintDoc, type PrintSection, type SpendLineV, type SpendList, type SpendRow, type SpendWorkerV, dueOf } from './spend-lib';
 import { download, readSheet, serialDate, writeXlsx } from './spend-xlsx';
 
 /* ───────── 거래 상세 · 수정 ───────── */
-export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOpen }: { id: string; boot: Boot; onBoot: (b: Boot) => void; siblings: SpendRow[]; onClose: () => void; onChanged: () => void; onOpen: (id: string) => void }) {
+/** 목록 옆 패널. 먼저 보여 주고, '고치기'를 누르면 같은 자리에서 칸이 열린다 */
+export function SpendDetail({
+  id,
+  boot,
+  onBoot,
+  siblings,
+  onPay,
+  onClose,
+  onChanged,
+  onOpen,
+}: {
+  id: string;
+  boot: Boot;
+  onBoot: (b: Boot) => void;
+  /** 지금 목록. 앞뒤로 넘기고 같은 묶음을 찾는 데 쓴다 */
+  siblings: SpendRow[];
+  /** 결제 확인 ↔ 대기. 바뀐 지출을 돌려준다 */
+  onPay: (id: string, paid: boolean) => Promise<SpendRow | undefined>;
+  onClose: () => void;
+  /** 고친 지출을 넘긴다. 지웠으면 비워서 부른다 */
+  onChanged: (row?: SpendRow) => void;
+  onOpen: (id: string) => void;
+}) {
+  const [edit, setEdit] = useState(false);
+  const [del, setDel] = useState(false);
+  /** 이번에 결제 확인한 지출. 다음 대기 건으로 넘어가는 버튼을 보인다 */
+  const [just, setJust] = useState(false);
   const [r, setR] = useState<SpendRow | null>(null);
   const [f, setF] = useState<ReturnType<typeof toForm> | null>(null);
   const [lines, setLines] = useState<SpendLineV[]>([]);
@@ -31,8 +58,7 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
   useEffect(() => {
     const f = (e: ClipboardEvent) => {
       const fs = [...(e.clipboardData?.files ?? [])];
-      const tops = [...document.querySelectorAll('.modal.show')];
-      if (!fs.length || !tops.pop()?.querySelector('.lk-sp-detail')) return;
+      if (!fs.length || document.querySelector('.modal.show')) return;
       e.preventDefault();
       pasteRef.current(fs);
     };
@@ -55,6 +81,18 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
       });
   }, [id, apply, onClose]);
   useEffect(load, [load]);
+  // 다른 지출로 넘기면 목록에 있던 값부터 보여 주고, 하던 것은 처음으로 돌린다
+  const list = useRef(siblings);
+  list.current = siblings;
+  useEffect(() => {
+    const x = list.current.find((s) => s.id === id);
+    if (x) apply(x);
+    setEdit(false);
+    setJust(false);
+    setSplit(null);
+    setRecv(null);
+    setShot(null);
+  }, [id, apply]);
 
   if (!r || !f) return null;
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => (x ? { ...x, [k]: v } : x));
@@ -79,7 +117,7 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
     if (!f.company && !f.projectId) return toast('현장을 골라 주세요.');
     try {
       setBusy(true);
-      await api<SpendRow>(`spend/${id}`, {
+      const x = await api<SpendRow>(`spend/${id}`, {
         method: 'PATCH',
         body: {
           kind: f.kind,
@@ -111,8 +149,9 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
         },
       });
       toast('저장했어요.');
-      onChanged();
-      onClose();
+      apply(x);
+      setEdit(false);
+      onChanged(x);
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -120,15 +159,19 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
     }
   };
   const remove = async () => {
-    if (!confirm(`이 지출을 지울까요? 붙여 둔 파일도 함께 지워지고 되돌릴 수 없어요.`)) return;
-    try {
-      await api(`spend/${id}`, { method: 'DELETE' });
-      toast('지웠어요.');
-      onChanged();
-      onClose();
-    } catch (e) {
-      toast((e as Error).message);
-    }
+    await api(`spend/${id}`, { method: 'DELETE' });
+    toast('지웠어요.');
+    onChanged();
+    onClose();
+  };
+  const pay = async (paid: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    const x = await onPay(id, paid);
+    setBusy(false);
+    if (!x) return;
+    apply(x);
+    setJust(paid);
   };
   const addFiles = async (list: File[]) => {
     const ok = pickFiles(list);
@@ -170,8 +213,9 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
       setBusy(true);
       await api(`spend/${id}/split`, { body: { rounds: rounds.map((s) => ({ label: s.label.trim() || '회차', date: s.date, amount: amountOf(s.amount), memo: s.memo.trim() || undefined })) } });
       toast(`${rounds.length}회차로 나눴어요.`);
+      setSplit(null);
+      load();
       onChanged();
-      onClose();
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -189,41 +233,179 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
     }
   };
 
+  const at = siblings.findIndex((x) => x.id === id);
+  const next = at < 0 ? undefined : (siblings.slice(at + 1).find((x) => !x.paid) ?? siblings.slice(0, at).find((x) => !x.paid));
+  const canPay = boot.canSeeCost && boot.canWrite;
+  const facts: [string, React.ReactNode][] = [
+    ['거래처', r.payee],
+    ['결제수단', methodLabel(r)],
+    ['부가세', r.vatType ? vatLabel(r.vatType) : ''],
+    ['공제', r.deduct && r.net != null ? `${SPEND_DEDUCT[r.deduct].label} · 실지급 ${W(r.net)}` : ''],
+    ['사용일', r.usedOn && r.usedOn.slice(0, 10) !== r.date.slice(0, 10) ? mdw(r.usedOn) : ''],
+    ['지급 예정일', dueOf(r) ? mdw(dueOf(r)!) : ''],
+    ['포인트', r.points ? W(r.points) : ''],
+    ['계산서', r.invoiceOn ? '받음' : ''],
+    ['메모', r.memo],
+    ['적은 사람', [r.requestedByName, r.createdAt.slice(0, 10)].filter(Boolean).join(' · ')],
+  ];
+
   return (
-    <Dlg
-      wide
-      title="거래 상세"
-      sub={
-        <>
-          <SiteDot p={r.project} /> {siteName(r)} · {r.requestedByName ? `${r.requestedByName} 적음` : '적은 사람 없음'} · {r.createdAt.slice(0, 10)}
-        </>
-      }
+    <>
+    <SidePanel
+      label="거래 상세"
+      nav={at >= 0 && !edit ? { group: '지출', at, total: siblings.length, onGo: (s) => onOpen(siblings[at + s].id) } : undefined}
       onClose={onClose}
-      foot={
-        canEdit ? (
-          <>
-            <button className="btn ghost danger" disabled={busy} onClick={remove}>
-              <Icon name="trash" size={16} />
-              삭제
-            </button>
-            <span className="grow" />
-            <button className="btn ghost" onClick={onClose}>
+      actions={
+        canEdit && !edit ? (
+          <button className="btn sm ghost" onClick={() => setDel(true)}>
+            <Icon name="trash" size={16} />
+            지우기
+          </button>
+        ) : null
+      }
+      footer={
+        split ? undefined : edit ? (
+          <div className="two">
+            <button
+              className="btn"
+              onClick={() => {
+                apply(r);
+                setEdit(false);
+              }}
+            >
               취소
             </button>
             <button className="btn acc" disabled={busy} onClick={save}>
-              저장
+              고친 내용 저장
             </button>
-          </>
+          </div>
+        ) : canEdit ? (
+          !r.paid && canPay ? (
+            <div className="two">
+              <button className="btn" onClick={() => setEdit(true)}>
+                고치기
+              </button>
+              <button className="btn acc" disabled={busy} onClick={() => void pay(true)}>
+                결제 확인
+              </button>
+            </div>
+          ) : just && next ? (
+            <div className="two">
+              <button className="btn" onClick={() => setEdit(true)}>
+                고치기
+              </button>
+              <button className="btn acc" onClick={() => onOpen(next.id)}>
+                <span className="cut">다음 대기: {next.item}</span>
+              </button>
+            </div>
+          ) : (
+            <button className="btn" onClick={() => setEdit(true)}>
+              고치기
+            </button>
+          )
         ) : (
-          <>
-            <span className="sm mut grow">{boot.canWrite ? '다른 사람이 적은 지출은 금액을 볼 수 없어 고칠 수 없어요.' : '보기 권한이라 고칠 수 없어요.'}</span>
-            <button className="btn" onClick={onClose}>
-              닫기
-            </button>
-          </>
+          <span className="sm mut">{boot.canWrite ? '다른 사람이 적은 지출은 금액을 볼 수 없어 고칠 수 없어요.' : '보기 권한이라 고칠 수 없어요.'}</span>
         )
       }
     >
+      <div>
+        <div className="nm">
+          <h2>{r.item}</h2>
+          <PayTag paid={r.paid} />
+          {r.splitLabel && <span className="tag">{r.splitLabel}</span>}
+          {r.refund && <span className="tag blu">환불</span>}
+          {r.isPrivate && <span className="tag">비공개</span>}
+          {r.recurringId && <span className="tag">반복</span>}
+        </div>
+        <p className="big">{r.amount == null ? '금액 비공개' : `${r.refund ? '−' : ''}${W(r.amount)}`}</p>
+        <p className="sub">
+          <SiteDot p={r.project} /> {[siteName(r), mdw(r.date), kindLabel(r.kind), r.company ? '' : r.trade].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+
+      {!edit && r.paid && (
+        <div className={`now ${just ? 'ok' : ''}`} role="status">
+          <b>
+            <Icon name="check" size={16} />
+            {just ? '결제 완료로 바꿨어요' : `${r.paidAt ? `${mdw(r.paidAt)}에 ` : ''}결제했어요`}
+          </b>
+          {canPay && (
+            <div className="row">
+              <button className="btn sm" disabled={busy} onClick={() => void pay(false)}>
+                대기로 되돌리기
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!edit && (
+        <dl className="facts">
+          {facts
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          {r.account && (
+            <div>
+              <dt>계좌</dt>
+              <dd>
+                {r.account}
+                <button type="button" className="btn sm" aria-label="계좌 복사" onClick={() => void copyText(r.account!, '계좌를 복사했어요.')}>
+                  <Icon name="copy" size={14} />
+                  복사
+                </button>
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {!edit && r.workers.length > 0 && (
+        <section>
+          <div className="st">
+            <h3>작업자 {r.workers.length}명</h3>
+          </div>
+          {r.workers.map((w, i) => (
+            <div key={i} className="log row">
+              <div className="grow">
+                <p>
+                  <b>{w.name}</b> {w.days}일 × {full(w.rate)}원
+                </p>
+                {w.account && <span className="sm mut">{w.account}</span>}
+              </div>
+              <b>{W(workerNet(w))}</b>
+              {w.account && (
+                <button type="button" className="btn sm ghost" aria-label={`${w.name} 계좌 복사`} onClick={() => void copyText(w.account!, `${w.name} 계좌를 복사했어요.`)}>
+                  <Icon name="copy" size={16} />
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {!edit && r.lines.length > 0 && (
+        <section>
+          <div className="st">
+            <h3>품목 {r.lines.length}</h3>
+          </div>
+          {r.lines.map((l) => (
+            <div key={l.ref} className="log row">
+              <div className="grow">
+                <p>{l.name}</p>
+                <span className="sm mut">{[l.spec, `${full(l.qty)}${l.unit}`, l.cost == null ? '' : `단가 ${full(l.cost)}`].filter(Boolean).join(' · ')}</span>
+              </div>
+              {l.cost != null && <b>{W(Math.round(l.qty * l.cost))}</b>}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {edit && (
       <fieldset className="lk-sp-detail" disabled={!canEdit}>
         <div className="lk-sp-kinds">
           <div className="lk-sp-kindseg" role="radiogroup" aria-label="종류">
@@ -240,7 +422,14 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
           <span className="grow" />
           <span className="lk-sp-paysel">
             <span className="xs mut">결제</span>
-            <PayPill paid={f.paid} disabled={!boot.canSeeCost || !canEdit} onToggle={() => set('paid', !f.paid)} />
+            <span className="seg" role="group" aria-label="결제 상태">
+              <button type="button" className={!f.paid ? 'on' : ''} disabled={!boot.canSeeCost || !canEdit} onClick={() => set('paid', false)}>
+                대기
+              </button>
+              <button type="button" className={f.paid ? 'on' : ''} disabled={!boot.canSeeCost || !canEdit} onClick={() => set('paid', true)}>
+                완료
+              </button>
+            </span>
           </span>
         </div>
         <div className="lk-sp-fields">
@@ -334,7 +523,7 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
               </Check>
             )}
           </div>
-          <div className="lk-sp-f">
+          <div className="lk-sp-f grow3">
             <label>계좌</label>
             <span className="lk-sp-money">
               <input value={f.account} placeholder="은행 계좌번호 예금주" onChange={(e) => set('account', e.target.value)} />
@@ -480,8 +669,9 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
           <LineEditor lines={lines} onChange={setLines} readOnly={!canEdit || r.isOrder} />
         </section>
       </fieldset>
+      )}
 
-      {(r.isOrder || r.status === 'REQUESTED' || r.status === 'ORDERED' || r.receiptIssue || r.receipt || r.finish) && (
+      {!edit && (r.isOrder || r.status === 'REQUESTED' || r.status === 'ORDERED' || r.receiptIssue || r.receipt || r.finish) && (
         <section className="lk-sp-sec">
           <h3>발주 · 입고</h3>
           <div className="row wrap">
@@ -515,6 +705,7 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
         </section>
       )}
 
+      {!edit && (
       <section className="lk-sp-sec">
         <h3>첨부 {r.files.length > 0 && <span className="mut">{r.files.length}</span>}</h3>
         <div className="lk-sp-files">
@@ -580,13 +771,14 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
           </div>
         )}
       </section>
+      )}
 
-      {mates.length > 0 && (
+      {!edit && mates.length > 0 && (
         <section className="lk-sp-sec">
           <h3>{r.splitLabel ? '같이 나눈 회차' : '한 번에 입금한 묶음'}</h3>
           <div className="lk-sp-rows">
             {mates.map((m) => (
-              <button key={m.id} type="button" className="lk-sp-pickrow" onClick={() => onOpen(m.id)}>
+              <button key={m.id} type="button" className="lk-sp-pickrow" data-leave onClick={() => onOpen(m.id)}>
                 <span className="grow">
                   <b>
                     {m.splitLabel ? `${m.splitLabel} · ` : ''}
@@ -597,14 +789,14 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
                   </small>
                 </span>
                 <b>{W(m.amount)}</b>
-                <PayPill paid={m.paid} small />
+                <PayTag paid={m.paid} />
               </button>
             ))}
           </div>
         </section>
       )}
 
-      {canEdit && !r.splitLabel && !r.isOrder && (
+      {!edit && canEdit && !r.splitLabel && !r.isOrder && (
         <section className="lk-sp-sec">
           <h3>분할로 나누기</h3>
           {!split ? (
@@ -661,10 +853,12 @@ export function DetailDlg({ id, boot, onBoot, siblings, onClose, onChanged, onOp
         </section>
       )}
 
+    </SidePanel>
+      {del && <Confirm title="이 지출을 지울까요?" body={`${r.item} ${r.amount == null ? '' : W(r.amount)} · 붙여 둔 파일도 함께 지워지고 되돌릴 수 없어요.`} yes="지우기" danger onClose={() => setDel(false)} onYes={remove} />}
       {shot != null && shots[shot] && <Lightbox items={shots.map((x) => ({ url: x.url, name: x.name, mime: x.mime }))} index={shot} onIndex={setShot} onClose={() => setShot(null)} />}
       {recv === 'receive' && <ReceiveDialog e={r as unknown as Expense} onClose={() => setRecv(null)} onDone={() => (setRecv(null), load(), onChanged())} />}
       {recv === 'resolve' && <ResolveDialog e={r as unknown as Expense} onClose={() => setRecv(null)} onDone={() => (setRecv(null), load(), onChanged())} />}
-    </Dlg>
+    </>
   );
 }
 
@@ -918,8 +1112,22 @@ export function RecurringDlg({ boot, onClose, onChanged }: { boot: Boot; onClose
 }
 
 /* ───────── 카드 관리 ───────── */
+type CardRow = Omit<BootCard, 'id'> & { id?: string };
+/** 기본 카드는 쓰는 카드 가운데 늘 한 장. 기본이던 카드를 쓰지 않거나 지우면 맨 위의 쓰는 카드가 이어받는다 */
+const settleCards = (list: CardRow[]): CardRow[] => {
+  const main = list.find((c) => c.active && c.isDefault) ?? list.find((c) => c.active);
+  return list.map((c) => ({ ...c, isDefault: c === main }));
+};
 export function CardsDlg({ boot, onBoot, onClose }: { boot: Boot; onBoot: (b: Boot) => void; onClose: () => void }) {
-  const [cards, setCards] = useState<(Omit<BootCard, 'id'> & { id?: string })[]>(boot.cards);
+  const [cards, setCards] = useState<CardRow[]>(() => settleCards(boot.cards));
+  /** 쓰지 않기 · 지우기 뒤에 기본 카드가 옮겨 갔으면 알린다 */
+  const change = (list: CardRow[]) => {
+    const next = settleCards(list);
+    const was = cards.find((c) => c.isDefault);
+    const now = next.find((c) => c.isDefault);
+    setCards(next);
+    if (was && now && was.label !== now.label) toast(`이제 ‘${now.label}’ 카드가 기본이에요.`);
+  };
   const [label, setLabel] = useState('');
   const move = (i: number, d: number) =>
     setCards((x) => {
@@ -928,19 +1136,31 @@ export function CardsDlg({ boot, onBoot, onClose }: { boot: Boot; onBoot: (b: Bo
       n.splice(i + d, 0, c);
       return n;
     });
-  const add = () => {
+  /** 적어 둔 새 카드를 붙인 목록. 붙일 수 없으면 null */
+  const withNew = () => {
     const t = label.trim();
-    if (!t) return;
-    if (cards.some((c) => c.label === t)) return toast('같은 별명이 이미 있어요.');
-    setCards((x) => [...x, { label: t, active: true, isDefault: x.length === 0, count: 0 }]);
+    if (!t) return cards;
+    if (cards.some((c) => c.label.trim() === t)) {
+      toast('같은 별명이 이미 있어요.');
+      return null;
+    }
+    return settleCards([...cards, { label: t, active: true, isDefault: false, count: 0 }]);
+  };
+  const add = () => {
+    const list = withNew();
+    if (!list) return;
+    setCards(list);
     setLabel('');
   };
   const save = async () => {
+    // 새 카드 칸에 적어만 두고 저장을 눌러도 함께 넣는다
+    const cards = withNew();
+    if (!cards) return;
     const names = cards.map((c) => c.label.trim());
     if (names.some((n) => !n)) return toast('별명이 빈 카드가 있어요.');
     if (new Set(names).size !== names.length) return toast('같은 별명이 있어요.');
     try {
-      const next = await api<BootCard[]>('spend/cards', { method: 'PUT', body: { cards: cards.map((c) => ({ id: c.id, label: c.label, active: c.active, isDefault: c.isDefault })) } });
+      const next = await api<BootCard[]>('spend/cards', { method: 'PUT', body: { cards: cards.map((c) => ({ id: c.id, label: c.label.trim(), active: c.active, isDefault: c.isDefault })) } });
       onBoot({ ...boot, cards: next });
       toast('카드 목록을 저장했어요.');
       onClose();
@@ -965,50 +1185,58 @@ export function CardsDlg({ boot, onBoot, onClose }: { boot: Boot; onBoot: (b: Bo
         </>
       }
     >
-      <div className="lk-sp-rows">
+      <div className="lk-sp-rows lk-sp-cards">
+        {cards.length > 0 && <h3>등록한 카드 {cards.length}장</h3>}
         {cards.length === 0 && <p className="sm mut">등록한 카드가 없어요.</p>}
         {cards.map((c, i) => (
-          <div key={c.id ?? `n${i}`} className={`lk-sp-pickrow ${c.active ? '' : 'off'}`}>
-            <Icon name="spCard" size={18} />
+          <div key={c.id ?? `n${i}`} className={`lk-sp-card ${c.active ? '' : 'off'}`}>
+            {cards.length > 1 && (
+              <span className="ord">
+                <button type="button" className="btn sm ghost ic" aria-label={`${c.label} 위로`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <Icon name="chevD" size={16} className="flip" />
+                </button>
+                <button type="button" className="btn sm ghost ic" aria-label={`${c.label} 아래로`} disabled={i === cards.length - 1} onClick={() => move(i, 1)}>
+                  <Icon name="chevD" size={16} />
+                </button>
+              </span>
+            )}
             <span className="grow">
               <input value={c.label} maxLength={20} aria-label={`${i + 1}번째 카드 별명`} onChange={(e) => setCards((x) => x.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)))} />
               <small>
-                지출 {c.count}건{c.isDefault ? ' · 기본 카드' : ''}
-                {c.active ? '' : ' · 쓰지 않음'}
+                지출 {c.count}건
+                {c.active ? '' : ' · 쓰지 않는 카드라 결제수단에 안 보여요'}
               </small>
             </span>
-            <button type="button" className="btn xs ghost" aria-label={`${c.label} 위로`} disabled={i === 0} onClick={() => move(i, -1)}>
-              <Icon name="chevD" size={14} className="flip" />
+            <button type="button" className={`btn sm def ${c.isDefault ? 'on' : ''}`} aria-pressed={c.isDefault} disabled={!c.active} onClick={() => setCards((x) => x.map((y, j) => ({ ...y, isDefault: j === i })))}>
+              {c.isDefault ? '기본 카드' : '기본으로'}
             </button>
-            <button type="button" className="btn xs ghost" aria-label={`${c.label} 아래로`} disabled={i === cards.length - 1} onClick={() => move(i, 1)}>
-              <Icon name="chevD" size={14} />
-            </button>
-            <button type="button" className={`btn xs ${c.isDefault ? 'on' : ''}`} onClick={() => setCards((x) => x.map((y, j) => ({ ...y, isDefault: j === i })))}>
-              기본
-            </button>
-            <button type="button" className="btn xs" onClick={() => setCards((x) => x.map((y, j) => (j === i ? { ...y, active: !y.active } : y)))}>
+            <button type="button" className="btn sm use" onClick={() => change(cards.map((y, j) => (j === i ? { ...y, active: !y.active } : y)))}>
               {c.active ? '쓰지 않기' : '다시 쓰기'}
             </button>
             <button
               type="button"
-              className="btn xs ghost"
+              className="btn sm ghost ic del"
               aria-label="카드 지우기"
               onClick={() => {
                 if (c.count > 0 && !confirm(`이 카드로 적은 지출이 ${c.count}건 있어요. 목록에서 지워도 지출 기록의 별명은 그대로 남아요. 지울까요?`)) return;
-                setCards((x) => x.filter((_, j) => j !== i));
+                change(cards.filter((_, j) => j !== i));
               }}
             >
-              <Icon name="trash" size={14} />
+              <Icon name="trash" size={16} />
             </button>
           </div>
         ))}
       </div>
-      <div className="row" style={{ flexWrap: 'nowrap' }}>
-        <input value={label} maxLength={20} placeholder="카드 별명 (예: 법인 1234)" onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <button type="button" className="btn" onClick={add}>
-          더하기
-        </button>
-      </div>
+      <section className="lk-sp-cardnew">
+        <h3>새 카드</h3>
+        <div>
+          <input value={label} maxLength={20} placeholder="카드 별명 (예: 법인 1234)" aria-label="새 카드 별명" onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()} />
+          <button type="button" className="btn" disabled={!label.trim()} onClick={add}>
+            <Icon name="plus" size={16} />
+            목록에 추가
+          </button>
+        </div>
+      </section>
     </Dlg>
   );
 }
@@ -1034,12 +1262,11 @@ export function OptDlg({ which, boot, onBoot, onClose }: { which: 'paySchedule' 
           <small>
             {pay
               ? '켜면 입력 칸에 사용일 · 지급 예정일이 생기고, 한 건을 선금 · 중도금 · 잔금 회차로 나눠 적을 수 있어요. 결제 대기 건은 사무실 캘린더에 지급 예정으로 보여요.'
-              : '켜면 목록 줄마다 [계산서] 단추가 생겨 한 번 눌러 받음으로 표시하고, 미확인 건만 모아 볼 수 있어요. 회사 경비는 빼고 세요.'}
+              : '켜면 목록 줄마다 [계산서] 버튼이 생겨 한 번 눌러 받음으로 표시하고, 미확인 건만 모아 볼 수 있어요. 회사 경비는 빼고 세요.'}
           </small>
         </span>
-        <button type="button" role="switch" aria-checked={on} className={`lk-sp-switch ${on ? 'on' : ''}`} disabled={!boot.canWrite} onClick={toggle}>
+        <button type="button" role="switch" aria-checked={on} aria-label={`${pay ? '지급 일정 관리' : '계산서 관리'} 쓰기`} className="lk-switch" disabled={!boot.canWrite} onClick={toggle}>
           <i />
-          <span>{on ? '켜짐' : '꺼짐'}</span>
         </button>
       </div>
       {pay && boot.canSeeCost && (
@@ -1355,7 +1582,7 @@ export function ExcelDlg({ boot, onClose, onDone }: { boot: Boot; onClose: () =>
             )}
             {boot.canSeeCost && (
               <Check checked={paid} onChange={setPaid}>
-                모두 결제 확인으로
+                모두 결제 완료로
               </Check>
             )}
           </div>
@@ -1413,7 +1640,7 @@ export function exportSpend(rows: SpendRow[], title: string) {
       v?.vat ?? null,
       r.vatType ? vatLabel(r.vatType) : '',
       methodLabel(r),
-      r.paid ? '확인' : '대기',
+      r.paid ? '완료' : '대기',
       r.paidAt?.slice(0, 10) ?? '',
       r.invoiceOn ? '받음' : '',
       r.deduct ? SPEND_DEDUCT[r.deduct].label : '',
@@ -1507,7 +1734,7 @@ export function ExportDlg({ boot, fixedProjectId, scope: first, period: p0, onCl
 
 /* ───────── 지출 내역서 인쇄 ───────── */
 export function spendDoc(rows: SpendRow[], title: string, opt: { byKind: boolean; hold: boolean; account: boolean }): PrintDoc {
-  const line = (r: SpendRow) => [r.date.slice(0, 10), siteName(r), [kindLabel(r.kind), r.trade].filter(Boolean).join(' · '), r.payee, r.refund ? `(환불) ${r.item}` : r.item, methodLabel(r), ...(opt.account ? [r.account ?? ''] : []), r.paid ? '확인' : '대기', r.signed == null ? '–' : full(r.signed)];
+  const line = (r: SpendRow) => [r.date.slice(0, 10), siteName(r), [kindLabel(r.kind), r.trade].filter(Boolean).join(' · '), r.payee, r.refund ? `(환불) ${r.item}` : r.item, methodLabel(r), ...(opt.account ? [r.account ?? ''] : []), r.paid ? '완료' : '대기', r.signed == null ? '–' : full(r.signed)];
   const head = ['날짜', '현장', '종류 · 공정', '거래처', '내역', '결제수단', ...(opt.account ? ['계좌'] : []), '결제', '금액'];
   const right = [head.length - 1];
   const sumOf = (list: SpendRow[]) => list.reduce((a, r) => a + (r.signed ?? 0), 0);
@@ -1540,7 +1767,7 @@ export function spendDoc(rows: SpendRow[], title: string, opt: { byKind: boolean
     totals: [
       { label: '건수', value: `${rows.length}건` },
       { label: '합계', value: W(sumOf(rows)) },
-      { label: '결제 확인', value: W(sumOf(rows.filter((r) => r.paid))) },
+      { label: '결제 완료', value: W(sumOf(rows.filter((r) => r.paid))) },
       { label: '결제 대기', value: `${W(sumOf(wait))} (${wait.length}건)` },
     ],
     sections,

@@ -23,6 +23,7 @@ import {
 import {
   dateInput,
   full,
+  md,
   num,
   useManagers,
   type Project,
@@ -50,6 +51,7 @@ import { DesignTab } from '@/components/design-tab';
 import { PROJX_TABS, type ProjxTabConfig } from '@the-besir/shared';
 import { ProjectCalendar } from '@/components/project-calendar';
 import { ProjectActions } from '@/components/lk-project-actions';
+import { ProjBack, ProjTabs, TABS_OUT } from '@/components/proj-head';
 const TABS = [
   { key: 'legacy', label: '공정표' },
   { key: 'design', label: '3D 시안' },
@@ -258,7 +260,7 @@ function Settings({
         <h2>프로젝트 메뉴 설정</h2>
         <p>
           스위치로 메뉴를 표시하거나 숨기고, 드래그하거나 화살표를 눌러 순서를
-          바꾸세요.
+          바꾸세요. 앞에서부터 {TABS_OUT}개가 밖에 보이고 나머지는 ‘더보기’에 들어가요.
         </p>
         <div className={styles.preview}>
           <b>상단 메뉴 미리보기</b> · {visible.length}개
@@ -418,61 +420,19 @@ export default function ProjectPage({
     );
   }
 
+  const photo = d.site?.photos.find((x) => x.url && !x.hidden) ?? null;
+  const completion = <CompletionButton projectId={p.id} canWrite={canWrite} onChanged={reload} />;
+  const contract = can('con.amount') ? <ContractButton projectId={p.id} canWrite={canWrite} /> : null;
+  const overview = (
+    <button className="btn sm" onClick={() => pickTab(tab === 'info' ? 'sched' : 'info')}>
+      {tab === 'info' ? '달력으로 돌아가기' : '진행 현황'}
+      {tab !== 'info' && <Icon name="chevR" size={14} />}
+    </button>
+  );
+
   return (
     <div className="col lk-proj" style={{ gap: 16 }}>
-      <div className="row wrap" style={{ gap: 8 }}>
-        <Link
-          href="/proj"
-          className="btn sm ghost lk-back"
-          aria-label="현장 목록"
-        >
-          <Icon name="chevL" size={18} />
-          <span>현장 목록</span>
-        </Link>
-        <span className="grow" />
-        <button
-          className="btn sm"
-          onClick={() => pickTab(tab === 'info' ? 'sched' : 'info')}
-        >
-          {tab === 'info' ? '달력으로 돌아가기' : '진행 현황'}
-        </button>
-        {can('con.amount') && (
-          <ContractButton projectId={p.id} canWrite={canWrite} />
-        )}
-        <CompletionButton
-          projectId={p.id}
-          canWrite={canWrite}
-          onChanged={reload}
-        />
-        {px && (
-          <StateBadge
-            big
-            state={px.state}
-            labels={cfg.labels}
-            disabled={!canWrite}
-            onPick={async (state) => {
-              try {
-                setPx(
-                  await api<PxDetail>('projx/' + p.id, {
-                    method: 'PATCH',
-                    body: { state },
-                  }),
-                );
-                reload();
-                toast('상태를 변경했어요.');
-              } catch (e) {
-                toast((e as Error).message);
-              }
-            }}
-          />
-        )}
-      </div>
-      <ProjectHero
-        p={p}
-        photo={d.site?.photos.find((x) => x.url && !x.hidden) ?? null}
-        small={tab !== 'info'}
-      />
-      {px && px.id === p.id && (
+      {px && px.id === p.id ? (
         <ProjectActions
           key={px.id + (px.situationMemo || '')}
           p={px}
@@ -480,44 +440,70 @@ export default function ProjectPage({
           refresh={reload}
           tab={tab}
           onPay={() => pickTab('pay')}
-        />
-      )}
-      <div className="tabs lk-px-dtabs">
-        {canWrite && (
-          <button className="tab" onClick={() => configure(true)}>
-            메뉴 설정
-          </button>
-        )}
-        {cfg.tabs.order
-          .filter((k) => k === active || !cfg.tabs.off.includes(k))
-          .map((k) => {
-            if (k === 'chat' && (me?.access.chat ?? 'NONE') === 'NONE')
-              return null;
-            if (!groups[k] || (k === 'settle' && !can('settle.tab')))
-              return null;
-            if (k === 'spend' && !can('exp.view')) return null;
-            if (k === 'deal' && !can('est.view') && !can('con.billing'))
-              return null;
-            return (
-              <button
-                className={active === k ? 'tab on' : 'tab'}
-                key={k}
-                onClick={() =>
-                  pickTab(
-                    k === 'deal' && !can('est.view')
-                      ? 'pay'
-                      : arranged(k, cfg.tabs)[0],
-                  )
+          photo={tab === 'info' ? null : (photo?.url ?? null)}
+          state={
+            <StateBadge
+              big
+              state={px.state}
+              labels={cfg.labels}
+              disabled={!canWrite}
+              onPick={async (state) => {
+                try {
+                  setPx(
+                    await api<PxDetail>('projx/' + p.id, {
+                      method: 'PATCH',
+                      body: { state },
+                    }),
+                  );
+                  reload();
+                  toast('상태를 변경했어요.');
+                } catch (e) {
+                  toast((e as Error).message);
                 }
-              >
-                {groupName(k)}
-                {k === 'settle' && (
-                  <Icon name="lock" size={14} className="lk-tablock" />
-                )}
-              </button>
-            );
-          })}
-      </div>
+              }}
+            />
+          }
+          completion={completion}
+          contract={contract}
+          overview={overview}
+        />
+      ) : (
+        // 현장 정보를 아직 못 받았을 때도 이름과 버튼은 보인다
+        <header className="lk-ph">
+          <ProjBack />
+          <h1>{p.name}</h1>
+          <span className="sm mut">
+            {[p.manager ? `${p.manager.name} 담당` : '', p.startDate ? `${md(p.startDate)} ~ ${md(p.endDate)}` : ''].filter(Boolean).join(' · ')}
+          </span>
+          <span className="grow" />
+          {overview}
+          {contract}
+          {completion}
+        </header>
+      )}
+      {tab === 'info' && photo && <ProjectHero p={p} photo={photo} small={false} />}
+      <ProjTabs
+        active={active}
+        tabs={cfg.tabs.order
+          .filter((k) => k === active || !cfg.tabs.off.includes(k))
+          .filter(
+            (k) =>
+              !!groups[k] &&
+              !(k === 'chat' && (me?.access.chat ?? 'NONE') === 'NONE') &&
+              !(k === 'settle' && !can('settle.tab')) &&
+              !(k === 'spend' && !can('exp.view')) &&
+              !(k === 'deal' && !can('est.view') && !can('con.billing')),
+          )
+          .map((k) => ({ key: k, label: groupName(k), lock: k === 'settle' }))}
+        onPick={(k) => pickTab(k === 'deal' && !can('est.view') ? 'pay' : arranged(k, cfg.tabs)[0]!)}
+        settings={
+          canWrite && (
+            <button type="button" className="btn ghost ic" aria-label="메뉴 설정" title="메뉴 설정" onClick={() => configure(true)}>
+              <Icon name="settings" size={18} />
+            </button>
+          )
+        }
+      />
       {subTabs.length > 1 && (
         <div className="lk-bar lk-subtabs">
           {subTabs.map((k) => (

@@ -87,7 +87,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {me && (
           <div className="sidefoot">
             <b>{me.user.name}</b>
-            <button className="btn sm ghost" onClick={() => void logout()} aria-label="로그아웃" title="로그아웃">
+            <button className="btn sm ghost" data-leave onClick={() => void logout()} aria-label="로그아웃" title="로그아웃">
               <Icon name="logout" size={18} />
             </button>
           </div>

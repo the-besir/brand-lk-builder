@@ -1,5 +1,6 @@
 'use client';
 
+import { useCameFrom } from '@/components/came-from';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,8 +26,10 @@ import {
   autoOpenings,
   bbox,
   defaultFinish,
+  designLines,
   designQty,
   fitToWall,
+  inPoly,
   itemFoot,
   lShape,
   rotateItem,
@@ -46,10 +49,12 @@ import {
   type DesignRoomKind,
   type DesignSurface,
 } from '@the-besir/shared';
-import { Card, Empty, toast } from '@the-besir/ui';
+import { Card, Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { Design3D, type Design3DHandle } from '@/components/design-3d';
 import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
+import { viewPose } from '@/components/design-view';
+import { uploadDesignShot } from '@/components/interior';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
 
@@ -110,6 +115,7 @@ const isRect = (r: DesignRoom) => r.pts.length === 4 && r.pts.every((p) => (p[0]
 export default function DesignPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { me } = useMe();
+  const from = useCameFrom(['/studio', '/lead', '/proj/*']);
   const canWrite = me?.access.studio === 'WRITE';
   const [v, setV] = useState<DesignView | null>(null);
   const [data, setData] = useState<DesignData | null>(null);
@@ -124,11 +130,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const canEdit = canWrite && mode === 'plan';
   /** 위 라벨 바에서 열린 판 (한 번에 하나). 가구 판에서 고른 분류 */
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [furnGroup, setFurnGroup] = useState<DesignFurnitureGroup | null>(null);
+  /** 물량 단위 */
+  const [py, setPy] = useState(false);
+  const [furnGroup, setFurnGroup] = useState<DesignFurnitureGroup>('가구');
   const barRef = useRef<HTMLDivElement>(null);
   /** 열린 판의 왼쪽 자리 (누른 알약 아래) */
   const [dropX, setDropX] = useState(12);
   // 판 바깥을 누르거나 Esc 면 닫기
+  // 평면도 ↔ 3D 로 바뀌면 알약 자리가 달라져서 판도 따라간다
+  useEffect(() => {
+    const on = barRef.current?.querySelector<HTMLElement>('.studio-pill.on');
+    if (on) setDropX(on.offsetLeft);
+  }, [mode, menu]);
   useEffect(() => {
     if (!menu) return;
     const down = (e: PointerEvent) => {
@@ -178,12 +191,33 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     return () => window.removeEventListener('beforeunload', h);
   }, [dirty]);
 
+  /** 되돌리기 · 다시 하기. 끄는 동안 잇달아 오는 변경은 한 번으로 묶는다 */
+  const past = useRef<DesignData[]>([]);
+  const future = useRef<DesignData[]>([]);
+  const lastEdit = useRef(0);
   const change = (d: DesignData) => {
+    // 숫자 칸은 Enter · 칸 나가기에 같은 값이 두 번 온다 → 되돌리기에 쌓지 않는다
+    if (JSON.stringify(d) === JSON.stringify(data)) return;
+    const now = Date.now();
+    if (data && now - lastEdit.current > 700) past.current = [...past.current.slice(-49), data];
+    lastEdit.current = now;
+    future.current = [];
     setData(d);
     setDirty(true);
   };
+  const step = (from: typeof past, to: typeof past) => {
+    const d = from.current.at(-1);
+    if (!d || !data) return;
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current, data];
+    lastEdit.current = 0;
+    setData(d);
+    setDirty(true);
+  };
+  const undo = () => step(past, future);
+  const redo = () => step(future, past);
   const save = useCallback(async () => {
-    if (!data) return;
+    if (!data) return false;
     setBusy('저장 중…');
     try {
       const r = await api<DesignView>(`designs/${id}`, { method: 'PUT', body: { name: name.trim() || v?.name, data } });
@@ -191,8 +225,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       setData(r.data);
       setDirty(false);
       toast('저장했어요.');
+      return true;
     } catch (e) {
       toast((e as Error).message);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -211,9 +247,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const removeRef = useRef<() => void>(() => {});
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (!canEdit || !data || !sel || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (canEdit && !pick && !toEst && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (pick || toEst) return;
+      if (!canEdit || !data || !sel || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault();
         const r = data.rooms.find((x) => x.id === sel);
@@ -224,12 +267,13 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       if (e.key !== 'r' && e.key !== 'R' && e.key !== 'ㄱ') return;
       if (!data.items.some((i) => i.id === sel)) return;
       e.preventDefault();
-      setData({ ...data, items: data.items.map((i) => (i.id === sel ? rotateItem(i) : i)) });
-      setDirty(true);
+      lastEdit.current = 0;
+      change({ ...data, items: data.items.map((i) => (i.id === sel ? rotateItem(i) : i)) });
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [data, sel, canEdit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, sel, canEdit, pick, toEst]);
 
   const photos = useMemo(() => Object.fromEntries(mats.map((m) => [m.id, m.photoUrl])), [mats]);
   // 3D 는 평면도를 볼 때도 숨겨서 띄워 둔다 (위치 부채꼴 · 360° 굽기). 실사 계산은 3D 를 볼 때만
@@ -238,6 +282,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   // 다 구우면 어디로 움직여도 계산 없이 바로 실사처럼 보인다. 3D 는 다 구운 뒤에 연다
   // 굽기는 사람이 '렌더링 시작'을 눌러야 한다 (고칠 때마다 저절로 구우면 버벅여서, 2026-12-27)
   const [light, setLight] = useState<{ pct: number; ok: boolean; busy: boolean; err?: boolean }>({ pct: 0, ok: false, busy: false });
+  /** 렌더링이 끝난 뒤 '일반'으로 보는 중 */
+  const [plain, setPlain] = useState(false);
+  const showLight = (on: boolean) => {
+    setPlain(!on);
+    view3d.current?.showLight(on);
+  };
   /** 구운 빛이 장면과 안 맞아 버려졌을 때 상태 다시 보기 */
   const [lightGen, setLightGen] = useState(0);
   const hasRooms = !!data?.rooms.length;
@@ -255,11 +305,30 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   // 움직일 때마다 실사를 다시 계산하지는 않는다 (버벅인다). 실사는 미리 구운 360° 자리에서만 보여 준다
   // 평면에서 방을 고르면 3D 도 그 방으로: 실사면 그 방 360° 자리, 아이소메트릭이면 그 방을 위에서(고르기를 풀면 집 전체)
   const selRoom = data?.rooms.some((r) => r.id === sel) ? sel : null;
+  // '위에서 보기'에서 보는 방: 방을 고르면 그 방만. 그 방 가구를 골라도 그대로 있고, 고르기를 풀면 집 전체
+  const [lastRoom, setLastRoom] = useState<string | null>(null);
   useEffect(() => {
-    if (!show3d) return;
-    if (look === 'iso') view3d.current?.view('iso', selRoom);
-    else if (selRoom) view3d.current?.view('walk', selRoom);
+    if (selRoom) setLastRoom(selRoom);
+  }, [selRoom]);
+  const selItem = data?.items.find((i) => i.id === sel);
+  const keepRoom = data?.rooms.find((r) => r.id === lastRoom);
+  const inLast = !!selItem && !!keepRoom && inPoly([selItem.x + itemFoot(selItem).fw / 2, selItem.y + itemFoot(selItem).fd / 2], keepRoom.pts);
+  const isoRoom = selRoom ?? (inLast ? lastRoom : null);
+  const isoOn = mode === '3d' && look === 'iso';
+  /** 고르기 풀기: 방 하나를 보다가 고른 가구면 그 방으로, 아니면 다 푼다 */
+  const back = () => setSel(isoOn && !selRoom && isoRoom ? isoRoom : null);
+  useEffect(() => {
+    if (show3d && look === 'iso') view3d.current?.view('iso', isoRoom);
+  }, [isoRoom, show3d, look]);
+  useEffect(() => {
+    if (show3d && look !== 'iso' && selRoom) view3d.current?.view('walk', selRoom);
   }, [selRoom, show3d, look]);
+  useEffect(() => {
+    if (!isoOn || !sel || menu) return;
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && back();
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
   // 고치면(가구 · 방 · 문창 · 마감) 구운 빛이 안 맞으니 굽던 것도 멈추고 '렌더링 시작'을 다시 기다린다.
   // 고르기만 바뀐 것은 3D 가 구운 빛을 그대로 다시 단다 (lightReady)
   useEffect(() => {
@@ -287,7 +356,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           if (k !== last && !ac.signal.aborted) (last = k), setLight({ pct, ok: false, busy: true });
         },
       });
-      if (!ac.signal.aborted) setLight({ pct: 1, ok: true, busy: false });
+      if (!ac.signal.aborted) {
+        setPlain(false);
+        setLight({ pct: 1, ok: true, busy: false });
+      }
     } catch (e) {
       if (ac.signal.aborted || (e as Error).name === 'AbortError') return;
       console.warn('빛 굽기 실패', e);
@@ -295,6 +367,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     } finally {
       if (bakeAc.current === ac) bakeAc.current = null;
     }
+  };
+  /** 굽는 중에 멈추기. 이어 굽지는 못해 다음에는 처음부터 */
+  const stopBake = () => {
+    if (!bakeAc.current) return;
+    bakeAc.current.abort();
+    bakeAc.current = null;
+    setLight({ pct: 0, ok: false, busy: false });
+    toast('렌더링을 멈췄어요. 다시 시작하면 처음부터 해요.');
   };
   if (!v || !data) {
     return (
@@ -321,18 +401,20 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     change({ ...data, rooms: [...data.rooms, r] });
     setSel(r.id);
   };
+  // 더할 방: 고른 방(가구를 골랐으면 그 가구가 있는 방, 없으면 거실)
+  const near = item ? data.rooms.find((r) => r.x <= item.x && item.x <= r.x + r.w && r.y <= item.y && item.y <= r.y + r.d) : null;
+  const host = room ?? near ?? data.rooms.find((r) => r.kind === 'living') ?? data.rooms[0];
   const addItem = (kind: DesignFurnitureKind) => {
     if (data.items.length >= DESIGN_MAX_ITEMS) return toast(`가구는 ${DESIGN_MAX_ITEMS}개까지예요.`);
     const f = DESIGN_FURNITURE[kind];
-    // 고른 방(가구를 골랐으면 그 가구가 있는 방, 없으면 거실) 가운데에 놓고, 벽에 붙는 가구는 가장 가까운 벽에 등을 댄다
-    const near = item ? data.rooms.find((r) => r.x <= item.x && item.x <= r.x + r.w && r.y <= item.y && item.y <= r.y + r.d) : null;
-    const host = room ?? near ?? data.rooms.find((r) => r.kind === 'living') ?? data.rooms[0];
+    // 방 가운데에 놓고, 벽에 붙는 가구는 가장 가까운 벽에 등을 댄다
     const x = host ? host.x + Math.round((host.w - f.w) / 2 / 10) * 10 : 0;
     const y = host ? host.y + Math.round((host.d - f.d) / 2 / 10) * 10 : 0;
     let it: DesignItem = { id: uid('f'), kind, x, y, w: f.w, d: f.d, h: f.h, rot: 0, flip: false, color: f.color, pattern: 'plain' };
     if (f.wall && host) it = fitToWall(it, [host]);
     change({ ...data, items: [...data.items, it] });
     setSel(it.id);
+    toast(host ? `${host.name}에 놓았어요: ${f.label}` : `놓았어요: ${f.label}`);
   };
   const resizeItem3d = (next: DesignItem) => change({ ...data, items: data.items.map((i) => (i.id === next.id ? next : i)) });
   const sizeItem = (k: 'w' | 'd' | 'h', v: number) => {
@@ -352,16 +434,18 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     setSel(it.id);
   };
   const addOpening = (kind: DesignOpeningKind) => {
-    if (!room) return;
+    if (!host) return toast('방부터 더해 주세요.');
     if (data.openings.length >= DESIGN_MAX_OPENINGS) return toast(`문 · 창은 ${DESIGN_MAX_OPENINGS}개까지예요.`);
-    const [x, y] = longestEdgeMid(room);
+    const [x, y] = longestEdgeMid(host);
     const k = DESIGN_OPENINGS[kind];
     const o: DesignOpening = { id: uid('o'), kind, x, y, w: k.w, h: k.h, sill: k.sill, materialId: null };
     change({ ...data, openings: [...data.openings, o] });
     setSel(o.id);
-    toast(`${k.label}을 가장 긴 벽에 놓았어요. 평면에서 끌어 옮겨요.`);
+    toast(`${host.name}의 가장 긴 벽에 놓았어요. 평면도에서 끌어 옮기세요.`);
   };
   const remove = () => {
+    lastEdit.current = 0;
+    if (room || item || opening) toast('지웠어요. 위쪽 되돌리기로 살릴 수 있어요.');
     if (room) change({ ...data, rooms: data.rooms.filter((r) => r.id !== room.id) });
     if (item) change({ ...data, items: data.items.filter((i) => i.id !== item.id) });
     if (opening) change({ ...data, openings: data.openings.filter((o) => o.id !== opening.id) });
@@ -377,6 +461,31 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       toast((e as Error).message);
     }
   };
+  const capture = async () => {
+    if (v.shots.length >= DESIGN_MAX_SHOTS) return toast(`캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지워 주세요.`);
+    if (!view3d.current) return;
+    setBusy('찍는 중…');
+    const keep = sel;
+    try {
+      // 고른 가구 · 문창 표시(색 · 치수)가 찍히지 않게 잠깐 풀고 찍는다
+      if (item || opening) {
+        setSel(isoOn ? isoRoom : null);
+        await new Promise((ok) => setTimeout(ok, 200));
+      }
+      const blob = await view3d.current.capture();
+      const at = viewPose();
+      const where = isoOn ? data.rooms.find((x) => x.id === isoRoom)?.name ?? '집 전체' : at ? data.rooms.find((x) => inPoly([at.x, at.y], x.pts))?.name : undefined;
+      const fileId = await uploadDesignShot(blob);
+      const r = await api<DesignView>(`designs/${id}/shots`, { body: { fileId, caption: where ?? null } });
+      setV({ ...v, shots: r.shots });
+      toast(`캡처했어요: ${where ?? '3D 화면'} · '캡처 모음'에 있어요.`);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setSel(keep);
+      setBusy(null);
+    }
+  };
   const delShot = async (sid: string) => {
     if (!confirm('이 캡처를 지울까요?')) return;
     try {
@@ -387,211 +496,329 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     }
   };
 
+  /** 제품을 고른 면 · 문창의 예상 금액 (견적에 넣기와 같은 계산) */
+  const lines = designLines(data, mats, () => '');
+  const roomSum = (nm: string) => lines.filter((l) => l.space === nm).reduce((a, l) => a + Math.round(l.qty * l.price), 0);
   const rq = room ? roomQty(room, data.openings) : null;
-  const navRow = (key: string, label: string, sub: string | undefined, onClick: () => void) => (
-    <button key={key} className="row studio-nav" onClick={onClick}>
-      <span className="sm grow" style={{ fontWeight: 600 }}>
-        {label}
-      </span>
-      {sub && <span className="xs mut">{sub}</span>}
-      <span className="mut">›</span>
-    </button>
-  );
   /** 라벨 바 알약 (누르면 아래로 판이 열리고, 다시 누르면 닫힘) */
   const pills: [Menu, string, string][] = [
-    ...(canEdit ? ([['furn', '가구 · 가전', `${data.items.length}`], ['build', '방 · 문 · 창', `${data.rooms.length}·${q.doors}·${q.windows}`]] as [Menu, string, string][]) : []),
+    ...(canEdit ? ([['furn', '가구 · 가전', `${data.items.length}`], ['build', '방 · 문 · 창', '']] as [Menu, string, string][]) : []),
     ['rooms', '방 목록', `${data.rooms.length}`],
     ['qty', '물량', `${q.innerM2}㎡`],
-    ['shots', '캡처', `${v.shots.length}/${DESIGN_MAX_SHOTS}`],
+    ['shots', '캡처 모음', `${v.shots.length}/${DESIGN_MAX_SHOTS}`],
     ['help', '사용법', ''],
   ];
   // 3D 에서는 가구 · 방 · 문창을 더하지 않는다 (판이 열려 있었으면 닫힌 것으로)
   const top = !canEdit && (menu === 'furn' || menu === 'build') ? null : menu;
+  const unit = py ? '평' : '㎡';
+  const area = (m2: number) => (py ? Math.round((m2 / 3.3058) * 10) / 10 : m2).toLocaleString('ko-KR', { minimumFractionDigits: py ? 1 : 2, maximumFractionDigits: 2 });
+  const copyQty = async () => {
+    const rows = data.rooms.map((x) => [x.name, roomQty(x, data.openings)] as const);
+    const text = [
+      ['공간', `바닥(${unit})`, `벽(${unit})`, '둘레(m)', '문', '창'],
+      ...rows.map(([nm, x]) => [nm, area(x.floorM2), area(x.wallM2), x.perimeterM, x.doors, x.windows]),
+      ['합계', area(q.floorM2), area(q.wallM2), q.perimeterM, q.doors, q.windows],
+    ]
+      .map((x) => x.join('\t'))
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('표를 복사했어요. 엑셀에 붙여 넣으세요.');
+    } catch {
+      toast('복사하지 못했어요.');
+    }
+  };
+  const head = (title: string, desc: string) => (
+    <div className="sm-head">
+      <div>
+        <h2>{title}</h2>
+        <p>{desc}</p>
+      </div>
+      <button type="button" className="pp-x" title="닫기 (Esc)" aria-label="닫기" onClick={() => setMenu(null)}>
+        <Ic n="x" />
+      </button>
+    </div>
+  );
+  const hostPick = (label: string) => (
+    <label className="sm-host">
+      <span>{label}</span>
+      <select value={host?.id ?? ''} onChange={(e) => setSel(e.target.value)}>
+        {data.rooms.map((x) => (
+          <option key={x.id} value={x.id}>
+            {x.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   const sidebar = (
-    <div className="col" style={{ gap: 0, minHeight: 0 }}>
-      {top === 'furn' && furnGroup && (
-        <div className="row" style={{ gap: 6, padding: '8px 10px', borderBottom: '1px solid var(--line)' }}>
-          <button className="btn sm ghost" onClick={() => setFurnGroup(null)}>
-            ‹ 분류
-          </button>
-          <b className="sm grow">{furnGroup}</b>
-        </div>
+    <div className="smn">
+      {top === 'source' && v.source && (
+        <>
+          {head('평면도에서 만든 시안', `${v.source.label ?? v.source.complex ?? '평면도'}을 AI 가 읽어 만들었어요. 치수는 실측으로 확인해 주세요.`)}
+          <div className="sm-body">
+            {v.source.scaled && v.source.scaled !== 1 ? <p className="sm-note">전용면적에 맞춰 {v.source.scaled}배로 맞췄어요.</p> : null}
+            {v.source.note ? <p className="sm-note">읽은 메모: {v.source.note}</p> : null}
+            {v.source.planUrl && (
+              <a className="pb wide" href={v.source.planUrl} target="_blank" rel="noreferrer">
+                원본 평면도 보기
+              </a>
+            )}
+          </div>
+        </>
       )}
-      <div className="col" style={{ gap: 0 }}>
-        {top === 'source' && v.source && (
-            <div className="note xs" style={{ margin: 12 }}>
-              {v.source.label ?? v.source.complex ?? '평면도'}에서 Claude 가 읽어 만든 시안이에요{v.source.scaled && v.source.scaled !== 1 ? ` (전용면적에 맞춰 ${v.source.scaled}배)` : ''}. 치수는 실측으로 확인해 주세요.
-              {v.source.note ? ` 읽은 메모: ${v.source.note}` : ''}{' '}
-              {v.source.planUrl && (
-                <a href={v.source.planUrl} target="_blank" rel="noreferrer">
-                  원본 평면도
-                </a>
-              )}
-            </div>
-        )}
-        {top === 'help' && (
-              <div className="xs mut" style={{ padding: 14, lineHeight: 1.6 }}>
-                평면: 방을 누르면 파랗게 골라져요. 벽을 끌면 방 크기가, 고른 방의 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 고른 문 · 창의 양 끝 점을 끌면 폭이 바뀌고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요. 위 판은 바깥을 누르거나 Esc 로 닫혀요. 3D 는 둘러보기 전용이에요. 가구 · 방 · 문창 · 마감은 평면에서 바꿔요.
-              </div>
-        )}
-        {top === 'furn' && !furnGroup && (
-          <>
-            {DESIGN_FURNITURE_GROUPS.map((g) => navRow(g, g, `${DESIGN_FURNITURE_KEYS.filter((k) => DESIGN_FURNITURE[k].group === g).length}종`, () => setFurnGroup(g)))}
-            <div className="xs mut" style={{ padding: 12 }}>
-              가구는 고른 방(없으면 거실)에 놓이고, 장 · 침대 · 소파처럼 벽에 대는 가구는 가장 가까운 벽에 붙어요.
-            </div>
-          </>
-        )}
-        {top === 'furn' && furnGroup && <FurnitureGrid group={furnGroup} onAdd={addItem} />}
-        {top === 'build' && (
-          <div className="col" style={{ gap: 8, padding: 12 }}>
-            <button className="btn sm" onClick={addRoom}>
-              + 방 더하기
-            </button>
-            <button
-              className="btn sm ghost"
-              title="방이 맞닿은 벽에 문, 발코니 쪽 큰 창, 바깥 벽 창을 다시 놓아요"
-              onClick={() => confirm('문 · 창을 모두 지우고 방 배치에 맞춰 다시 놓을까요? (고른 문 · 창 제품도 지워져요)') && change({ ...data, openings: autoOpenings(data.rooms) })}
-            >
-              문 · 창 다시 놓기
-            </button>
-            {room ? (
-              <>
-                <span className="xs mut">{room.name}에 더하기</span>
-                <div className="row wrap" style={{ gap: 4 }}>
-                  {DESIGN_OPENING_KEYS.map((k) => (
-                    <button key={k} className="btn xs ghost" onClick={() => addOpening(k)}>
-                      + {DESIGN_OPENINGS[k].label}
+      {top === 'furn' && (
+        <>
+          {head('가구 · 가전 놓기', '그림을 누르면 아래에서 고른 방에 놓여요. 놓은 뒤 평면도에서 끌어 옮기세요.')}
+          {data.rooms.length > 0 ? (
+            <>
+              <div className="sm-stick">
+                {hostPick('놓을 방')}
+                <div className="pp-chips">
+                  {DESIGN_FURNITURE_GROUPS.map((g) => (
+                    <button key={g} type="button" className={`pp-chip${furnGroup === g ? ' on' : ''}`} aria-pressed={furnGroup === g} onClick={() => setFurnGroup(g)}>
+                      {g}
                     </button>
                   ))}
                 </div>
-              </>
-            ) : (
-              <div className="xs mut">문 · 창은 평면에서 방을 고른 뒤 여기서 더해요.</div>
+              </div>
+              <FurnitureGrid group={furnGroup} onAdd={addItem} />
+            </>
+          ) : (
+            <div className="sm-body">
+              <button className="pb wide pri" onClick={() => setMenu('build')}>
+                방부터 더하기
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {top === 'build' && (
+        <>
+          {head('방 · 문 · 창 더하기', '더한 뒤 평면도에서 끌어 자리와 크기를 맞추세요.')}
+          <div className="sm-body">
+            <section>
+              <h3>방</h3>
+              <button className="pb wide" onClick={addRoom}>
+                + 새 방 (3m × 3m)
+              </button>
+            </section>
+            {host && (
+              <section>
+                <h3>문 · 창</h3>
+                {hostPick('더할 방')}
+                <div className="sm-ops">
+                  {DESIGN_OPENING_KEYS.map((k) => (
+                    <button key={k} type="button" onClick={() => addOpening(k)}>
+                      <OpIcon k={k} />
+                      <span>
+                        <b>{DESIGN_OPENINGS[k].label}</b>
+                        <small>
+                          {DESIGN_OPENINGS[k].w / 10} × {DESIGN_OPENINGS[k].h / 10}cm
+                        </small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {data.rooms.length > 0 && (
+              <section>
+                <h3>자동 배치</h3>
+                <p className="sm-note">지금 있는 문 · 창을 모두 지우고 방 배치에 맞춰 새로 놓아요. 고른 문 · 창 제품도 지워져요.</p>
+                <button className="pb wide" onClick={() => confirm('문 · 창을 모두 지우고 방 배치에 맞춰 다시 놓을까요? (고른 문 · 창 제품도 지워져요)') && change({ ...data, openings: autoOpenings(data.rooms) })}>
+                  문 · 창 전체 다시 놓기
+                </button>
+              </section>
             )}
           </div>
-        )}
-        {top === 'rooms' && (
-          <div className="col" style={{ gap: 0, padding: '4px 12px' }}>
-            {data.rooms.map((r) => (
-              <button key={r.id} className="row" onClick={() => setSel(r.id)} style={{ gap: 8, background: sel === r.id ? 'var(--bg2)' : 'none', border: 0, borderRadius: 8, padding: '8px 6px', textAlign: 'left', cursor: 'pointer', color: 'inherit' }}>
-                <span style={{ width: 12, height: 12, borderRadius: 3, background: r.floor.color }} />
-                <span className="sm grow">{r.name}</span>
-                <span className="xs mut">{roomQty(r).floorM2}㎡</span>
+        </>
+      )}
+      {top === 'rooms' && (
+        <>
+          {head('방 목록', '방을 누르면 크기와 마감을 볼 수 있어요.')}
+          <div className="sm-body">
+            <div className="pp-rooms">
+              {data.rooms.map((x) => (
+                <button key={x.id} type="button" onClick={() => (setSel(x.id), setMenu(null))}>
+                  <i style={{ background: x.floor.color }} />
+                  <span className="grow">
+                    <b>{x.name}</b>
+                  </span>
+                  <span className="won">{roomQty(x).floorM2}㎡</span>
+                </button>
+              ))}
+            </div>
+            {!data.rooms.length && <p className="sm-note">&lsquo;방 · 문 · 창&rsquo;에서 방을 더해 시작하세요.</p>}
+          </div>
+        </>
+      )}
+      {top === 'qty' && (
+        <>
+          {head('물량', '자재를 주문하거나 견적 낼 때 쓰는 면적이에요. 벽은 문 · 창을 뺀 값이에요.')}
+          <div className="sm-body">
+            <dl className="sq-sum">
+              <div>
+                <dt>바닥</dt>
+                <dd>
+                  {area(q.floorM2)}
+                  <small>{unit}</small>
+                </dd>
+                <dd className="sub">발코니 빼면 {area(q.innerM2)}</dd>
+              </div>
+              <div>
+                <dt>벽</dt>
+                <dd>
+                  {area(q.wallM2)}
+                  <small>{unit}</small>
+                </dd>
+                <dd className="sub">둘레 {q.perimeterM}m</dd>
+              </div>
+              <div>
+                <dt>문 · 창</dt>
+                <dd>
+                  {q.doors + q.windows}
+                  <small>개</small>
+                </dd>
+                <dd className="sub">
+                  문 {q.doors} · 창 {q.windows}
+                </dd>
+              </div>
+            </dl>
+            <div className="sq-bar">
+              <h3>방별 물량</h3>
+              <div className="seg" role="group" aria-label="면적 단위">
+                <button type="button" className={py ? '' : 'on'} aria-pressed={!py} onClick={() => setPy(false)}>
+                  ㎡
+                </button>
+                <button type="button" className={py ? 'on' : ''} aria-pressed={py} onClick={() => setPy(true)}>
+                  평
+                </button>
+              </div>
+              <button type="button" className="btn sm" title="엑셀에 붙여 넣을 수 있게 표를 복사해요" onClick={copyQty}>
+                표 복사
               </button>
-            ))}
-            {!data.rooms.length && <div className="sm mut">&lsquo;방 · 문 · 창&rsquo;에서 방을 더해 시작해요.</div>}
-          </div>
-        )}
-        {top === 'qty' && (
-          <div style={{ padding: 12 }}>
-            <div className="xs mut" style={{ marginBottom: 6 }}>
-              벽은 문 · 창 면적을 뺀 값
             </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="tbl sm" style={{ width: '100%' }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'left' }}>공간</th>
-                    <th style={{ textAlign: 'right' }}>바닥 ㎡</th>
-                    <th style={{ textAlign: 'right' }}>평</th>
-                    <th style={{ textAlign: 'right' }}>벽 ㎡</th>
-                    <th style={{ textAlign: 'right' }}>둘레 m</th>
-                    <th style={{ textAlign: 'right' }}>문 · 창</th>
-                    <th style={{ textAlign: 'left' }}>마감</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rooms.map((r) => {
-                    const x = roomQty(r, data.openings);
-                    return (
-                      <tr key={r.id} onClick={() => setSel(r.id)} style={{ cursor: 'pointer', background: sel === r.id ? 'var(--hover, #f3f4f6)' : undefined }}>
-                        <td>{r.name}</td>
-                        <td style={{ textAlign: 'right' }}>{x.floorM2}</td>
-                        <td style={{ textAlign: 'right' }}>{x.pyeong}</td>
-                        <td style={{ textAlign: 'right' }}>{x.wallM2}</td>
-                        <td style={{ textAlign: 'right' }}>{x.perimeterM}</td>
-                        <td style={{ textAlign: 'right' }}>
-                          {x.doors} · {x.windows}
-                        </td>
-                        <td className="xs mut">
-                          {DESIGN_SURFACE_KEYS.map((s) => {
-                            const m = mats.find((y) => y.id === r[s].materialId);
-                            return `${DESIGN_SURFACES[s]} ${m ? matLabel(m) : DESIGN_PATTERNS[r[s].pattern].label}`;
-                          }).join(' · ')}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  <tr style={{ fontWeight: 700 }}>
-                    <td>합계</td>
-                    <td style={{ textAlign: 'right' }}>{q.floorM2}</td>
-                    <td style={{ textAlign: 'right' }}>{Math.round((q.floorM2 / 3.3058) * 100) / 100}</td>
-                    <td style={{ textAlign: 'right' }}>{q.wallM2}</td>
-                    <td style={{ textAlign: 'right' }}>{q.perimeterM}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      {q.doors} · {q.windows}
-                    </td>
-                    <td className="xs mut">발코니 빼고 {q.innerM2}㎡</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <table className="sq-t">
+              <thead>
+                <tr>
+                  <th>공간</th>
+                  <th className="n">바닥 {unit}</th>
+                  <th className="n">벽 {unit}</th>
+                  <th className="n">둘레 m</th>
+                  <th className="n">문</th>
+                  <th className="n">창</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.rooms.map((x) => {
+                  const y = roomQty(x, data.openings);
+                  return (
+                    <tr key={x.id} className={`go${sel === x.id ? ' on' : ''}`} onClick={() => setSel(x.id)}>
+                      <td>
+                        <button type="button">{x.name}</button>
+                      </td>
+                      <td className="n">{area(y.floorM2)}</td>
+                      <td className="n">{area(y.wallM2)}</td>
+                      <td className="n">{y.perimeterM.toFixed(1)}</td>
+                      <td className="n">{y.doors || '–'}</td>
+                      <td className="n">{y.windows || '–'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="sm-note">방을 누르면 오른쪽에서 마감을 볼 수 있어요. 여유분(로스)은 들어 있지 않아요.</p>
           </div>
-        )}
-        {top === 'shots' && (
-          <div style={{ padding: 8 }}>
-          <Card
-            title={`캡처 ${v.shots.length}/${DESIGN_MAX_SHOTS}`}
-            right={
-              canWrite ? (
-                <div className="row" style={{ gap: 8 }}>
-                  <label className="row sm" style={{ gap: 6, width: 'auto', margin: 0 }}>
-                    <input type="checkbox" checked={v.shared} onChange={(e) => share(e.target.checked)} style={{ width: 'auto' }} />
-                    손님 견적 링크에 보이기
-                  </label>
-                </div>
-              ) : undefined
-            }
-          >
+        </>
+      )}
+      {top === 'shots' && (
+        <>
+          {head(`캡처 모음 ${v.shots.length}/${DESIGN_MAX_SHOTS}`, '찍어 둔 3D 장면이에요. 손님 견적 링크에 보여 줄 수 있어요.')}
+          <div className="sm-body">
+            {canWrite && mode !== '3d' && (
+              <button type="button" className="pb wide pri" disabled={!data.rooms.length} onClick={() => (setMode('3d'), setMenu(null))}>
+                3D 화면으로 가서 찍기
+              </button>
+            )}
             {v.shots.length === 0 ? (
-              <div className="sm mut">3D 화면을 보기 좋게 돌린 뒤 &lsquo;3D 캡처&rsquo;를 누르면 여기에 모여요. 손님 견적 링크에 &lsquo;3D 시안&rsquo;으로 보여 줄 수 있어요.</div>
+              <p className="sm-empty">아직 찍은 장면이 없어요.{mode === '3d' && canWrite ? <><br />3D 화면 위쪽의 &lsquo;캡처&rsquo;를 누르면 여기에 모여요.</> : null}</p>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 8 }}>
-                {v.shots.map((s) => (
-                  <div key={s.id} className="col" style={{ gap: 4 }}>
-                    {s.url ? (
-                      <a href={s.url} target="_blank" rel="noreferrer">
+              <div className="sm-shots">
+                {v.shots.map((x) => (
+                  <figure key={x.id}>
+                    {x.url ? (
+                      <a href={x.url} target="_blank" rel="noreferrer" title="크게 보기">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={s.url} alt={s.caption ?? '3D 캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }} />
+                        <img src={x.url} alt={x.caption ?? '3D 캡처'} />
                       </a>
                     ) : (
-                      <div className="xs mut">사진을 못 불러왔어요</div>
+                      <div className="sm-empty">사진을 못 불러왔어요</div>
                     )}
-                    <div className="row" style={{ gap: 4 }}>
-                      {s.kind === 'render' && <span className="tag">AI</span>}
-                      <span className="xs mut grow">{s.caption ?? ''}</span>
+                    <figcaption>
+                      <span>
+                        {x.caption ?? '3D 화면'}
+                        {x.kind === 'render' ? ' · AI' : ''}
+                      </span>
                       {canWrite && (
-                        <button className="btn xs ghost" onClick={() => delShot(s.id)}>
-                          지우기
+                        <button type="button" className="pp-x" title="캡처 지우기" aria-label="캡처 지우기" onClick={() => delShot(x.id)}>
+                          <Ic n="x" />
                         </button>
                       )}
-                    </div>
-                  </div>
+                    </figcaption>
+                  </figure>
                 ))}
               </div>
             )}
-          </Card>
+            {canWrite && (
+              <label className="sm-share">
+                <input type="checkbox" checked={v.shared} onChange={(e) => share(e.target.checked)} />
+                <span>
+                  <b>손님 견적 링크에 보이기</b>
+                  <small>{v.shots.length ? '켜면 위 장면이 모두 손님에게 보여요.' : '켜 두면 장면을 찍는 대로 손님에게 보여요.'}</small>
+                </span>
+              </label>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
+      {top === 'help' && (
+        <>
+          {head('사용법', '평면도에서 고치고, 3D 에서 확인해요.')}
+          <div className="sm-body">
+            {(mode === '3d' ? [...HELP].reverse() : HELP).map(([t, rows]) => (
+              <section key={t}>
+                <h3>{t}</h3>
+                <dl className="sm-help">
+                  {rows.map(([a, b]) => (
+                    <div key={a}>
+                      <dt>{a}</dt>
+                      <dd>{b}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 
   const tree = (
     <div className="studio-full">
       <div className="row studio-top" style={{ gap: 8 }}>
-        <input value={name} disabled={!canWrite} onChange={(e) => (setName(e.target.value), setDirty(true))} style={{ maxWidth: 200, fontWeight: 700 }} aria-label="시안 이름" />
+        <input value={name} disabled={!canWrite} onChange={(e) => (setName(e.target.value), setDirty(true))} style={{ maxWidth: 200, fontWeight: 600 }} aria-label="시안 이름" />
+        {canEdit && (
+          <>
+            <button className="btn sm ghost studio-ic" title="되돌리기 (⌘Z · Ctrl+Z)" aria-label="되돌리기" disabled={!past.current.length} onClick={undo}>
+              <Ic n="undo" />
+            </button>
+            <button className="btn sm ghost studio-ic" title="다시 하기 (⇧⌘Z · Ctrl+Shift+Z)" aria-label="다시 하기" disabled={!future.current.length} onClick={redo}>
+              <Ic n="redo" />
+            </button>
+          </>
+        )}
         <span className="grow" />
         <div className="seg">
           {(
@@ -610,19 +837,20 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             </button>
           ))}
         </div>
-        {data.rooms.length > 0 && (
-          <span
-            className="sm"
+        {mode === 'plan' && (light.ok || light.busy) && (
+          <button
+            type="button"
+            className={`tag studio-light${light.ok ? ' grn' : ''}`}
+            onClick={() => setMode('3d')}
             title="집 전체의 빛(햇빛 · 천장 등 · 벽에 튕긴 빛)을 한 번에 계산해요(32평 20초 안팎). 3D 화면의 '렌더링 시작'을 누르면 시작하고, 다 되면 어디로 움직여도 바로 보여요. 가구 · 방을 고치면 다시 눌러 주세요"
-            style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: light.busy ? '#eff6ff' : 'transparent', color: light.busy ? '#1d4ed8' : 'var(--muted)', fontWeight: 600, whiteSpace: 'nowrap' }}
           >
-            {light.ok ? '실사 렌더링 완료' : light.busy ? `실사 렌더링 중 ${Math.round(light.pct * 100)}%` : '실사 렌더링 전'}
-          </span>
+            {light.ok ? '실사 렌더링 완료' : light.busy ? `실사 렌더링 중 ${Math.round(light.pct * 100)}%` : ''}
+          </button>
         )}
         <span className="grow" />
         {canWrite && (
           <>
-            <button className="btn sm" disabled={!!busy} onClick={() => (dirty ? toast('먼저 저장해 주세요.') : setToEst(true))}>
+            <button className="btn sm" disabled={!!busy} title="저장하지 않은 변경이 있으면 저장부터 하고 넣어요" onClick={async () => (!dirty || (await save())) && setToEst(true)}>
               견적에 넣기
             </button>
             <button className={`btn sm ${dirty ? 'acc' : 'ghost'}`} disabled={!!busy || !dirty} onClick={save}>
@@ -632,9 +860,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         )}
         <Link
           className="btn sm"
-          href={`/lead?open=${v.lead.id}&tab=3d`}
+          href={from ?? `/lead?open=${v.lead.id}&tab=3d`}
           style={{ textDecoration: 'none' }}
-          title={`${v.lead.name}님 화면으로 나가요`}
+          title={from ? '들어온 화면으로 돌아가요' : `${v.lead.name}님 화면으로 나가요`}
           onClick={(e) => {
             const why = [dirty && '저장하지 않은 변경이 있어요.'].filter(Boolean).join('\n');
             if (why && !confirm(`${why}\n그래도 나갈까요?`)) e.preventDefault();
@@ -646,20 +874,20 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       {/* 라벨 바: 알약을 누르면 아래로 판이 떠서 열린다 (평면도 · 3D 크기는 그대로) */}
       <div ref={barRef} className="row studio-bar">
         {pills.map(([k, l, n]) => (
-          <button key={k} type="button" className={`studio-pill${menu === k ? ' on' : ''}`} onClick={(e) => (setDropX(e.currentTarget.offsetLeft), setMenu((x) => (x === k ? null : k)))}>
+          <button key={k} type="button" className={`chip studio-pill${k === 'rooms' ? ' narrow' : ''}${menu === k ? ' on' : ''}`} onClick={(e) => (setDropX(e.currentTarget.offsetLeft), setMenu((x) => (x === k ? null : k)))}>
             {l}
             {n && <span className="studio-pill-n">{n}</span>}
-            <span className="studio-pill-c">▾</span>
+            <Icon name="chevD" size={14} />
           </button>
         ))}
         <span className="grow" />
         {v.source && (
-          <button type="button" className={`studio-pill${menu === 'source' ? ' on' : ''}`} title="Claude 가 평면도를 읽어 만든 시안" onClick={() => setMenu((x) => (x === 'source' ? null : 'source'))}>
-            ⓘ 평면도에서 만든 시안
+          <button type="button" className={`chip studio-pill${menu === 'source' ? ' on' : ''}`} title="Claude 가 평면도를 읽어 만든 시안" onClick={() => setMenu((x) => (x === 'source' ? null : 'source'))}>
+            평면도에서 만든 시안
           </button>
         )}
         {menu && (
-          <div className="studio-drop" style={menu === 'source' ? { right: 12, width: 360 } : { left: dropX, width: menu === 'qty' ? 560 : menu === 'shots' ? 420 : 340 }}>
+          <div className="studio-drop" style={{ width: DROP_W, ...(menu === 'source' ? { right: 16 } : { left: `max(16px, min(${dropX}px, calc(100% - ${DROP_W + 16}px)))` }) }}>
             {sidebar}
           </div>
         )}
@@ -678,8 +906,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <div className="seg" style={{ background: 'rgba(255,255,255,.94)' }}>
                     {(
                       [
-                        ['pano', '실사'],
-                        ['iso', '아이소메트릭'],
+                        ['pano', '방 안에서'],
+                        ['iso', '위에서 보기'],
                       ] as const
                     ).map(([k, l]) => (
                       <button
@@ -695,23 +923,57 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       </button>
                     ))}
                   </div>
-                  <button
-                    className={`btn sm${light.ok || light.busy ? '' : ' acc'}`}
-                    disabled={light.ok || light.busy}
-                    title="집 전체의 빛을 한 번에 계산해요(32평 20초 안팎). 다 되면 어디로 움직여도 바로 실사로 보여요. 가구 · 방을 고치면 다시 눌러 주세요"
-                    onClick={() => void startBake()}
-                    style={{ whiteSpace: 'nowrap' }}
-                  >
-                    {light.ok ? '렌더링 완료' : light.busy ? `렌더링 중 ${Math.round(light.pct * 100)}%` : light.err ? '다시 렌더링' : '렌더링 시작'}
-                  </button>
+                  {light.busy ? (
+                    <div className="studio-bake">
+                      <span role="status">렌더링 중 {Math.round(light.pct * 100)}%</span>
+                      <button type="button" className="btn sm" title="렌더링 멈추기 (다시 시작하면 처음부터 해요)" onClick={stopBake}>
+                        멈추기
+                      </button>
+                    </div>
+                  ) : light.ok ? (
+                    <div className="seg" role="group" aria-label="렌더링 보기" style={{ background: 'rgba(255,255,255,.94)' }}>
+                      <button type="button" className={plain ? '' : 'on'} aria-pressed={!plain} title="렌더링한 빛으로 보기" onClick={() => showLight(true)}>
+                        렌더링
+                      </button>
+                      <button type="button" className={plain ? 'on' : ''} aria-pressed={plain} title="렌더링 전 모습으로 보기 (결과는 지워지지 않아요)" onClick={() => showLight(false)}>
+                        일반
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className="btn sm acc"
+                      title="집 전체의 빛을 한 번에 계산해요(32평 20초 안팎). 다 되면 어디로 움직여도 바로 실사로 보여요. 가구 · 방을 고치면 다시 눌러 주세요"
+                      onClick={() => void startBake()}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      {light.err ? '다시 렌더링' : '렌더링 시작'}
+                    </button>
+                  )}
+                  {canWrite && (
+                    <button type="button" className="btn sm studio-shot" disabled={!!busy} title="지금 보이는 3D 화면을 찍어 '캡처 모음'에 넣어요" onClick={capture}>
+                      <Ic n="cam" />
+                      {busy === '찍는 중…' ? busy : '캡처'}
+                    </button>
+                  )}
                 </div>
+              )}
+              {isoOn && isoRoom && (
+                <div className="studio-iso">
+                  <button type="button" className="btn sm" title="집 전체로 돌아가기 (Esc)" onClick={() => setSel(null)}>
+                    <Icon name="chevL" size={16} />집 전체
+                  </button>
+                  <b>{data.rooms.find((r) => r.id === isoRoom)?.name}만 보는 중</b>
+                </div>
+              )}
+              {isoOn && data.rooms.length > 0 && (
+                <div className="studio-hint">{isoRoom ? '가구를 누르면 오른쪽에 자세히 나와요 · 끌면 돌리기 · 휠로 확대' : '방을 누르면 그 방만 크게 보여요 · 끌면 돌리기 · 휠로 확대'}</div>
               )}
             </div>
           </div>
         </div>
         {/* 오른쪽 상세 칸은 늘 자리를 지킨다 (골랐다 풀 때마다 평면도 폭 · 위치가 바뀌지 않게) */}
         {(
-          <aside className={`col studio-props${room || opening || item ? '' : ' empty'}`}>
+          <aside key={sel ?? 'home'} className={`col studio-props${room || opening || item ? '' : ' idle'}`}>
           {canWrite && mode === '3d' && (room || opening || item) && (
             <div className="row xs" style={{ gap: 8, margin: '10px 12px 0', padding: '8px 10px', borderRadius: 8, background: 'var(--bg2)', alignItems: 'center' }}>
               <span className="grow mut">3D 에서는 보기만 해요. 바꾸려면 평면도에서 바꿔 주세요.</span>
@@ -724,7 +986,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <div className="pp">
               <div className="pp-head">
                 <span className="pp-kind">방</span>
-                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)}>✕</button>
+                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)} aria-label="고르기 풀기"><Ic n="x" /></button>
               </div>
               <div className="pp-sec">
                 <div className="pp-t">이름</div>
@@ -743,9 +1005,36 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     </button>
                   ))}
                 </div>
-                {mode === 'plan' && (
+              </div>
+              <div className="pp-sec">
+                <div className="pp-t row">
+                  <span className="grow">마감</span>
+                  {roomSum(room.name) > 0 && <b className="pp-sum">{n(roomSum(room.name))}원</b>}
+                </div>
+                <div className="pp-grid c3">
+                  {DESIGN_SURFACE_KEYS.map((s) => (
+                    <FinishCard key={s} label={DESIGN_SURFACES[s]} f={room[s]} mats={mats} disabled={!canEdit} onClick={() => setPick(s)} />
+                  ))}
+                </div>
+                {DESIGN_SURFACE_KEYS.some((s) => !room[s].materialId) && <div className="xs mut">제품을 고른 면만 견적에 들어가요.</div>}
+                {canEdit && data.rooms.length > 1 && (
+                  <CopyFinish
+                    key={room.id}
+                    room={room}
+                    rooms={data.rooms}
+                    onApply={(ids, ks) => {
+                      lastEdit.current = 0;
+                      change({ ...data, rooms: data.rooms.map((x) => (ids.includes(x.id) ? { ...x, ...Object.fromEntries(ks.map((k) => [k, { ...room[k] }])) } : x)) });
+                      toast(`${ids.length}개 방에 같은 마감을 넣었어요.`);
+                    }}
+                  />
+                )}
+              </div>
+              {mode === 'plan' && (
+                <div className="pp-sec">
+                  <div className="pp-grid c2">
                   <button
-                    className="pb pri wide"
+                    className="pb"
                     title="3D 를 이 방 360° 자리에서 시작해요. 실사로 보려면 3D 화면의 렌더링 시작을 눌러 주세요"
                     onClick={() => {
                       setLook('pano');
@@ -753,12 +1042,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       view3d.current?.view('walk', room.id);
                     }}
                   >
-                    이 방 3D 로 보기
+                    <Ic n="cube" />3D로 보기
                   </button>
-                )}
-                {mode === 'plan' && (
                   <button
-                    className="pb wide"
+                    className="pb"
                     title="이 방을 위에서 비스듬히 내려다봐요(1.2m 위는 잘라 방 안이 보이게). 실사 렌더링을 기다리지 않고 바로 보여요"
                     onClick={() => {
                       setLook('iso');
@@ -766,10 +1053,11 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       view3d.current?.view('iso', room.id);
                     }}
                   >
-                    아이소메트릭으로 보기
+                    <Ic n="iso" />위에서 보기
                   </button>
-                )}
-              </div>
+                  </div>
+                </div>
+              )}
               <div className="pp-sec">
                 <div className="pp-t">크기</div>
                 <div className="row" style={{ gap: 6 }}>
@@ -798,7 +1086,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       return (
                         <button key={c} className={`pb tile${on ? ' on' : ''}`} title={c === 'rect' ? '네모 방' : 'ㄱ자 방'} onClick={() => !on && setRoom({ pts })}>
                           <svg width="26" height="26" viewBox="-2 -2 28 28">
-                            <polygon points={ic} fill={on ? '#bfdbfe' : '#e5e7eb'} stroke={on ? '#2563eb' : '#6b7280'} strokeWidth="2" strokeLinejoin="round" />
+                            <polygon points={ic} fill={on ? 'rgba(255,255,255,.25)' : 'var(--white)'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                           </svg>
                         </button>
                       );
@@ -807,12 +1095,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <div className="xs mut">누르면 그 모양으로 바뀌어요. 꼭짓점은 평면에서 끌어 옮겨요.</div>
                 </div>
               )}
-              <div className="pp-sec">
-                <div className="pp-t">마감</div>
-                {DESIGN_SURFACE_KEYS.map((s) => (
-                  <FinishRow key={s} label={DESIGN_SURFACES[s]} f={room[s]} mats={mats} disabled={!canEdit} onClick={() => setPick(s)} />
-                ))}
-              </div>
               {canEdit && (
                 <div className="pp-sec">
                   <div className="pp-t">문 · 창 더하기</div>
@@ -838,7 +1120,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <div className="pp">
               <div className="pp-head">
                 <span className="pp-kind">{DESIGN_OPENINGS[opening.kind].label}</span>
-                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)}>✕</button>
+                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)} aria-label="고르기 풀기"><Ic n="x" /></button>
               </div>
               <div className="pp-sec">
                 <div className="pp-t">종류</div>
@@ -873,12 +1155,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <div className="pp-t">여는 방향</div>
                   <div className="pp-grid c2">
                     <button className="pb" disabled={!canEdit} onClick={() => setOpening({ swing: !opening.swing })}>
-                      <span className="pb-ic">⇅</span>
+                      <Ic n="ud" />
                       {opening.kind === 'sliding' ? '붙는 면 안 ↔ 밖' : '열리는 쪽 안 ↔ 밖'}
                     </button>
                     {opening.kind !== 'double' && (
                       <button className="pb" disabled={!canEdit} onClick={() => setOpening({ hinge: !opening.hinge })}>
-                        <span className="pb-ic">⇄</span>
+                        <Ic n="lr" />
                         {opening.kind === 'sliding' ? '여는 쪽 좌 ↔ 우' : opening.kind === 'folding' ? '접히는 끝 좌 ↔ 우' : '경첩 좌 ↔ 우'}
                       </button>
                     )}
@@ -909,7 +1191,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <div className="pp">
               <div className="pp-head">
                 <span className="pp-kind">{DESIGN_FURNITURE[item.kind].label}</span>
-                <button className="pp-x" title="고르기 풀기" onClick={() => setSel(null)}>✕</button>
+                <button className="pp-x" title="고르기 풀기" onClick={back} aria-label="고르기 풀기"><Ic n="x" /></button>
               </div>
               <div className="pp-sec">
                 <div className="pp-t">크기</div>
@@ -930,16 +1212,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   <div className="pp-t">놓기</div>
                   <div className="pp-grid c2">
                     <button className="pb" title="R 키" onClick={() => setItem(rotateItem(item))}>
-                      <span className="pb-ic">↻</span>90° 돌리기
+                      <Ic n="rot" />90° 돌리기
                     </button>
                     <button className="pb" onClick={() => setItem({ flip: !item.flip })}>
-                      <span className="pb-ic">⇋</span>좌우 뒤집기
+                      <Ic n="flip" />좌우 뒤집기
                     </button>
                     <button className="pb" title="가장 가까운 벽에 등을 대고 붙여요" onClick={() => setItem(fitToWall(item, data.rooms))}>
-                      <span className="pb-ic">⊣</span>벽에 붙이기
+                      <Ic n="wall" />벽에 붙이기
                     </button>
                     <button className="pb" onClick={copyItem}>
-                      <span className="pb-ic">⧉</span>복사하기
+                      <Icon name="copy" size={16} />복사하기
                     </button>
                   </div>
                 </div>
@@ -956,7 +1238,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                         title={f.label}
                         disabled={!canEdit}
                         onClick={() => setItem({ color: f.color, pattern: f.pattern })}
-                        style={{ width: 32, height: 32, borderRadius: 8, padding: 0, cursor: 'pointer', border: on ? '2px solid #3b82f6' : '1px solid var(--line)', background: thumb ? `url(${thumb}) center/cover` : f.color }}
+                        style={{ width: 32, height: 32, borderRadius: 8, padding: 0, cursor: 'pointer', border: '1px solid var(--line)', boxShadow: on ? '0 0 0 2px var(--white), 0 0 0 4px var(--cool-900)' : 'none', background: thumb ? `url(${thumb}) center/cover` : f.color }}
                       />
                     );
                   })}
@@ -973,9 +1255,39 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               )}
             </div>
               ) : (
-                <div className="col" style={{ gap: 6, padding: '60px 16px', textAlign: 'center', color: 'var(--tx2, #888)' }}>
-                  <b style={{ fontSize: 14 }}>고른 것이 없어요</b>
-                  <div className="xs mut">평면도나 3D 에서 방 · 벽 · 문 · 창 · 가구를 누르면 여기에 자세히 나와요.</div>
+                <div className="pp">
+                  <div className="pp-head">
+                    <span className="pp-kind">집 전체</span>
+                  </div>
+                  <div className="pp-sec">
+                    <div className="pp-total">
+                      <span className="xs">예상 마감 금액</span>
+                      <b>{n(lines.reduce((a, l) => a + Math.round(l.qty * l.price), 0))}원</b>
+                      <span className="xs mut">
+                        제품을 고른 면 {data.rooms.reduce((a, r) => a + DESIGN_SURFACE_KEYS.filter((k) => r[k].materialId).length, 0)}/{data.rooms.length * 3} · 부가세 별도
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pp-sec">
+                    <div className="pp-t">방 {data.rooms.length}</div>
+                    <div className="pp-rooms">
+                      {data.rooms.map((r) => {
+                        const won = roomSum(r.name);
+                        const t = mats.find((m) => m.id === r.floor.materialId)?.photoUrl ?? patternThumb(r.floor.pattern, r.floor.color, r.floor.tile);
+                        return (
+                          <button key={r.id} onClick={() => setSel(r.id)}>
+                            <i style={{ background: t ? `center / cover url("${t}")` : r.floor.color }} />
+                            <span className="grow">
+                              <b>{r.name}</b>
+                              <small>{roomQty(r).floorM2}㎡</small>
+                            </span>
+                            <span className={won ? 'won' : 'won off'}>{won ? `${n(won)}원` : '제품 안 고름'}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!data.rooms.length && <div className="sm mut">&lsquo;방 · 문 · 창&rsquo;에서 방을 더해 시작해요.</div>}
+                  </div>
                 </div>
               )}
           </aside>
@@ -984,7 +1296,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
 
       {pick && (room || opening) && (
         <FinishPicker
+          key={pick}
           surface={pick}
+          title={pick === 'opening' ? `${DESIGN_OPENINGS[opening!.kind].label} 제품` : `${room!.name} ${DESIGN_SURFACES[pick]} 마감`}
+          costOf={(f, m) => {
+            if (pick === 'opening') return { won: m.price, qty: 1 };
+            const l = designLines({ ...data, rooms: [{ ...room!, [pick]: f }] }, merge(mats, [m]), () => '').find((x) => x.surface === pick);
+            return { won: l ? Math.round(l.qty * l.price) : 0, qty: l?.qty ?? 0 };
+          }}
           current={pick === 'opening' ? { materialId: opening?.materialId ?? null, color: '#ffffff', pattern: 'plain', tile: 600 } : room![pick]}
           known={mats}
           onClose={() => setPick(null)}
@@ -1005,58 +1324,316 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
 }
 
 const STUDIO_CSS = `
-.studio-full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg); color: var(--tx); }
-.studio-top { flex: none; height: 54px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bgs, var(--bg)); }
-.studio-bar { flex: none; position: relative; gap: 6px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--bgs, var(--bg)); z-index: 20; }
-.studio-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.studio-pill:hover { background: var(--bg2); }
-.studio-pill.on { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
-.studio-pill-n { font-weight: 500; color: var(--muted, #888); }
-.studio-pill.on .studio-pill-n { color: #1d4ed8; }
-.studio-pill-c { font-size: 10px; opacity: .6; }
-.studio-drop { position: absolute; top: calc(100% + 4px); max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); }
-.studio-props { flex: none; width: 330px; min-height: 0; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bgs, var(--bg)); }
+.studio-full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--white); color: var(--tb-text); }
+.studio-top { flex: none; height: 56px; padding: 0 16px; background: var(--white); }
+.studio-top input { min-height: 32px !important; padding: 4px 12px !important; border-radius: 10px !important; }
+.studio-ic { width: 32px; padding: 0 !important; }
+.studio-light { height: 32px; border: 0; padding: 0 12px; cursor: pointer; }
+.studio-bar { flex: none; position: relative; gap: 8px; padding: 0 16px 12px; background: var(--white); z-index: 20; }
+.studio-pill { cursor: pointer; white-space: nowrap; color: var(--tb-text); }
+.studio-pill.on { color: var(--white); }
+.studio-pill-n { color: var(--tb-text-3); font-variant-numeric: tabular-nums; }
+.studio-pill.on .studio-pill-n { color: inherit; opacity: .7; }
+.studio-pill.narrow { display: none; }
+.studio-drop { position: absolute; top: calc(100% - 4px); max-width: calc(100vw - 32px); max-height: calc(100vh - 140px); overflow: auto; background: var(--white); border-radius: 16px; box-shadow: var(--tb-shadow-pop), 0 0 0 1px var(--tb-line); }
+.studio-props { flex: none; width: 336px; min-height: 0; overflow-y: auto; margin: 0 12px 12px 0; border-radius: 20px; background: var(--tb-block); }
 .pp { display: flex; flex-direction: column; }
-.pp-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 12px; background: var(--bgs, var(--bg)); border-bottom: 1px solid var(--line); }
-.pp-kind { font-size: 16px; font-weight: 700; }
-.pp-x { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: inherit; cursor: pointer; font-size: 13px; }
-.pp-x:hover { background: var(--bg2, #f2f4f6); }
-.pp-sec { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
-.pp-sec:last-child { border-bottom: 0; }
-.pp-t { font-size: 12px; font-weight: 700; color: var(--muted, #6b7280); }
-.pp-sec input:not([type=color]), .pp-sec select { height: 36px; }
+.pp-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; padding: 16px 20px 8px; background: var(--tb-block); }
+.pp-kind { font: var(--tb-title-s); }
+.pp-x { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; border: 0; border-radius: 10px; background: none; color: var(--tb-text-2); cursor: pointer; }
+.pp-x:hover { background: var(--tb-ctl-bg-hover); color: var(--tb-text); }
+.pp-sec { display: flex; flex-direction: column; gap: 8px; padding: 8px 20px 16px; }
+.pp-t { font: var(--tb-label); color: var(--tb-text-2); }
+.pp-sum { font-weight: 600; color: var(--tb-text); font-variant-numeric: tabular-nums; }
+.pp-sec input:not([type=color]), .pp-sec select { height: 40px; background-color: var(--white) !important; }
 .pp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.pp-chip { height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line2, #d6d9de); background: var(--bg, #fff); color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.pp-chip:hover:not(:disabled) { background: var(--bg2, #f2f4f6); }
-.pp-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
-.pp-chip:disabled { opacity: .45; cursor: not-allowed; }
-.pp-grid { display: grid; gap: 6px; }
+.pp-chip { height: 32px; padding: 0 12px; border: 0; border-radius: var(--tb-r-pill); background: var(--tb-ctl-bg-hover); color: var(--tb-text); font: var(--tb-label); cursor: pointer; }
+.pp-chip:hover:not(:disabled):not(.on) { background: var(--cool-300); }
+.pp-chip.on { background: var(--cool-900); color: var(--white); }
+.pp-chip:disabled { opacity: .5; cursor: default; }
+.pp-grid { display: grid; gap: 8px; }
 .pp-grid.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pp-grid.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pp-grid.c5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.pb { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line2, #d6d9de); background: var(--bg, #fff); color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: center; line-height: 1.25; transition: background .12s, border-color .12s; }
-.pb:hover:not(:disabled) { background: var(--bg2, #f2f4f6); border-color: #9ca3af; }
-.pb:active:not(:disabled) { transform: scale(.98); }
-.pb:disabled { opacity: .45; cursor: not-allowed; }
-.pb.on { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+.pb { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--tb-ctl-bg-hover); color: var(--tb-text); font: var(--tb-label); cursor: pointer; text-align: center; }
+.pb:hover:not(:disabled):not(.on):not(.pri):not(.dan) { background: var(--cool-300); }
+.pb:disabled { opacity: .4; cursor: default; }
+.pb.on { background: var(--cool-900); color: var(--white); }
 .pb.wide { width: 100%; }
-.pb.pri { background: #2563eb; border-color: #2563eb; color: #fff; }
-.pb.pri:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
-.pb.dan { color: #dc2626; border-color: #fecaca; background: #fff5f5; }
-.pb.dan:hover:not(:disabled) { background: #fee2e2; border-color: #f87171; }
-.pb.tile { flex-direction: column; gap: 2px; min-height: 54px; padding: 6px 2px; font-size: 11px; font-weight: 600; }
-.pb-ic { font-size: 16px; line-height: 1; }
-.pb.tile .pb-ic { font-size: 18px; }
-.pb-plus { font-size: 15px; font-weight: 700; color: #2563eb; }
-.studio-pane { position: absolute; inset: 0; padding: 12px; }
-.studio-nav { gap: 8px; width: 100%; padding: 14px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; cursor: pointer; color: inherit; }
-.studio-nav:hover { background: var(--bg2); }
-@media (max-width: 900px) { .studio-props.empty { display: none; } .studio-stat { display: none; } .studio-props { position: absolute; right: 0; top: 100px; bottom: 0; z-index: 5; box-shadow: -10px 0 30px rgba(0,0,0,.15); } }
+.pb.pri { background: var(--tb-accent); color: var(--white); }
+.pb.pri:hover:not(:disabled) { background: var(--tb-accent-strong); }
+.pb.dan { background: none; color: var(--tb-danger-text); }
+.pb.dan:hover:not(:disabled) { background: var(--tb-danger-soft); }
+.pb.tile { min-height: 48px; padding: 4px; color: var(--tb-text-2); }
+.pb.tile.on { color: var(--white); }
+.pb-plus { color: var(--tb-text-2); }
+.pp-sw { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; color: var(--tb-text); font: 400 12px/18px var(--tb-font); text-align: left; cursor: pointer; }
+.pp-sw:disabled { cursor: default; }
+.pp-sw i { height: 72px; margin-bottom: 6px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(18, 22, 28, .08); }
+.pp-sw:hover:not(:disabled) i { box-shadow: 0 0 0 2px var(--tb-block), 0 0 0 4px var(--cool-400); }
+.pp-sw b { font: 600 13px/20px var(--tb-font); }
+.pp-sw span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--tb-text-2); }
+.pp-sw small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.pp-sw small.off { color: var(--tb-text-3); }
+.pp-copy { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 16px; background: var(--white); }
+.pp-copy .pp-chip:not(.on), .pp-copy .pb:not(.pri) { background: var(--tb-ctl-bg); }
+.pp-total { display: grid; gap: 2px; padding: 16px; border-radius: 16px; background: var(--white); }
+.pp-total b { font: var(--tb-title-xl); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.pp-rooms { display: grid; margin: 0 -8px; }
+.pp-rooms button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.pp-rooms button:hover { background: var(--tb-ctl-bg-hover); }
+.pp-rooms i { flex: none; width: 36px; height: 36px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(18, 22, 28, .08); }
+.pp-rooms .grow { display: grid; }
+.pp-rooms b { font: 600 13px/20px var(--tb-font); }
+.pp-rooms small { font: var(--tb-caption); color: var(--tb-text-2); }
+.pp-rooms .won { font: 500 13px/20px var(--tb-font); font-variant-numeric: tabular-nums; }
+.pp-rooms .won.off { font: var(--tb-caption); color: var(--tb-text-3); }
+.studio-iso { position: absolute; top: 58px; left: 10px; z-index: 6; display: flex; align-items: center; gap: 12px; padding: 4px 16px 4px 4px; border-radius: 12px; background: var(--white); box-shadow: var(--tb-shadow-pop); font: var(--tb-label); }
+.studio-bake { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 16px; border-radius: 12px; background: var(--white); font: var(--tb-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.studio-shot { background: var(--white); white-space: nowrap; }
+.studio-shot:hover:not(:disabled) { background: var(--tb-ctl-bg-hover); }
+.studio-bake span { min-width: 88px; }
+.studio-iso b { font-weight: 600; }
+.studio-hint { position: absolute; bottom: 10px; left: 10px; z-index: 6; padding: 6px 12px; border-radius: 8px; background: rgba(18, 22, 28, .7); color: var(--white); font: var(--tb-caption); pointer-events: none; }
+.studio-pane { position: absolute; inset: 0; padding: 0 12px 12px 16px; }
+.studio-pill:focus-visible { outline: 2px solid var(--tb-accent); outline-offset: 2px; }
+.sm-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 20px 12px; background: var(--white); }
+.sm-head h2 { margin: 0; font: var(--tb-title-s); }
+.sm-head p { margin: 4px 0 0; font: 400 13px/20px var(--tb-font); color: var(--tb-text-2); word-break: keep-all; }
+.sm-head .pp-x { flex: none; margin-top: -4px; }
+.smn .pp-x:hover { background: var(--tb-ctl-bg); }
+.sm-body { display: grid; gap: 20px; padding: 4px 20px 20px; }
+.sm-body section { display: grid; gap: 8px; }
+.smn h3 { margin: 0; font: var(--tb-label); font-weight: 600; color: var(--tb-text); }
+.sm-note { margin: 0; font: 400 13px/20px var(--tb-font); color: var(--tb-text-2); word-break: keep-all; }
+.sm-empty { margin: 0; padding: 32px 16px; border-radius: 12px; background: var(--tb-block); font: 400 13px/20px var(--tb-font); color: var(--tb-text-2); text-align: center; }
+.smn .pb:not(.pri) { background: var(--tb-ctl-bg); }
+.smn .pb:not(.pri):hover { background: var(--tb-ctl-bg-hover); }
+.smn .pp-chip:not(.on) { background: var(--tb-ctl-bg); }
+.sm-host { display: flex; align-items: center; gap: 12px; margin: 0; }
+.sm-host span { flex: none; font: var(--tb-label); color: var(--tb-text-2); }
+.sm-host select { flex: 1; height: 40px; }
+.sm-stick { display: grid; gap: 12px; padding: 4px 20px 12px; }
+.sm-furn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; padding: 4px 20px 20px; }
+.sm-furn button { display: grid; align-content: start; min-width: 0; padding: 0; border: 0; background: none; color: var(--tb-text); text-align: left; cursor: pointer; }
+.sm-furn i { display: grid; place-items: center; aspect-ratio: 4 / 3; margin-bottom: 6px; border-radius: 12px; background: var(--tb-block); overflow: hidden; }
+.sm-furn img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.sm-furn button:hover i { box-shadow: 0 0 0 2px var(--cool-900); }
+.sm-furn b, .sm-ops b { font: 600 13px/20px var(--tb-font); }
+.sm-furn small, .sm-ops small { font: var(--tb-caption); color: var(--tb-text-2); font-variant-numeric: tabular-nums; }
+.sm-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sm-ops button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--tb-ctl-bg); color: var(--tb-text); text-align: left; cursor: pointer; }
+.sm-ops button:hover { background: var(--tb-ctl-bg-hover); }
+.sm-ops svg { flex: none; color: var(--tb-text-2); }
+.sm-ops span { display: grid; }
+.sq-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.sq-sum > div { padding: 12px 16px; border-radius: 12px; background: var(--tb-block); }
+.sq-sum dt { font: var(--tb-label); color: var(--tb-text-2); }
+.sq-sum dd { margin: 2px 0 0; font: var(--tb-title-s); font-variant-numeric: tabular-nums; }
+.sq-sum dd small { margin-left: 2px; font: var(--tb-label); }
+.sq-sum dd.sub { font: var(--tb-caption); color: var(--tb-text-2); }
+.sq-bar { display: flex; align-items: center; gap: 8px; margin-bottom: -12px; }
+.sq-bar h3 { flex: 1; }
+.sq-t { width: 100%; border-collapse: collapse; font: 400 13px/20px var(--tb-font); }
+.sq-t th { height: 36px; padding: 0 8px; border-bottom: 1px solid var(--tb-line); background: none; font: var(--tb-caption); color: var(--tb-text-2); text-align: left; white-space: nowrap; }
+.sq-t td { height: 40px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--tb-line); }
+.sq-t .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sq-t tr.go { cursor: pointer; }
+.sq-t tr.go:hover td { background: var(--tb-block); }
+.sq-t tr.go.on td { background: var(--tb-ctl-bg); }
+.sq-t td button { padding: 0; border: 0; background: none; color: inherit; font: 600 13px/20px var(--tb-font); white-space: nowrap; cursor: pointer; }
+.sm-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sm-shots figure { margin: 0; }
+.sm-shots img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; }
+.sm-shots figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font: var(--tb-label); }
+.sm-share { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 16px; border-radius: 12px; background: var(--tb-block); cursor: pointer; }
+.sm-share input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; }
+.sm-share span { display: grid; }
+.sm-share b { font: 600 13px/20px var(--tb-font); }
+.sm-share small { font: var(--tb-caption); color: var(--tb-text-2); }
+.fp { display: flex; flex-direction: column; width: 100%; max-width: 680px; height: min(calc(100dvh - 48px), 712px); border-radius: 24px; background: var(--white); box-shadow: var(--tb-shadow-pop); overflow: hidden; }
+.fp header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 24px 28px 16px; }
+.modal .fp h2 { margin: 0; }
+.fp h3 { margin: 0; font: 600 13px/20px var(--tb-font); }
+.fp-tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 28px 20px; padding: 4px; border-radius: 14px; background: var(--tb-ctl-bg); }
+.fp-tabs button { display: grid; padding: 10px 16px; border: 0; border-radius: 10px; background: none; color: var(--tb-text-2); text-align: left; cursor: pointer; }
+.fp-tabs button.on { background: var(--white); color: var(--tb-text); box-shadow: var(--tb-shadow-lift); }
+.fp-tabs b { font: 600 14px/20px var(--tb-font); }
+.fp-tabs span { font: var(--tb-caption); color: var(--tb-text-2); word-break: keep-all; }
+.fp-body { flex: 1; min-height: 0; display: grid; align-content: start; gap: 24px; padding: 4px 28px 24px; overflow-y: auto; }
+.fp-body section { display: grid; gap: 12px; }
+.fp .pp-chip:not(.on) { background: var(--tb-ctl-bg); }
+.fp-find { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.fp-find input { width: 220px !important; height: 40px; }
+.fp-mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px 16px; }
+.fp-pats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.fp-mats button, .fp-pats button { display: grid; align-content: start; min-width: 0; padding: 0; border: 0; background: none; color: var(--tb-text); text-align: left; cursor: pointer; }
+.fp-pats button { font: 500 13px/20px var(--tb-font); }
+.fp-pats button.on { font-weight: 600; }
+.fp-mats i, .fp-pats i { display: grid; place-items: center; margin-bottom: 8px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(18, 22, 28, .12); font: var(--tb-caption); color: var(--tb-text-2); }
+.fp-mats i { aspect-ratio: 4 / 3; }
+.fp-pats i { height: 72px; }
+.fp-mats button:hover:not(.on) i, .fp-pats button:hover:not(.on) i { box-shadow: inset 0 0 0 1px var(--cool-400), 0 0 0 1px var(--cool-400); }
+.fp-mats button.on i, .fp-pats button.on i { box-shadow: 0 0 0 2px var(--cool-900); }
+.fp-mats b { font: 600 13px/20px var(--tb-font); }
+.fp-mats small { font: var(--tb-caption); color: var(--tb-text-2); font-variant-numeric: tabular-nums; }
+.fp-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fp-colors button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(18, 22, 28, .16); cursor: pointer; }
+.fp-colors button.on { box-shadow: inset 0 0 0 1px rgba(18, 22, 28, .16), 0 0 0 2px var(--white), 0 0 0 4px var(--cool-900); }
+.fp-any { position: relative; display: inline-flex; align-items: center; gap: 8px; width: auto; height: 28px; margin: 0; padding: 0 10px 0 6px; border-radius: var(--tb-r-pill); background: var(--tb-ctl-bg); font: var(--tb-label); color: var(--tb-text); cursor: pointer; }
+.fp-any.on { box-shadow: 0 0 0 2px var(--cool-900); }
+.fp-any input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.fp-any i { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(#d66, #dc6, #6b6, #6bc, #66c, #c6b, #d66); }
+.fp-size { display: flex; align-items: center; gap: 8px; width: auto; white-space: nowrap; margin: 0; font: 600 13px/20px var(--tb-font); color: var(--tb-text); }
+.fp-size input { width: 80px !important; height: 40px; margin-left: 4px; }
+.fp footer { flex: none; display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 16px 28px; border-top: 1px solid var(--tb-line); }
+.fp footer i { flex: none; width: 48px; height: 48px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(18, 22, 28, .12); }
+.fp footer p { flex: 1; display: grid; min-width: 0; margin: 0; font: 400 13px/20px var(--tb-font); color: var(--tb-text-2); }
+.fp footer b { font: 600 14px/20px var(--tb-font); color: var(--tb-text); }
+.fp footer span { font-variant-numeric: tabular-nums; }
+.fp footer .pb { min-width: 96px; }
+@media (max-width: 560px) { .fp-pats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fp-find input { width: 100% !important; } }
+.sm-help { display: grid; margin: 0; }
+.sm-help > div { display: grid; grid-template-columns: 104px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--tb-line); font: 400 13px/20px var(--tb-font); }
+.sm-help > div:last-child { border: 0; }
+.sm-help dt { font-weight: 600; }
+.sm-help dd { margin: 0; color: var(--tb-text-2); word-break: keep-all; }
+@media (max-width: 900px) { .studio-pill.narrow { display: inline-flex; } .studio-props.idle { display: none; } .studio-props { position: absolute; right: 0; top: 100px; bottom: 0; z-index: 5; margin: 0; border-radius: 20px 0 0 20px; box-shadow: var(--tb-shadow-pop); } }
 `;
 
 function merge(a: DesignMat[], b: DesignMat[]) {
   const m = new Map(a.map((x) => [x.id, x]));
   for (const x of b) m.set(x.id, x);
   return [...m.values()];
+}
+
+/** 위 판 너비 */
+const DROP_W = 480;
+
+const HELP: [string, [string, string][]][] = [
+  [
+    '평면도',
+    [
+      ['고르기', '방 · 가구 · 문 · 창을 누르기'],
+      ['옮기기', '가구나 문 · 창을 끌기 (가까운 벽에 붙어요)'],
+      ['방 크기', '벽을 끌기'],
+      ['방 모양', '고른 방의 꼭짓점을 끌기. 변 가운데 + 를 끌면 꼭짓점이 늘고, 두 번 누르면 지워져요'],
+      ['문 · 창 폭', '고른 문 · 창의 양 끝 점을 끌기'],
+      ['문 여는 쪽', '문을 두 번 누르기'],
+      ['지우기', '고른 뒤 Delete 또는 Backspace'],
+      ['되돌리기', '⌘Z (윈도우는 Ctrl+Z)'],
+    ],
+  ],
+  [
+    '3D',
+    [
+      ['둘러보기', '화면을 끌기'],
+      ['이동', '화살표나 바닥을 누르기'],
+      ['문 여닫기', '방 안에서 문을 누르기'],
+      ['방 하나만 보기', '위에서 보기에서 방을 누르기'],
+      ['장면 찍기', '위쪽 캡처 버튼. 찍은 것은 캡처 모음에 모여요'],
+    ],
+  ],
+];
+
+/** 문 · 창 종류 그림 (평면도 기호) */
+const OP: Record<DesignOpeningKind, string> = {
+  door: 'M3 24h5M28 24h5M8 24V6M8 6a20 18 0 0 1 20 18',
+  entry: 'M3 24h5M28 24h5M8 24V6M10 24V6M8 6a20 18 0 0 1 20 18',
+  double: 'M2 24h4M30 24h4M6 24V12M30 24V12M6 12a12 12 0 0 1 12 12a12 12 0 0 1 12-12',
+  sliding: 'M3 18h5M28 18h5M8 16h12M16 20h12',
+  folding: 'M3 24h4M29 24h4M7 24l5-10l6 10l5-10l6 10',
+  window: 'M3 18h6M27 18h6M9 15h18v6H9zM9 18h18',
+  slide: 'M2 18h2M32 18h2M4 14h28v8H4zM4 18h28M18 14v8',
+  opening: 'M3 14v8M3 18h7M33 14v8M26 18h7M13 18h2M17 18h2M21 18h2',
+};
+function OpIcon({ k }: { k: DesignOpeningKind }) {
+  return (
+    <svg viewBox="0 0 36 30" width={36} height={30} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={OP[k]} />
+    </svg>
+  );
+}
+
+/** 여기서만 쓰는 아이콘 (Tabler) */
+const IC = {
+  x: 'M18 6L6 18M6 6l12 12',
+  undo: 'M9 14L5 10l4-4M5 10h11a4 4 0 1 1 0 8h-1',
+  redo: 'M15 14l4-4l-4-4M19 10H8a4 4 0 1 0 0 8h1',
+  rot: 'M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5',
+  flip: 'M12 3v18M16 7v10h5zM8 7v10H3z',
+  wall: 'M4 4v16M8 11a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z',
+  ud: 'M7 3v18M10 6L7 3L4 6M20 18l-3 3l-3-3M17 21V3',
+  lr: 'M21 17H3M6 14l-3 3l3 3M18 4l3 3l-3 3M3 7h18',
+  cam: 'M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2M9 13a3 3 0 1 0 6 0a3 3 0 0 0-6 0',
+  cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
+  iso: 'M12 4L4 8l8 4l8-4zM4 12l8 4l8-4M4 16l8 4l8-4',
+} as const;
+function Ic({ n: k }: { n: keyof typeof IC }) {
+  return (
+    <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
+      <path d={IC[k]} />
+    </svg>
+  );
+}
+
+/** 마감 견본 카드: 사진(무늬)과 값을 같이 */
+function FinishCard({ label, f, mats, disabled, onClick }: { label: string; f: DesignFinish; mats: DesignMat[]; disabled?: boolean; onClick: () => void }) {
+  const m = mats.find((x) => x.id === f.materialId);
+  const t = m?.photoUrl ?? patternThumb(f.pattern, f.color, f.tile);
+  return (
+    <button className="pp-sw" disabled={disabled} onClick={onClick} title={m ? matLabel(m) : `${label} 마감 고르기`}>
+      <i style={{ background: t ? `center / cover url("${t}")` : f.color }} />
+      <b>{label}</b>
+      <span>{m ? matLabel(m) : DESIGN_PATTERNS[f.pattern].label}</span>
+      <small className={m ? '' : 'off'}>{m ? `${n(m.price)}원/${m.unit}` : '제품 안 고름'}</small>
+    </button>
+  );
+}
+
+/** 이 방 마감을 다른 방에도 (방마다 같은 바닥 · 벽지를 되풀이해 고르지 않게) */
+function CopyFinish({ room, rooms, onApply }: { room: DesignRoom; rooms: DesignRoom[]; onApply: (ids: string[], ks: DesignSurface[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState<string[]>([]);
+  const [ks, setKs] = useState<DesignSurface[]>(['floor']);
+  const flip = <T,>(a: T[], x: T) => (a.includes(x) ? a.filter((y) => y !== x) : [...a, x]);
+  if (!open)
+    return (
+      <button className="pb wide" onClick={() => setOpen(true)}>
+        <Icon name="copy" size={16} />
+        다른 방에도 같은 마감 넣기
+      </button>
+    );
+  return (
+    <div className="pp-copy">
+      <div className="pp-t">무엇을</div>
+      <div className="pp-chips">
+        {DESIGN_SURFACE_KEYS.map((k) => (
+          <button key={k} aria-pressed={ks.includes(k)} className={`pp-chip${ks.includes(k) ? ' on' : ''}`} onClick={() => setKs(flip(ks, k))}>
+            {DESIGN_SURFACES[k]}
+          </button>
+        ))}
+      </div>
+      <div className="pp-t">어느 방에</div>
+      <div className="pp-chips">
+        {rooms
+          .filter((r) => r.id !== room.id)
+          .map((r) => (
+            <button key={r.id} aria-pressed={ids.includes(r.id)} className={`pp-chip${ids.includes(r.id) ? ' on' : ''}`} onClick={() => setIds(flip(ids, r.id))}>
+              {r.name}
+            </button>
+          ))}
+      </div>
+      <div className="pp-grid c2">
+        <button className="pb" onClick={() => setOpen(false)}>
+          취소
+        </button>
+        <button className="pb pri" disabled={!ids.length || !ks.length} onClick={() => (onApply(ids, ks), setOpen(false))}>
+          {ids.length ? `${ids.length}개 방에 넣기` : '방을 골라 주세요'}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** 면 마감 한 줄 (그림 · 이름 · 단가) */
@@ -1088,26 +1665,16 @@ function FurnitureGrid({ group, onAdd }: { group: DesignFurnitureGroup; onAdd: (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group]);
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, padding: 10 }}>
+    <div className="sm-furn">
       {keys.map((k) => {
         const f = DESIGN_FURNITURE[k];
         return (
-          <button
-            key={k}
-            onClick={() => onAdd(k)}
-            title={`${f.label} 더하기`}
-            className="col"
-            style={{ gap: 2, padding: 6, border: '1px solid var(--line)', borderRadius: 10, background: 'var(--bg, #fff)', cursor: 'pointer', textAlign: 'left', alignItems: 'stretch', color: 'inherit' }}
-          >
-            <div style={{ aspectRatio: '4 / 3', borderRadius: 6, background: '#f3f4f5', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
-              {imgs[k] ? <img src={imgs[k]} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span className="xs mut">…</span>}
-            </div>
-            <span className="sm" style={{ fontWeight: 600 }}>
-              {f.label} <span className="mut">+</span>
-            </span>
-            <span className="xs mut">
-              {f.w} × {f.d} × {f.h}
-            </span>
+          <button key={k} type="button" onClick={() => onAdd(k)} title={`${f.label} 놓기`}>
+            <i>{imgs[k] && <img src={imgs[k]} alt="" />}</i>
+            <b>{f.label}</b>
+            <small>
+              {f.w / 10} × {f.d / 10} × {f.h / 10}cm
+            </small>
           </button>
         );
       })}
@@ -1145,25 +1712,34 @@ function MmInput({ label, value, onChange, disabled, min, max, live }: { label: 
   );
 }
 
+/** 마감 고르기: '제품'(견적에 들어감)과 '무늬 · 색만'(화면에만)을 나누고, 고른 것과 적용 단추는 아래 한 곳에 */
 function FinishPicker({
   surface,
+  title,
   current,
   known,
+  costOf,
   onClose,
   onLoaded,
   onPick,
 }: {
   surface: DesignSurface | 'opening';
+  title: string;
   current: DesignFinish;
   known: DesignMat[];
+  /** 이 제품으로 하면 드는 금액 */
+  costOf: (f: DesignFinish, m: DesignMat) => { won: number; qty: number };
   onClose: () => void;
   onLoaded: (m: DesignMat[]) => void;
   onPick: (f: DesignFinish, m?: DesignMat) => void;
 }) {
+  const isOpening = surface === 'opening';
   const [all, setAll] = useState<DesignMat[] | null>(null);
-  const [cat, setCat] = useState<string>(SURFACE_CATS[surface][0]);
+  const [tab, setTab] = useState<'mat' | 'look'>('mat');
+  const [cat, setCat] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [f, setF] = useState<DesignFinish>(current);
+  const [mid, setMid] = useState<string | null>(current.materialId);
   useEffect(() => {
     api<DesignMat[]>('designs/materials')
       .then((ms) => {
@@ -1173,98 +1749,189 @@ function FinishPicker({
       .catch((e: Error) => toast(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const isOpening = surface === 'opening';
-  const cats = [...new Set([...SURFACE_CATS[surface], ...(all ?? known).map((m) => m.category)])];
-  const list = (all ?? []).filter((m) => (q.trim() ? `${m.brand ?? ''} ${m.name} ${m.spec ?? ''}`.includes(q.trim()) : m.category === cat));
-  const title = isOpening ? '문 · 창 제품' : `${DESIGN_SURFACES[surface]} 마감`;
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  const mats = all ?? [];
+  // 이 면에 쓰는 분류만 앞에. 나머지는 '전체'에서
+  const cats = SURFACE_CATS[surface].filter((c) => mats.some((m) => m.category === c));
+  const on = cat ?? cats[0] ?? '전체';
+  const word = q.trim().toLowerCase();
+  const list = mats.filter((m) => (word ? `${m.brand ?? ''} ${m.name} ${m.spec ?? ''}`.toLowerCase().includes(word) : on === '전체' || m.category === on));
+  const mat = (all ?? known).find((m) => m.id === mid) ?? null;
+  const patOf = (m: DesignMat): DesignPattern => (m.photoUrl ? f.pattern : (CATEGORY_PATTERN[m.category] ?? f.pattern));
+  const next: DesignFinish = tab === 'mat' && mat ? { ...f, materialId: mat.id, pattern: patOf(mat) } : { ...f, materialId: null };
+  const cost = tab === 'mat' && mat ? costOf(next, mat) : null;
+  const thumb = tab === 'mat' && mat?.photoUrl ? mat.photoUrl : patternThumb(next.pattern, f.color, f.tile);
+  const colors = (
+    <div className="fp-colors">
+      {SWATCH.map((c) => (
+        <button key={c} type="button" aria-label={`색 ${c}`} aria-pressed={f.color === c} className={f.color === c ? 'on' : ''} onClick={() => setF({ ...f, color: c })} style={{ background: c }} />
+      ))}
+      <label className={`fp-any${SWATCH.includes(f.color) ? '' : ' on'}`} title="다른 색 고르기">
+        <input type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} aria-label="다른 색" />
+        <i style={{ background: SWATCH.includes(f.color) ? undefined : f.color }} />
+        다른 색
+      </label>
+    </div>
+  );
+  const size = (label: string) => (
+    <label className="fp-size">
+      {label}
+      <TileInput value={f.tile} onChange={(tile) => setF({ ...f, tile })} />
+      cm
+    </label>
+  );
   return (
-    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="box col" style={{ gap: 12, width: 'min(780px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
-        <div className="row" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0 }}>{title}</h2>
-          <span className="grow" />
-          {current.materialId && (
-            <button className="btn sm ghost" onClick={() => onPick({ ...f, materialId: null })}>
+    <div className="modal show" style={{ zIndex: 150 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="fp" role="dialog" aria-modal="true" aria-label={title}>
+        <header>
+          <h2>{title}</h2>
+          <button type="button" className="pp-x" title="닫기 (Esc)" aria-label="닫기" onClick={onClose}>
+            <Ic n="x" />
+          </button>
+        </header>
+        {!isOpening && (
+          <div className="fp-tabs" role="group" aria-label="고르는 방법">
+            <button type="button" className={tab === 'mat' ? 'on' : ''} aria-pressed={tab === 'mat'} onClick={() => setTab('mat')}>
+              <b>제품 고르기</b>
+              <span>실제 자재로 정해요. 견적에 들어가요.</span>
+            </button>
+            <button type="button" className={tab === 'look' ? 'on' : ''} aria-pressed={tab === 'look'} onClick={() => setTab('look')}>
+              <b>무늬 · 색만</b>
+              <span>분위기만 봐요. 견적에 안 들어가요.</span>
+            </button>
+          </div>
+        )}
+        <div className="fp-body">
+          {tab === 'mat' ? (
+            <>
+              <div className="fp-find">
+                <div className="pp-chips">
+                  {[...cats, '전체'].map((c) => (
+                    <button key={c} type="button" className={`pp-chip${on === c && !word ? ' on' : ''}`} aria-pressed={on === c && !word} onClick={() => (setCat(c), setQ(''))}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <input placeholder="이름 · 브랜드 찾기" value={q} onChange={(e) => setQ(e.target.value)} aria-label="이름 · 브랜드 찾기" />
+              </div>
+              {!all ? (
+                <p className="sm-empty">불러오는 중…</p>
+              ) : list.length === 0 ? (
+                <p className="sm-empty">
+                  {word ? '찾는 제품이 없어요.' : '아직 제품이 없어요.'} <Link href="/mat">마감재 라이브러리</Link>에 사진과 단가를 넣으면 여기서 고를 수 있어요.
+                </p>
+              ) : (
+                <div className="fp-mats">
+                  {list.map((m) => (
+                    <button key={m.id} type="button" className={mid === m.id ? 'on' : ''} aria-pressed={mid === m.id} onClick={() => setMid(m.id)}>
+                      <i style={{ background: m.photoUrl ? `center / cover url("${m.photoUrl}")` : 'var(--tb-block)' }}>{!m.photoUrl && '사진 없음'}</i>
+                      <b>{matLabel(m)}</b>
+                      <small>
+                        {m.spec ? `${m.spec} · ` : ''}
+                        {n(m.price)}원/{m.unit}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {mat && !isOpening && (
+                <section>
+                  {mat.photoUrl ? (
+                    size('사진 한 장의 실제 크기')
+                  ) : (
+                    <>
+                      <h3>화면에 보일 색</h3>
+                      <p className="sm-note">이 제품은 사진이 없어서 비슷한 색으로 보여 줘요.</p>
+                      {colors}
+                    </>
+                  )}
+                </section>
+              )}
+            </>
+          ) : (
+            <>
+              <section>
+                <h3>무늬</h3>
+                <div className="fp-pats">
+                  {DESIGN_PATTERN_KEYS.map((k) => {
+                    const t = patternThumb(k, f.color, DESIGN_PATTERNS[k].tile);
+                    return (
+                      <button key={k} type="button" className={f.pattern === k ? 'on' : ''} aria-pressed={f.pattern === k} onClick={() => setF({ ...f, pattern: k, tile: DESIGN_PATTERNS[k].tile })}>
+                        <i style={{ background: t ? `center / cover url("${t}")` : f.color }} />
+                        {DESIGN_PATTERNS[k].label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+              <section>
+                <h3>색</h3>
+                {colors}
+              </section>
+              {f.pattern !== 'plain' && <section>{size(f.pattern === 'tile' ? '타일 한 장 크기' : f.pattern === 'wood' || f.pattern === 'herring' ? '마루판 폭' : '무늬 크기')}</section>}
+            </>
+          )}
+        </div>
+        <footer>
+          {tab === 'mat' && !mat ? (
+            <p>제품을 골라 주세요.</p>
+          ) : (
+            <>
+              {!isOpening && <i style={{ background: thumb ? `center / cover url("${thumb}")` : f.color }} />}
+              <p>
+                <b>{mat && tab === 'mat' ? matLabel(mat) : DESIGN_PATTERNS[f.pattern].label}</b>
+                {cost ? (
+                  <span>
+                    {cost.qty}
+                    {mat!.unit} · {n(cost.won)}원
+                  </span>
+                ) : (
+                  <span>{current.materialId ? '지금 고른 제품은 빠져요 · 견적 0원' : '견적에 안 들어가요'}</span>
+                )}
+              </p>
+            </>
+          )}
+          {isOpening && current.materialId && (
+            <button type="button" className="pb" onClick={() => onPick({ ...f, materialId: null })}>
               제품 빼기
             </button>
           )}
-          <button className="btn sm ghost" onClick={onClose}>
-            닫기
+          <button type="button" className="pb pri" disabled={tab === 'mat' && !mat} onClick={() => onPick(next, tab === 'mat' ? (mat ?? undefined) : undefined)}>
+            적용
           </button>
-        </div>
-        {!isOpening && (
-          <div className="col" style={{ gap: 8 }}>
-            <div className="xs mut">무늬 · 색 (라이브러리 품목을 안 고르면 견적에는 안 들어가요)</div>
-            <div className="row wrap" style={{ gap: 6 }}>
-              {DESIGN_PATTERN_KEYS.map((p) => {
-                const t = patternThumb(p, f.color, DESIGN_PATTERNS[p].tile);
-                return (
-                  <button
-                    key={p}
-                    onClick={() => setF({ ...f, pattern: p, tile: DESIGN_PATTERNS[p].tile })}
-                    className="col"
-                    style={{ gap: 2, alignItems: 'center', padding: 4, borderRadius: 8, background: 'none', border: f.pattern === p ? '2px solid #3b82f6' : '1px solid var(--line)', cursor: 'pointer' }}
-                  >
-                    <span style={{ width: 48, height: 48, borderRadius: 6, background: t ? `center / cover url("${t}")` : f.color }} />
-                    <span className="xs">{DESIGN_PATTERNS[p].label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="row wrap" style={{ gap: 6 }}>
-              {SWATCH.map((c) => (
-                <button key={c} aria-label={c} onClick={() => setF({ ...f, color: c })} style={{ width: 28, height: 28, borderRadius: 8, background: c, border: f.color === c ? '2px solid #3b82f6' : '1px solid var(--line)', cursor: 'pointer' }} />
-              ))}
-              <input type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} style={{ width: 44, height: 28, padding: 2 }} aria-label="다른 색" />
-              <label className="row xs" style={{ gap: 4, width: 'auto', margin: 0 }}>
-                {f.materialId ? '사진 한 장 크기' : '판 · 타일 크기'}
-                <input value={f.tile / 10} inputMode="decimal" onChange={(e) => setF({ ...f, tile: Math.max(3, Math.min(300, Number(e.target.value.replace(/[^\d.]/g, '')) || 0)) * 10 })} style={{ width: 64 }} />
-                cm
-              </label>
-              <span className="grow" />
-              <button className="btn sm acc" onClick={() => onPick({ ...f, materialId: null })}>
-                이 무늬 · 색으로
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="row wrap" style={{ gap: 8 }}>
-          <div className="seg">
-            {cats.map((c) => (
-              <button key={c} className={cat === c && !q ? 'on' : ''} onClick={() => (setCat(c), setQ(''))}>
-                {c}
-              </button>
-            ))}
-          </div>
-          <input placeholder="이름 · 브랜드 찾기" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 200 }} />
-        </div>
-        {!all ? (
-          <Empty>불러오는 중…</Empty>
-        ) : list.length === 0 ? (
-          <Empty>
-            이 분류에 마감재가 없어요. <Link href="/mat">마감재 라이브러리</Link>에서 사진과 단가를 넣으면 여기서 고를 수 있어요.
-          </Empty>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
-            {list.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => onPick({ ...f, materialId: m.id, pattern: m.photoUrl ? f.pattern : (CATEGORY_PATTERN[m.category] ?? f.pattern) }, m)}
-                className="col"
-                style={{ gap: 4, padding: 6, borderRadius: 10, border: current.materialId === m.id ? '2px solid #3b82f6' : '1px solid var(--line)', background: 'none', textAlign: 'left', cursor: 'pointer' }}
-              >
-                <span style={{ display: 'block', width: '100%', aspectRatio: '4 / 3', borderRadius: 6, background: m.photoUrl ? `center / cover url("${m.photoUrl}")` : '#eceae6' }} />
-                <b className="sm">{matLabel(m)}</b>
-                <span className="xs mut">
-                  {m.spec ? `${m.spec} · ` : ''}
-                  {n(m.price)}원/{m.unit}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
+        </footer>
       </div>
     </div>
+  );
+}
+
+/** 무늬 한 장 크기 (cm 로 보이고 mm 로): 치는 동안은 그대로 두고, 떠날 때 3 ~ 300cm 로 맞춘다 */
+function TileInput({ value, onChange }: { value: number; onChange: (mm: number) => void }) {
+  const [t, setT] = useState(String(value / 10));
+  useEffect(() => setT(String(value / 10)), [value]);
+  const ok = (x: string) => Number(x) >= 3 && Number(x) <= 300;
+  return (
+    <input
+      value={t}
+      inputMode="decimal"
+      onChange={(e) => {
+        const x = e.target.value.replace(/[^\d.]/g, '');
+        setT(x);
+        if (ok(x) && !x.endsWith('.')) onChange(Number(x) * 10);
+      }}
+      onBlur={() => {
+        const x = Math.max(3, Math.min(300, Number(t) || value / 10));
+        setT(String(x));
+        onChange(x * 10);
+      }}
+    />
   );
 }
 
@@ -1312,7 +1979,7 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
               {done.no} 견적에 {done.added}줄을 넣었어요.
               {done.guess ? ` 단위가 박스처럼 면적 · 개수로 셀 수 없는 ${done.guess}줄은 수량을 1로 넣었으니 견적에서 고쳐 주세요.` : ''}
             </div>
-            <Link className="btn sm acc" href={`/lead?open=${leadId}&tab=est&est=${done.estimateId}`} style={{ alignSelf: 'flex-start' }}>
+            <Link className="btn sm acc" href={`/studio/est/${done.estimateId}`} style={{ alignSelf: 'flex-start' }}>
               견적서 열기
             </Link>
           </div>
@@ -1323,7 +1990,7 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
-              <table className="tbl sm" style={{ width: '100%' }}>
+              <table className="sq-t" style={{ width: '100%' }}>
                 <thead>
                   <tr>
                     <th style={{ textAlign: 'left' }}>공간</th>

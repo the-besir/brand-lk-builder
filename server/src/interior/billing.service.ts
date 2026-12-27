@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type {
   CreateMilestoneDto,
   CreatePaymentDto,
+  UpdatePaymentDto,
   UpdateMilestoneDto,
 } from './billing.dto';
 
@@ -355,6 +356,57 @@ export class BillingService {
     return this.detail(projectId);
   }
 
+  async updatePayment(
+    u: AuthUser,
+    projectId: string,
+    pid: string,
+    d: UpdatePaymentDto,
+  ) {
+    const x = await this.prisma.payment.findFirst({
+      where: { id: pid, projectId },
+    });
+    if (!x) throw new NotFoundException('입금 기록을 찾지 못했어요.');
+    if (d.milestoneId) {
+      const m = await this.prisma.paymentMilestone.findFirst({
+        where: { id: d.milestoneId, projectId },
+        select: { id: true },
+      });
+      if (!m) throw new NotFoundException('이 현장의 수금 회차가 아니에요.');
+    }
+    const paidAt = d.paidAt === undefined ? x.paidAt : day(d.paidAt);
+    const y = await this.prisma.payment.update({
+      where: { id: pid },
+      data: {
+        milestoneId: d.milestoneId,
+        amount: d.amount,
+        paidAt,
+        method: d.method,
+        memo: d.memo === undefined ? undefined : d.memo?.trim() || null,
+        evidence: d.evidence,
+        // 증빙 종류가 그대로면 발행일 · 승인번호를 건드리지 않는다
+        ...(d.evidence !== undefined && d.evidence !== x.evidence
+          ? { evidenceNo: null, evidenceOn: d.evidence ? paidAt : null }
+          : {}),
+      },
+    });
+    const pick = (p: typeof x) => ({
+      milestoneId: p.milestoneId,
+      amount: p.amount,
+      paidAt: iso(p.paidAt),
+      method: p.method,
+      memo: p.memo,
+      evidence: p.evidence,
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'billing.payment.update',
+      target: 'Payment',
+      targetId: pid,
+      diff: { projectId, from: pick(x), to: pick(y) },
+    });
+    return this.detail(projectId);
+  }
+
   async removePayment(u: AuthUser, projectId: string, pid: string) {
     const x = await this.prisma.payment.findFirst({
       where: { id: pid, projectId },
@@ -505,6 +557,23 @@ export class BillingService {
       where: { paidAt: { gte: from } },
       select: { amount: true, paidAt: true },
     });
+    // 최근 30일에 받았거나 적은 입금 (날짜를 지난달로 적어도 방금 적은 것은 보인다)
+    const ago30 = new Date(Date.parse(`${today}T00:00:00Z`) - 30 * 86_400_000);
+    const got = await this.prisma.payment.findMany({
+      where: { OR: [{ paidAt: { gte: ago30 } }, { createdAt: { gte: ago30 } }] },
+      select: {
+        id: true,
+        projectId: true,
+        milestoneId: true,
+        amount: true,
+        paidAt: true,
+        method: true,
+        milestone: { select: { label: true } },
+        project: { select: { name: true, lead: { select: { name: true } } } },
+      },
+      orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+      take: 100,
+    });
     const outs = await this.prisma.expense.findMany({
       where: { status: 'PAID', paidAt: { gte: from } },
       select: { amount: true, paidAt: true },
@@ -544,6 +613,17 @@ export class BillingService {
       today,
       projects: active,
       due,
+      received: got.map((x) => ({
+        id: x.id,
+        projectId: x.projectId,
+        project: x.project.name,
+        customer: x.project.lead?.name ?? null,
+        milestoneId: x.milestoneId,
+        label: x.milestone?.label ?? null,
+        amount: x.amount,
+        paidAt: iso(x.paidAt),
+        method: x.method,
+      })),
       months,
       totals: {
         contract: active.reduce((a, r) => a + r.contract, 0),

@@ -39,6 +39,7 @@ import { EstimateLinkService } from './estimate-link.service';
 import {
   CreateMilestoneDto,
   CreatePaymentDto,
+  UpdatePaymentDto,
   UpdateMilestoneDto,
 } from './billing.dto';
 import { BillingService } from './billing.service';
@@ -708,6 +709,17 @@ export class ProjectsController {
     @Body() d: CreatePaymentDto,
   ) {
     return this.billing.addPayment(u, id, d);
+  }
+
+  @Patch(':id/payments/:pid')
+  @Menu('proj', 'WRITE')
+  updatePayment(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('pid') pid: string,
+    @Body() d: UpdatePaymentDto,
+  ) {
+    return this.billing.updatePayment(u, id, pid, d);
   }
 
   @Delete(':id/payments/:pid')

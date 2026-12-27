@@ -1,0 +1,365 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { ESTIMATE_STATUS, LEAD_LOG_KIND, LEAD_STATUS, LEAD_STATUS_KEYS, type LeadStatusKey } from '@the-besir/shared';
+import { Empty, Icon, toast } from '@the-besir/ui';
+import { api, useMe } from '@the-besir/web/client';
+import { dayDiff, full, md, mdt, tel, today, useManagers, won, type EstimateSummary, type LeadDetail } from './interior';
+import { InfoTab, LogComposer, type LeadTabKey } from './lead-window';
+import { MessageButton } from './message';
+import { SidePanel } from './side-panel';
+
+const LOGS = 3;
+
+/** 문의 목록 옆에서 보는 손님 한 명. 읽기가 먼저고, 적는 칸은 누를 때만 나온다. 견적 편집 · 계약 전환은 상담 창(onFull)에서 한다 */
+export function LeadPanel({
+  id,
+  ids,
+  group,
+  onGo,
+  onFull,
+  onClose,
+  onChanged,
+}: {
+  id: string;
+  /** 같은 묶음(단계)의 순서. 앞뒤로 넘길 때 쓴다 */
+  ids: string[];
+  /** 묶음 이름. 없으면 손님의 단계 */
+  group?: string;
+  onGo: (id: string) => void;
+  onFull: (tab: LeadTabKey, estimateId?: string) => void;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const router = useRouter();
+  const { me } = useMe();
+  const canWrite = me?.access.lead === 'WRITE';
+  const canConvert = me?.access.proj === 'WRITE';
+  const estAccess = me?.access.studio ?? 'NONE';
+  const managers = useManagers();
+  const [data, setData] = useState<LeadDetail | null>(null);
+  const [ests, setEsts] = useState<EstimateSummary[] | null>(null);
+  const [mode, setMode] = useState<'read' | 'edit' | 'plan' | 'log'>('read');
+  const [ver, setVer] = useState(0);
+  const lead = data?.id === id ? data : null;
+  const plans = (lead?.logs ?? []).filter((l) => l.scheduledAt && !l.done).sort((a, b) => +new Date(a.scheduledAt!) - +new Date(b.scheduledAt!));
+
+  useEffect(() => setMode('read'), [id]);
+  useEffect(() => {
+    let off = false;
+    api<LeadDetail>(`leads/${id}`)
+      .then((l) => !off && setData(l))
+      .catch((e: Error) => {
+        if (off) return;
+        toast(e.message);
+        onClose();
+      });
+    return () => {
+      off = true;
+    };
+  }, [id, ver, onClose]);
+  useEffect(() => {
+    if (estAccess === 'NONE') return;
+    let off = false;
+    setEsts(null);
+    api<EstimateSummary[]>(`estimates?leadId=${id}`)
+      .then((l) => !off && setEsts(l))
+      .catch((e: Error) => !off && toast(e.message));
+    return () => {
+      off = true;
+    };
+  }, [id, estAccess]);
+
+  const changed = useCallback(() => {
+    setVer((v) => v + 1);
+    onChanged();
+  }, [onChanged]);
+  const patch = async (body: Record<string, unknown>, msg: string) => {
+    try {
+      await api(`leads/${id}`, { method: 'PATCH', body });
+      toast(msg);
+      changed();
+      return true;
+    } catch (e) {
+      toast((e as Error).message);
+      return false;
+    }
+  };
+  const setStatus = (status: LeadStatusKey) => {
+    if (status === 'CONTRACTED' && lead?.projects.length === 0) {
+      toast('계약은 현장을 만들면서 바꿔요.');
+      return onFull('contract');
+    }
+    void patch({ status }, '상태를 바꿨어요.');
+  };
+  const [busy, setBusy] = useState(false);
+  const finish = async (logId: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api(`leads/${id}/logs/${logId}`, { method: 'PATCH', body: { done: true } });
+      // 카드에 보이는 다음 약속도 남은 것 중 가장 빠른 것으로 맞춘다
+      const rest = plans.find((l) => l.id !== logId);
+      await api(`leads/${id}`, { method: 'PATCH', body: { appointmentAt: rest?.scheduledAt ?? null } });
+      toast('약속을 마쳤어요.');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+      changed();
+    }
+  };
+
+  const at = ids.indexOf(id);
+  const active = !!lead && lead.status !== 'CONTRACTED' && lead.status !== 'ON_HOLD';
+  const next = plans[0];
+  const late = !!next && +new Date(next.scheduledAt!) < Date.now();
+  const step = lead && active ? LEAD_STATUS_KEYS[LEAD_STATUS_KEYS.indexOf(lead.status) + 1] : undefined;
+  const project = lead?.projects[0];
+
+  const footer =
+    !lead || mode !== 'read' ? null : project ? (
+      <Link className="btn acc" href={`/proj/${project.id}`}>
+        현장 열기
+      </Link>
+    ) : lead.status === 'QUOTED' && canConvert ? (
+      <button className="btn acc" onClick={() => onFull('contract')}>
+        계약으로 넘기기
+      </button>
+    ) : canWrite && step && step !== 'CONTRACTED' ? (
+      <button className="btn acc" onClick={() => setStatus(step)}>
+        {LEAD_STATUS[step]} 단계로 넘기기
+      </button>
+    ) : null;
+
+  return (
+    <SidePanel
+      label="손님 상담"
+      nav={lead ? { group: group ?? LEAD_STATUS[lead.status], at, total: ids.length, onGo: (s) => onGo(ids[at + s]!) } : undefined}
+      actions={
+        <button className="btn sm ghost" data-leave onClick={() => onFull('info')}>
+          <Icon name="ext" size={16} />
+          상담 창
+        </button>
+      }
+      footer={footer}
+      onClose={onClose}
+    >
+      {!lead ? (
+        <Empty>불러오는 중…</Empty>
+      ) : (
+        <>
+          <div>
+            <div className="nm">
+              <h2>{lead.name}</h2>
+              <span className="tag">{lead.source}</span>
+            </div>
+            <p className="sub">
+              {[lead.siteName || lead.address, lead.areaPyeong && !(lead.siteName || lead.address).includes(`${lead.areaPyeong}평`) ? `${lead.areaPyeong}평` : '', lead.budget ? `예산 ${won(lead.budget)}` : '']
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+
+          {mode === 'edit' ? (
+            <section>
+              <div className="st">
+                <h3>고객 정보 고치기</h3>
+                <button className="btn sm ghost" onClick={() => setMode('read')}>
+                  취소
+                </button>
+              </div>
+              <InfoTab
+                lead={lead}
+                canWrite={canWrite}
+                onSave={async (b) => {
+                  if (await patch(b, '저장했어요.')) setMode('read');
+                }}
+                onDeleted={() => {
+                  onChanged();
+                  onClose();
+                }}
+              />
+            </section>
+          ) : (
+            <>
+              <div className="pair">
+                <select data-guard-skip aria-label="상태" value={lead.status} disabled={!canWrite} onChange={(e) => setStatus(e.target.value as LeadStatusKey)}>
+                  {LEAD_STATUS_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {LEAD_STATUS[k]}
+                    </option>
+                  ))}
+                </select>
+                <select data-guard-skip aria-label="담당자" value={lead.managerId ?? ''} disabled={!canWrite} onChange={(e) => void patch({ managerId: e.target.value || null }, '담당자를 바꿨어요.')}>
+                  <option value="">담당자 없음</option>
+                  {managers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {mode === 'plan' || mode === 'log' ? (
+                <section>
+                  <div className="st">
+                    <h3>{mode === 'plan' ? '약속 잡기' : '상담 기록 남기기'}</h3>
+                    <button className="btn sm ghost" onClick={() => setMode('read')}>
+                      취소
+                    </button>
+                  </div>
+                  <LogComposer
+                    key={mode}
+                    leadId={lead.id}
+                    defaultKind={mode === 'plan' ? 'VISIT' : 'CALL'}
+                    needDate={mode === 'plan'}
+                    onAdded={() => {
+                      setMode('read');
+                      changed();
+                    }}
+                  />
+                </section>
+              ) : next ? (
+                <div className={`now ${late ? 'warn' : ''}`}>
+                  <b>
+                    <Icon name={late ? 'alert' : 'sched'} size={16} />
+                    {late ? '지난 약속이 남아 있어요' : '다음 약속'}
+                  </b>
+                  <p>
+                    {mdt(next.scheduledAt)} · {LEAD_LOG_KIND[next.kind]}
+                    <br />
+                    {next.content}
+                  </p>
+                  {canWrite && (
+                    <div className="row">
+                      <button className="btn sm pri" disabled={busy} onClick={() => void finish(next.id)}>
+                        약속 마침
+                      </button>
+                      <button className="btn sm" onClick={() => setMode('log')}>
+                        상담 기록 남기기
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : active ? (
+                <div className="now warn">
+                  <b>
+                    <Icon name="alert" size={16} />
+                    다음 약속이 없어요
+                  </b>
+                  <p>{dayDiff(lead.receivedAt, today()) <= 0 ? '오늘 들어온 문의예요.' : `문의가 들어온 지 ${dayDiff(lead.receivedAt, today())}일 됐어요.`}</p>
+                  {canWrite && (
+                    <div className="row">
+                      <button className="btn sm pri" onClick={() => setMode('plan')}>
+                        약속 잡기
+                      </button>
+                      <button className="btn sm" onClick={() => setMode('log')}>
+                        상담 기록 남기기
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {estAccess !== 'NONE' && ests && (
+                <section>
+                  <div className="st">
+                    <h3>견적서</h3>
+                    {ests.length === 0 && estAccess === 'WRITE' && (
+                      <button className="btn sm ghost" data-leave onClick={() => router.push(`/studio/est/new?lead=${id}&from=lead`)}>
+                        견적서 만들기
+                      </button>
+                    )}
+                  </div>
+                  {ests.length === 0 ? (
+                    <p className="mut">아직 견적서가 없어요.</p>
+                  ) : (
+                    ests.map((e) => (
+                      <button key={e.id} className="est" data-leave onClick={() => router.push(`/studio/est/${e.id}?from=lead`)}>
+                        <span className="grow">
+                          <b>{full(e.totals.total)}원</b>
+                          <span className="sm mut">
+                            {e.no} v{e.version} · {md(e.date)}
+                          </span>
+                        </span>
+                        <span className={`tag ${e.status === 'CONTRACTED' ? 'grn' : e.status === 'SENT' ? 'blu' : ''}`}>{ESTIMATE_STATUS[e.status]}</span>
+                        <Icon name="chevR" size={16} />
+                      </button>
+                    ))
+                  )}
+                </section>
+              )}
+
+              <section>
+                <div className="st">
+                  <h3>고객 정보</h3>
+                  {canWrite && (
+                    <button className="btn sm ghost" data-leave onClick={() => setMode('edit')}>
+                      <Icon name="pen" size={16} />
+                      고치기
+                    </button>
+                  )}
+                </div>
+                <dl className="kv">
+                  <dt>연락처</dt>
+                  <dd>{lead.phone ? <a href={`tel:${lead.phone}`}>{tel(lead.phone)}</a> : <span className="mut">아직 없어요</span>}</dd>
+                  {(
+                    [
+                      ['주소', lead.address],
+                      ['희망 시기', lead.desiredTiming],
+                      ['희망 스타일', lead.preferredStyle],
+                      ['접수', md(lead.receivedAt)],
+                      ['요청사항', lead.memo],
+                    ] as const
+                  )
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <div key={k} style={{ display: 'contents' }}>
+                        <dt>{k}</dt>
+                        <dd style={{ whiteSpace: 'pre-wrap' }}>{v}</dd>
+                      </div>
+                    ))}
+                </dl>
+                {canWrite && lead.status !== 'CONTRACTED' && (
+                  <div className="row msgs">
+                    {lead.status === 'NEW' && <MessageButton kind="lead.received" refId={lead.id} label="접수 안내 문자" className="btn sm" />}
+                    <MessageButton kind="lead.decline" refId={lead.id} label="거절 안내 문자" className="btn sm" />
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <div className="st">
+                  <h3>상담 기록 {lead.logs.length || ''}</h3>
+                  {canWrite && mode === 'read' && (
+                    <button className="btn sm ghost" onClick={() => setMode('log')}>
+                      <Icon name="plus" size={16} />
+                      남기기
+                    </button>
+                  )}
+                </div>
+                {lead.logs.length === 0 && <p className="mut">아직 기록이 없어요.</p>}
+                {lead.logs.slice(0, LOGS).map((l) => (
+                  <div key={l.id} className="log">
+                    <p>{l.content}</p>
+                    <span className="sm mut">
+                      {[md(l.createdAt), LEAD_LOG_KIND[l.kind], l.byName, l.scheduledAt ? `약속 ${mdt(l.scheduledAt)}` : ''].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                ))}
+                {lead.logs.length > LOGS && (
+                  <button className="btn sm ghost" data-leave onClick={() => onFull('log')}>
+                    기록 {lead.logs.length}개 모두 보기
+                  </button>
+                )}
+              </section>
+            </>
+          )}
+        </>
+      )}
+    </SidePanel>
+  );
+}

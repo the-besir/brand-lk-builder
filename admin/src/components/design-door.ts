@@ -151,7 +151,7 @@ export function buildDoor(o: DesignOpening, rooms: DesignRoom[], o2: { color: st
   const color = kind === 'entry' ? '#4a4f57' : o2.color;
   const body = new THREE.MeshStandardMaterial({ color, roughness: kind === 'entry' ? 0.35 : 0.45, metalness: kind === 'entry' ? 0.3 : 0 });
   if (o2.selected) {
-    body.emissive = new THREE.Color('#3b82f6');
+    body.emissive = new THREE.Color('#47803e');
     body.emissiveIntensity = 0.25;
   }
   const trim = new THREE.MeshStandardMaterial({ color: new THREE.Color(kind === 'entry' ? '#f2eee7' : color).multiplyScalar(0.94), roughness: 0.4 });
@@ -272,7 +272,7 @@ export function buildDoor(o: DesignOpening, rooms: DesignRoom[], o2: { color: st
     const pw = inner / n;
     const dx = (E[0] - H[0]) / w;
     const dy = (E[1] - H[1]) / w;
-    const frameAl = new THREE.MeshStandardMaterial({ color: o2.selected ? '#3b82f6' : '#5b5f66', metalness: 0.6, roughness: 0.35 });
+    const frameAl = new THREE.MeshStandardMaterial({ color: o2.selected ? '#47803e' : '#5b5f66', metalness: 0.6, roughness: 0.35 });
     const glass = new THREE.MeshPhysicalMaterial({ color: '#cfe6f2', transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0 });
     // 접는 틀: 로컬 X = H → E, 로컬 Z = 여는 쪽 (방향이 뒤집히면 Z 를 거울로)
     const box0 = new THREE.Group();

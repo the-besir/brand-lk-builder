@@ -17,7 +17,9 @@ export function ContractDialog({ projectId, canWrite, onClose, onTab }: { projec
   const [attach, setAttach] = useState<string[]>([]);
   const [more, setMore] = useState('');
   const [busy, setBusy] = useState(false);
-  const put = (x: State) => {
+  const put = (r: Omit<State, 'terms'> & Partial<Pick<State, 'terms'>>) => {
+    // 현장별 조항을 아직 주지 않는 서버에서는 회사 기본 조항으로 연다
+    const x: State = { ...r, terms: r.terms ?? { own: false, attach: [] } };
     setS(x);
     setRows(x.live.terms.filter((t) => t.title !== '붙임'));
     setAttach(x.terms.attach);

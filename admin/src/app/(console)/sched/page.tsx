@@ -23,9 +23,12 @@ import {
   weekOf,
   type BoardMeta,
   type BoardOverview,
+  type BProject,
+  type BTask,
 } from '@/components/board-lib';
 import { BoardTimeline } from '@/components/board-timeline';
 import { MessageModal } from '@/components/message';
+import { TaskSide } from '@/components/task-side';
 
 const TABS = [
   ['calendar', '진행 일정'],
@@ -40,8 +43,8 @@ const STATE_ORDER: ProjectStateKey[] = ['IN_PROGRESS', 'PLANNED', 'QUOTING', 'CO
 const NO_FILTER: BoardFilter = { managers: [], trades: [], vendors: [] };
 
 /**
- * 현장 일정: 여러 현장의 공정 일정을 한 달력에 모아 본다. 여기서는 일정을 만들거나 고치지 않고,
- * 막대를 누르면 그 현장의 일정 탭으로 간다. 탭 넷: 진행 일정 · 통합(수금 · 팀 일정 같이) · 목록 · 타임라인.
+ * 현장 일정: 여러 현장의 공정 일정을 한 달력에 모아 본다. 막대를 누르면 옆 패널에서 보고 고친다.
+ * 새 일정은 그 현장의 일정 탭에서 만든다. 탭 넷: 진행 일정 · 통합(수금 · 팀 일정 같이) · 목록 · 타임라인.
  */
 export default function SchedPage() {
   const meta = useBoardMeta();
@@ -62,6 +65,7 @@ function Board({ meta }: { meta: BoardMeta }) {
   const [filter, setFilter] = useState<BoardFilter>(pf.filter ?? NO_FILTER);
   const [keep, setKeep] = useState(!!pf.filter);
   const [pop, setPop] = useState(false);
+  const [open, setOpen] = useState<{ t: BTask; p: BProject } | null>(null);
   const [dlg, setDlg] = useState<null | 'view' | 'colors' | 'trades' | 'copy'>(null);
   const popRef = useOutside(pop, () => setPop(false));
 
@@ -151,6 +155,14 @@ function Board({ meta }: { meta: BoardMeta }) {
     );
     return { projects, tasks, pays: data.pays.filter((x) => ok.has(x.projectId)), office: data.office };
   }, [data, filter]);
+
+  /** 옆 패널에 연다. 지금 보이는 기간 밖의 공정이면 달력도 그 날로 옮긴다 */
+  const show = (t: BTask, p: BProject) => {
+    setOpen({ t, p });
+    if (tab !== 'timeline' && (t.endDate < range.from || t.startDate > range.to)) setAnchor(t.startDate);
+  };
+  // 달력이 새로 오면 열어 둔 공정도 새 값으로
+  const live = open && (data?.tasks.find((x) => x.id === open.t.id) ?? open.t);
 
   /** 필터 판의 숫자: 지금 받은 것 기준 */
   const facets = useMemo(() => {
@@ -324,9 +336,9 @@ function Board({ meta }: { meta: BoardMeta }) {
       {!view ? (
         <Empty>불러오는 중…</Empty>
       ) : tab === 'timeline' ? (
-        <BoardTimeline meta={meta} projects={view.projects} tasks={view.tasks} onPrint={() => print('gantt')} />
+        <BoardTimeline meta={meta} projects={view.projects} tasks={view.tasks} onPrint={() => print('gantt')} onOpen={show} openId={open?.t.id} />
       ) : tab === 'list' ? (
-        <BoardList meta={meta} projects={view.projects} tasks={view.tasks} pays={view.pays} office={view.office} from={range.from} to={range.to} />
+        <BoardList meta={meta} projects={view.projects} tasks={view.tasks} pays={view.pays} office={view.office} from={range.from} to={range.to} onOpen={show} openId={open?.t.id} />
       ) : (
         <>
           <div
@@ -370,6 +382,8 @@ function Board({ meta }: { meta: BoardMeta }) {
           >
             <BoardCalendar
               moveEnabled={moveEnabled}
+              onOpen={show}
+              openId={open?.t.id}
               meta={meta}
               projects={view.projects}
               tasks={view.tasks}
@@ -391,7 +405,9 @@ function Board({ meta }: { meta: BoardMeta }) {
           {canWrite && <VendorShare />}
         </>
       )}
-      <p className="xs mut lk-bt-foot">일정을 만들거나 고치는 건 막대를 눌러 그 현장의 일정 탭에서 해요.</p>
+      <p className="xs mut lk-bt-foot">막대를 누르면 옆에서 바로 보고 고쳐요. 새 일정은 그 현장의 일정 탭에서 만들어요.</p>
+
+      {open && live && <TaskSide meta={meta} task={live} project={open.p} canWrite={moveEnabled} onOpen={show} onClose={() => setOpen(null)} onChanged={load} />}
 
       {dlg === 'view' && <ViewSettings meta={meta} mode={tab === 'list' ? 'list' : 'calendar'} onClose={() => setDlg(null)} onColors={() => setDlg('colors')} />}
       {dlg === 'colors' && <ColorSettings meta={meta} onClose={() => setDlg(null)} onTrades={() => setDlg('trades')} />}
@@ -413,12 +429,13 @@ interface UpcomingVendor {
 
 /** 앞으로 2주 안에 공정이 있는 협력업체(일정에 태그된 협력업체)에 일정 문자. 승인함을 거친다 */
 function VendorShare() {
-  const [d, setD] = useState<{ ready: boolean; vendors: UpcomingVendor[] } | null>(null);
+  const [d, setD] = useState<{ ready: boolean; vendors: UpcomingVendor[]; off?: boolean } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const load = useCallback(() => {
     api<{ ready: boolean; vendors: UpcomingVendor[] }>('messages/vendors')
       .then(setD)
-      .catch(() => setD(null));
+      // 서버에 아직 없어도 자리는 남긴다
+      .catch(() => setD({ ready: false, vendors: [], off: true }));
   }, []);
   useEffect(load, [load]);
   if (!d) return null;
@@ -426,7 +443,9 @@ function VendorShare() {
     <section className="lk-pan lk-bt-share" id="vendor-share">
       <h3>업체에 2주 공정 보내기</h3>
       <p className="sm mut">{d.ready ? '승인함을 거쳐 문자로 나가요.' : '문자 연결 전이라 글을 복사해서 직접 보내요.'}</p>
-      {d.vendors.length === 0 ? (
+      {d.off ? (
+        <p className="sm mut">아직 연결 전이에요. 연결되면 여기서 업체별로 바로 보낼 수 있어요.</p>
+      ) : d.vendors.length === 0 ? (
         <p className="sm mut">앞으로 2주 안에 공정이 있는 협력업체가 없어요. 일정에 협력업체를 태그하면 여기에 나와요.</p>
       ) : (
         d.vendors.map((v) => (

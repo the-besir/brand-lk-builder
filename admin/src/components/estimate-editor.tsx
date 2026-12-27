@@ -44,6 +44,8 @@ export function EstimateTab({
   canWrite,
   canSeeCost,
   initialId,
+  onSel,
+  onDirty,
   onChanged,
 }: {
   /** 상담에서 넘어오지 않은 현장은 비어 있다. 첫 견적을 만들면 손님 카드가 생긴다 */
@@ -57,11 +59,24 @@ export function EstimateTab({
   canWrite: boolean;
   canSeeCost: boolean;
   initialId?: string;
+  /** 보고 있는 차수가 바뀔 때. 견적 화면이 주소를 맞춘다 */
+  onSel?: (id: string | null) => void;
+  onDirty?: (dirty: boolean) => void;
   onChanged: () => void;
 }) {
   const [list, setList] = useState<EstimateSummary[] | null>(null);
   const [sel, setSel] = useState<string | null>(initialId ?? null);
   const dirtyRef = useRef(false);
+  const markDirty = useCallback(
+    (d: boolean) => {
+      dirtyRef.current = d;
+      onDirty?.(d);
+    },
+    [onDirty],
+  );
+  useEffect(() => {
+    if (list) onSel?.(sel);
+  }, [list, sel, onSel]);
   const [deal, setDeal, reloadDeal] = useQuotes(projectId ?? '', !!projectId);
   const [ask, setAsk] = useState<null | 'compare' | 'finish' | 'label' | { confirm: string }>(null);
   const [guide, setGuide] = useState(false);
@@ -88,7 +103,7 @@ export function EstimateTab({
     try {
       const e = projectId ? await api<Estimate>(`deal/${projectId}/quotes`, { method: 'POST', body: { copyFrom } }) : await api<Estimate>('estimates', { body: { leadId, copyFrom } });
       toast(copyFrom ? `${e.version}차로 복사했어요.` : `새 견적 ${e.version}차를 만들었어요.`);
-      dirtyRef.current = false;
+      markDirty(false);
       reloadDeal();
       await reload(e.id, e.leadId);
       onChanged();
@@ -150,7 +165,7 @@ export function EstimateTab({
         <>
           <div className="lk-dl-vers">
             {quotes.map((q) => (
-              <button key={q.id} className={sel === q.id ? 'on' : ''} aria-pressed={sel === q.id} onClick={() => sel !== q.id && leave() && ((dirtyRef.current = false), setSel(q.id))}>
+              <button key={q.id} className={sel === q.id ? 'on' : ''} aria-pressed={sel === q.id} onClick={() => sel !== q.id && leave() && (markDirty(false), setSel(q.id))}>
                 <b>{quoteName(q)}</b>
                 <span>{DEAL_ESTIMATE_STATES[q.state]}</span>
                 <small>{full(q.total)}원</small>
@@ -171,7 +186,7 @@ export function EstimateTab({
           <button
             key={e.id}
             className={`btn sm ${sel === e.id ? 'on' : 'ghost'}`}
-            onClick={() => sel !== e.id && leave() && ((dirtyRef.current = false), setSel(e.id))}
+            onClick={() => sel !== e.id && leave() && (markDirty(false), setSel(e.id))}
           >
             v{e.version} · {ESTIMATE_STATUS[e.status]} · {won(e.totals.total) || '0'}
           </button>
@@ -206,7 +221,7 @@ export function EstimateTab({
             projectId={projectId}
             kit={kit}
             onTrade={setTrade}
-            onDirty={(d) => (dirtyRef.current = d)}
+            onDirty={markDirty}
             onChanged={() => {
               reload();
               reloadDeal();

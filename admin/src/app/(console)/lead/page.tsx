@@ -6,7 +6,9 @@ import { LEAD_SOURCES, LEAD_STATUS, LEAD_STATUS_KEYS, type LeadStatusKey } from 
 import { Card, Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { dayDiff, md, mdt, num, tel, today, useManagers, won, type Lead } from '@/components/interior';
-import { LeadWindow } from '@/components/lead-window';
+import { LeadPanel } from '@/components/lead-panel';
+import { LeadWindow, type LeadTabKey } from '@/components/lead-window';
+import { SidePanel } from '@/components/side-panel';
 import { SalesPanel } from '@/components/sales-panel';
 import { DateInput } from '@/components/date-field';
 
@@ -19,7 +21,7 @@ const STATUS_TONE: Record<LeadStatusKey, string> = {
   ON_HOLD: 'mut',
 };
 
-/** 문의 · 상담 관리: 상태별 칸반(끌어서 이동) · 전체 목록. 카드를 누르면 손님 상담 창 */
+/** 문의 · 상담 관리: 상태별 칸반(끌어서 이동) · 전체 목록. 카드를 누르면 옆 패널, 더 깊은 일은 손님 상담 창(?tab=) */
 export default function LeadPage() {
   return (
     <Suspense>
@@ -50,15 +52,34 @@ function Leads() {
     return () => clearTimeout(t);
   }, [reload, q]);
 
-  const open = (id: string | null) => router.replace(id ? `/lead?open=${id}` : '/lead', { scroll: false });
+  const open = (id: string, tab?: LeadTabKey, est?: string) => {
+    setAdding(false);
+    router.replace(`/lead?open=${id}${tab ? `&tab=${tab}` : ''}${est ? `&est=${est}` : ''}`, { scroll: false });
+  };
+  const fullTab = (['info', 'log', 'sched', 'est', 'contract', '3d'] as const).find((t) => t === params.get('tab'));
+  const status = rows?.find((r) => r.id === openId)?.status;
+  // 단계별은 같은 단계 안에서, 목록은 보이는 순서대로 넘긴다
+  const ids = (rows ?? []).filter((r) => view === 'list' || r.status === status).map((r) => r.id);
   const close = useCallback(() => router.replace('/lead', { scroll: false }), [router]);
+
+  const changed = useCallback(() => {
+    reload();
+    setVer((v) => v + 1);
+  }, [reload]);
+  /** 상담 창을 닫으면 그 손님의 옆 패널로 돌아온다 */
+  const ret = params.get('ret');
+  const toPanel = useCallback(
+    // 견적서에서 넘어온 창이면 그 견적서로 돌아간다
+    () => (ret?.startsWith('/studio/est/') ? router.push(ret) : router.replace(`/lead?open=${openId}`, { scroll: false })),
+    [router, openId, ret],
+  );
 
   const move = async (id: string, status: LeadStatusKey) => {
     const cur = rows?.find((r) => r.id === id);
     if (!cur || cur.status === status) return;
     if (status === 'CONTRACTED' && cur.projects.length === 0) {
-      toast('계약은 손님 상담 창의 ‘계약 · 현장’에서 현장을 만들면서 바꿔요.');
-      return open(id);
+      toast('계약은 현장을 만들면서 바꿔요.');
+      return open(id, 'contract');
     }
     setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, status } : r)) ?? null);
     try {
@@ -94,16 +115,23 @@ function Leads() {
         )}
         <span className="grow" />
         {canWrite && (
-          <button className="btn acc" onClick={() => setAdding((v) => !v)}>
-            {adding ? '닫기' : '+ 새 문의'}
+          <button
+            className="btn acc"
+            data-leave
+            onClick={() => {
+              close();
+              setAdding(true);
+            }}
+          >
+            + 새 문의
           </button>
         )}
       </div>
 
       {adding && (
         <NewLead
+          onClose={() => setAdding(false)}
           onDone={(id) => {
-            setAdding(false);
             reload();
             open(id);
           }}
@@ -117,7 +145,7 @@ function Leads() {
           <Empty>불러오는 중…</Empty>
         </Card>
       ) : view === 'board' ? (
-        <Board rows={rows} canWrite={canWrite} onOpen={open} onMove={move} />
+        <Board rows={rows} canWrite={canWrite} openId={openId} onOpen={(id) => open(id)} onMove={move} />
       ) : rows.length === 0 ? (
         <Card>
           <Empty>문의가 없어요.</Empty>
@@ -125,7 +153,7 @@ function Leads() {
       ) : (
         <Card>
           <div style={{ overflowX: 'auto' }}>
-            <table>
+            <table className="lk-leads">
               <thead>
                 <tr>
                   <th>접수</th>
@@ -133,16 +161,16 @@ function Leads() {
                   <th>성함</th>
                   <th>연락처</th>
                   <th>현장</th>
-                  <th>평형</th>
-                  <th>예산</th>
-                  <th>채널</th>
-                  <th>담당</th>
+                  <th className="opt">평형</th>
+                  <th className="opt">예산</th>
+                  <th className="opt">채널</th>
+                  <th className="opt">담당</th>
                   <th>다음 약속</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} onClick={() => open(r.id)} style={{ cursor: 'pointer' }}>
+                  <tr key={r.id} className={r.id === openId ? 'cur' : ''} onClick={() => open(r.id)} style={{ cursor: 'pointer' }}>
                     <td>{md(r.receivedAt)}</td>
                     <td>
                       <span className={`tag ${STATUS_TONE[r.status]}`}>{LEAD_STATUS[r.status]}</span>
@@ -150,10 +178,10 @@ function Leads() {
                     <td className="b">{r.name}</td>
                     <td>{tel(r.phone)}</td>
                     <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.siteName || r.address}</td>
-                    <td>{r.areaPyeong ? `${r.areaPyeong}평` : ''}</td>
-                    <td>{won(r.budget)}</td>
-                    <td>{r.source}</td>
-                    <td>{r.manager?.name ?? ''}</td>
+                    <td className="opt">{r.areaPyeong ? `${r.areaPyeong}평` : ''}</td>
+                    <td className="opt">{won(r.budget)}</td>
+                    <td className="opt">{r.source}</td>
+                    <td className="opt">{r.manager?.name ?? ''}</td>
                     <td>{mdt(r.appointmentAt)}</td>
                   </tr>
                 ))}
@@ -163,19 +191,17 @@ function Leads() {
         </Card>
       )}
 
-      {openId && (
+      {openId && !fullTab && (
+        <LeadPanel id={openId} ids={ids} group={view === 'list' ? '전체' : undefined} onGo={(id) => open(id)} onFull={(tab, est) => open(openId, tab, est)} onClose={close} onChanged={changed} />
+      )}
+      {openId && fullTab && (
         <LeadWindow
           id={openId}
-          initialTab={(['info', 'log', 'sched', 'est', 'contract', '3d'] as const).find((t) => t === params.get('tab'))}
+          initialTab={fullTab}
           estimateId={params.get('est') ?? undefined}
-          onClose={() => {
-            close();
-            setVer((v) => v + 1);
-          }}
-          onChanged={() => {
-            reload();
-            setVer((v) => v + 1);
-          }}
+          onClose={toPanel}
+          onGone={close}
+          onChanged={changed}
         />
       )}
     </div>
@@ -186,7 +212,7 @@ const ACTIVE: LeadStatusKey[] = LEAD_STATUS_KEYS.filter((s) => s !== 'CONTRACTED
 const CLOSED: LeadStatusKey[] = LEAD_STATUS_KEYS.filter((s) => s === 'CONTRACTED' || s === 'ON_HOLD');
 
 /** 단계 칸. 끝난 단계(계약 · 보류)는 접어 두고 누르면 펼친다. 휴대폰은 단계 하나씩 보고 버튼으로 옮긴다 */
-function Board({ rows, canWrite, onOpen, onMove }: { rows: Lead[]; canWrite: boolean; onOpen: (id: string) => void; onMove: (id: string, s: LeadStatusKey) => Promise<void> }) {
+function Board({ rows, canWrite, openId, onOpen, onMove }: { rows: Lead[]; canWrite: boolean; openId: string | null; onOpen: (id: string) => void; onMove: (id: string, s: LeadStatusKey) => Promise<void> }) {
   const [on, setOn] = useState<LeadStatusKey>('NEW');
   const [wide, setWide] = useState(false);
   const [over, setOver] = useState<LeadStatusKey | null>(null);
@@ -195,6 +221,18 @@ function Board({ rows, canWrite, onOpen, onMove }: { rows: Lead[]; canWrite: boo
   useEffect(() => {
     if (wide) kb.current?.scrollTo({ left: 9999 });
   }, [wide]);
+  // 옆 패널로 연 손님의 칸을 보이게 한다
+  const openStatus = rows.find((r) => r.id === openId)?.status;
+  useEffect(() => {
+    if (!openStatus) return;
+    setOn(openStatus);
+    if (CLOSED.includes(openStatus)) setWide(true);
+    const t = setTimeout(() => {
+      const card = kb.current?.querySelector<HTMLElement>('.lk-lead.cur');
+      card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, 50);
+    return () => clearTimeout(t);
+  }, [openId, openStatus]);
   const of = (s: LeadStatusKey) => rows.filter((r) => r.status === s);
   const drop = (s: LeadStatusKey) => ({
     onDragOver: (e: React.DragEvent) => {
@@ -228,7 +266,7 @@ function Board({ rows, canWrite, onOpen, onMove }: { rows: Lead[]; canWrite: boo
           <div className="sm mut">{sum ? `예산 ${won(sum)}` : '\u00a0'}</div>
         </header>
         {l.map((r) => (
-          <LeadCard key={r.id} lead={r} draggable={canWrite} onClick={() => onOpen(r.id)} onNext={canWrite && next && ACTIVE.includes(s) ? () => void onMove(r.id, next).then(() => next !== 'CONTRACTED' && setOn(next)) : undefined} />
+          <LeadCard key={r.id} lead={r} current={r.id === openId} draggable={canWrite} onClick={() => onOpen(r.id)} onNext={canWrite && next && ACTIVE.includes(s) ? () => void onMove(r.id, next).then(() => next !== 'CONTRACTED' && setOn(next)) : undefined} />
         ))}
         {l.length === 0 && <p className="sm mut none">손님이 없어요</p>}
       </section>
@@ -259,12 +297,12 @@ function Board({ rows, canWrite, onOpen, onMove }: { rows: Lead[]; canWrite: boo
   );
 }
 
-function LeadCard({ lead, draggable, onClick, onNext }: { lead: Lead; draggable: boolean; onClick: () => void; onNext?: () => void }) {
+function LeadCard({ lead, current, draggable, onClick, onNext }: { lead: Lead; current: boolean; draggable: boolean; onClick: () => void; onNext?: () => void }) {
   const soon = lead.appointmentAt && +new Date(lead.appointmentAt) > Date.now();
   const days = dayDiff(lead.receivedAt, today());
   const active = ACTIVE.includes(lead.status);
   return (
-    <article className="lk-lead" draggable={draggable} onDragStart={(e) => e.dataTransfer.setData('text/lead', lead.id)} onClick={onClick}>
+    <article className={`lk-lead ${current ? 'cur' : ''}`} aria-current={current || undefined} draggable={draggable} onDragStart={(e) => e.dataTransfer.setData('text/lead', lead.id)} onClick={onClick}>
       <button className="nm" onClick={(e) => (e.stopPropagation(), onClick())}>
         {lead.name}
       </button>
@@ -297,7 +335,7 @@ function LeadCard({ lead, draggable, onClick, onNext }: { lead: Lead; draggable:
   );
 }
 
-function NewLead({ onDone }: { onDone: (id: string) => void }) {
+function NewLead({ onDone, onClose }: { onDone: (id: string) => void; onClose: () => void }) {
   const managers = useManagers();
   const [f, setF] = useState({
     name: '',
@@ -335,8 +373,17 @@ function NewLead({ onDone }: { onDone: (id: string) => void }) {
     }
   };
   return (
-    <Card title="새 문의">
-      <div className="fg fg3">
+    <SidePanel
+      label="새 문의"
+      onClose={onClose}
+      footer={
+        <button className="btn acc" onClick={submit}>
+          넣기
+        </button>
+      }
+    >
+      <h2>새 문의</h2>
+      <div className="fg fg2">
         <div>
           <label>성함</label>
           <input value={f.name} onChange={set('name')} autoFocus />
@@ -353,7 +400,11 @@ function NewLead({ onDone }: { onDone: (id: string) => void }) {
             ))}
           </select>
         </div>
-        <div style={{ gridColumn: 'span 2' }}>
+        <div>
+          <label>접수일</label>
+          <DateInput value={f.receivedAt} onChange={set('receivedAt')} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
           <label>현장 주소 · 단지</label>
           <input value={f.address} onChange={set('address')} />
         </div>
@@ -365,14 +416,10 @@ function NewLead({ onDone }: { onDone: (id: string) => void }) {
           <label>예산 (만 원)</label>
           <input value={f.budget} onChange={set('budget')} inputMode="numeric" />
         </div>
-        <div>
-          <label>접수일</label>
-          <DateInput value={f.receivedAt} onChange={set('receivedAt')} />
-        </div>
-        <div>
+        <div style={{ gridColumn: '1 / -1' }}>
           <label>담당자</label>
           <select value={f.managerId} onChange={set('managerId')}>
-            <option value="">–</option>
+            <option value="">담당자 없음</option>
             {managers.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -385,12 +432,6 @@ function NewLead({ onDone }: { onDone: (id: string) => void }) {
           <textarea rows={2} value={f.memo} onChange={set('memo')} />
         </div>
       </div>
-      <div className="row" style={{ marginTop: 10 }}>
-        <span className="grow" />
-        <button className="btn acc" onClick={submit}>
-          넣기
-        </button>
-      </div>
-    </Card>
+    </SidePanel>
   );
 }

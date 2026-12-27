@@ -33,6 +33,8 @@ export interface Design3DHandle {
   bake: (roomId: string, o?: BakeOptions, at?: { x: number; y: number }) => Promise<{ x: number; y: number; blob: Blob }>;
   /** 집 전체 빛 굽기 (라이트맵). 다 되면 바로 구운 빛으로 보이고, 걸린 시간(ms)을 돌려준다. 시안이 바뀌면 풀린다 */
   bakeLight: (o?: LightBakeOptions) => Promise<number>;
+  /** 구운 빛 보이기 · 숨기기. 숨겨도 버리지 않아 다시 켜면 바로 보인다 */
+  showLight: (on: boolean) => void;
   /** 지금 장면에 구운 빛이 달려 있나 */
   lightReady: () => boolean;
 }
@@ -173,6 +175,12 @@ export const Design3D = forwardRef<
     outdoor: THREE.Object3D[];
     /** 구운 빛 (없으면 평소 실시간 빛) */
     lightBake?: LightBake | null;
+    /** 구운 빛이 지금 장면에 달려 있나 (모양을 고치면 떼어 두고, 되돌려 같은 모양이 되면 다시 단다) */
+    lightOn?: boolean;
+    /** 사람이 '일반'으로 보는 중 (구운 빛은 그대로 두고 떼어만 둔다) */
+    lightHide?: boolean;
+    /** 구울 때의 모양 */
+    lightKey?: string;
   } | null>(null);
   /** 문마다 열림 (open: 목표, a: 0 닫힘 ~ 1 열림). 다시 지어도 그대로 */
   const doorState = useRef(new Map<string, { open: boolean; a: number }>());
@@ -185,6 +193,8 @@ export const Design3D = forwardRef<
   const [atPano, setAtPano] = useState(false);
   // 로드뷰 화살표 틀 · 누르면 그 이웃 자리로 (장면 쪽에서 채운다)
   const navRef = useRef<HTMLDivElement>(null);
+  /** '위에서 보기'에서 가리킨 방 · 가구 이름 */
+  const tipRef = useRef<HTMLDivElement>(null);
   const navGo = useRef<((i: number) => void) | null>(null);
   const [liveN, setLiveN] = useState<number | null>(null);
   const [walking, setWalking] = useState(false);
@@ -431,6 +441,39 @@ export const Design3D = forwardRef<
       const r = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     };
+    /**
+     * '위에서 보기'에서 가리킨 것. 눈에 보이는 것만 친다 (1.2m 위로 자른 벽 · 숨긴 방은 안 눌린다).
+     * 집 전체: 그 자리의 방. 방 하나: 그 방 안 가구.
+     */
+    const isoTarget = (e: PointerEvent): { id: string; tip: string } | null => {
+      aim(e);
+      const d = dataRef.current;
+      const roomOf = (it: DesignItem) => d.rooms.find((x) => inPoly(itemCenter(it), x.pts));
+      for (const h of ray.intersectObjects(group.children, true)) {
+        const id = h.object.userData.pick as string | undefined;
+        if (!id) continue;
+        const it = d.items.find((i) => i.id === id);
+        if (s.isoRoom) {
+          if (it && roomOf(it)?.id === s.isoRoom) return { id, tip: DESIGN_FURNITURE[it.kind].label };
+          continue;
+        }
+        if (!it && h.point.y > 1.2) continue;
+        const room = it ? roomOf(it) : (d.rooms.find((x) => x.id === id) ?? d.rooms.find((x) => roomOpenings(x, d.openings).some((o) => o.o.id === id)));
+        if (room) return { id: room.id, tip: `${room.name}만 보기` };
+      }
+      return null;
+    };
+    const setTip = (e: PointerEvent | null, text = '') => {
+      const el = tipRef.current;
+      if (!el) return;
+      el.style.display = e && text ? 'block' : 'none';
+      if (!e || !text) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      el.textContent = text;
+      el.style.left = `${e.clientX - r.left + 14}px`;
+      el.style.top = `${e.clientY - r.top + 14}px`;
+    };
+    const onLeave = () => setTip(null);
     let look: { x: number; y: number; yaw: number; pitch: number } | null = null;
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY };
@@ -507,6 +550,13 @@ export const Design3D = forwardRef<
         const tgt = onFloor && s.spots.length ? nearestSpot(p.x, p.z) : null;
         const ok = !!tgt && Math.hypot(tgt.x - s.walk.x, tgt.z - s.walk.z) > 0.03;
         renderer.domElement.style.cursor = onItem ? 'pointer' : ok ? 'pointer' : 'grab';
+        return;
+      }
+      if (s.iso) {
+        // 가리킨 것의 이름을 보여 주고, 누를 수 있는 곳만 손가락
+        const t = e.buttons ? null : isoTarget(e);
+        setTip(t ? e : null, t?.tip);
+        renderer.domElement.style.cursor = e.buttons ? 'grabbing' : t ? 'pointer' : 'grab';
         return;
       }
       if (size && down) {
@@ -597,6 +647,13 @@ export const Design3D = forwardRef<
         return;
       }
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+      if (s.iso) {
+        // 빈 곳은 아무 일도 없다 (집 전체로는 '집 전체' 단추 · Esc)
+        const t = e.button === 0 ? isoTarget(e) : null;
+        setTip(null);
+        if (t) pickRef.current(t.id);
+        return;
+      }
       aim(e);
       const hit = ray.intersectObjects(group.children, true).find((h) => h.object.userData.pick);
       // 문 손잡이를 누르면 열고 닫기
@@ -622,6 +679,7 @@ export const Design3D = forwardRef<
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('pointerleave', onLeave);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -667,12 +725,9 @@ export const Design3D = forwardRef<
     disposeGroup(s.group);
 
     /** 면 재질: 면의 가로 · 세로(m) 를 알면 무늬를 실제 크기로 반복 */
-    const mat = (f: DesignFinish, sizeM: [number, number], sel = false, side: THREE.Side = THREE.FrontSide) => {
+    const mat = (f: DesignFinish, sizeM: [number, number], _sel = false, side: THREE.Side = THREE.FrontSide) => {
       const m = new THREE.MeshStandardMaterial({ color: f.color, roughness: 0.85, side });
-      if (sel) {
-        m.emissive = new THREE.Color('#3b82f6');
-        m.emissiveIntensity = 0.22;
-      }
+      // 고른 방이라고 벽 · 바닥에 색을 입히지 않는다 (마감 색이 달라 보인다). 고른 방은 작은 평면도가 알려 준다
       const pat = patternImage(f.pattern, f.color, f.tile);
       // 실제 재질 사진이 있는 무늬(마루 · 헤링본 · 콘크리트 · 벽지)는 사진 결 + 고른 색
       const pk = PATTERN_PBR[f.pattern];
@@ -855,7 +910,7 @@ export const Design3D = forwardRef<
         for (const [axis, at] of spots) {
           const hm = new THREE.Mesh(
             new THREE.SphereGeometry(0.09, 20, 14),
-            new THREE.MeshBasicMaterial({ color: axis === 'h' ? '#10b981' : '#3b82f6', depthTest: false, transparent: true, opacity: 0.95 }),
+            new THREE.MeshBasicMaterial({ color: axis === 'h' ? '#10b981' : '#47803e', depthTest: false, transparent: true, opacity: 0.95 }),
           );
           hm.position.copy(at);
           hm.renderOrder = 1000;
@@ -879,12 +934,15 @@ export const Design3D = forwardRef<
     // 실사로 보기 중이면 바뀐 장면을 다음에 멈출 때 다시 읽는다
     s.live?.update(data, !lowWalls);
     builtModels.current = furnitureModelsReady() && pbrReady();
-    // 구운 빛 다시 달기. 모양이 바뀌었으면(가구 · 방 · 문창을 고침) 버리고 알린다 → 편집 화면이 다시 굽는다
-    if (s.lightBake && !s.lightBake.applyTo(s.group)) {
-      s.lightBake.dispose();
-      s.lightBake = null;
-      s.renderer.toneMappingExposure = 1.05;
-      lightLostRef.current?.();
+    // 구운 빛 다시 달기. 모양이 바뀌었으면(가구 · 방 · 문창을 고침) 떼어 두고 알린다.
+    // 버리지는 않는다: 되돌리기로 구울 때와 같은 모양이 되면 다시 굽지 않고 그대로 단다
+    if (s.lightBake) {
+      const was = !!s.lightOn;
+      const bake = s.lightBake;
+      s.lightOn = (was || s.lightKey === shapeKey(data)) && doorsShut(s.doors, doorState.current, () => bake.applyTo(s.group));
+      if (s.lightHide) bake.detach();
+      s.renderer.toneMappingExposure = s.lightOn && !s.lightHide ? 0.78 : 1.05;
+      if (was !== s.lightOn) lightLostRef.current?.();
     }
     return () => {
       alive = false;
@@ -896,7 +954,9 @@ export const Design3D = forwardRef<
       new Promise<Blob>((ok, no) => {
         const s = st.current;
         if (!s) return no(new Error('3D 화면이 아직 없어요.'));
-        s.renderer.render(s.scene, s.camera);
+        // 보이는 그대로: 위에서 보기면 자른 모습으로
+        if (s.iso) isoFrame(s, dataRef.current, s.renderer, s.scene, s.camera, s.controls.target);
+        else s.renderer.render(s.scene, s.camera);
         try {
           s.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error('캡처하지 못했어요.'))), 'image/jpeg', 0.9);
         } catch {
@@ -915,13 +975,24 @@ export const Design3D = forwardRef<
       setLiveN(s.live ? 0 : null);
     },
     liveSamples: () => (st.current?.live ? st.current.live.samples : 0),
-    lightReady: () => !!st.current?.lightBake,
+    lightReady: () => !!st.current?.lightBake && !!st.current.lightOn,
+    showLight: (on) => {
+      const s = st.current;
+      if (!s) return;
+      s.lightHide = !on;
+      const bake = s.lightBake;
+      if (!bake || !s.lightOn) return;
+      if (on) doorsShut(s.doors, doorState.current, () => bake.applyTo(s.group));
+      else bake.detach();
+      s.renderer.toneMappingExposure = on ? 0.78 : 1.05;
+    },
     bakeLight: async (o) => {
       const s = st.current;
       if (!s) throw new Error('3D 가 아직 준비되지 않았어요.');
       if (s.lightBake) {
         s.lightBake.dispose();
         s.lightBake = null;
+        s.lightOn = false;
       }
       // 가구 모델 · 재질 사진을 다 불러 장면을 다시 지은 뒤에 굽는다 (먼저 구우면 모델이 들어오며 버려진다)
       await Promise.all([loadFurnitureModels(), loadPbr()]);
@@ -930,13 +1001,23 @@ export const Design3D = forwardRef<
         await new Promise((r) => setTimeout(r, 100));
       }
       // 손잡이 · 글자는 빼고 굽는다 (collect 가 거른다)
-      const b = await bakeLight(s.renderer, s.group, dataRef.current, o);
+      // 문은 닫힌 모습으로 굽는다 (모양은 부르자마자 읽으므로 바로 연 만큼 되돌린다)
+      const key = shapeKey(dataRef.current);
+      const b = await doorsShut(s.doors, doorState.current, () => bakeLight(s.renderer, s.group, dataRef.current, o));
+      // 마지막 단계에서 멈췄으면 다 구워졌어도 달지 않는다
+      if (o?.signal?.aborted) {
+        b.dispose();
+        throw new DOMException('aborted', 'AbortError');
+      }
       // 굽는 동안 장면이 다시 지어졌으면 맞지 않는다 → 버리고 다시
-      if (st.current !== s || !b.applyTo(s.group)) {
+      if (st.current !== s || !doorsShut(s.doors, doorState.current, () => b.applyTo(s.group))) {
         b.dispose();
         throw new Error('굽는 동안 장면이 바뀌었어요.');
       }
       s.lightBake = b;
+      s.lightOn = true;
+      s.lightHide = false;
+      s.lightKey = key;
       // 구운 빛은 실사 계산과 같은 노출로
       s.renderer.toneMappingExposure = 0.78;
       return b.ms;
@@ -960,6 +1041,7 @@ export const Design3D = forwardRef<
       const s = st.current;
       s.iso = mode === 'iso';
       s.isoRoom = mode === 'iso' ? (roomId ?? null) : null;
+      if (tipRef.current) tipRef.current.style.display = 'none';
       if (mode === 'walk') {
         s.walk = enterWalk(s.camera, data, roomId);
         s.controls.enabled = false;
@@ -993,6 +1075,7 @@ export const Design3D = forwardRef<
           {liveN > 0 ? `실사 계산 ${liveN}번${liveN >= 60 ? ' · 저장해도 좋아요' : ''}` : '멈추면 그 자리부터 실사로 그려요'}
         </div>
       )}
+      <div ref={tipRef} style={{ display: 'none', position: 'absolute', zIndex: 5, padding: '4px 10px', borderRadius: 8, background: 'var(--cool-900)', color: 'var(--white)', font: 'var(--tb-label)', whiteSpace: 'nowrap', pointerEvents: 'none' }} />
       {walking && <DesignMiniMap data={data} />}
       {walking && (
         <div className="xs" style={{ position: 'absolute', left: 10, bottom: 10, padding: '6px 10px', borderRadius: 8, background: 'rgba(17, 24, 39, 0.7)', color: '#fff', pointerEvents: 'none', lineHeight: 1.5 }}>
@@ -1031,6 +1114,27 @@ const KEY_BY_CODE: Record<string, string> = { ArrowLeft: 'arrowleft', ArrowRight
 const KEY_BY_CHAR: Record<string, string> = { arrowleft: 'arrowleft', arrowright: 'arrowright' };
 function keyName(e: KeyboardEvent) {
   return KEY_BY_CODE[e.code] ?? KEY_BY_CHAR[e.key.toLowerCase()] ?? null;
+}
+
+/** 구운 빛이 맞는지 가르는 모양 (이름 · 색 · 마감은 빼고 방 · 문창 · 가구의 자리와 크기) */
+function shapeKey(d: DesignData) {
+  return JSON.stringify([
+    d.rooms.map((r) => [r.id, r.pts, r.h]),
+    d.openings,
+    d.items.map((i) => [i.id, i.kind, i.x, i.y, i.w, i.d, i.h, i.rot]),
+  ]);
+}
+/** 문을 모두 닫은 모습에서 f 를 하고 연 만큼 되돌린다 (문을 열어 둔 것은 모양이 바뀐 것으로 치지 않는다) */
+function doorsShut<T>(doors: Map<string, { set: (e: number) => void }>, state: Map<string, { a: number }>, f: () => T): T {
+  for (const d of doors.values()) d.set(0);
+  try {
+    return f();
+  } finally {
+    for (const [id, d] of doors) {
+      const a = state.get(id)?.a ?? 0;
+      if (a > 0) d.set(a * a * (3 - 2 * a));
+    }
+  }
 }
 
 /** 걷기 보기 눈높이 m */

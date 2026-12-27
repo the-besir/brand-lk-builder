@@ -24,19 +24,20 @@ export const PROJX_SOURCES = ['네이버 검색', '네이버 블로그', '네이
 
 /** 상세 탭 13개. sub 는 탭 안 작은 탭(맨 앞이 먼저 열린다). fixed 는 끌 수 없는 탭 */
 export const PROJX_TABS = [
+  // 앞의 8개가 밖에 보이고 나머지는 더보기에 들어간다
   { key: 'chat', label: '채팅' },
   { key: 'sched', label: '일정', fixed: true },
   { key: 'consult', label: '상담', sub: [['log', '상담 기록'], ['quote', '견적상담'], ['design', '3D 시안']] },
-  { key: 'page', label: '고객 페이지' },
   { key: 'deal', label: '견적·계약', sub: [['estimate', '견적서 작성'], ['contract', '계약 금액']] },
-  { key: 'finish', label: '마감재' },
   { key: 'order', label: '발주' },
   { key: 'site', label: '현장', sub: [['log', '현장일지'], ['memo', '메모'], ['photo', '사진'], ['inspect', '검사'], ['punch', '손볼 곳'], ['week', '주간 보고']] },
-  { key: 'drive', label: '드라이브' },
   { key: 'spend', label: '지출' },
+  { key: 'settle', label: '정산', exec: true },
+  { key: 'page', label: '고객 페이지' },
+  { key: 'finish', label: '마감재' },
+  { key: 'drive', label: '드라이브' },
   { key: 'tools', label: '편의기능' },
   { key: 'as', label: 'A/S' },
-  { key: 'settle', label: '정산', exec: true },
 ] as const satisfies readonly { key: string; label: string; fixed?: boolean; exec?: boolean; sub?: readonly (readonly [string, string])[] }[];
 export type ProjxTabKey = (typeof PROJX_TABS)[number]['key'];
 /** 옛 탭 주소(?tab=) → 새 탭 · 작은 탭 */
@@ -67,8 +68,7 @@ export const CONSULT_KINDS = { 통화: 'CALL', 방문: 'VISIT', 상담: 'NOTE', 
 export type ConsultKind = keyof typeof CONSULT_KINDS;
 export const CONSULT_KIND_KEYS = Object.keys(CONSULT_KINDS) as ConsultKind[];
 
-/** A/S: 화면 상태 4가지(보류 = DB 의 CANCELED), 귀책, 비용 부담 */
-export const AS_STATE_LABEL = { RECEIVED: '접수', SCHEDULED: '일정확정', DONE: '완료', CANCELED: '보류' } as const;
+/** A/S 귀책, 비용 부담. 상태 이름은 A/S 메뉴와 같은 AS_STATUS 를 쓴다 */
 export const AS_FAULTS = ['시공 하자', '자재 불량', '고객 과실', '자연 마모', '기타'] as const;
 export const AS_BEARERS = ['자사', '협력업체', '고객', '제조사'] as const;
 

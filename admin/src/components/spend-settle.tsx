@@ -6,7 +6,7 @@ import { SETTLE_OVER_TAGS } from '@the-besir/shared';
 import { Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { full } from './interior';
-import { Dlg, KindTag, Meter, MoneyInput, PayPill, Stat, W, amountOf, md, openPrint, type PrintSection, type SpendList, type SpendRow } from './spend-lib';
+import { Dlg, KindTag, Meter, MoneyInput, PayButton, PayTag, Stat, W, amountOf, md, openPrint, type PrintSection, type SpendList, type SpendRow } from './spend-lib';
 
 /* ───────── 지출 목록 창 (정산 · 손익보고에서 금액을 누르면) ───────── */
 
@@ -87,7 +87,8 @@ export function SpendListDlg({ title, query, filter, write, onClose }: { title: 
               </span>
               <KindTag kind={r.kind} />
               <b className="amt">{W(r.signed)}</b>
-              <PayPill small paid={r.paid} disabled={busy} onToggle={write ? () => void pay([r.id], !r.paid) : undefined} />
+              <PayTag paid={r.paid} />
+              {write && <PayButton paid={r.paid} disabled={busy} onToggle={() => void pay([r.id], !r.paid)} />}
             </div>
           ))}
         </div>

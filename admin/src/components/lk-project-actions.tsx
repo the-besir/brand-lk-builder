@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, useCan, useMe } from '@the-besir/web/client';
 import Link from 'next/link';
-import { Icon, toast, type IconName } from '@the-besir/ui';
+import { Icon, toast } from '@the-besir/ui';
 import { COPY_SITE_ITEMS, PROJX_COPY_DEFAULT, vatSplit } from '@the-besir/shared';
 import {
   type PxDetail,
@@ -15,7 +15,8 @@ import { SiteLogDialog, ProjectPick, seeSite } from './projx-site';
 import { LaborDialog } from './projx-site-labor';
 import { CopyDialog } from './board-dialogs';
 import { useBoardMeta } from './board-lib';
-import { tel } from './interior';
+import { md, tel } from './interior';
+import { HeadMenu, ProjBack, type HeadAct } from './proj-head';
 import { Create } from './lk-work';
 function ScheduleCopy({ id, close }: { id: string; close: () => void }) {
   const meta = useBoardMeta();
@@ -27,12 +28,18 @@ function ScheduleCopy({ id, close }: { id: string; close: () => void }) {
     </Modal>
   );
 }
+/** 현장 머리: 이름 줄(상태 · 자주 쓰는 일 · ⋯) + 정보 칸(고객 · 기간 · 메모 · 금액) */
 export function ProjectActions({
   p,
   cfg,
   refresh,
   tab,
   onPay,
+  photo,
+  state,
+  completion,
+  contract,
+  overview,
 }: {
   p: PxDetail;
   cfg: PxConfig;
@@ -40,6 +47,12 @@ export function ProjectActions({
   tab: string;
   /** 계약 · 수금 탭으로 */
   onPay?: () => void;
+  photo: string | null;
+  /** 머리에 함께 놓는 버튼: 상태 · 준공 · 계약서 · 진행 현황 */
+  state: ReactNode;
+  completion: ReactNode;
+  contract: ReactNode;
+  overview: ReactNode;
 }) {
   const { me } = useMe();
   const can = useCan();
@@ -49,6 +62,8 @@ export function ProjectActions({
     [site, update] = useState(cfg.copy.site);
   // 휴대폰에서는 금액 · 현장 정보 · 메모를 접어 달력이 빨리 보이게 한다
   const [more, setMore] = useState(false);
+  /** 현장 정보를 다 펼쳐 볼지 */
+  const [full, setFull] = useState(false);
   const [memo, edit] = useState(p.situationMemo || '');
   const close = () => open('');
   // 휴대폰 맨 위 줄(top-header)이 현장 이름과 전환 버튼을 보여 준다
@@ -107,116 +122,173 @@ export function ProjectActions({
     { name: p.customerName ?? '', phone: p.customerPhone ?? '' },
     ...p.extraCustomers,
   ].filter((c) => c.name || c.phone);
-  const act = (k: string, icon: IconName, label: string, on = () => open(k)) => (
-    <button key={k} className="btn" onClick={on}>
-      <Icon name={icon} size={16} />
-      {label}
-    </button>
-  );
+  const info = () =>
+    copyText(
+      text,
+      fields.door && site.show.includes('door')
+        ? '복사했어요. 출입번호도 들어 있으니 보낼 곳을 확인해 주세요.'
+        : '현장 정보를 복사했어요.',
+    );
+  const seesSched = !!me?.access.sched && me.access.sched !== 'NONE';
+  const acts: HeadAct[] = [
+    ...(write ? [{ key: 'edit', icon: 'pen' as const, label: '현장 편집', phone: true, run: () => open('edit') }] : []),
+    { key: 'switch', icon: 'repeat', label: '현장 전환', run: () => open('switch') },
+    ...(write ? [{ key: 'staff', icon: 'users' as const, label: '담당자 변경', run: () => open('staff') }] : []),
+    { key: 'labor', icon: 'checkbox', label: '현장 출근부', run: () => open('labor') },
+    ...(seesSched ? [{ key: 'schedule', icon: 'cal' as const, label: '일정 복사', run: () => open('schedule') }] : []),
+    { key: 'info', icon: 'copy', label: '현장 정보 복사', run: () => void info() },
+    {
+      key: 'copy',
+      icon: 'settings',
+      label: '복사할 내용 정하기',
+      run: () => {
+        update(cfg.copy.site);
+        open('copy');
+      },
+    },
+  ];
+  const long = !!p.siteInfo && (p.siteInfo.length > 60 || p.siteInfo.includes('\n'));
   return (
-    <div className="lk-px-head">
-      <div className="lk-px-quick">
-        {act('switch', 'repeat', '현장 전환')}
-        {write && act('edit', 'pen', '현장 편집')}
-        {write && act('staff', 'users', '담당자 변경')}
-        {write && act('log', 'camera', '현장일지 작성')}
-        {act('labor', 'checkbox', '현장 출근부')}
-        {me?.access.sched &&
-          me.access.sched !== 'NONE' &&
-          act('schedule', 'cal', '일정 복사')}
-        <span className="split">
-          {act('info', 'copy', '현장 정보 복사', () => {
-            void copyText(
-              text,
-              fields.door && site.show.includes('door')
-                ? '복사했어요. 출입번호도 들어 있으니 보낼 곳을 확인해 주세요.'
-                : '현장 정보를 복사했어요.',
-            );
-          })}
-          <button
-            className="btn"
-            aria-label="복사할 내용 정하기"
-            title="복사할 내용 정하기"
-            onClick={() => {
-              update(cfg.copy.site);
-              open('copy');
-            }}
-          >
-            <Icon name="settings" size={16} />
+    <>
+      <header className="lk-ph has">
+        <ProjBack />
+        {photo && <img className="ph-img" src={photo} alt="" />}
+        <h1>
+          <button type="button" title="다른 현장으로 바꾸기" onClick={() => open('switch')}>
+            <span>{p.name}</span>
+            <Icon name="chevD" size={20} />
           </button>
-        </span>
-      </div>
-      <section className={`lk-px-info ${more ? '' : 'less'}`}>
-        <dl>
-          <div>
-            <dt>고객</dt>
-            <dd>
-              {people.length === 0 && <span className="mut">고객 미정</span>}
-              {people.map((c, i) => (
-                <span key={i} className="cust">
-                  {c.name || '이름 없음'}
-                  {c.phone && (
-                    <a className="btn sm" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} aria-label={`${c.name || '고객'} 전화 걸기`}>
-                      <Icon name="tel" size={16} />
-                      {tel(c.phone)}
-                    </a>
-                  )}
-                </span>
-              ))}
-            </dd>
-          </div>
-          {(fields.address || fields.area) && (
+        </h1>
+        {state}
+        <span className="grow" />
+        {completion}
+        {write && (
+          <button className="btn" onClick={() => open('log')}>
+            <Icon name="camera" size={16} />
+            현장일지 작성
+          </button>
+        )}
+        {write && (
+          <button className="btn pc" onClick={() => open('edit')}>
+            <Icon name="pen" size={16} />
+            현장 편집
+          </button>
+        )}
+        <HeadMenu acts={acts} label="현장 메뉴 더보기" />
+      </header>
+      <section className={`lk-px-info lk-ph-info ${more ? '' : 'less'}`}>
+        <div className="line">
+          <dl>
             <div>
-              <dt>주소</dt>
-              <dd>{[fields.address, fields.area].filter(Boolean).join(' · ')}</dd>
-            </div>
-          )}
-          {p.doorCode && (
-            <div>
-              <dt>출입번호</dt>
+              <dt>고객</dt>
               <dd>
-                <button className="btn sm" title="눌러서 복사" onClick={() => copyText(p.doorCode!, '출입번호를 복사했어요.')}>
-                  {p.doorCode}
-                  <Icon name="copy" size={14} />
-                </button>
+                {people.length === 0 && <span className="mut">고객 미정</span>}
+                {people.map((c, i) => (
+                  <span key={i} className="cust">
+                    {c.name || '이름 없음'}
+                    {c.phone && (
+                      <a className="btn sm" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} aria-label={`${c.name || '고객'} 전화 걸기`}>
+                        <Icon name="tel" size={16} />
+                        {tel(c.phone)}
+                      </a>
+                    )}
+                  </span>
+                ))}
               </dd>
             </div>
-          )}
-          {p.siteInfo && (
-            <div className="wide">
-              <dt>현장 정보</dt>
-              <dd className="long">{p.siteInfo}</dd>
-            </div>
-          )}
-        </dl>
+            {p.startDate && (
+              <div>
+                <dt>기간</dt>
+                <dd>
+                  {md(p.startDate)} ~ {md(p.endDate)}
+                </dd>
+              </div>
+            )}
+            {p.managers.length > 0 && (
+              <div>
+                <dt>담당</dt>
+                <dd>{p.managers.map((m) => m.name).join(', ')}</dd>
+              </div>
+            )}
+            {(fields.address || fields.area) && (
+              <div>
+                <dt>주소</dt>
+                <dd>{[fields.address, fields.area].filter(Boolean).join(' · ')}</dd>
+              </div>
+            )}
+            {p.doorCode && (
+              <div>
+                <dt>출입번호</dt>
+                <dd>
+                  <button className="btn sm" title="눌러서 복사" onClick={() => copyText(p.doorCode!, '출입번호를 복사했어요.')}>
+                    {p.doorCode}
+                    <Icon name="copy" size={14} />
+                  </button>
+                </dd>
+              </div>
+            )}
+          </dl>
+          {overview}
+        </div>
+        {p.siteInfo && (
+          <div className="site">
+            <span className="dt">현장 정보</span>
+            <p className={full ? 'all' : ''}>{p.siteInfo}</p>
+            {long && (
+              <button type="button" className="btn sm" aria-expanded={full} onClick={() => setFull(!full)}>
+                {full ? '접기' : '펼치기'}
+              </button>
+            )}
+          </div>
+        )}
         <button className="btn fold" aria-expanded={more} onClick={() => setMore(!more)}>
           {more ? '접기' : seeAmount ? '금액 · 현장 정보 · 메모' : '현장 정보 · 메모'}
           <Icon name="chevD" size={16} style={{ transform: more ? 'rotate(180deg)' : undefined }} />
         </button>
-        {((seeAmount && (money || onPay)) || (onPay && seePay)) && (
+        <div className="line two">
+          {write ? (
+            <form
+              className="memo"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void patch({ situationMemo: memo.trim() || null });
+              }}
+            >
+              <input
+                aria-label="상황 메모"
+                placeholder="지금 상황을 한 줄로 남겨 주세요."
+                value={memo}
+                maxLength={200}
+                onChange={(e) => edit(e.target.value)}
+              />
+              {memo.trim() !== (p.situationMemo || '') && <button className="btn on">저장</button>}
+            </form>
+          ) : (
+            <span className="grow" />
+          )}
           <div className="money">
             {!seeAmount ? (
               <span>계약 금액은 볼 권한이 있는 사람에게만 보여요.</span>
             ) : money ? (
-              <>
+              <span className="sum" title={`합계 ${money.total.toLocaleString('ko-KR')}원 (부가세 포함)`}>
                 <span>{money.label}</span>
                 <b>{vatSplit(money.total).supply.toLocaleString('ko-KR')}원</b>
                 <small>부가세 별도 · 합계 {money.total.toLocaleString('ko-KR')}원</small>
-              </>
+              </span>
             ) : (
-              <>
+              <span className="sum">
                 <span>{plan ? '예정 금액' : '아직 견적 · 계약 금액이 없어요.'}</span>
                 {plan > 0 && <b>{plan.toLocaleString('ko-KR')}원</b>}
                 {plan > 0 && <small>부가세 별도</small>}
-              </>
+              </span>
             )}
-            <span className="grow" />
             {quote && money && can('est.view') && (
               <a className="btn sm" href={`/print/estimate/${quote.id}`} target="_blank" rel="noreferrer">
                 견적서 보기
                 <Icon name="ext" size={14} />
               </a>
             )}
+            {contract}
             {onPay && seePay && (
               <button className="btn sm" onClick={onPay}>
                 계약 · 수금
@@ -224,27 +296,7 @@ export function ProjectActions({
               </button>
             )}
           </div>
-        )}
-        {write && (
-          <form
-            className="memo"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void patch({ situationMemo: memo.trim() || null });
-            }}
-          >
-            <input
-              aria-label="상황 메모"
-              placeholder="지금 상황을 한 줄로 남겨 주세요."
-              value={memo}
-              maxLength={200}
-              onChange={(e) => edit(e.target.value)}
-            />
-            {memo.trim() !== (p.situationMemo || '') && (
-              <button className="btn on">저장</button>
-            )}
-          </form>
-        )}
+        </div>
       </section>
       {mode === 'switch' && (
         <Modal title="현장 전환" onClose={close}>
@@ -361,6 +413,6 @@ export function ProjectActions({
           </div>
         </Modal>
       )}
-    </div>
+    </>
   );
 }

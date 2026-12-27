@@ -32,6 +32,7 @@ export default function ExpensesPage() {
   if (me && (!can('exp.view') || (me.access.exp ?? 'NONE') === 'NONE')) return <SpendWork mode="spend" />;
   return (
     <div className="col" style={{ gap: 14 }}>
+      <div className="lk-sp-head">
       <div ref={bar} className="lk-sp-tabs" role="tablist" aria-label="지출 관리">
         {Object.entries(tabs).map(([k, v]) => (
           <button
@@ -47,6 +48,9 @@ export default function ExpensesPage() {
             {v}
           </button>
         ))}
+      </div>
+      {/* 지출 목록이 추가 버튼을 여기에 둔다 */}
+      <div id="lk-sp-acts" />
       </div>
       {mode === 'exp' ? (
         <ExpensePanel />

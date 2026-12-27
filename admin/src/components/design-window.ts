@@ -33,7 +33,7 @@ function windowMats() {
   if (!mats)
     mats = {
       pvc: new THREE.MeshStandardMaterial({ color: '#f5f5f2', roughness: 0.45 }),
-      sel: new THREE.MeshStandardMaterial({ color: '#3b82f6', roughness: 0.45 }),
+      sel: new THREE.MeshStandardMaterial({ color: '#47803e', roughness: 0.45 }),
       // 옅은 청록 유리: 두 겹이 겹쳐도 바깥이 보이게 많이 비친다 (그리기 순서가 꼬이지 않게 깊이는 안 쓴다)
       // 유리는 얇은 판 한 장(앞뒤 두 면이 아니라): 실사 계산에서 빛이 유리를 지날 때마다 계산이 늘어서 (이중창 · 발코니 창을 지나면 8장)
       glass: new THREE.MeshPhysicalMaterial({ color: '#eaf5f7', transparent: true, opacity: 0.07, roughness: 0.02, metalness: 0, side: THREE.DoubleSide, depthWrite: false }),

@@ -58,3 +58,18 @@ export class CreatePaymentDto {
   @IsIn(SALES_EVIDENCE_KEYS, { message: '증빙 종류가 맞지 않아요.' })
   evidence?: string;
 }
+
+/** 입금 고치기: 보낸 것만 바꾼다 */
+export class UpdatePaymentDto {
+  /** null 이면 회차 없음 */
+  @IsOptional() @Nullable() @IsString() milestoneId?: string | null;
+  @IsOptional() @IsInt() @Min(1) amount?: number;
+  @IsOptional() @IsDateString() paidAt?: string;
+  @IsOptional() @IsIn(PAYMENT_METHODS) method?: string;
+  @IsOptional() @Nullable() @IsString() @Length(0, 200) memo?: string | null;
+  /** null 이면 '발행 필요'로 되돌린다 */
+  @IsOptional()
+  @Nullable()
+  @IsIn(SALES_EVIDENCE_KEYS, { message: '증빙 종류가 맞지 않아요.' })
+  evidence?: string | null;
+}

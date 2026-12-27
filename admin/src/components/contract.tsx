@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 
@@ -94,7 +95,8 @@ function ContractModal({
     }
   };
   const c = s.current;
-  return (
+  // 현장 정보 칸 안에서 열려도 그 칸의 글자 · 버튼 모양을 물려받지 않게 화면 맨 바깥에 그린다
+  return createPortal(
     <div className="modal show" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="box col" style={{ gap: 12, maxWidth: 600 }}>
         <div className="row" style={{ gap: 8 }}>
@@ -181,7 +183,7 @@ function ContractModal({
             <span className="grow" />
           </div>
         )}
-        {canWrite && !c && !s.shareOn && <div className="xs mut">온라인 서명은 고객 페이지 링크가 열려 있어야 해요 (현장 → 고객 페이지 탭).</div>}
+        {canWrite && !c && !s.shareOn && <div className="xs mut">온라인 서명은 고객 페이지 링크가 열려 있어야 해요. <a href={`/proj/${projectId}?tab=page`} style={{ fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3, color: 'var(--tb-text)' }}>고객 페이지 탭에서 열기</a></div>}
 
         {s.history.length > 0 && (
           <div className="col" style={{ gap: 4, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
@@ -195,6 +197,7 @@ function ContractModal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AS_BEARERS, AS_FAULTS, AS_SOURCES, AS_STATE_LABEL, AS_STATUS_KEYS, type AsStatusKey } from '@the-besir/shared';
+import { AS_BEARERS, AS_FAULTS, AS_SOURCES, AS_STATUS, AS_STATUS_KEYS, type AsStatusKey } from '@the-besir/shared';
 import { Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { TradeManager } from './board-dialogs';
@@ -66,7 +66,7 @@ function StateChips({ rows, value, onChange }: { rows: AsTicket[]; value: AsStat
       </button>
       {STATES.map((k) => (
         <button key={k} className={`chip ${value === k ? 'on' : ''}`} aria-pressed={value === k} onClick={() => onChange(k)}>
-          {AS_STATE_LABEL[k]} {rows.filter((r) => r.status === k).length}
+          {AS_STATUS[k]} {rows.filter((r) => r.status === k).length}
         </button>
       ))}
     </div>
@@ -78,7 +78,7 @@ function TicketCard({ t, x, showProject, onOpen }: { t: AsTicket; x?: Extra; sho
   return (
     <button type="button" className="lk-asx-card" onClick={onOpen}>
       <span className="row top">
-        <span className={`tag ${AS_TONE[t.status]}`}>{AS_STATE_LABEL[t.status]}</span>
+        <span className={`tag ${AS_TONE[t.status]}`}>{AS_STATUS[t.status]}</span>
         <span className={`tag ${t.charged ? 'yel' : ''}`}>{t.charged ? '유상' : '무상'}</span>
         {t.warranty.inWarranty === false && <span className="tag red">보증 지남</span>}
         <span className="grow" />
@@ -329,7 +329,7 @@ export function AsBoard() {
         groups.map((g) => (
           <section key={g.k} className="col">
             <h3 className="lk-sec">
-              {AS_STATE_LABEL[g.k]} <span className="n">{g.list.length}건</span>
+              {AS_STATUS[g.k]} <span className="n">{g.list.length}건</span>
             </h3>
             <div className="lk-asx-list">
               {g.list.map((t) => (
@@ -414,7 +414,7 @@ function TicketDialog({ project, ticket, extra, canWrite, showLink, onBack, onCl
   const save = async () => {
     const symptom = f.symptom.trim();
     if (!symptom) return toast('증상을 적어 주세요.');
-    if (f.status === 'SCHEDULED' && !f.visitDate) return toast('일정확정으로 두려면 방문 예정일을 넣어 주세요.');
+    if (f.status === 'SCHEDULED' && !f.visitDate) return toast('방문 예정으로 두려면 방문 예정일을 넣어 주세요.');
     if (badTime && f.visitDate) return toast('방문 시간을 읽지 못했어요. 1013, 2시반처럼 적어 주세요.');
     setBusy('저장하는 중…');
     try {
@@ -650,7 +650,7 @@ function TicketDialog({ project, ticket, extra, canWrite, showLink, onBack, onCl
             {STATES.map((k) => (
               <button type="button" key={k} className={f.status === k ? 'on' : ''} disabled={ro} aria-pressed={f.status === k} onClick={() => set('status', k)}>
                 {k === 'DONE' && <Icon name="check" size={14} />}
-                {AS_STATE_LABEL[k]}
+                {AS_STATUS[k]}
               </button>
             ))}
           </div>

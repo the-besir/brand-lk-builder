@@ -38,3 +38,6 @@ export function useViewPose() {
     () => null,
   );
 }
+
+/** 지금 카메라 자리 (구독 없이 한 번 읽기) */
+export const viewPose = () => pose;

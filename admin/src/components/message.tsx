@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MSG_KINDS, MSG_MAX_BYTES, MSG_SMS_BYTES, MSG_STATUS, msgBytes, type MsgKind, type MsgStatusKey } from '@the-besir/shared';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
@@ -34,7 +35,7 @@ const dt = (iso: string) =>
 
 /**
  * 문자 보내기를 쓰는지. 2026-12-24 에 문자(솔라피) 발송을 서비스에서 뺐다. 서버에 messages API 가 다시 생기면 true 로.
- * 꺼져 있으면 문자 버튼과 창이 아무 데도 보이지 않는다.
+ * 꺼져 있어도 버튼은 그대로 보인다. 누르면 아직 연결 전이라고 알리고, 켜면 바로 문자 창이 열린다.
  */
 export const SMS_ON = false;
 
@@ -54,22 +55,23 @@ export function MessageButton({
   onClose?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  if (!SMS_ON) return null;
   return (
     <>
-      <button className={className} onClick={() => setOpen(true)}>
+      <button type="button" className={className} onClick={() => (SMS_ON ? setOpen(true) : toast('문자 발송은 아직 연결 전이에요. 연결되면 여기서 바로 보낼 수 있어요.'))}>
         {label ?? '문자'}
       </button>
-      {open && (
-        <MessageModal
-          kind={kind}
-          refId={refId}
-          onClose={() => {
-            setOpen(false);
-            onClose?.();
-          }}
-        />
-      )}
+      {open &&
+        createPortal(
+          <MessageModal
+            kind={kind}
+            refId={refId}
+            onClose={() => {
+              setOpen(false);
+              onClose?.();
+            }}
+          />,
+          document.body,
+        )}
     </>
   );
 }

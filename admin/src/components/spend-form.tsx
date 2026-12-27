@@ -8,8 +8,9 @@ import { useCompany } from './company-trades';
 import { TradeManager } from './board-dialogs';
 import {PurchasePicker} from './staff-requests';
 import { DateInput } from './date-field';
+import { SidePanel } from './side-panel';
 import { full, uploadDoc } from './interior';
-import { Check, Dlg, MoneyInput, PayPill, W, amountOf, isDone, kindLabel, payTypeLabel, pickFiles, useOutside, type Boot, type BootProject, type BootVendor, type SpendLineV, type SpendRow, type SpendWorkerV } from './spend-lib';
+import { Check, Dlg, MoneyInput, W, amountOf, isDone, kindLabel, payTypeLabel, pickFiles, useOutside, type Boot, type BootProject, type BootVendor, type SpendLineV, type SpendRow, type SpendWorkerV } from './spend-lib';
 
 export type SpendTool = 'recurring' | 'excel' | 'cards' | 'paySchedule' | 'invoice';
 type Receipt = { example: boolean; source: string; date: string; amount: number; payee: string; account: string; kind: string; trade: string; item: string; vatType: string; method: string; lines: { name: string; qty: number; unit: string; cost: number }[] };
@@ -47,7 +48,7 @@ export function vendorFill(v: BootVendor, cards: Boot['cards']) {
 }
 
 /**
- * 거래 추가 카드. 목록 위에 늘 펼쳐져 있다(휴대폰에서는 아래에서 올라오는 판 안에).
+ * 지출 추가. 목록 옆 패널에서 연다. 자주 쓰는 칸만 먼저 보이고 나머지는 '더 적기'에 접어 둔다.
  * 영수증을 올리면 읽어서 칸을 채우고(로컬에서는 예시 값), 나눠서 등록으로 여러 줄 · 회차를 한 번에 넣는다.
  */
 export function SpendForm({
@@ -55,7 +56,9 @@ export function SpendForm({
   fixedProjectId,
   quick,
   onSaved,
-  onTool,
+  hidden,
+  onOpen,
+  onClose,
   onBoot,
 }: {
   boot: Boot;
@@ -64,7 +67,11 @@ export function SpendForm({
   /** 빠른추가로 고른 영수증 */
   quick?: File[];
   onSaved: (rows: SpendRow[]) => void;
-  onTool: (t: SpendTool) => void;
+  /** 방금 넣은 지출이 지금 목록 조건에 안 맞아 보이지 않는다 */
+  hidden?: boolean;
+  /** 방금 넣은 지출 열기 */
+  onOpen: (id: string) => void;
+  onClose: () => void;
   onBoot: (b: Boot) => void;
 }) {
   const active = useMemo(() => boot.projects.filter((p) => !isDone(p.status)), [boot.projects]);
@@ -102,6 +109,8 @@ export function SpendForm({
   );
   const [f, setF] = useState(blank);
   const [more, setMore] = useState(false);
+  /** 방금 넣은 지출. 어디로 갔는지 알려 주고 바로 열 수 있게 */
+  const [made, setMade] = useState<SpendRow[]>([]);
   const [showDone, setShowDone] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -152,6 +161,9 @@ export function SpendForm({
           vatType: r.vatType,
           method: r.method,
         }));
+        setMore(true);
+        // 읽어서 채운 것도 적은 것으로 본다. 저장하지 않고 나가면 묻는다
+        card.current?.dispatchEvent(new Event('change', { bubbles: true }));
         setLines(r.lines.map((l, i) => ({ ref: `m:${i}`, name: l.name, spec: null, unit: l.unit, qty: l.qty, cost: l.cost })));
       } catch (e) {
         toast((e as Error).message);
@@ -299,7 +311,6 @@ export function SpendForm({
           await api(`expenses/${out[0].id}/files`, { body: { files: up } });
         }
       }
-      toast(out.length > 1 ? `${out.length}건을 등록했어요.` : f.paid ? '결제 확인으로 등록했어요.' : '결제 대기로 등록했어요.');
       // 다음 입력이 빠르게: 날짜 · 현장 · 종류는 남긴다
       setF((x) => ({ ...blank(), kind: x.kind, company: x.company, date: x.date, projectId: x.projectId, payeeKind: x.payeeKind, paid: x.paid }));
       setFiles([]);
@@ -310,6 +321,9 @@ export function SpendForm({
       setRows([]);
       setRounds([]);
       setTotal('');
+      setMore(false);
+      setMade(out);
+      card.current?.closest('.bd')?.scrollTo({ top: 0 });
       onSaved(out);
     } catch (e) {
       toast((e as Error).message);
@@ -376,7 +390,7 @@ export function SpendForm({
   );
   const methodBlock = (
     <>
-      <div className="lk-sp-f">
+      <div className="lk-sp-f grow3">
         <label>계좌</label>
         <input value={f.account} placeholder="은행 계좌번호 예금주" onChange={(e) => set('account', e.target.value)} />
       </div>
@@ -414,8 +428,45 @@ export function SpendForm({
     </>
   );
 
+  // 접어 둔 칸에 채워진 것이 있으면 이름으로 알려 준다
+  const filled = [f.account && '계좌', f.method && f.method.replace('card:', '카드 '), f.vatType && `부가세 ${f.vatType}`, f.memo && '메모', f.refund && '환불', amountOf(f.points) > 0 && '포인트', f.invoiceOn && '계산서 받음', mode === 'one' && f.isPrivate && '비공개'].filter(Boolean).join(' · ');
+
   return (
+    <SidePanel
+      label="지출 추가"
+      onClose={onClose}
+      footer={
+        <div className="lk-sp-ftadd">
+          <span className="seg" role="group" aria-label="결제 상태" title="이미 나간 돈이면 [완료]로 두세요. 저장 뒤에도 바꿀 수 있어요">
+            <button type="button" className={!f.paid ? 'on' : ''} onClick={() => set('paid', false)}>
+              결제 대기
+            </button>
+            <button type="button" className={f.paid ? 'on' : ''} disabled={!boot.canSeeCost} onClick={() => set('paid', true)}>
+              완료
+            </button>
+          </span>
+          <button type="button" className="btn acc" disabled={!!busy} onClick={save}>
+            {busy ?? (mode === 'rows' ? `${rows.filter((r) => amountOf(r.amount) > 0).length}건 추가` : mode === 'rounds' ? `${rounds.filter((r) => amountOf(r.amount) > 0).length}회차 추가` : '추가')}
+          </button>
+        </div>
+      }
+    >
     <div className={`lk-sp-form ${mode !== 'one' ? 'multi' : ''}`} ref={card}>
+      <h2>지출 추가</h2>
+      {made.length > 0 && (
+        <div className="now ok" role="status">
+          <b>
+            <Icon name="check" size={16} />
+            {made.length > 1 ? `${made.length}건을 추가했어요` : `${made[0].item} ${W(made[0].amount)}을 추가했어요`}
+          </b>
+          <p>{made[0].paid ? '결제 완료' : '결제 대기'}로 넣었어요. {hidden ? '지금 목록 조건에는 맞지 않아 안 보여요.' : '이어서 다음 지출을 적을 수 있어요.'}</p>
+          <div className="row">
+            <button type="button" className="btn sm" data-leave onClick={() => onOpen(made[0].id)}>
+              넣은 지출 보기
+            </button>
+          </div>
+        </div>
+      )}
       {mode==='one'&&<PurchasePicker onPick={p=>{if((f.item||f.amount)&&!confirm('작성 중인 내역과 금액을 승인받은 구매로 바꿀까요?'))return;setF(x=>({...x,item:p.item,amount:full(p.amount),date:p.date}))}}/>}
       {/* 1. 영수증 올리는 자리 */}
       <div
@@ -433,8 +484,8 @@ export function SpendForm({
       >
         <Icon name="camera" size={20} />
         <span className="grow">
-          <b>영수증 · 정산서를 올리면 읽어서 채워요</b>
-          <small>사진 · PDF 를 붙여넣기(Ctrl+V)하거나 끌어다 놓으세요 · 개당 15MB까지</small>
+          <b>영수증을 올리면 읽어서 채워요</b>
+          <small>붙여넣기(Ctrl+V)하거나 끌어다 놓아도 돼요</small>
         </span>
         <button type="button" className="btn sm" onClick={() => fileIn.current?.click()}>
           앨범 · 파일
@@ -483,14 +534,7 @@ export function SpendForm({
           </button>
           )}
         </div>
-        {!f.kind && <span className="sm mut">종류 선택</span>}
-        <span className="grow" />
-        {!boot.canWrite ? null : mode === 'one' ? (
-          <button type="button" className="btn sm" onClick={startMulti} title="비슷한 지출을 여러 줄로 등록하거나, 선금 · 중도금 · 잔금으로 나눠 지급">
-            <Icon name="copy" size={16} />
-            나눠서 등록
-          </button>
-        ) : (
+        {mode !== 'one' && (
           <span className="row">
             <span className="tag acc">나눠서 등록 중</span>
             <button type="button" className="btn sm ghost" onClick={() => setMode('one')}>
@@ -583,7 +627,6 @@ export function SpendForm({
           </div>
           <div className="lk-sp-fields">
             {payeeBlock}
-            {methodBlock}
           </div>
         </>
       ) : (
@@ -602,7 +645,6 @@ export function SpendForm({
               <input value={f.item} placeholder="예: 12월 2주 자재 일괄" onChange={(e) => set('item', e.target.value)} />
             </div>
             {payeeBlock}
-            {methodBlock}
           </div>
           {boot.opts.paySchedule && (
             <div className="seg lk-sp-modeseg" role="group" aria-label="나누는 방법">
@@ -697,55 +739,10 @@ export function SpendForm({
         </>
       )}
 
-      {/* 딸린 기능 */}
-      {more && (
-        <div className="lk-sp-more">
-          <Check checked={f.refund} onChange={(v) => set('refund', v)}>
-            환불 (금액은 양수로 적어요. 차감 건으로 저장돼요)
-          </Check>
-          <label className="lk-sp-inline">
-            포인트 사용액
-            <MoneyInput value={f.points} onChange={(v) => set('points', v)} ariaLabel="포인트 사용액" />
-          </label>
-          <Check checked={f.invoiceOn} onChange={(v) => set('invoiceOn', v)}>
-            계산서 받음
-          </Check>
-          <span className="grow" />
-          {boot.canWrite && (
-            <>
-          <button type="button" className="btn sm" onClick={() => onTool('cards')}>
-            카드 관리
-          </button>
-          <button type="button" className="btn sm" onClick={() => onTool('paySchedule')}>
-            지급 일정 관리{boot.opts.paySchedule ? ' · 켜짐' : ''}
-          </button>
-          <button type="button" className="btn sm" onClick={() => onTool('invoice')}>
-            계산서 관리{boot.opts.invoice ? ' · 켜짐' : ''}
-          </button>
-            </>
-          )}
-        </div>
-      )}
       <div className="lk-sp-foot">
-        <button type="button" className="btn sm ghost" aria-expanded={more} onClick={() => setMore((x) => !x)}>
-          <Icon name={more ? 'minus' : 'plus'} size={16} />
-          추가 설정
-        </button>
-        {boot.canWrite && (
-          <>
-        <button type="button" className="btn sm ghost" onClick={() => onTool('recurring')}>
-          <Icon name="refresh" size={16} />
-          반복 지출
-        </button>
-        <button type="button" className="btn sm ghost" onClick={() => onTool('excel')}>
-          <Icon name="upload" size={16} />
-          엑셀로 등록
-        </button>
-          </>
-        )}
-        <button type="button" className="btn sm ghost" title="읽지 않고 그대로 붙여요 (견적서 · 이체확인증 등)" onClick={() => attachIn.current?.click()}>
+        <button type="button" className="btn sm" title="읽지 않고 그대로 붙여요 (견적서 · 이체확인증 등)" onClick={() => attachIn.current?.click()}>
           <Icon name="clip" size={16} />
-          사진 · 파일 첨부
+          파일 첨부
         </button>
         <input ref={attachIn} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => (setFiles((x) => [...x, ...pickFiles(e.target.files)]), (e.target.value = ''))} />
         {files.map((x, i) => (
@@ -756,27 +753,43 @@ export function SpendForm({
             </button>
           </span>
         ))}
-        <span className="grow" />
-        {mode === 'one' && (
-          <Check checked={f.isPrivate} onChange={(v) => set('isPrivate', v)}>
-            <Icon name="lock" size={14} /> 비공개
-          </Check>
+        {mode === 'one' && boot.canWrite && (
+          <button type="button" className="btn sm" onClick={startMulti} title="비슷한 지출을 여러 줄로 등록하거나, 선금 · 중도금 · 잔금으로 나눠 지급">
+            <Icon name="copy" size={16} />
+            나눠서 등록
+          </button>
         )}
-        <span className="lk-sp-paysel" title="이미 나간 돈이면 [확인]으로 두세요. 저장 뒤 목록에서도 바꿀 수 있어요">
-          <span className="xs mut">결제</span>
-          <span className="seg" role="group" aria-label="결제 상태">
-            <button type="button" className={!f.paid ? 'on' : ''} onClick={() => set('paid', false)}>
-              대기
-            </button>
-            <button type="button" className={f.paid ? 'on' : ''} disabled={!boot.canSeeCost} onClick={() => set('paid', true)}>
-              확인
-            </button>
-          </span>
-        </span>
-        <button type="button" className="btn acc lk-sp-add" disabled={!!busy} onClick={save}>
-          {busy ?? (mode === 'rows' ? `${rows.filter((r) => amountOf(r.amount) > 0).length}건 등록` : mode === 'rounds' ? `${rounds.filter((r) => amountOf(r.amount) > 0).length}회차 등록` : '추가')}
-        </button>
+        <span className="grow" />
       </div>
+
+      {/* 가끔 쓰는 칸 */}
+      <button type="button" className="lk-sp-morebar" aria-expanded={more} onClick={() => setMore((x) => !x)}>
+        <b>더 적기</b>
+        <span className="grow">{filled || '계좌 · 결제수단 · 부가세 · 메모'}</span>
+        <Icon name="chevD" size={16} className={more ? 'flip' : ''} />
+      </button>
+      {more && (
+        <>
+          <div className="lk-sp-fields">{methodBlock}</div>
+          <div className="lk-sp-more">
+            <Check checked={f.refund} onChange={(v) => set('refund', v)}>
+              환불 (금액은 양수로 적어요)
+            </Check>
+            <Check checked={f.invoiceOn} onChange={(v) => set('invoiceOn', v)}>
+              계산서 받음
+            </Check>
+            {mode === 'one' && (
+              <Check checked={f.isPrivate} onChange={(v) => set('isPrivate', v)}>
+                <Icon name="lock" size={14} /> 비공개
+              </Check>
+            )}
+            <label className="lk-sp-inline">
+              포인트 사용액
+              <MoneyInput value={f.points} onChange={(v) => set('points', v)} ariaLabel="포인트 사용액" />
+            </label>
+          </div>
+        </>
+      )}
 
       {newSite && (
         <NewSite
@@ -802,6 +815,7 @@ export function SpendForm({
         />
       )}
     </div>
+    </SidePanel>
   );
 }
 

@@ -6,6 +6,7 @@ import { PROJECT_STATES, projectState, type ProjectStatusKey } from '@the-besir/
 import { Icon, toast } from '@the-besir/ui';
 import { api, ApiError, useMe } from '@the-besir/web/client';
 import { ChatRoom } from '@/components/chat-room';
+import { LoadState } from '@/components/load-state';
 import { CHAT_CHANGED, dayLabel, Face, kindLabel, listStamp, RoomTile, timeLabel, useEsc, type ChatListRoom, type ChatRoomInfo } from '@/components/chat-parts';
 
 type Scope = 'mine' | 'available' | 'archived';
@@ -80,16 +81,21 @@ function ChatScreen() {
   const limitRef = useRef(limit);
   limitRef.current = limit;
 
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
+    const s = scopeRef.current;
     try {
-      const s = scopeRef.current;
       const r = await api<RoomsRes>(`chat/rooms?scope=${s}&limit=${limitRef.current}&offset=0`);
-      if (s === scopeRef.current) setData(r);
-    } catch {}
+      if (s === scopeRef.current) (setData(r), setFailed(false));
+    } catch {
+      // 이미 받은 목록이 있으면 그대로 두고, 처음부터 못 받았을 때만 알린다
+      if (s === scopeRef.current) setFailed(true);
+    }
   }, []);
 
   useEffect(() => {
     setData(null);
+    setFailed(false);
     void load();
   }, [scope, limit, load]);
 
@@ -226,7 +232,7 @@ function ChatScreen() {
                 ))}
               </div>
               <div className="lk-chat-list">
-                {!data && <p className="lk-chat-none">불러오는 중이에요…</p>}
+                {!data && <LoadState failed={failed} onRetry={() => (setFailed(false), void load())} />}
                 {data && !data.rooms.length && <p className="lk-chat-none">{SCOPES.find((s) => s.key === scope)!.empty}</p>}
                 {groups.map((g) => (
                   <section key={g.title}>

@@ -117,7 +117,8 @@ export function createBff(opts: BffOptions) {
     if (!pending) {
       pending = fetch(`${apiBase()}/api/v1/auth/refresh`, {
         method: 'POST',
-        headers: forwardHeaders(req),
+        // GET 요청에는 content-type 이 없어서 꼭 따로 적는다 (없으면 server 가 본문을 못 읽어 갱신이 늘 실패한다)
+        headers: { ...forwardHeaders(req), 'content-type': 'application/json' },
         body: JSON.stringify({ refreshToken: rt }),
       }).finally(() => setTimeout(() => inflight.delete(rt), 5_000));
       inflight.set(rt, pending);

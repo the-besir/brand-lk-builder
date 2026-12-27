@@ -10,6 +10,7 @@ import { useCompany as useCompanyInfo } from './company';
 import { useCompany, useTradeColor } from './company-trades';
 import { DateInput } from './date-field';
 import { full, md, num, useVendorOptions } from './interior';
+import { LoadState } from './load-state';
 import { AskName, Cell, CopySettings, TextPreview, fillCopy, splitUnit, type DealConfig } from './projx-deal-kit';
 import { Confirm, Lightbox, Modal, type PxDetail } from './projx-kit';
 import { Warehouse, type OrderItem } from './projx-warehouse';
@@ -68,11 +69,13 @@ export function OrderBoard({ projectId: pid, version, onChanged, onPlan }: { pro
   const [drag, setDrag] = useState<string | null>(null);
   const [shot, setShot] = useState<Line | null>(null);
   const [ask, setAsk] = useState<Ask>(null);
+  const [failed, setFailed] = useState(false);
 
   const reload = useCallback(() => {
+    setFailed(false);
     api<Orders>(`deal/${pid}/orders`)
       .then(set)
-      .catch((e: Error) => toast(e.message));
+      .catch((e: Error) => (setFailed(true), toast(e.message)));
   }, [pid]);
   useEffect(reload, [reload, version]);
   useEffect(() => {
@@ -98,7 +101,7 @@ export function OrderBoard({ projectId: pid, version, onChanged, onPlan }: { pro
       lock(false);
     }
   };
-  if (!d) return <Empty>불러오는 중…</Empty>;
+  if (!d) return <LoadState failed={failed} onRetry={reload} />;
 
   const order = company.all.map((t) => t.name);
   const at = (n: string) => (d.tradeSort.includes(n) ? d.tradeSort.indexOf(n) : 1000 + (order.includes(n) ? order.indexOf(n) : 900));

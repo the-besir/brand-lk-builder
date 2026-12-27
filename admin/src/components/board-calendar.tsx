@@ -142,13 +142,20 @@ export function useTip() {
   return { tip, show, hide: () => setTip(null) };
 }
 
+/** 그냥 누르면 옆 패널, Ctrl · Cmd 를 누른 채면 원래 링크대로 새 탭 */
+export const openInstead = (run?: () => void) => (e: MouseEvent) => {
+  if (!run || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault();
+  run();
+};
+
 type Item = { kind: 'task'; tasks: BTask[]; p: BProject } | { kind: 'office'; e: BOffice };
 
 /**
- * 모아 보기 달력: 현장 공정 막대를 주 단위로. 여기서는 만들거나 고치지 않고, 누르면 그 현장 일정으로 간다.
+ * 모아 보기 달력: 현장 공정 막대를 주 단위로. onOpen 이 있으면 막대를 눌렀을 때 옆 패널을 열고, 없으면 그 현장 일정으로 간다.
  * 사무실 일정(office)은 받은 만큼 그리고, combined 이면 수금 칩도 같이 그린다.
  */
-export function BoardCalendar({moveEnabled,onCell,onTask,swatchOf,nameOf,ghosts,cellClass,inSlots,tagIds,
+export function BoardCalendar({moveEnabled,onCell,onTask,swatchOf,nameOf,ghosts,cellClass,inSlots,tagIds,onOpen,openId,
   meta,
   projects,
   tasks,
@@ -174,6 +181,9 @@ export function BoardCalendar({moveEnabled,onCell,onTask,swatchOf,nameOf,ghosts,
   cellClass?: (d: string) => string;
   inSlots?: Record<string, ReactNode>;
   tagIds?: string[];
+  onOpen?: (t: BTask, p: BProject) => void;
+  /** 옆 패널에 열려 있는 일정 */
+  openId?: string;
 }) {
   const pf = meta.prefs;
   const pmap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
@@ -214,9 +224,9 @@ export function BoardCalendar({moveEnabled,onCell,onTask,swatchOf,nameOf,ghosts,
       <Link
         key={b.key}
         data-task={ghost ? undefined : t.id} data-origin={b.from} data-members={!ghost && (moveEnabled || onTask)?b.data.tasks.map(row=>row.id).join(","):undefined} draggable={!ghost && (!!onTask || !!moveEnabled)}
-        onClick={onTask && !ghost?e=>{e.preventDefault();hide();onTask(t)}:undefined}
+        onClick={onTask && !ghost?e=>{e.preventDefault();hide();onTask(t)}:onOpen?openInstead(()=>{hide();onOpen(t,p)}):undefined}
         href={`/proj/${p.id}?tab=sched`}
-        className={`${cls} ${kind} ${b.data.tasks.every((x) => x.done) ? 'done' : ''} ${ghost ? 'ghost' : ''}`}
+        className={`${cls} ${kind} ${b.data.tasks.every((x) => x.done) ? 'done' : ''} ${ghost ? 'ghost' : ''} ${openId && b.data.tasks.some((x) => x.id === openId) ? 'sel' : ''}`}
         style={{ ...barPos(b), ...swVars(own ? swatchOf!(t, p) : barSwatch(p, meta)) }}
         onMouseEnter={(ev) => show(ev, p.name, [`${t.startTime ? `${t.startTime} ` : ''}${t.name}`, tags.join(' · '), t.byName ? `작성 ${t.byName} ${md(t.createdAt.slice(0, 10))}` : ''])}
         onMouseLeave={hide}
@@ -315,7 +325,7 @@ export function BoardLegend({ meta, projects, combined }: { meta: BoardMeta; pro
 }
 
 /** 목록: 날짜별 줄. 일정 없는 날은 건너뛴다 */
-export function BoardList({ meta, projects, tasks, pays, office, from, to }: { meta: BoardMeta; projects: BProject[]; tasks: BTask[]; pays: BPay[]; office: BOffice[]; from: string; to: string }) {
+export function BoardList({ meta, projects, tasks, pays, office, from, to, onOpen, openId }: { meta: BoardMeta; projects: BProject[]; tasks: BTask[]; pays: BPay[]; office: BOffice[]; from: string; to: string; onOpen?: (t: BTask, p: BProject) => void; openId?: string }) {
   const pmap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const days: string[] = [];
   for (let d = from; d <= to; d = addDay(d, 1)) days.push(d);
@@ -350,7 +360,7 @@ export function BoardList({ meta, projects, tasks, pays, office, from, to }: { m
                 const kind = barKind(p, meta.colors);
                 const teams = t.vendorIds.map((id) => meta.vendors.find((v) => v.id === id)).filter(Boolean);
                 return (
-                  <Link key={t.id} href={`/proj/${p.id}?tab=sched`} className={t.done ? 'done' : ''}>
+                  <Link key={t.id} href={`/proj/${p.id}?tab=sched`} className={`${t.done ? 'done' : ''} ${t.id === openId ? 'sel' : ''}`} onClick={onOpen ? openInstead(() => onOpen(t, p)) : undefined}>
                     <i className={`sq ${kind}`} style={swVars(barSwatch(p, meta))} />
                     <span className="tm">{t.startTime ?? ''}</span>
                     <b>{p.alias}</b>

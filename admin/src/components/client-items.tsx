@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Card, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import Link from 'next/link';
+import { LoadState } from './load-state';
 import { ago, copyText } from './projx-kit';
 interface Item {
   id: string;
@@ -26,12 +27,14 @@ export function ClientItems({ projectId }: { projectId?: string }) {
   const { me } = useMe();
   const [rows, set] = useState<Item[] | null>(null),
     [hit, setHit] = useState(''),
-    [rev, bump] = useState(0);
+    [rev, bump] = useState(0),
+    [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
+    setFailed(false);
     api<Item[]>('home/items' + (projectId ? '?projectId=' + projectId : ''))
       .then((r) => live && set(r))
-      .catch((e) => toast(e.message));
+      .catch((e) => live && (setFailed(true), toast(e.message)));
     return () => {
       live = false;
     };
@@ -120,7 +123,7 @@ export function ClientItems({ projectId }: { projectId?: string }) {
           </button>
         )}
       </div>
-      {!rows && <p className="sm mut">불러오는 중…</p>}
+      {!rows && <LoadState failed={failed} onRetry={() => bump((x) => x + 1)} />}
       {rows && !rows.length && (
         <p className="sm mut">
           {projectId
