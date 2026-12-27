@@ -56,6 +56,7 @@ import {
   autoReplyAt,
   autoReplyDue,
   autoReplyEligible,
+  isQuestion,
   type SnsReplySettings,
 } from './sns-auto-reply';
 import type {
@@ -253,8 +254,9 @@ export class SnsService
         orderBy: { writtenAt: 'asc' },
         take: 50,
       });
-      const due = L.filter((c) =>
-        autoReplyDue(c.id, c.writtenAt, st, now),
+      // 질문 댓글은 사람이 직접 답한다
+      const due = L.filter(
+        (c) => !isQuestion(c.body) && autoReplyDue(c.id, c.writtenAt, st, now),
       ).slice(0, 10);
       let posted = 0;
       let failed = 0;
@@ -1035,6 +1037,7 @@ export class SnsService
       autoAt:
         st &&
         c.replyStatus === 'none' &&
+        !isQuestion(c.body) &&
         autoReplyEligible(c.id, c.writtenAt, st, now)
           ? new Date(autoReplyAt(c.id, c.writtenAt)).toISOString()
           : null,

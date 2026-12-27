@@ -1004,7 +1004,7 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
         </div>
         {st && (
           <div className="row wrap" style={{ gap: 8, marginBottom: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, alignItems: 'center' }}>
-            <label className="row" style={{ gap: 6, alignItems: 'center', cursor: canWrite ? 'pointer' : 'default' }} title="켜 두면 새 댓글에 말투대로 AI 답글을 써서, 댓글이 달린 뒤 50 ~ 60분 사이(댓글마다 다르게)에 바로 달아요. 켠 뒤 달린 댓글만, 앱에서 이미 답한 댓글은 건너뛰어요.">
+            <label className="row" style={{ gap: 6, alignItems: 'center', cursor: canWrite ? 'pointer' : 'default' }} title="켜 두면 새 댓글에 말투대로 AI 답글을 써서, 댓글이 달린 뒤 50 ~ 60분 사이(댓글마다 다르게)에 바로 달아요. 켠 뒤 달린 댓글만, 질문 댓글과 앱에서 이미 답한 댓글은 건너뛰어요(질문은 직접 답해 주세요).">
               <input type="checkbox" checked={st.autoReply} disabled={!canWrite} onChange={(e) => void saveSettings({ autoReply: e.target.checked })} />
               <b className="sm">댓글 자동 답글</b>
               <span className={`tag ${st.autoReply ? 'grn' : ''}`}>{st.autoReply ? '켜짐' : '꺼짐'}</span>
