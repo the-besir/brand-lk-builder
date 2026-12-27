@@ -33,8 +33,6 @@ const PROFILE_KIND: Record<string, ExternalAccountKind> = {
   kakao: 'kakao_channel',
   kakao_channel: 'kakao_channel',
   ohou: 'ohou',
-  suplex: 'suplex',
-  otondo: 'otondo',
 };
 const MAC_KINDS = EXTERNAL_ACCOUNTS.filter((a) => a.at === 'macmini').map(
   (a) => a.kind,

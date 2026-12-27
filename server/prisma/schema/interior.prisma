@@ -48,7 +48,7 @@ model Lead {
   phoneEnc       String? // 암호화(enc:v1:...)
   phoneHash      String? // 번호로 찾기 · 중복 문의 확인
   address        String     @default("") // 현장 주소 · 단지 원문
-  siteName       String? // 단지명 (오톤도 연결 키)
+  siteName       String? // 단지명
   areaPyeong     Int?
   budget         Int? // 원
   source         String     @default("기타") // LEAD_SOURCES

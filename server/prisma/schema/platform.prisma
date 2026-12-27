@@ -159,7 +159,7 @@ model Setting {
 /// 외부 계정 연결 정보. 비밀번호는 secret 에 서버 키로 암호화해 둔다
 model ExternalAccount {
   id        String    @id @default(uuid(7))
-  kind      String // suplex, otondo, ohou, naver_talktalk, kakao_channel, meta
+  kind      String // ohou, naver_place, naver_talktalk, kakao_channel, meta
   scope     String    @default("company")
   username  String? // 표시용(일부 가림)
   secret    String? // 비밀번호 (encryptField). 응답·로그에 내보내지 않는다
