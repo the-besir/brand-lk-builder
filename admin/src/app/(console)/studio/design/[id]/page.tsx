@@ -120,6 +120,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [mode, setMode] = useState<'plan' | '3d'>('plan');
   /** 3D 보는 방식: 360° 실사(방 안 눈높이, 미리 구운 그림) · 아이소메트릭(위에서 비스듬히, 굽기 없이 바로) */
   const [look, setLook] = useState<'pano' | 'iso'>('pano');
+  // 고치기는 평면도에서만. 3D 는 보기 전용 (3D 에서 고치면 집 전체 빛을 다시 구워야 해서, 한 번 구운 뒤 바로 둘러보게)
+  const canEdit = canWrite && mode === 'plan';
   /** 위 라벨 바에서 열린 판 (한 번에 하나). 가구 판에서 고른 분류 */
   const [menu, setMenu] = useState<Menu | null>(null);
   const [furnGroup, setFurnGroup] = useState<DesignFurnitureGroup | null>(null);
@@ -209,7 +211,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const removeRef = useRef<() => void>(() => {});
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (!canWrite || !data || !sel || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!canEdit || !data || !sel || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -227,7 +229,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [data, sel, canWrite]);
+  }, [data, sel, canEdit]);
 
   const photos = useMemo(() => Object.fromEntries(mats.map((m) => [m.id, m.photoUrl])), [mats]);
   // 3D 는 평면도를 볼 때도 숨겨서 띄워 둔다 (위치 부채꼴 · 360° 굽기). 실사 계산은 3D 를 볼 때만
@@ -404,13 +406,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   );
   /** 라벨 바 알약 (누르면 아래로 판이 열리고, 다시 누르면 닫힘) */
   const pills: [Menu, string, string][] = [
-    ...(canWrite ? ([['furn', '가구 · 가전', `${data.items.length}`], ['build', '방 · 문 · 창', `${data.rooms.length}·${q.doors}·${q.windows}`]] as [Menu, string, string][]) : []),
+    ...(canEdit ? ([['furn', '가구 · 가전', `${data.items.length}`], ['build', '방 · 문 · 창', `${data.rooms.length}·${q.doors}·${q.windows}`]] as [Menu, string, string][]) : []),
     ['rooms', '방 목록', `${data.rooms.length}`],
     ['qty', '물량', `${q.innerM2}㎡`],
     ['shots', '캡처', `${v.shots.length}/${DESIGN_MAX_SHOTS}`],
     ['help', '사용법', ''],
   ];
-  const top = menu;
+  // 3D 에서는 가구 · 방 · 문창을 더하지 않는다 (판이 열려 있었으면 닫힌 것으로)
+  const top = !canEdit && (menu === 'furn' || menu === 'build') ? null : menu;
   const sidebar = (
     <div className="col" style={{ gap: 0, minHeight: 0 }}>
       {top === 'furn' && furnGroup && (
@@ -435,7 +438,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         )}
         {top === 'help' && (
               <div className="xs mut" style={{ padding: 14, lineHeight: 1.6 }}>
-                평면: 방을 누르면 파랗게 골라져요. 벽을 끌면 방 크기가, 고른 방의 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 고른 문 · 창의 양 끝 점을 끌면 폭이 바뀌고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요. 위 판은 바깥을 누르거나 Esc 로 닫혀요.
+                평면: 방을 누르면 파랗게 골라져요. 벽을 끌면 방 크기가, 고른 방의 파란 꼭짓점을 끌면 모양이 바뀌어요(직각 모서리는 직각 유지). 변 가운데 &lsquo;+&rsquo;를 끌면 꼭짓점이 늘고, 꼭짓점을 두 번 누르면 지워져요. 문 · 창은 끌면 가까운 벽에 붙고, 고른 문 · 창의 양 끝 점을 끌면 폭이 바뀌고, 문을 두 번 누르면 열리는 쪽이 바뀌어요. 고른 것은 Backspace · Delete 로 지워요. 위 판은 바깥을 누르거나 Esc 로 닫혀요. 3D 는 둘러보기 전용이에요. 가구 · 방 · 문창 · 마감은 평면에서 바꿔요.
               </div>
         )}
         {top === 'furn' && !furnGroup && (
@@ -676,7 +679,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           </div>
           <div className="studio-pane" style={{ visibility: mode === '3d' ? 'visible' : 'hidden', zIndex: mode === '3d' ? 1 : 0 }}>
             <div style={{ position: 'relative', height: '100%' }}>
-              <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} onLightLost={() => setLightGen((n) => n + 1)} onPick={setSel} onItemMove={canWrite ? moveItem : undefined} onItemResize={canWrite ? resizeItem3d : undefined} height="100%" />
+              <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} onLightLost={() => setLightGen((n) => n + 1)} onPick={setSel} onItemMove={canEdit ? moveItem : undefined} onItemResize={canEdit ? resizeItem3d : undefined} height="100%" />
               {waitBake && (
                 <div className="col" style={{ position: 'absolute', inset: 0, zIndex: 5, alignItems: 'center', justifyContent: 'center', gap: 14, background: 'rgba(17, 24, 39, 0.82)', color: '#fff', textAlign: 'center', padding: 24 }}>
                   <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(light.pct * 100)}%</div>
@@ -731,6 +734,14 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         {/* 오른쪽 상세 칸은 늘 자리를 지킨다 (골랐다 풀 때마다 평면도 폭 · 위치가 바뀌지 않게) */}
         {(
           <aside className={`col studio-props${room || opening || item ? '' : ' empty'}`}>
+          {canWrite && mode === '3d' && (room || opening || item) && (
+            <div className="row xs" style={{ gap: 8, margin: '10px 12px 0', padding: '8px 10px', borderRadius: 8, background: 'var(--bg2)', alignItems: 'center' }}>
+              <span className="grow mut">3D 에서는 보기만 해요. 바꾸려면 평면도에서 바꿔 주세요.</span>
+              <button className="btn xs" onClick={() => setMode('plan')}>
+                평면도로
+              </button>
+            </div>
+          )}
           {room && rq ? (
             <div className="pp">
               <div className="pp-head">
@@ -739,7 +750,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               </div>
               <div className="pp-sec">
                 <div className="pp-t">이름</div>
-                <input value={room.name} disabled={!canWrite} maxLength={20} onChange={(e) => setRoom({ name: e.target.value })} aria-label="방 이름" />
+                <input value={room.name} disabled={!canEdit} maxLength={20} onChange={(e) => setRoom({ name: e.target.value })} aria-label="방 이름" />
                 <div className="pp-t">종류</div>
                 {/* 드롭다운 대신 한눈에 보이는 라벨 — 누르면 바로 바뀐다 */}
                 <div className="pp-chips">
@@ -747,7 +758,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <button
                       key={k}
                       className={`pp-chip${room.kind === k ? ' on' : ''}`}
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       onClick={() => room.kind !== k && setRoom({ kind: k, floor: room.floor.materialId ? room.floor : defaultFinish(k, 'floor'), wall: room.wall.materialId ? room.wall : defaultFinish(k, 'wall') })}
                     >
                       {DESIGN_ROOM_KINDS[k].label}
@@ -786,17 +797,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 <div className="row" style={{ gap: 6 }}>
                   {isRect(room) && (
                     <>
-                      <MmInput label="가로" value={room.w} disabled={!canWrite} min={300} max={30000} onChange={(x) => setRoom({ pts: rectPts(room.x, room.y, x, room.d) })} />
-                      <MmInput label="세로" value={room.d} disabled={!canWrite} min={300} max={30000} onChange={(x) => setRoom({ pts: rectPts(room.x, room.y, room.w, x) })} />
+                      <MmInput label="가로" value={room.w} disabled={!canEdit} min={300} max={30000} onChange={(x) => setRoom({ pts: rectPts(room.x, room.y, x, room.d) })} />
+                      <MmInput label="세로" value={room.d} disabled={!canEdit} min={300} max={30000} onChange={(x) => setRoom({ pts: rectPts(room.x, room.y, room.w, x) })} />
                     </>
                   )}
-                  <MmInput label="천장 높이" value={room.h} disabled={!canWrite} min={1800} max={6000} onChange={(x) => setRoom({ h: x })} />
+                  <MmInput label="천장 높이" value={room.h} disabled={!canEdit} min={1800} max={6000} onChange={(x) => setRoom({ h: x })} />
                 </div>
                 <div className="xs mut">
                   바닥 {rq.floorM2}㎡ ({rq.pyeong}평) · 벽 {rq.wallM2}㎡ · 둘레 {rq.perimeterM}m
                 </div>
               </div>
-              {canWrite && (
+              {canEdit && (
                 <div className="pp-sec">
                   <div className="pp-t">모양</div>
                   {/* 누르면 그 모양이 된다 (방 바깥 네모 크기는 그대로). 그림 = 바뀐 뒤 모양 */}
@@ -821,10 +832,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               <div className="pp-sec">
                 <div className="pp-t">마감</div>
                 {DESIGN_SURFACE_KEYS.map((s) => (
-                  <FinishRow key={s} label={DESIGN_SURFACES[s]} f={room[s]} mats={mats} disabled={!canWrite} onClick={() => setPick(s)} />
+                  <FinishRow key={s} label={DESIGN_SURFACES[s]} f={room[s]} mats={mats} disabled={!canEdit} onClick={() => setPick(s)} />
                 ))}
               </div>
-              {canWrite && (
+              {canEdit && (
                 <div className="pp-sec">
                   <div className="pp-t">문 · 창 더하기</div>
                   <div className="pp-grid c2">
@@ -837,7 +848,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   </div>
                 </div>
               )}
-              {canWrite && (
+              {canEdit && (
                 <div className="pp-sec">
                   <button className="pb dan wide" onClick={() => confirm(`'${room.name}' 방을 지울까요?`) && remove()}>
                     이 방 지우기
@@ -858,7 +869,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <button
                       key={k}
                       className={`pb${opening.kind === k ? ' on' : ''}`}
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       onClick={() => {
                         // 종류를 바꾸면 그 종류의 기본 크기로 (문 → 폴딩 도어면 폭 2.4m 등)
                         if (k === opening.kind) return;
@@ -874,21 +885,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               <div className="pp-sec">
                 <div className="pp-t">크기</div>
                 <div className="row" style={{ gap: 6 }}>
-                  <MmInput label="폭" value={opening.w} disabled={!canWrite} min={300} max={8000} onChange={(x) => setOpening({ w: x })} />
-                  <MmInput label="높이" value={opening.h} disabled={!canWrite} min={300} max={3000} onChange={(x) => setOpening({ h: x })} />
-                  <MmInput label="바닥에서" value={opening.sill} disabled={!canWrite} min={0} max={2000} onChange={(x) => setOpening({ sill: x })} />
+                  <MmInput label="폭" value={opening.w} disabled={!canEdit} min={300} max={8000} onChange={(x) => setOpening({ w: x })} />
+                  <MmInput label="높이" value={opening.h} disabled={!canEdit} min={300} max={3000} onChange={(x) => setOpening({ h: x })} />
+                  <MmInput label="바닥에서" value={opening.sill} disabled={!canEdit} min={0} max={2000} onChange={(x) => setOpening({ sill: x })} />
                 </div>
               </div>
               {isDoorKind(opening.kind) && (
                 <div className="pp-sec">
                   <div className="pp-t">여는 방향</div>
                   <div className="pp-grid c2">
-                    <button className="pb" disabled={!canWrite} onClick={() => setOpening({ swing: !opening.swing })}>
+                    <button className="pb" disabled={!canEdit} onClick={() => setOpening({ swing: !opening.swing })}>
                       <span className="pb-ic">⇅</span>
                       {opening.kind === 'sliding' ? '붙는 면 안 ↔ 밖' : '열리는 쪽 안 ↔ 밖'}
                     </button>
                     {opening.kind !== 'double' && (
-                      <button className="pb" disabled={!canWrite} onClick={() => setOpening({ hinge: !opening.hinge })}>
+                      <button className="pb" disabled={!canEdit} onClick={() => setOpening({ hinge: !opening.hinge })}>
                         <span className="pb-ic">⇄</span>
                         {opening.kind === 'sliding' ? '여는 쪽 좌 ↔ 우' : opening.kind === 'folding' ? '접히는 끝 좌 ↔ 우' : '경첩 좌 ↔ 우'}
                       </button>
@@ -903,12 +914,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   f={{ materialId: opening.materialId, color: '#ffffff', pattern: 'plain', tile: 600 }}
                   mats={mats}
                   empty="고르면 견적에 개수로 들어가요"
-                  disabled={!canWrite}
+                  disabled={!canEdit}
                   onClick={() => setPick('opening')}
                 />
                 <div className="xs mut">평면에서 끌면 가까운 벽에 붙고, 양 끝 점을 끌면 폭이 바뀌어요.</div>
               </div>
-              {canWrite && (
+              {canEdit && (
                 <div className="pp-sec">
                   <button className="pb dan wide" onClick={remove}>
                     이 {DESIGN_OPENINGS[opening.kind].label} 지우기
@@ -932,11 +943,11 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       ['h', '높이'],
                     ] as const
                   ).map(([k, l]) => (
-                    <MmInput key={k} label={l} value={item[k]} live disabled={!canWrite} min={k === 'h' ? 50 : 100} max={k === 'h' ? 4000 : 10000} onChange={(x) => sizeItem(k, x)} />
+                    <MmInput key={k} label={l} value={item[k]} live disabled={!canEdit} min={k === 'h' ? 50 : 100} max={k === 'h' ? 4000 : 10000} onChange={(x) => sizeItem(k, x)} />
                   ))}
                 </div>
               </div>
-              {canWrite && (
+              {canEdit && (
                 <div className="pp-sec">
                   <div className="pp-t">놓기</div>
                   <div className="pp-grid c2">
@@ -965,17 +976,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       <button
                         key={f.label}
                         title={f.label}
-                        disabled={!canWrite}
+                        disabled={!canEdit}
                         onClick={() => setItem({ color: f.color, pattern: f.pattern })}
                         style={{ width: 32, height: 32, borderRadius: 8, padding: 0, cursor: 'pointer', border: on ? '2px solid #3b82f6' : '1px solid var(--line)', background: thumb ? `url(${thumb}) center/cover` : f.color }}
                       />
                     );
                   })}
-                  <input type="color" value={item.color} disabled={!canWrite} title="다른 색" onChange={(e) => setItem({ color: e.target.value })} style={{ width: 36, height: 32, padding: 2 }} aria-label="색" />
+                  <input type="color" value={item.color} disabled={!canEdit} title="다른 색" onChange={(e) => setItem({ color: e.target.value })} style={{ width: 36, height: 32, padding: 2 }} aria-label="색" />
                 </div>
-                <div className="xs mut">평면의 흰 손잡이나 3D 의 점을 끌어도 크기가 바뀌어요. 굵은 선이 앞면이에요.</div>
+                <div className="xs mut">평면의 흰 손잡이를 끌어도 크기가 바뀌어요. 굵은 선이 앞면이에요.</div>
               </div>
-              {canWrite && (
+              {canEdit && (
                 <div className="pp-sec">
                   <button className="pb dan wide" onClick={remove}>
                     이 {DESIGN_FURNITURE[item.kind].label} 지우기
