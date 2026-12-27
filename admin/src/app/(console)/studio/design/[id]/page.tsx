@@ -236,16 +236,13 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const show3d = true;
   // 빛 굽기 (2026-12-27): 자리마다 360° 를 굽던 것을 집 전체 빛을 한 번에 굽는 것으로 바꿈 (32평 20초 안팎).
   // 다 구우면 어디로 움직여도 계산 없이 바로 실사처럼 보인다. 3D 는 다 구운 뒤에 연다
-  const [light, setLight] = useState<{ pct: number; ok: boolean }>({ pct: 0, ok: false });
-  /** 구운 빛이 장면과 안 맞아 버려졌거나 실패해 다시 굽기 */
+  // 굽기는 사람이 '렌더링 시작'을 눌러야 한다 (고칠 때마다 저절로 구우면 버벅여서, 2026-12-27)
+  const [light, setLight] = useState<{ pct: number; ok: boolean; busy: boolean; err?: boolean }>({ pct: 0, ok: false, busy: false });
+  /** 구운 빛이 장면과 안 맞아 버려졌을 때 상태 다시 보기 */
   const [lightGen, setLightGen] = useState(0);
   const hasRooms = !!data?.rooms.length;
-  /** 이 화면에서 빛을 한 번이라도 다 구웠는지. 그 뒤로 고쳐서 다시 굽는 동안은 3D 를 막지 않는다 */
-  const [bakedOnce, setBakedOnce] = useState(false);
-  /** 3D 가 진행률 화면으로 덮여 빛 굽기를 기다리는 중 (처음 한 번만) */
-  const waitBake = mode === '3d' && look === 'pano' && hasRooms && !light.ok && !bakedOnce;
-  /** 고친 뒤 뒤에서 다시 굽는 중: 3D 는 그대로 보여 주고(구운 빛 없이 기본 조명) 작은 표시만 */
-  const rebaking = mode === '3d' && look === 'pano' && hasRooms && !light.ok && bakedOnce;
+  /** 지금 굽는 중인 작업 (고치면 멈춘다) */
+  const bakeAc = useRef<AbortController | null>(null);
   // 3D 는 늘 방 안 눈높이 · 실사로. 처음 열 때 고른 방(없으면 거실)으로 들어간다
   const has3d = show3d && !!data;
   useEffect(() => {
@@ -263,46 +260,42 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     if (look === 'iso') view3d.current?.view('iso', selRoom);
     else if (selRoom) view3d.current?.view('walk', selRoom);
   }, [selRoom, show3d, look]);
-  // 빛 굽기: 화면에 들어오면 바로, 고치면(가구 · 방 · 문창 · 마감) 2.5초 쉬었다가 다시 (계속 고치는 중일 수 있어서).
+  // 고치면(가구 · 방 · 문창 · 마감) 구운 빛이 안 맞으니 굽던 것도 멈추고 '렌더링 시작'을 다시 기다린다.
   // 고르기만 바뀐 것은 3D 가 구운 빛을 그대로 다시 단다 (lightReady)
-  const editedAt = useRef(0);
-  useEffect(() => {
-    editedAt.current = Date.now();
-  }, [data]);
   useEffect(() => {
     if (!data || !data.rooms.length) return;
     if (view3d.current?.lightReady()) {
-      setLight({ pct: 1, ok: true });
+      setLight({ pct: 1, ok: true, busy: false });
       return;
     }
-    setLight({ pct: 0, ok: false });
-    const ac = new AbortController();
-    let retryT: ReturnType<typeof setTimeout> | undefined;
-    const since = Date.now() - editedAt.current;
-    const t = setTimeout(async () => {
-      let last = -1;
-      try {
-        await view3d.current!.bakeLight({
-          signal: ac.signal,
-          onProgress: (pct) => {
-            const k = Math.floor(pct * 50);
-            if (k !== last) (last = k), setLight({ pct, ok: false });
-          },
-        });
-        setLight({ pct: 1, ok: true });
-        setBakedOnce(true);
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
-        console.warn('빛 굽기 실패', e);
-        retryT = setTimeout(() => setLightGen((n) => n + 1), 3000);
-      }
-    }, since < 2500 ? 2500 - since : 0);
-    return () => {
-      clearTimeout(t);
-      clearTimeout(retryT);
-      ac.abort();
-    };
+    bakeAc.current?.abort();
+    bakeAc.current = null;
+    setLight({ pct: 0, ok: false, busy: false });
   }, [data, lightGen]);
+  useEffect(() => () => bakeAc.current?.abort(), []);
+  const startBake = async () => {
+    if (!view3d.current || bakeAc.current) return;
+    const ac = new AbortController();
+    bakeAc.current = ac;
+    setLight({ pct: 0, ok: false, busy: true });
+    let last = -1;
+    try {
+      await view3d.current.bakeLight({
+        signal: ac.signal,
+        onProgress: (pct) => {
+          const k = Math.floor(pct * 50);
+          if (k !== last && !ac.signal.aborted) (last = k), setLight({ pct, ok: false, busy: true });
+        },
+      });
+      if (!ac.signal.aborted) setLight({ pct: 1, ok: true, busy: false });
+    } catch (e) {
+      if (ac.signal.aborted || (e as Error).name === 'AbortError') return;
+      console.warn('빛 굽기 실패', e);
+      setLight({ pct: 0, ok: false, busy: false, err: true });
+    } finally {
+      if (bakeAc.current === ac) bakeAc.current = null;
+    }
+  };
   if (!v || !data) {
     return (
       <Card>
@@ -620,10 +613,10 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         {data.rooms.length > 0 && (
           <span
             className="sm"
-            title="집 전체의 빛(햇빛 · 천장 등 · 벽에 튕긴 빛)을 이 화면에서 한 번에 계산해요(32평 20초 안팎). 다 되면 3D 에서 어디로 움직여도 바로 보여요. 가구 · 방을 고치면 그 뒤에 다시 계산해요"
-            style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: light.ok ? 'transparent' : '#eff6ff', color: light.ok ? 'var(--muted)' : '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap' }}
+            title="집 전체의 빛(햇빛 · 천장 등 · 벽에 튕긴 빛)을 한 번에 계산해요(32평 20초 안팎). 3D 화면의 '렌더링 시작'을 누르면 시작하고, 다 되면 어디로 움직여도 바로 보여요. 가구 · 방을 고치면 다시 눌러 주세요"
+            style={{ marginLeft: 8, padding: '5px 12px', borderRadius: 999, border: '1px solid var(--line)', background: light.busy ? '#eff6ff' : 'transparent', color: light.busy ? '#1d4ed8' : 'var(--muted)', fontWeight: 600, whiteSpace: 'nowrap' }}
           >
-            {light.ok ? `실사 렌더링 완료` : `실사 렌더링 중 ${Math.round(light.pct * 100)}%`}
+            {light.ok ? '실사 렌더링 완료' : light.busy ? `실사 렌더링 중 ${Math.round(light.pct * 100)}%` : '실사 렌더링 전'}
           </span>
         )}
         <span className="grow" />
@@ -680,30 +673,6 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           <div className="studio-pane" style={{ visibility: mode === '3d' ? 'visible' : 'hidden', zIndex: mode === '3d' ? 1 : 0 }}>
             <div style={{ position: 'relative', height: '100%' }}>
               <Design3D ref={view3d} data={data} photos={photos} selected={sel} lowWalls={false} onLightLost={() => setLightGen((n) => n + 1)} onPick={setSel} onItemMove={canEdit ? moveItem : undefined} onItemResize={canEdit ? resizeItem3d : undefined} height="100%" />
-              {waitBake && (
-                <div className="col" style={{ position: 'absolute', inset: 0, zIndex: 5, alignItems: 'center', justifyContent: 'center', gap: 14, background: 'rgba(17, 24, 39, 0.82)', color: '#fff', textAlign: 'center', padding: 24 }}>
-                  <div style={{ fontSize: 18, fontWeight: 700 }}>실사 렌더링 중 {Math.round(light.pct * 100)}%</div>
-                  <div style={{ width: 'min(420px, 80%)', height: 8, borderRadius: 4, background: 'rgba(255,255,255,0.2)' }}>
-                    <div style={{ width: `${Math.round(light.pct * 100)}%`, height: '100%', borderRadius: 4, background: '#60a5fa', transition: 'width .4s' }} />
-                  </div>
-                  <div className="xs" style={{ opacity: 0.7, lineHeight: 1.6 }}>
-                    집 전체의 빛을 한 번에 계산해요 (32평 20초 안팎).
-                    <br />
-                    다 되면 어디로 움직여도 기다리지 않고 바로 보여요.
-                  </div>
-                  <button className="btn sm" onClick={() => setMode('plan')}>
-                    평면도 보면서 기다리기
-                  </button>
-                </div>
-              )}
-              {rebaking && (
-                <div
-                  className="xs"
-                  style={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', zIndex: 6, padding: '6px 14px', borderRadius: 999, background: 'rgba(17, 24, 39, 0.78)', color: '#fff', fontWeight: 600, pointerEvents: 'none', whiteSpace: 'nowrap' }}
-                >
-                  고친 내용으로 실사 다시 계산 중 {Math.round(light.pct * 100)}%
-                </div>
-              )}
               {data.rooms.length > 0 && (
                 <div className="row" style={{ position: 'absolute', left: 10, top: 10, zIndex: 6, gap: 8, alignItems: 'center' }}>
                   <div className="seg" style={{ background: 'rgba(255,255,255,.94)' }}>
@@ -726,6 +695,15 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                       </button>
                     ))}
                   </div>
+                  <button
+                    className={`btn sm${light.ok || light.busy ? '' : ' acc'}`}
+                    disabled={light.ok || light.busy}
+                    title="집 전체의 빛을 한 번에 계산해요(32평 20초 안팎). 다 되면 어디로 움직여도 바로 실사로 보여요. 가구 · 방을 고치면 다시 눌러 주세요"
+                    onClick={() => void startBake()}
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
+                    {light.ok ? '렌더링 완료' : light.busy ? `렌더링 중 ${Math.round(light.pct * 100)}%` : light.err ? '다시 렌더링' : '렌더링 시작'}
+                  </button>
                 </div>
               )}
             </div>
@@ -768,7 +746,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                 {mode === 'plan' && (
                   <button
                     className="pb pri wide"
-                    title="3D 를 이 방 360° 자리에서 시작해요. 집 전체 렌더링이 아직이면 진행률을 보여 주고, 다 되면 바로 보여요"
+                    title="3D 를 이 방 360° 자리에서 시작해요. 실사로 보려면 3D 화면의 렌더링 시작을 눌러 주세요"
                     onClick={() => {
                       setLook('pano');
                       setMode('3d');
