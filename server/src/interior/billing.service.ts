@@ -446,7 +446,7 @@ export class BillingService {
       .toISOString()
       .slice(0, 10);
     const projects = await this.prisma.project.findMany({
-      where: { status: { not: 'AFTER_SERVICE' } },
+      where: { deletedAt: null, status: { not: 'AFTER_SERVICE' } },
       select: {
         id: true,
         name: true,

@@ -201,7 +201,7 @@ export class ScheduleService {
     const f = from ? day(from) : day(kstToday());
     const t = to ? day(to) : new Date(+f + 56 * DAY);
     const projects = await this.prisma.project.findMany({
-      where: { status: { in: [...ACTIVE] } },
+      where: { deletedAt: null, status: { in: [...ACTIVE] } },
       select: {
         id: true,
         name: true,

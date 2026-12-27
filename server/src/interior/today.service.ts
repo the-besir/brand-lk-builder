@@ -98,7 +98,7 @@ export class TodayService {
     const today = kstToday();
     const tomorrow = addDays(today, 1);
     const mineCount = await this.prisma.project.count({
-      where: { status: { in: [...ACTIVE] }, managerId: u.id },
+      where: { deletedAt: null, status: { in: [...ACTIVE] }, managerId: u.id },
     });
     const scope =
       scopeIn === 'mine' || scopeIn === 'all'
@@ -108,6 +108,7 @@ export class TodayService {
           : 'all';
     const projects = await this.prisma.project.findMany({
       where: {
+        deletedAt: null,
         status: { in: [...ACTIVE] },
         ...(scope === 'mine' ? { managerId: u.id } : {}),
       },

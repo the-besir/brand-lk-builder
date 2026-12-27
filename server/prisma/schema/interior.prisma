@@ -12,6 +12,9 @@ enum LeadStatus {
 }
 
 enum ProjectStatus {
+  QUOTING // 견적중
+  ON_HOLD // 상담중
+  HALTED // 중단
   CONTRACTED // 계약
   STARTED // 착공
   IN_PROGRESS // 시공중
@@ -123,6 +126,22 @@ model Project {
   status         ProjectStatus @default(CONTRACTED)
   managerId      String?
   memo           String?
+  /// 프로젝트 화면(projx)이 쓰는 칸
+  alias          String? // 별칭 (목록에 이름 대신)
+  colorKey       String? // 캘린더 색 번호 (PROJECT_COLORS), 없으면 id 로
+  situationMemo  String? // 지금 상황 한 줄
+  customerName   String?
+  customerPhone  String? // 암호화(enc:v1:...)
+  customerEmail  String?
+  extraCustomers String? // 추가 고객 [{ name, phone }] JSON 을 암호화
+  managerIds     String[]  @default([]) // 담당자 여럿 (첫 사람이 managerId)
+  doorCode       String? // 출입 번호 (암호화)
+  source         String? // 유입 경로
+  expectedAmount Int? // 예상 금액 (계약 전)
+  siteInfo       String? // 현장 특이사항
+  asMonths       Int       @default(12) // A/S 기간(개월)
+  deletedAt      DateTime? // 휴지통 (30일 뒤 지운다)
+  deletedBy      String?
   estimateId     String? // 계약한 견적 버전
   externalRef    Json? // { suplexId }
   /// 고객 페이지: 링크 토큰은 해시로 찾고, 콘솔에 다시 보여 주려고 암호화해 둔다
@@ -164,6 +183,7 @@ model Project {
 
   @@index([status])
   @@index([leadId])
+  @@index([deletedAt])
 }
 
 /// 견적서. 문의 하나에 버전 여러 개(v1, v2 …). 번호 LK-YYMM-NNN 은 달마다 새로 센다

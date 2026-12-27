@@ -73,7 +73,7 @@ export class DashboardService {
   /** 진행 현장 표 · 이번 주 공정 · 늦어진 공정 · 손님 확정 기다리는 마감재 */
   private async projects(today: string, weekEnd: string, canFin: boolean) {
     const rows = await this.prisma.project.findMany({
-      where: { status: { in: [...ACTIVE] } },
+      where: { deletedAt: null, status: { in: [...ACTIVE] } },
       orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }],
       select: {
         id: true,

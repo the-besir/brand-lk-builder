@@ -157,6 +157,7 @@ export class SurveyService {
   async missing() {
     return this.prisma.project.findMany({
       where: {
+        deletedAt: null,
         survey: null,
         OR: [
           { completedOn: { not: null } },

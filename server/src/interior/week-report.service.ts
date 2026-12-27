@@ -428,6 +428,7 @@ export class WeekReportService {
     const to = day(addDays(ws, 13));
     const ps = await this.prisma.project.findMany({
       where: {
+        deletedAt: null,
         status: { in: ['CONTRACTED', 'STARTED', 'IN_PROGRESS'] },
         tasks: { some: { startDate: { lte: to }, endDate: { gte: from } } },
       },

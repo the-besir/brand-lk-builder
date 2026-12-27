@@ -303,12 +303,12 @@ export class MonthReportService {
         select: { net: true },
       }),
       this.prisma.project.findMany({
-        where: { contractDate: inMonth },
+        where: { deletedAt: null, contractDate: inMonth },
         select: { name: true, contractAmount: true },
         orderBy: { contractDate: 'asc' },
       }),
       this.prisma.project.findMany({
-        where: { completedOn: inMonth },
+        where: { deletedAt: null, completedOn: inMonth },
         select: { name: true },
         orderBy: { completedOn: 'asc' },
       }),

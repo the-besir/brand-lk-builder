@@ -482,6 +482,7 @@ export class CloseService {
     // 준공했는데 마감 안 한 현장
     const done = await this.prisma.project.findMany({
       where: {
+        deletedAt: null,
         status: { in: ['COMPLETED', 'AFTER_SERVICE'] },
         closes: { none: { status: 'ACTIVE' } },
       },

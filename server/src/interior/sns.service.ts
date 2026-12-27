@@ -355,7 +355,7 @@ export class SnsService
   /** 사진을 고를 현장 목록 (사진 있는 현장만, 최근 순) */
   async projects() {
     const ps = await this.prisma.project.findMany({
-      where: { photos: { some: {} } },
+      where: { deletedAt: null, photos: { some: {} } },
       select: {
         id: true,
         name: true,
@@ -532,7 +532,7 @@ export class SnsService
   async create(u: AuthUser, d: CreateSnsPostDto) {
     if (d.projectId) {
       const ok = await this.prisma.project.count({
-        where: { id: d.projectId },
+        where: { deletedAt: null, id: d.projectId },
       });
       if (!ok) throw new BadRequestException('현장을 찾지 못했어요.');
     }

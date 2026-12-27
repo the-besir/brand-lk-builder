@@ -162,7 +162,7 @@ export class BudgetService {
     if (!u.canSeeCost)
       throw new ForbiddenException('예산은 원가 열람 권한이 있어야 봐요.');
     const ps = await this.prisma.project.findMany({
-      where: { status: { not: 'AFTER_SERVICE' } },
+      where: { deletedAt: null, status: { not: 'AFTER_SERVICE' } },
       select: { id: true },
     });
     const out: {

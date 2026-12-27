@@ -1,9 +1,11 @@
 # 새 화면(2026-12-27)이 부르지만 서버에 아직 없는 API
 
+프로젝트 목록 · 상세 · 만들기 · 휴지통 · 고정 · 설정 · 수금 요약은 2026-12-27 server/src/work 에 붙였다(마이그레이션 20261227100000_projx).
+
 화면 코드에서 자동으로 뽑은 목록이라 몇 개는 빠지거나 다를 수 있다. 응답 모양은 부르는 파일의 타입과 the-besir-demo 의 `packages/lk-web/src/demo.ts` · `lk/public/demo/data.json`(샘플 응답)을 보면 된다.
 없는 API 를 부르면 화면에는 "아직 준비 중인 기능이에요."가 뜬다.
 
-같이 필요한 것: `auth/me` 의 `perms`(팀 권한 항목, 없으면 막지 않음), DB `ProjectStatus` 에 `QUOTING` · `HALTED` · `ON_HOLD`, `share/:token` 의 `extra` · `items` · `siteLogs`(없으면 그 구획만 안 보임).
+같이 필요한 것: `auth/me` 의 `perms`(팀 권한 항목, 없으면 막지 않음), `share/:token` 의 `extra` · `items` · `siteLogs`(없으면 그 구획만 안 보임).
 문자 버튼은 `admin/src/components/message.tsx` 의 `SMS_ON` 으로 꺼 두었다.
 
 ## board (18)
@@ -139,10 +141,8 @@
 - `projects/:id/share/picks/:id` ← admin/components/share-studio.tsx
 - `projects/:id/share/picks/design` ← admin/components/share-studio.tsx
 
-## projx (35)
+## projx (21)
 
-- `projx` ← admin/app/(console)/proj/[id]/page.tsx, admin/components/lk-project-actions.tsx, admin/components/lk-work.tsx
-- `projx/:id` ← admin/app/print/book/[id]/page.tsx, admin/app/print/receipt/[id]/page.tsx, admin/components/projx-as.tsx
 - `projx/:id/consult` ← admin/components/projx-consult.tsx
 - `projx/:id/consult/logs` ← admin/components/projx-consult.tsx
 - `projx/:id/consult/logs/:id` ← admin/components/projx-consult.tsx
@@ -152,13 +152,9 @@
 - `projx/:id/drive` ← admin/components/projx-site.tsx, admin/components/projx-tools.tsx, admin/components/share-studio.tsx
 - `projx/:id/labor` ← admin/components/projx-site-labor.tsx
 - `projx/:id/labor/copy` ← admin/components/projx-site-labor.tsx
-- `projx/:id/money` ← admin/app/print/book/[id]/page.tsx, admin/app/print/receipt/[id]/page.tsx
 - `projx/:id/photos` ← admin/app/print/book/[id]/page.tsx, admin/components/projx-drive-photos.tsx, admin/components/projx-site.tsx
-- `projx/:id/pin` ← admin/components/projx-list.tsx
-- `projx/:id/purge` ← admin/components/projx-list.tsx
 - `projx/:id/qr` ← admin/components/site-qr.tsx
 - `projx/:id/qr/confirm` ← admin/components/site-qr.tsx
-- `projx/:id/restore` ← admin/components/projx-list.tsx
 - `projx/:id/site` ← admin/app/print/book/[id]/page.tsx, admin/components/projx-site.tsx
 - `projx/:id/site/logs` ← admin/components/projx-site.tsx
 - `projx/:id/site/logs/:id` ← admin/components/projx-site.tsx
@@ -166,16 +162,8 @@
 - `projx/as/:id/extra` ← admin/components/projx-as.tsx
 - `projx/as/:id/notes` ← admin/components/projx-as.tsx
 - `projx/as/extras` ← admin/components/projx-as.tsx
-- `projx/config` ← admin/components/projx-as.tsx, admin/components/projx-consult.tsx, admin/components/projx-kit.tsx
-- `projx/config/as` ← admin/components/projx-as.tsx
-- `projx/config/copy` ← admin/components/lk-project-actions.tsx
-- `projx/config/labels` ← admin/components/projx-list.tsx
-- `projx/config/tabs` ← admin/app/(console)/proj/[id]/page.tsx
 - `projx/memos` ← admin/components/projx-calc.tsx, admin/components/projx-site-memo.tsx
 - `projx/memos/:id` ← admin/components/projx-site-memo.tsx
-- `projx/pins` ← admin/components/lk-work.tsx, admin/components/projx-list.tsx
-- `projx/quick` ← admin/components/projx-as.tsx, admin/components/projx-consult.tsx
-- `projx/trash` ← admin/components/projx-list.tsx
 
 ## share (3)
 

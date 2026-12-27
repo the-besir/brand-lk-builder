@@ -121,6 +121,7 @@ export class CareService {
   async ensureAll() {
     const ps = await this.prisma.project.findMany({
       where: {
+        deletedAt: null,
         OR: [
           { completedOn: { not: null } },
           { status: { in: [...AFTER] }, endDate: { not: null } },

@@ -48,7 +48,7 @@ export class ProjectsService {
   ) {}
 
   async list(q: { status?: string; search?: string }) {
-    const where: Prisma.ProjectWhereInput = {};
+    const where: Prisma.ProjectWhereInput = { deletedAt: null };
     if (q.status) where.status = q.status as ProjectStatus;
     const s = q.search?.trim();
     if (s) {
