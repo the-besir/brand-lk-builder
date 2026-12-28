@@ -1,9 +1,8 @@
-import { HttpException, ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableException } from '@nestjs/common';
 import type { AuthUser } from '../../auth/auth.types';
 import {
   checkAction,
   kday,
-  kstDayStart,
   parseActionBlock,
   route,
   weeks,
@@ -11,7 +10,6 @@ import {
 import {
   AssistantService,
   NOT_CONNECTED,
-  dailyLimit,
 } from './assistant.service';
 
 const staff = (access: Record<string, 'NONE' | 'READ' | 'WRITE'> = {}) =>
@@ -40,11 +38,6 @@ describe('날짜', () => {
     });
   });
 
-  it('하루 시작은 한국 0시', () => {
-    // 한국 12월 28일 08:00 = UTC 12월 27일 23:00
-    const at = Date.parse('2026-12-27T23:00:00Z');
-    expect(kstDayStart(at).toISOString()).toBe('2026-12-27T15:00:00.000Z');
-  });
 });
 
 describe('route (질문 → 자료 묶음)', () => {
@@ -188,13 +181,11 @@ describe('checkAction', () => {
 
 describe('AssistantService', () => {
   const make = (over: {
-    used?: number;
     allowed?: boolean;
     run?: jest.Mock;
     configured?: boolean;
   }) => {
     const prisma = {
-      aiChatMessage: { count: jest.fn().mockResolvedValue(over.used ?? 0) },
       aiChat: { findFirst: jest.fn() },
     };
     const ai = {
@@ -217,39 +208,6 @@ describe('AssistantService', () => {
     );
     return { svc, prisma, ai };
   };
-
-  afterEach(() => delete process.env.AI_ASSIST_DAILY);
-
-  it('하루 한도 기본 60, 환경 변수로 바꾼다', () => {
-    expect(dailyLimit()).toBe(60);
-    process.env.AI_ASSIST_DAILY = '5';
-    expect(dailyLimit()).toBe(5);
-    process.env.AI_ASSIST_DAILY = '엉망';
-    expect(dailyLimit()).toBe(60);
-  });
-
-  it('한도를 다 쓰면 429 와 한국어 문구', async () => {
-    process.env.AI_ASSIST_DAILY = '3';
-    const { svc } = make({ used: 3 });
-    await expect(svc.checkLimit(staff())).rejects.toMatchObject({
-      status: 429,
-    });
-    await expect(svc.checkLimit(staff())).rejects.toThrow('3번까지');
-    const ok = make({ used: 2 });
-    await expect(ok.svc.checkLimit(staff())).resolves.toEqual({
-      used: 2,
-      limit: 3,
-    });
-  });
-
-  it('한도에 걸리면 AI 를 부르지 않는다', async () => {
-    process.env.AI_ASSIST_DAILY = '0';
-    const { svc, ai } = make({});
-    await expect(
-      svc.ask(staff(), { text: '이번 주 일정' }),
-    ).rejects.toBeInstanceOf(HttpException);
-    expect(ai.run).not.toHaveBeenCalled();
-  });
 
   it('고객 계정은 막는다', async () => {
     const { svc } = make({});

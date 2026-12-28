@@ -125,7 +125,7 @@ export async function designDocs(db: Db, projectId: string) {
 
 type Base = Record<string, unknown> & {
   sections: string[];
-  tasks: { id: string }[] | null;
+  tasks: { id: string; startDate: unknown; endDate: unknown }[] | null;
   finishes: unknown[] | null;
   changes: { orders: { id: string }[] } | null;
   survey?: unknown;
@@ -154,7 +154,18 @@ export async function dealShareView<T extends Base>(
     });
     for (const b of board) hs.add(b.taskId);
   }
-  const tasks = out.tasks?.filter((t) => !hs.has(t.id)) ?? null;
+  // 고객에게 보이는 기간(고르지 않으면 일정 있는 구간 전체): 그 기간에 걸친 공정만
+  const from = x.sched.from;
+  const to = x.sched.to;
+  const ymdOf = (v: unknown) =>
+    v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
+  const tasks =
+    out.tasks?.filter(
+      (t) =>
+        !hs.has(t.id) &&
+        (!from || ymdOf(t.endDate) >= from) &&
+        (!to || ymdOf(t.startDate) <= to),
+    ) ?? null;
   // 마감재: '마감재' 칸을 끄면 null, 내린 것 · 비고 숨김
   const hf = hidden('finish');
   const finishes =

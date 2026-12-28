@@ -6,12 +6,13 @@ import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
-import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, STATUS_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
 import { ReviewButton, SurveyForm } from './survey';
 import { PunchList } from './punch';
 import { SHARE_THEMES } from '@the-besir/shared';
 import { Contacts, Dates, Designs, News, Quotes, SchedCalendar, Talk, counts } from './extra';
 import { sectionMeta } from './meta';
+import { ddayLabel, progressOf, todayLine } from './progress';
 import { Account, Soft } from './soft';
 import '../../client.css';
 import { OptOut } from './opt-out';
@@ -34,7 +35,6 @@ const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0
 const md = (v: string | null) => (v ? `${Number(v.slice(5, 7))}.${Number(v.slice(8, 10))}` : '');
 const ymd = (v: string | null) => (v ? `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월 ${Number(v.slice(8, 10))}일` : '');
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
-const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -285,43 +285,35 @@ function Bar({ pct }: { pct: number }) {
   );
 }
 
+/** 맨 위 진행 상황 카드 (수플렉스 고객 페이지와 같은 모양 · 규칙, progress.ts) */
 function Header({ d, today }: { d: ShareData; today: string }) {
   const p = d.project;
-  const tasks = d.tasks ?? [];
-  const done = tasks.filter((t) => t.done).length;
-  const left = p.endDate ? days(today, p.endDate) : null;
+  const prog = progressOf(d, today);
+  const badge = ddayLabel(d, prog);
+  const dot = (v: string) => v.slice(0, 10).replaceAll('-', '.');
   return (
-    <div className="card" style={{ padding: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={'/logo.png'} alt="엘케이빌더" style={{ height: 30 }} />
-        <span className="tag" style={{ marginLeft: 'auto' }}>
-          {STATUS_LABEL[p.status]}
+    <div className="cl-hero">
+      <div className="top">
+        <span className="logo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={'/logo.png'} alt="" />
         </span>
+        <b className="co">{d.company?.name || '엘케이빌더'}</b>
+        {badge && <span className="dday">{badge}</span>}
       </div>
-      <h1 style={{ fontSize: 20, margin: '14px 0 4px' }}>{p.customerName ? `${p.customerName} 님 댁 공사 현황` : p.name}</h1>
-      <div className="mut" style={{ fontSize: 14 }}>
-        {p.address}
-        {p.areaPyeong ? ` · ${p.areaPyeong}평` : ''}
-      </div>
-      {p.startDate && (
-        <div style={{ marginTop: 14, fontSize: 14 }}>
-          공사 기간 <b className="nb">{ymd(p.startDate)}</b> ~ <b className="nb">{ymd(p.endDate)}</b>
-          {left != null && p.status !== 'COMPLETED' && p.status !== 'AFTER_SERVICE' && (
-            <span className="mut"> · {left > 0 ? `입주까지 ${left}일` : left === 0 ? '오늘 마무리' : '마무리 중'}</span>
-          )}
-        </div>
-      )}
-      {tasks.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-            <span>공정 진행</span>
-            <b>
-              {done} / {tasks.length} 끝 ({Math.round((done / tasks.length) * 100)}%)
-            </b>
+      <h1>{p.name}</h1>
+      <p className="hi">{todayLine(d, prog, today)}</p>
+      {prog && (
+        <>
+          <div className="prow">
+            <span>시작 <span className="nb">{dot(prog.from)}</span></span>
+            <b>진행 {prog.pct}%</b>
+            <span>마감 <span className="nb">{dot(prog.to)}</span></span>
           </div>
-          <Bar pct={(done / tasks.length) * 100} />
-        </div>
+          <div className="pbar" role="progressbar" aria-valuenow={prog.pct} aria-valuemin={0} aria-valuemax={100} aria-label="공사 진행">
+            <i style={{ width: `${prog.pct}%` }} />
+          </div>
+        </>
       )}
     </div>
   );

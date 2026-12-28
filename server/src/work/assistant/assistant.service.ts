@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ForbiddenException,
   HttpException,
-  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -20,7 +19,6 @@ import { AssistantContext } from './assistant-context';
 import {
   INSTRUCTIONS,
   checkAction,
-  kstDayStart,
   parseActionBlock,
   route,
   usageGuide,
@@ -32,13 +30,6 @@ const HISTORY = 10;
 const IMAGE_MAX = 5 * 1024 * 1024;
 export const NOT_CONNECTED =
   'AI 연결이 아직 안 돼 있어요. 설정에서 확인해 주세요.';
-
-/** 한 사람 하루 질문 수 (AI_ASSIST_DAILY, 기본 60) */
-export const dailyLimit = () => {
-  const raw = process.env.AI_ASSIST_DAILY?.trim();
-  const n = raw ? Number(raw) : NaN;
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 60;
-};
 
 const READ_SCHEMA = {
   type: 'object',
@@ -159,25 +150,6 @@ export class AssistantService {
     return this.files.upload(u, d, 'assistant');
   }
 
-  /* ───────── 하루 질문 수 ───────── */
-
-  async checkLimit(u: AuthUser) {
-    const limit = dailyLimit();
-    const used = await this.prisma.aiChatMessage.count({
-      where: {
-        role: 'user',
-        createdAt: { gte: kstDayStart() },
-        chat: { userId: u.id },
-      },
-    });
-    if (used >= limit)
-      throw new HttpException(
-        `오늘은 AI 비서에게 ${limit}번까지 물어볼 수 있어요. 내일 다시 물어봐 주세요.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    return { used, limit };
-  }
-
   /* ───────── 질문 ───────── */
 
   async ask(u: AuthUser, d: AskDto) {
@@ -185,7 +157,6 @@ export class AssistantService {
     const text = d.text.trim();
     if (!text) throw new BadRequestException('물어볼 내용을 적어 주세요.');
     const chat = d.chatId ? await this.mine(u, d.chatId) : null;
-    await this.checkLimit(u);
 
     const fileIds = [...new Set(d.fileIds ?? [])];
     const fs = await this.lib.ownFiles(u, fileIds);

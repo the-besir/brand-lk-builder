@@ -183,6 +183,7 @@ export class ShareService {
       status: true,
       startDate: true,
       endDate: true,
+      customerName: true,
       manager: { select: { name: true } },
       lead: { select: { name: true } },
     } as const;
@@ -344,8 +345,10 @@ export class ShareService {
         startDate: iso(p.startDate),
         endDate: iso(p.endDate),
         managerName: p.manager?.name ?? null,
-        customerName: p.lead?.name ?? null,
+        customerName: p.customerName || p.lead?.name || null,
       },
+      /** 머리말에 쓰는 회사 이름 */
+      company: { name: (await this.company.get()).name },
       sections: p.shareSections,
       tasks,
       photos: has('photos') ? photos : null,

@@ -223,6 +223,8 @@ export interface ShareData {
     managerName: string | null;
     customerName: string | null;
   };
+  /** 머리말에 쓰는 회사 이름 */
+  company?: { name: string };
   sections: string[];
   tasks: ShareTask[] | null;
   photos: SharePhoto[] | null;

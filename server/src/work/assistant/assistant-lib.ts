@@ -35,13 +35,6 @@ export function weeks(today: string) {
   };
 }
 
-/** KST 오늘 0시의 실제 시각 (하루 질문 수를 셀 때) */
-export function kstDayStart(now = Date.now()) {
-  const k = new Date(now + 9 * 3600_000);
-  k.setUTCHours(0, 0, 0, 0);
-  return new Date(k.getTime() - 9 * 3600_000);
-}
-
 /* ───────── 질문 → 넣을 자료 고르기 ───────── */
 
 export type Topic =
