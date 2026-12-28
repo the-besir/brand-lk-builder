@@ -255,10 +255,19 @@ function OneDay({ t }: { t: string }) {
 }
 
 /** 공정을 달력으로. 하루 칸에 그날 공정 이름을 적는다 */
-export function SchedCalendar({ tasks, today }: { tasks: ShareTask[]; today: string }) {
+/** 일정에 같이 보이는 결제 회차 (결제 일정 구획을 켠 현장만) */
+export interface PayMark {
+  id: string;
+  label: string;
+  date: string;
+  state: 'PAID' | 'PARTIAL' | 'OVERDUE' | 'DUE';
+}
+
+export function SchedCalendar({ tasks, pays = [], today }: { tasks: ShareTask[]; pays?: PayMark[]; today: string }) {
   const months: string[] = [];
-  const last = tasks.reduce((a, t) => (t.endDate > a ? t.endDate : a), '');
-  for (let m = tasks[0]!.startDate.slice(0, 7); m <= last.slice(0, 7) && months.length < 12; ) {
+  const days = [...tasks.flatMap((t) => [t.startDate, t.endDate]), ...pays.map((p) => p.date)].sort();
+  const last = days[days.length - 1] ?? today;
+  for (let m = (days[0] ?? today).slice(0, 7); m <= last.slice(0, 7) && months.length < 12; ) {
     months.push(m);
     const [y, n] = m.split('-').map(Number) as [number, number];
     m = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`;
@@ -298,6 +307,9 @@ export function SchedCalendar({ tasks, today }: { tasks: ShareTask[]; today: str
                   lanes[lane] = b;
                   return { t, a, b, lane };
                 });
+              // 결제일은 공정 아래 줄에 하루짜리 칩으로
+              const payLane = lanes.length + 2;
+              const chips = pays.filter((p) => p.date >= iso(from) && p.date <= iso(to));
               return (
                 <div key={w} className="cl-week">
                   {Array.from({ length: to - from + 1 }, (_, i) => (
@@ -310,15 +322,31 @@ export function SchedCalendar({ tasks, today }: { tasks: ShareTask[]; today: str
                       {a === b ? <OneDay t={t.name} /> : t.name}
                     </span>
                   ))}
+                  {chips.map((p, i) => {
+                    const d = Number(p.date.slice(8, 10));
+                    const row = payLane + chips.slice(0, i).filter((q) => q.date === p.date).length;
+                    return (
+                      <span key={p.id} className={`bar one pay ${p.state.toLowerCase()}`} style={{ gridColumn: col(d), gridRow: row }} title={`${p.label} · ${PAY_STATE[p.state]}`}>
+                        <OneDay t={p.label} />
+                      </span>
+                    );
+                  })}
                 </div>
               );
             })}
           </div>
         );
       })}
+      {pays.length > 0 && (
+        <p className="cl-legend mut">
+          <span className="bar pay" /> 결제일 <span className="bar pay paid" /> 완납 <span className="bar pay overdue" /> 기한 지남
+        </p>
+      )}
     </div>
   );
 }
+
+const PAY_STATE: Record<PayMark['state'], string> = { PAID: '완납', PARTIAL: '일부 입금', OVERDUE: '기한 지남', DUE: '예정' };
 
 /** 구획마다 건수와, 사흘 안에 새로 올라온 것이 있는지 */
 export function counts(d: ShareData, today: string) {

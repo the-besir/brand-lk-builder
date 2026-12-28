@@ -23,6 +23,19 @@
 .cl .cl-week .bar.wide { padding: 4px 8px; }
 .cl .cl-week .bar.one { padding: 4px 0; text-align: center; }
 .cl .cl-week .bar.done { opacity: 0.55; }
+.cl .cl-week .bar.pay { background: var(--white); box-shadow: inset 0 0 0 1px var(--acc); color: var(--acc); font-weight: 600; }
+.cl .cl-week .bar.pay.paid { box-shadow: inset 0 0 0 1px var(--cool-300); color: var(--tb-text-3); }
+.cl .cl-week .bar.pay.overdue { box-shadow: inset 0 0 0 1px var(--red-500, #e5484d); color: var(--red-600, #ce2c31); }
+.cl .cl-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin: 0; font-size: 12px; }
+.cl .cl-legend .bar { display: inline-block; width: 14px; height: 10px; margin-left: 6px; border-radius: 3px; background: var(--white); box-shadow: inset 0 0 0 1px var(--acc); }
+.cl .cl-legend .bar:first-child { margin-left: 0; }
+.cl .cl-legend .bar.paid { box-shadow: inset 0 0 0 1px var(--cool-300); }
+.cl .cl-legend .bar.overdue { box-shadow: inset 0 0 0 1px var(--red-500, #e5484d); }
+.cl .cl-payrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; }
+.cl .cl-payrow .ic { width: 20px; text-align: center; font-size: 14px; font-weight: 700; color: var(--acc); }
+.cl .cl-payrow.paid { opacity: 0.6; }
+.cl .cl-payrow.paid .ic { color: var(--tb-text-3); }
+.cl .cl-payrow.overdue .ic, .cl .cl-payrow.overdue .mut { color: var(--red-600, #ce2c31); }
 
 /* 맨 위 진행 상황 카드 (수플렉스 고객 페이지와 같은 모양): 페이지 색 바탕에 흰 글자 */
 .cl .cl-hero { padding: 20px 20px 22px; border-radius: 16px; background: var(--acc); color: var(--white); }

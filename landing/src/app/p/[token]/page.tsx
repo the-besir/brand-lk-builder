@@ -11,7 +11,7 @@ import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadShare, type ShareAs, type 
 import { ReviewButton, SurveyForm } from './survey';
 import { PunchList } from './punch';
 import { ASK_STATUS, SHARE_THEMES } from '@the-besir/shared';
-import { Contacts, Dates, Designs, News, Quotes, SchedCalendar, Talk, counts } from './extra';
+import { Contacts, Dates, Designs, News, Quotes, SchedCalendar, Talk, counts, type PayMark } from './extra';
 import { sectionMeta } from './meta';
 import { ddayLabel, progressOf, todayLine } from './progress';
 import { Account, Soft } from './soft';
@@ -150,7 +150,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
       {d.changes && <ChangesSection token={token} c={d.changes} customerName={d.project.customerName} />}
       {!!d.weeks?.length && <Weeks weeks={d.weeks} />}
       {order.map(k=><Fragment key={k}>
- {k==='sched'&&d.tasks&&<Schedule tasks={d.tasks} today={today} cal={x?.sched.view==='cal'}/>}
+ {k==='sched'&&d.tasks&&<Schedule tasks={d.tasks} pays={payMarks(d)} today={today} cal={x?.sched.view==='cal'}/>}
  {k==='dates'&&x?.dates&&<Dates S={Section} rows={x.dates} today={today}/>}
  {k==='news'&&x?.news&&<News S={Section} token={token} news={x.news} peek={peek}/>}
  {k==='design'&&x?.designs&&<Designs S={Section} rows={x.designs}/>}
@@ -383,7 +383,20 @@ function Header({ d, today }: { d: ShareData; today: string }) {
   );
 }
 
-function Schedule({ tasks, today, cal }: { tasks: ShareTask[]; today: string; cal?: boolean }) {
+/**
+ * 공정 일정에 같이 보이는 결제 회차 (수플렉스처럼). 결제 일정 구획을 켠 현장만(d.pay 가 있을 때),
+ * 날짜가 정해진 회차만. 콘솔에서 보일 기간을 골랐으면 그 안의 것만
+ */
+function payMarks(d: ShareData): PayMark[] {
+  const pick = d.extra?.sched;
+  return (d.pay?.milestones ?? [])
+    .filter((m): m is typeof m & { dueDate: string } => !!m.dueDate)
+    .map((m) => ({ id: m.id, label: m.label, date: m.dueDate.slice(0, 10), state: m.state }))
+    .filter((m) => (!pick?.from || m.date >= pick.from) && (!pick?.to || m.date <= pick.to))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function Schedule({ tasks, pays, today, cal }: { tasks: ShareTask[]; pays: PayMark[]; today: string; cal?: boolean }) {
   if (!tasks.length)
     return (
       <Section id="sched" title="공정">
@@ -393,9 +406,25 @@ function Schedule({ tasks, today, cal }: { tasks: ShareTask[]; today: string; ca
   const now = tasks.filter((t) => !t.done && t.startDate <= today && today <= t.endDate);
   return (
     <Section id="sched" title="공정" sub={now.length ? `지금: ${now.map((t) => t.name).join(', ')}` : undefined}>
-      {cal ? <SchedCalendar tasks={tasks} today={today} /> : (
+      {cal ? <SchedCalendar tasks={tasks} pays={pays} today={today} /> : (
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {tasks.map((t) => {
+        {[...tasks.map((t) => ({ at: t.startDate, t })), ...pays.map((p) => ({ at: p.date, p }))]
+          .sort((a, b) => a.at.localeCompare(b.at) || ('p' in a ? 1 : -1))
+          .map((row) => {
+          if ('p' in row) {
+            const p = row.p;
+            return (
+              <li key={`pay-${p.id}`} className={`cl-payrow ${p.state.toLowerCase()}`}>
+                <span className="ic">₩</span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500 }}>
+                  {p.label}
+                  <span className="mut" style={{ display: 'block', fontSize: 13, fontWeight: 400 }}>결제 · {MILESTONE_LABEL[p.state]}</span>
+                </span>
+                <span className="mut" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{md(p.date)}</span>
+              </li>
+            );
+          }
+          const t = row.t;
           const cur = !t.done && t.startDate <= today && today <= t.endDate;
           const late = !t.done && t.endDate < today;
           return (
