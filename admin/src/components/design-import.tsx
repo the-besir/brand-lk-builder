@@ -7,7 +7,7 @@ import { uploadPlanPhoto } from './interior';
 
 export interface DesignAiStatus {
   render: { provider: 'gemini' | 'openai' | null; left: number };
-  plan: { ready: boolean; left: number };
+  plan: { ready: boolean };
   collectorOnline: boolean;
   styles: { key: string; label: string }[];
 }
@@ -35,6 +35,8 @@ interface Pyeong {
   exclusiveM2: number | null;
   exclusivePyeong: number | null;
   planUrl: string | null;
+  /** Claude 가 읽어 둔 평면도라 시안이 바로 생긴다 */
+  remembered?: boolean;
 }
 interface LandJob {
   status: string;
@@ -42,6 +44,8 @@ interface LandJob {
   complexes: Complex[];
   complex: { no: string; name: string } | null;
   pyeongs: Pyeong[];
+  /** 기억해 둔 검색 결과 */
+  remembered?: boolean;
 }
 
 /** AI 일(렌더링 · 평면도 읽기) 목록을 진행 중인 동안 3초마다 다시 본다 */
@@ -86,14 +90,22 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
   const [busy, setBusy] = useState<string | null>(null);
   const [job, setJob] = useState<LandJob | null>(null);
   const [addr, setAddr] = useState('');
+  const [last, setLast] = useState<{ body: { query?: string; complexNo?: string }; address: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
-  const search = async (body: { query?: string; complexNo?: string }, address = '') => {
-    setBusy(body.complexNo ? '평형 · 평면도 불러오는 중…' : '네이버 부동산에서 찾는 중…');
+  const search = async (body: { query?: string; complexNo?: string }, address = '', fresh = false) => {
+    setBusy(body.complexNo ? '평형과 평면도를 불러오고 있어요' : '네이버 부동산에서 찾고 있어요');
     setAddr(address);
+    setLast({ body, address });
     try {
-      const { jobId } = await api<{ jobId: string }>('designs/land', { body });
-      // 맥미니 수집기가 1분마다 일을 가져가니 넉넉히 기다린다
+      const r = await api<{ jobId: string | null; result?: LandJob }>('designs/land', { body: fresh ? { ...body, fresh } : body });
+      // 기억해 둔 결과는 바로
+      if (r.result) {
+        setJob(r.result);
+        return;
+      }
+      const jobId = r.jobId!;
+      // 맥미니 수집기가 일을 가져가기까지 20초쯤 걸릴 수 있어 넉넉히 기다린다
       for (let i = 0; i < 75; i++) {
         await wait(i < 5 ? 1500 : 2500);
         const j = await api<LandJob>(`designs/land/${jobId}`);
@@ -115,11 +127,11 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
     }
   };
 
-  const fromPlan = async (body: Record<string, unknown>) => {
-    setBusy('평면도 보내는 중…');
+  const fromPlan = async (body: Record<string, unknown>, quick = false) => {
+    setBusy('평면도를 보내고 있어요');
     try {
       await api('designs/from-plan', { body: { leadId, ...body } });
-      toast('Claude 가 평면도를 읽고 있어요. 1~2분 뒤 시안 목록에 생겨요.');
+      toast(quick ? '읽어 둔 평면도로 시안을 만들고 있어요. 몇 초 뒤 시안 목록에 생겨요.' : 'Claude 가 평면도를 읽고 있어요. 1~2분 뒤 시안 목록에 생겨요.');
       onStarted();
     } catch (e) {
       toast((e as Error).message);
@@ -130,7 +142,7 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
 
   const upload = async (f: File) => {
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('jpg · png 사진만 올려 주세요.');
-    setBusy('사진 올리는 중…');
+    setBusy('사진을 올리고 있어요');
     try {
       const fileId = await uploadPlanPhoto(f);
       await fromPlan({ fileId, label: '올린 평면도' });
@@ -148,7 +160,7 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
       <div className="row wrap" style={{ gap: 8 }}>
         <b className="sm">평면도로 시작</b>
         <span className="xs mut">
-          단지 이름 · 주소로 네이버 부동산 평형별 평면도를 찾아 Claude 가 방 · 문 · 창을 읽어 시안을 만들어요{status ? ` (오늘 ${status.plan.left}번 남음)` : ''}
+          단지 이름 · 주소로 네이버 부동산 평형별 평면도를 찾아 Claude 가 방 · 문 · 창을 읽어 시안을 만들어요. 한 번 찾은 단지와 읽은 평면도는 기억해 두고 다음부터 바로 써요.
         </span>
       </div>
       {!planReady && <div className="note xs">서버에 Claude 구독(CLAUDE_CODE_OAUTH_TOKEN)이 연결되지 않아 평면도를 읽을 수 없어요.</div>}
@@ -166,7 +178,14 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
       </div>
       {job && job.complexes.length > 0 && !job.pyeongs.length && (
         <div className="col" style={{ gap: 4 }}>
-          <span className="xs mut">단지를 골라 주세요</span>
+          <div className="row" style={{ gap: 6 }}>
+            <span className="xs mut grow">단지를 골라 주세요</span>
+            {job.remembered && last && (
+              <button className="btn xs ghost" disabled={!!busy} onClick={() => search(last.body, last.address, true)} title="기억해 둔 결과 대신 네이버 부동산에서 다시 가져와요">
+                네이버에서 새로 가져오기
+              </button>
+            )}
+          </div>
           {job.complexes.map((c) => (
             <button key={c.no} className="row" disabled={!!busy} onClick={() => search({ complexNo: c.no }, c.address)} style={{ gap: 8, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 8, background: 'none', textAlign: 'left', cursor: 'pointer' }}>
               <b className="sm grow">{c.name}</b>
@@ -181,6 +200,11 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
         <div className="col" style={{ gap: 6 }}>
           <div className="row" style={{ gap: 6 }}>
             <span className="xs mut grow">{job.complex?.name} · 평형을 골라 주세요 (공급 / 전용)</span>
+            {job.remembered && last && (
+              <button className="btn xs ghost" disabled={!!busy} onClick={() => search(last.body, last.address, true)} title="기억해 둔 결과 대신 네이버 부동산에서 다시 가져와요">
+                네이버에서 새로 가져오기
+              </button>
+            )}
             <button className="btn xs ghost" onClick={() => setJob(null)}>
               다시 찾기
             </button>
@@ -206,17 +230,39 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
                   className="btn xs acc"
                   disabled={!!busy || !p.planUrl || !planReady}
                   onClick={() =>
-                    fromPlan({
-                      planUrl: p.planUrl,
-                      label: `${short(job.complex?.name ?? '')} ${p.name}`.trim(),
-                      exclusiveM2: p.exclusiveM2 ?? undefined,
-                      complex: job.complex?.name,
-                      address: addr || undefined,
-                    })
+                    fromPlan(
+                      {
+                        planUrl: p.planUrl,
+                        label: `${short(job.complex?.name ?? '')} ${p.name}`.trim(),
+                        exclusiveM2: p.exclusiveM2 ?? undefined,
+                        complex: job.complex?.name,
+                        address: addr || undefined,
+                      },
+                      !!p.remembered,
+                    )
                   }
                 >
-                  이 평면으로 시안
+                  {p.remembered ? '이 평면으로 시안 (바로)' : '이 평면으로 시안'}
                 </button>
+                {p.remembered && (
+                  <button
+                    className="btn xs ghost"
+                    disabled={!!busy || !planReady}
+                    title="읽어 둔 결과 대신 Claude 가 평면도를 다시 읽어요 (1~2분)"
+                    onClick={() =>
+                      fromPlan({
+                        planUrl: p.planUrl,
+                        label: `${short(job.complex?.name ?? '')} ${p.name}`.trim(),
+                        exclusiveM2: p.exclusiveM2 ?? undefined,
+                        complex: job.complex?.name,
+                        address: addr || undefined,
+                        fresh: true,
+                      })
+                    }
+                  >
+                    Claude 로 새로 읽기
+                  </button>
+                )}
               </div>
             ))}
           </div>

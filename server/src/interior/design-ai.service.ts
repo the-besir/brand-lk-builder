@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { createHash } from 'crypto';
 import {
   DESIGN_MAX_SHOTS,
   DESIGN_PATTERNS,
@@ -35,6 +36,32 @@ const IMG_MAX = 5 * 1024 * 1024;
 /** 네이버 부동산 평면도 그림 주소만 받는다 (서버가 남의 주소를 대신 열지 않게) */
 const PLAN_HOST = /^https:\/\/[a-z0-9-]+\.pstatic\.net\//i;
 const LAND_KIND = 'naver.land-plan';
+const DAY_MS = 86_400_000;
+/** 네이버 부동산 결과 기억: 단지 번호 → 평형 · 평면도는 30일, 검색어 → 단지 목록은 7일 */
+const LAND_KEEP = { c: 30 * DAY_MS, q: 7 * DAY_MS } as const;
+/** 같은 평면도 그림을 Claude 가 읽은 결과는 90일 기억한다 (같은 평형을 다시 고르면 바로 시안) */
+const PLAN_KEEP = 90 * DAY_MS;
+
+/** 검색어를 기억 열쇠로: 띄어쓰기 · 대소문자 무시 */
+export const landKey = (d: {
+  query?: string | null;
+  complexNo?: string | null;
+}) =>
+  d.complexNo
+    ? `land.cache.c.${d.complexNo}`
+    : `land.cache.q.${(d.query ?? '').replace(/\s+/g, '').toLowerCase().slice(0, 60)}`;
+const planKey = (url: string) =>
+  `plan.read.${createHash('sha256').update(url).digest('hex').slice(0, 40)}`;
+
+type LandView = {
+  status: string;
+  error: string | null;
+  complexes: unknown[];
+  complex: unknown;
+  pyeongs: (LandPyeong & { remembered?: boolean })[];
+  /** 기억해 둔 결과를 바로 준 것 */
+  remembered?: boolean;
+};
 
 type Mime = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 function sniff(b: Buffer): Mime | null {
@@ -85,9 +112,8 @@ export class DesignAiService {
 
   /** 화면용: 그림 모델 · Claude 키가 있는지, 오늘 남은 횟수 */
   async status() {
-    const [renders, plans, seen] = await Promise.all([
+    const [renders, seen] = await Promise.all([
       this.todayCount('render'),
-      this.todayCount('plan'),
       this.prisma.setting.findUnique({ where: { key: 'agent.lastSeen' } }),
     ]);
     const last = typeof seen?.value === 'string' ? Date.parse(seen.value) : 0;
@@ -96,10 +122,7 @@ export class DesignAiService {
         provider: this.provider()?.kind ?? null,
         left: Math.max(0, limit('RENDER_DAILY', 30) - renders),
       },
-      plan: {
-        ready: claudeReady(),
-        left: Math.max(0, limit('PLAN_DAILY', 20) - plans),
-      },
+      plan: { ready: claudeReady() },
       collectorOnline: Date.now() - last < 15 * 60_000,
       styles: Object.entries(DESIGN_RENDER_STYLES).map(([k, v]) => ({
         key: k,
@@ -452,7 +475,10 @@ export class DesignAiService {
 
   // ───────────────────────── 네이버 부동산 (맥미니 수집기)
 
-  async landSearch(u: AuthUser, d: { query?: string; complexNo?: string }) {
+  async landSearch(
+    u: AuthUser,
+    d: { query?: string; complexNo?: string; fresh?: boolean },
+  ) {
     const query = d.query?.trim();
     const complexNo = d.complexNo?.trim();
     if (!query && !complexNo)
@@ -460,12 +486,22 @@ export class DesignAiService {
     if (complexNo && !/^\d{1,12}$/.test(complexNo))
       throw new BadRequestException('단지 번호가 이상해요.');
     const params = complexNo ? { complexNo } : { query: query!.slice(0, 60) };
+    const hit = d.fresh ? null : await this.landCached(params);
+    if (hit)
+      return {
+        jobId: null,
+        result: await this.markPlans({ ...hit, remembered: true }),
+      };
     // 같은 검색은 10분 동안 한 번만 (실패한 것은 다시 맡긴다)
     let key = `land:${complexNo ?? query}:${Math.floor(Date.now() / 600_000)}`;
     const prev = await this.prisma.job.findUnique({
       where: { dedupeKey: key },
     });
-    if (prev && (prev.status === 'FAILED' || prev.status === 'CANCELED'))
+    // 새로 찾기 · 실패한 것은 다시 맡긴다
+    if (
+      d.fresh ||
+      (prev && (prev.status === 'FAILED' || prev.status === 'CANCELED'))
+    )
       key += `:${Date.now()}`;
     const job = await this.jobs.enqueue(LAND_KIND, params, {
       dedupeKey: key,
@@ -482,7 +518,7 @@ export class DesignAiService {
     return { jobId: job.id };
   }
 
-  async landJob(id: string) {
+  async landJob(id: string): Promise<LandView> {
     const j = await this.prisma.job.findUnique({ where: { id } });
     if (!j || j.kind !== LAND_KIND)
       throw new NotFoundException('검색 작업을 찾지 못했어요.');
@@ -491,13 +527,83 @@ export class DesignAiService {
       complex?: unknown;
       pyeongs?: LandPyeong[];
     } | null;
-    return {
+    const v: LandView = {
       status: j.status,
       error: j.error,
       complexes: Array.isArray(r?.complexes) ? r.complexes.slice(0, 30) : [],
       complex: r?.complex ?? null,
       pyeongs: Array.isArray(r?.pyeongs) ? r.pyeongs.slice(0, 40) : [],
     };
+    if (j.status === 'DONE')
+      await this.landRemember(
+        j.params as { query?: string; complexNo?: string },
+        v,
+      ).catch((e: Error) =>
+        this.logger.warn(`부동산 결과 기억 실패: ${e.message}`),
+      );
+    return this.markPlans(v);
+  }
+
+  /** 평형마다 Claude 가 읽어 둔 평면도인지 (그러면 시안이 바로 생긴다) */
+  private async markPlans(v: LandView): Promise<LandView> {
+    const urls = v.pyeongs.flatMap((p) => (p.planUrl ? [p.planUrl] : []));
+    if (!urls.length) return v;
+    const rows = await this.prisma.setting.findMany({
+      where: { key: { in: urls.map(planKey) } },
+      select: { key: true, value: true },
+    });
+    const fresh = new Set(
+      rows
+        .filter((r) => {
+          const at = (r.value as { at?: number } | null)?.at;
+          return !!at && Date.now() - at <= PLAN_KEEP;
+        })
+        .map((r) => r.key),
+    );
+    return {
+      ...v,
+      pyeongs: v.pyeongs.map((p) => ({
+        ...p,
+        remembered: !!p.planUrl && fresh.has(planKey(p.planUrl)),
+      })),
+    };
+  }
+
+  /** 기억해 둔 부동산 결과 (기간이 지났으면 없음) */
+  private async landCached(params: {
+    query?: string;
+    complexNo?: string;
+  }): Promise<LandView | null> {
+    const row = await this.prisma.setting.findUnique({
+      where: { key: landKey(params) },
+    });
+    const v = row?.value as { at?: number; view?: LandView } | undefined;
+    const keep = params.complexNo ? LAND_KEEP.c : LAND_KEEP.q;
+    if (!v?.view || !v.at || Date.now() - v.at > keep) return null;
+    return v.view;
+  }
+
+  /** 찾은 것이 있을 때만 기억한다. 단지가 하나라 평형까지 받았으면 단지 번호로도 */
+  private async landRemember(
+    params: { query?: string; complexNo?: string },
+    v: LandView,
+  ) {
+    if (!v.complexes.length && !v.pyeongs.length) return;
+    v = {
+      ...v,
+      remembered: undefined,
+      pyeongs: v.pyeongs.map((p) => ({ ...p, remembered: undefined })),
+    };
+    const put = (key: string, view: LandView) =>
+      this.prisma.setting.upsert({
+        where: { key },
+        create: { key, value: { at: Date.now(), view } as never },
+        update: { value: { at: Date.now(), view } as never },
+      });
+    await put(landKey(params), v);
+    const no = (v.complex as { no?: string } | null)?.no;
+    if (!params.complexNo && no && /^\d{1,12}$/.test(no) && v.pyeongs.length)
+      await put(landKey({ complexNo: no }), { ...v, complexes: [] });
   }
 
   // ───────────────────────── 평면도 → 시안
@@ -512,6 +618,7 @@ export class DesignAiService {
       exclusiveM2?: number;
       complex?: string;
       address?: string;
+      fresh?: boolean;
     },
   ) {
     if (!claudeReady())
@@ -531,10 +638,6 @@ export class DesignAiService {
       if (!f || f.uploadedBy !== u.id)
         throw new BadRequestException('올린 평면도 파일을 찾지 못했어요.');
     }
-    if ((await this.todayCount('plan')) >= limit('PLAN_DAILY', 20))
-      throw new BadRequestException(
-        '오늘 평면도 읽기 횟수를 다 썼어요. 내일 다시 해 주세요.',
-      );
     const input = {
       planUrl: d.planUrl ?? null,
       fileId: d.fileId ?? null,
@@ -553,7 +656,7 @@ export class DesignAiService {
       targetId: d.leadId,
       diff: input,
     });
-    void this.runPlan(t.id, u, d.leadId, input);
+    void this.runPlan(t.id, u, d.leadId, input, !!d.fresh);
     return { taskId: t.id };
   }
 
@@ -569,38 +672,19 @@ export class DesignAiService {
       complex: string | null;
       address: string | null;
     },
+    fresh = false,
   ) {
     try {
-      let img: Buffer;
-      if (input.planUrl) {
-        const r = await fetch(input.planUrl, {
-          signal: AbortSignal.timeout(30_000),
-          redirect: 'error',
-        });
-        if (!r.ok) throw new Error(`평면도 그림을 받지 못했어요 (${r.status})`);
-        img = Buffer.from(await r.arrayBuffer());
-      } else {
-        const f = await this.files.read(input.fileId!);
-        if (!f) throw new Error('올린 평면도 파일을 읽지 못했어요.');
-        img = f.body;
-      }
-      if (img.length > IMG_MAX)
-        throw new Error('평면도 그림이 너무 커요(5MB 까지).');
-      const mime = sniff(img);
-      if (!mime) throw new Error('그림 파일(jpg · png · webp)이 아니에요.');
-      const json = await this.ai.readImage({
-        task: 'design.plan',
-        refType: 'Lead',
-        refId: leadId,
-        image: img,
-        mime,
-        instructions: PLAN_INSTRUCTIONS,
-        prompt: input.exclusiveM2
-          ? `이 평면도의 전용면적은 ${input.exclusiveM2}㎡ 예요. 방 배치를 JSON 으로 옮겨 주세요.`
-          : '이 평면도의 방 배치를 JSON 으로 옮겨 주세요.',
-        schema: PLAN_SCHEMA,
-      });
+      const remembered =
+        input.planUrl && !fresh ? await this.planCached(input.planUrl) : null;
+      let json: unknown = remembered;
+      if (!remembered) json = await this.readPlan(leadId, input);
       const { data, note, scaled } = planToDesign(json, input.exclusiveM2);
+      // 시안을 만들 수 있었던 읽기만 기억한다 (못 읽은 결과로 계속 실패하지 않게)
+      if (input.planUrl && !remembered)
+        await this.planRemember(input.planUrl, json).catch((e: Error) =>
+          this.logger.warn(`평면도 읽은 결과 기억 실패: ${e.message}`),
+        );
       const n = await this.prisma.design.count({ where: { leadId } });
       const name = `${n + 1}안 ${input.label ?? '평면도'}`.slice(0, 40);
       const design = await this.prisma.design.create({
@@ -609,7 +693,7 @@ export class DesignAiService {
           name,
           data: data as unknown as Prisma.InputJsonValue,
           createdBy: u.id,
-          source: { ...input, note, scaled },
+          source: { ...input, note, scaled, remembered: !!remembered },
         },
       });
       await this.finish(taskId, { status: 'done', designId: design.id });
@@ -620,5 +704,64 @@ export class DesignAiService {
         error: (e as Error).message,
       });
     }
+  }
+
+  private async planCached(url: string): Promise<unknown> {
+    const row = await this.prisma.setting.findUnique({
+      where: { key: planKey(url) },
+    });
+    const v = row?.value as { at?: number; json?: unknown } | undefined;
+    if (!v?.json || !v.at || Date.now() - v.at > PLAN_KEEP) return null;
+    return v.json;
+  }
+
+  private async planRemember(url: string, json: unknown) {
+    const key = planKey(url);
+    const value = { at: Date.now(), json } as never;
+    await this.prisma.setting.upsert({
+      where: { key },
+      create: { key, value },
+      update: { value },
+    });
+  }
+
+  /** 평면도 그림을 받아 Claude 가 방 배치 JSON 으로 읽는다 */
+  private async readPlan(
+    leadId: string,
+    input: {
+      planUrl: string | null;
+      fileId: string | null;
+      exclusiveM2: number | null;
+    },
+  ): Promise<unknown> {
+    let img: Buffer;
+    if (input.planUrl) {
+      const r = await fetch(input.planUrl, {
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      });
+      if (!r.ok) throw new Error(`평면도 그림을 받지 못했어요 (${r.status})`);
+      img = Buffer.from(await r.arrayBuffer());
+    } else {
+      const f = await this.files.read(input.fileId!);
+      if (!f) throw new Error('올린 평면도 파일을 읽지 못했어요.');
+      img = f.body;
+    }
+    if (img.length > IMG_MAX)
+      throw new Error('평면도 그림이 너무 커요(5MB 까지).');
+    const mime = sniff(img);
+    if (!mime) throw new Error('그림 파일(jpg · png · webp)이 아니에요.');
+    return this.ai.readImage({
+      task: 'design.plan',
+      refType: 'Lead',
+      refId: leadId,
+      image: img,
+      mime,
+      instructions: PLAN_INSTRUCTIONS,
+      prompt: input.exclusiveM2
+        ? `이 평면도의 전용면적은 ${input.exclusiveM2}㎡ 예요. 방 배치를 JSON 으로 옮겨 주세요.`
+        : '이 평면도의 방 배치를 JSON 으로 옮겨 주세요.',
+      schema: PLAN_SCHEMA,
+    });
   }
 }

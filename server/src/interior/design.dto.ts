@@ -61,6 +61,8 @@ export class DesignRenderDto {
 export class DesignLandDto {
   @IsOptional() @IsString() @Length(1, 60) query?: string;
   @IsOptional() @IsString() @Length(1, 12) complexNo?: string;
+  /** 기억해 둔 결과를 쓰지 않고 네이버에서 새로 찾는다 */
+  @IsOptional() @IsBoolean() fresh?: boolean;
 }
 
 export class DesignFromPlanDto {
@@ -74,4 +76,6 @@ export class DesignFromPlanDto {
   @IsOptional() @IsNumber() @Min(10) @Max(400) exclusiveM2?: number;
   @IsOptional() @IsString() @Length(0, 60) complex?: string;
   @IsOptional() @IsString() @Length(0, 120) address?: string;
+  /** 기억해 둔 읽은 결과를 쓰지 않고 Claude 가 새로 읽는다 */
+  @IsOptional() @IsBoolean() fresh?: boolean;
 }
