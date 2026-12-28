@@ -22,7 +22,7 @@ const kstToday = () =>
 
 /**
  * 공개 문의 폼 (portal /inquiry, 로그인 없음).
- * - 링크의 ?ch= 코드로 유입 채널(Lead.source)을 남긴다. 접수마다 LeadEvent(kind 'web', to = 채널)를 남겨 횟수 제한 · 채널 연동 화면에 쓴다
+ * - 링크의 ?ch= 코드로 유입 채널(Lead.source)을 남긴다. 접수마다 LeadEvent(kind 'web', to = 채널)를 남겨 횟수 제한 · 문의 폼 링크 화면에 쓴다
  * - 같은 번호로 60일 안에 계약 전 문의가 있으면 새 문의 대신 그 문의의 상담 기록(문자 · 카톡)으로 붙인다
  * - 덫 칸(website)이 채워져 오면 받은 척하고 버린다. 번호당 하루 3번, 전체 한 시간 60번
  * - 대표 · 문의 메뉴 권한이 있는 직원에게 알림
@@ -285,7 +285,7 @@ export class InquiryService {
     return { added: made.length };
   }
 
-  /** 채널 연동 화면: 최근 문의 폼 접수와 이번 달 채널별 수 */
+  /** 문의 폼 링크 화면: 최근 문의 폼 접수와 이번 달 채널별 수 */
   async recent() {
     const monthStart = new Date(`${kstToday().slice(0, 7)}-01T00:00:00+09:00`);
     const [events, month] = await Promise.all([

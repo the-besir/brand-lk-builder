@@ -1754,7 +1754,7 @@ export class MarketingController {
   }
 }
 
-/** 공개 문의 폼 (portal /inquiry 가 서버에서 부른다) · 채널 연동 화면의 최근 접수 (메뉴 chan) */
+/** 공개 문의 폼 (portal /inquiry 가 서버에서 부른다) · 문의 폼 링크 화면의 최근 접수 (메뉴 chan) */
 @Controller('api/v1/inquiry')
 export class InquiryController {
   constructor(private readonly inquiry: InquiryService) {}

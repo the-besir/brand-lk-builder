@@ -16,7 +16,7 @@ export interface AdminMenu {
 export const ADMIN_MENUS = {
   dash: { label: '홈', title: '홈', sub: '진행 현장 · 이번 달 수금 · 미수금 · 이번 주 일정 · 영업 파이프라인' },
   lead: { label: '문의 · 상담', title: '문의 · 상담 관리', sub: '상태별 칸반 · 담당자 배정 · 손님 상담 창(채팅 · 일정 · 상담 기록 · 견적서) · 계약 전환' },
-  chan: { label: '채널 연동', title: '채널 연동', sub: '홈페이지 · 리틀리 · 인스타 · 톡톡 · 카카오 문의 수신과 채널별 유입' },
+  chan: { label: '문의 폼 링크', title: '문의 폼 링크', sub: '채널별 상담 문의 폼 링크 · 홈페이지 삽입 코드 · 채널별 유입' },
   studio: { label: '견적 · 상담 스튜디오', title: '견적 · 상담 스튜디오 (3D)', sub: '도면 → 컨셉 → 물량 · 공간별 견적, 3D 시안 · 견적서 · 고객 제안서' },
   office: { label: '사무실', title: '사무실', sub: '팀 캘린더 · 할 일 · 연차 · 회사 메모' },
   chat: { label: '채팅방', title: '채팅방', sub: '현장 채팅방 · 일반 채팅방' },
