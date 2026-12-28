@@ -41,7 +41,7 @@ const DAY_MS = 86_400_000;
 /** 같은 평면도 그림을 Claude 가 읽은 결과는 90일 기억한다 (같은 평형을 다시 고르면 바로 시안) */
 const PLAN_KEEP = 90 * DAY_MS;
 const planKey = (url: string) =>
-  `plan.read.${createHash('sha256').update(url).digest('hex').slice(0, 40)}`;
+  `plan.read.v2.${createHash('sha256').update(url).digest('hex').slice(0, 40)}`;
 
 type Mime = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 function sniff(b: Buffer): Mime | null {
