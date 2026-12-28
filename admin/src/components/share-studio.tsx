@@ -121,6 +121,18 @@ export function ShareStudio({ projectId, s, canWrite, onStatus }: { projectId: s
     if (to < 0 || next.join() === on.join()) return;
     void sections(next, '순서를 바꿨어요.', true);
   };
+  /** 다시 켠 구획은 맨 아래가 아니라 기본 차례(KEYS)에서 바로 앞 구획 뒤로 (앞에 켜진 것이 없으면 맨 위) */
+  const turnOn = (k: Key) => {
+    const ki = KEYS.indexOf(k);
+    let at = -1;
+    on.forEach((v, j) => {
+      const vi = KEYS.indexOf(v);
+      if (vi < ki && (at < 0 || vi > KEYS.indexOf(on[at]!))) at = j;
+    });
+    const next = [...on];
+    next.splice(at + 1, 0, k);
+    return next;
+  };
   const theme = x.theme ?? x.base.theme;
   const src = s.peek ? `${s.portal ?? PORTAL_URL}/p/${s.peek}` : null;
   const phoneView = src && (
@@ -167,7 +179,7 @@ export function ShareStudio({ projectId, s, canWrite, onStatus }: { projectId: s
             </b>
             <span>{HINT[k]}</span>
           </button>
-          <Switch on={live} disabled={lock} label={`${SHARE_SECTION_LABEL[k]} 보이기`} onChange={(v) => sections(v ? [...on, k] : on.filter((y) => y !== k), v ? '이제 손님에게 보여요.' : '손님 화면에서 뺐어요.')} />
+          <Switch on={live} disabled={lock} label={`${SHARE_SECTION_LABEL[k]} 보이기`} onChange={(v) => sections(v ? turnOn(k) : on.filter((y) => y !== k), v ? '이제 손님에게 보여요.' : '손님 화면에서 뺐어요.')} />
         </div>
         {open === k && (
           <div className="bd">

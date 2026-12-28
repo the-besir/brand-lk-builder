@@ -1,9 +1,10 @@
 import type { ShareData } from './data';
 
 /**
- * 고객 페이지 머리말의 진행 상황 (수플렉스 고객 페이지와 같은 규칙).
- * - 기간: 고객에게 보이는 일정이 있는 구간 전체(공정 · 주요 일정 · 결제 회차). 콘솔에서 보일 기간을 골랐으면 그 기간.
- *   일정이 하나도 없으면 공사 기간(착공 ~ 준공 예정).
+ * 고객 페이지 머리말의 진행 상황 (수플렉스 고객 페이지 모양, 기간은 공정 기준).
+ * - 기간: 고객에게 보이는 공정의 첫 시작일 ~ 마지막 끝날. 결제일 · 주요 일정은 넣지 않는다
+ *   (수플렉스는 넣지만, 착공 전에 '진행 29%' · 잔금일까지 'D-44' 처럼 보여 2026-12-28 에 빼기로 함).
+ *   공정이 하나도 없으면 공사 기간(착공 ~ 준공 예정).
  * - 진행 %: 기간 첫날부터 오늘까지 지난 날 ÷ 기간 전체 날. 준공 뒤(완료 · A/S)는 100%.
  * - D-day: 기간 마지막 날(마감)까지 남은 날.
  * - 오늘 문구: 오늘에 걸친 공정과 그 공정의 며칠째인지.
@@ -21,14 +22,12 @@ const gap = (a: string, b: string) => Math.round(day(b) - day(a));
 const finished = (s: ShareData['project']['status']) => s === 'COMPLETED' || s === 'AFTER_SERVICE';
 
 export function progressOf(d: ShareData, today: string): Progress | null {
+  // 공정은 서버가 콘솔의 '보일 기간' 안의 것만 준다
   const all: string[] = [];
   for (const t of d.tasks ?? []) all.push(t.startDate.slice(0, 10), t.endDate.slice(0, 10));
-  for (const v of d.extra?.dates ?? []) all.push(v.date.slice(0, 10));
-  for (const m of d.pay?.milestones ?? []) if (m.dueDate) all.push(m.dueDate.slice(0, 10));
   all.sort();
-  const pick = d.extra?.sched;
-  const from = pick?.from ?? all[0] ?? d.project.startDate?.slice(0, 10) ?? null;
-  const to = pick?.to ?? all[all.length - 1] ?? d.project.endDate?.slice(0, 10) ?? null;
+  const from = all[0] ?? d.project.startDate?.slice(0, 10) ?? null;
+  const to = all[all.length - 1] ?? d.project.endDate?.slice(0, 10) ?? null;
   if (!from || !to || to < from) return null;
   const total = gap(from, to);
   const pct = finished(d.project.status)
