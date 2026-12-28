@@ -357,6 +357,11 @@ export async function uploadPlanPhoto(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/design', true);
 }
 
+/** AI 비서에 붙일 그림 (영수증 · 메모 · 도면 사진): 긴 변 2000px JPEG 로 줄인다 */
+export async function uploadAssistantImage(file: File): Promise<string> {
+  return uploadFile(file, 'assistant/upload');
+}
+
 /** 지출 첨부(영수증 · 세금계산서): 사진은 줄이고 PDF 는 그대로 */
 export async function uploadDoc(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/expense');

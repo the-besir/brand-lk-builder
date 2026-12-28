@@ -20,6 +20,7 @@ import { TeamModule } from './work/team/team.module';
 import { SpendModule } from './work/spend/spend.module';
 import { DealModule } from './work/deal/deal.module';
 import { AlarmsModule } from './work/alarms/alarms.module';
+import { AssistantModule } from './work/assistant/assistant.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { AlarmsModule } from './work/alarms/alarms.module';
     SpendModule,
     DealModule,
     AlarmsModule,
+    AssistantModule,
   ],
 })
 export class AppModule {}

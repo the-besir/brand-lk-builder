@@ -12,7 +12,9 @@ export type AiTask =
   | 'chat'
   | 'design.plan'
   | 'sns.caption'
-  | 'sns.reply-draft';
+  | 'sns.reply-draft'
+  /** 콘솔 AI 비서 (질문 · 사용법 · 등록 제안) */
+  | 'assistant';
 
 export interface AiRequest {
   task: AiTask;

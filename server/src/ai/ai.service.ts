@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { AiRequest, AiResult } from '@the-besir/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { cliOn } from './claude-cli';
 import { ClaudeClient } from './claude.client';
 
 /** AI 호출 창구(2차 기능). server 가 Claude API 를 직접 부르고 사용량을 AiUsage 에 남긴다 */
@@ -12,6 +13,18 @@ export class AiService {
     private readonly prisma: PrismaService,
     private readonly claude: ClaudeClient,
   ) {}
+
+  /**
+   * AI 연결 정보(구독 토큰 · API 키)가 환경 변수에 있는지.
+   * 서버의 `ant auth login` 프로필은 미리 알 수 없어, 없다고 나와도 호출은 될 수 있다(실패 문구 고르기에만 쓴다)
+   */
+  configured() {
+    return (
+      cliOn() ||
+      !!process.env.ANTHROPIC_API_KEY?.trim() ||
+      !!process.env.ANTHROPIC_AUTH_TOKEN?.trim()
+    );
+  }
 
   async run(req: AiRequest): Promise<AiResult> {
     const result = await this.claude.run(req);

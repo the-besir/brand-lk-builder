@@ -1,0 +1,36 @@
+// AI 비서 (콘솔 오른쪽 아래 버튼): 대화와 메시지. 다른 파일의 모델과 관계를 걸지 않는다(userId 는 문자열로만 둔다).
+// 등록 · 수정 제안(action)은 메시지에 붙여 두고, 사용자가 확인을 누를 때만 기존 서비스로 반영한다 (server/src/work/assistant)
+
+/// 대화 하나. 본인 것만 보인다
+model AiChat {
+  id        String          @id @default(uuid(7))
+  userId    String
+  /// 첫 질문 앞 30자
+  title     String
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  messages  AiChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+/// 대화 속 메시지. role: user · assistant
+model AiChatMessage {
+  id           String   @id @default(uuid(7))
+  chatId       String
+  role         String
+  text         String
+  /// 붙인 그림 (FileObject id, 3장까지)
+  fileIds      String[] @default([])
+  /// 제안한 일 { type, args, summary }
+  action       Json?
+  /// PENDING · DONE · CANCELLED · FAILED
+  actionState  String?
+  /// 반영 결과 { id, kind } 또는 { error }
+  actionResult Json?
+  createdAt    DateTime @default(now())
+  chat         AiChat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+  @@index([role, createdAt])
+}

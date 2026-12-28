@@ -30,5 +30,7 @@ import { WorkLib } from './work-lib';
     LaborService,
     WorkLib,
   ],
+  // AI 비서(assistant)가 현장 메모를 남길 때 쓴다
+  exports: [SiteService],
 })
 export class WorkModule {}
