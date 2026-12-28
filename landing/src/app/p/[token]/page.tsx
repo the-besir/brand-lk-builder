@@ -7,7 +7,7 @@ import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
-import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadCard, loadShare, type ShareAs, type ShareAsk, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadShare, type ShareAs, type ShareAsk, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
 import { ReviewButton, SurveyForm } from './survey';
 import { PunchList } from './punch';
 import { ASK_STATUS, SHARE_THEMES } from '@the-besir/shared';
@@ -25,32 +25,38 @@ export const dynamic = 'force-dynamic';
 const BOT = /kakaotalk-scrap|facebookexternalhit|facebookcatalog|slackbot|twitterbot|discordbot|telegrambot|whatsapp|linkedinbot|yeti|daumoa|bingbot|googlebot|bot\/|crawler|spider|preview/i;
 const isBot = async () => BOT.test((await headers()).get('user-agent') ?? '');
 
-/** 링크 미리 보기 (카톡에 링크를 붙이면 뜨는 카드): 회사 로고 · 현장 이름. 주소 · 금액은 넣지 않는다 */
+/**
+ * 링크 미리 보기 (카톡에 링크를 붙이면 뜨는 카드): 회사 로고 · 손님 이름 · 현장 이름. 주소 · 금액은 넣지 않는다.
+ * 화면과 같은 loadShare 를 쓴다 (한 번 그리는 동안 서버에는 한 번만 간다). 화면이 열리면 카드도 늘 맞는 정보다
+ */
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   const h = await headers();
   const host = h.get('x-forwarded-host') ?? h.get('host');
   const proto = h.get('x-forwarded-proto') ?? (host?.startsWith('localhost') ? 'http' : 'https');
-  const base = host ? new URL(`${proto}://${host}`) : undefined;
-  const c = await loadCard(token);
-  const co = c?.company.name || '엘케이빌더';
-  const title = c ? `${c.customerName ? `${c.customerName} 고객님 · ` : ''}${c.name} 공사 현황` : `우리 집 공사 현황 · ${co}`;
-  const description = `${co}에서 보내 드린 고객 페이지예요. 공정 · 현장 사진 · 일정을 한곳에서 확인하세요.`;
+  const d = await loadShare(token, !(await isBot())).catch(() => null);
+  const co = d?.company?.name || '엘케이빌더';
+  const title = d ? cardTitle(d.project.name, d.project.customerName) : '링크를 열 수 없어요';
+  const description = d
+    ? `${co}에서 보내 드린 고객 페이지예요. 공정 · 현장 사진 · 일정을 한곳에서 확인하세요.`
+    : '링크가 바뀌었거나 닫혔어요. 담당자에게 새 링크를 받아 주세요.';
   return {
-    metadataBase: base,
+    metadataBase: host ? new URL(`${proto}://${host}`) : undefined,
     title: `${title} · ${co}`,
     description,
     robots: { index: false, follow: false },
     referrer: 'no-referrer',
-    openGraph: {
-      type: 'website',
-      siteName: co,
-      title,
-      description,
-      images: [{ url: '/logo/square', alt: co }],
-    },
+    openGraph: { type: 'website', siteName: co, title, description, images: [{ url: '/logo/square', alt: co }] },
     twitter: { card: 'summary', title, description, images: ['/logo/square'] },
   };
+}
+
+/** 'OO 고객님 · 현장 공사 현황'. 현장 이름에 손님 이름이 이미 들어 있으면(상담 현장 자동 이름) 한 번만 */
+function cardTitle(name: string, customer: string | null) {
+  const who = customer?.trim();
+  const site = (who ? name.split(who).join(' ') : name).replace(/\s+/g, ' ').trim();
+  if (!who) return `${name} 공사 현황`;
+  return site ? `${who} 고객님 · ${site} 공사 현황` : `${who} 고객님 공사 현황`;
 }
 
 /**

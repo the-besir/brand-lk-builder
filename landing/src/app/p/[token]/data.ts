@@ -260,14 +260,6 @@ export const loadShare = cache(async (token: string, count = true): Promise<Shar
   return d;
 });
 
-/** 링크 미리 보기 카드에 쓰는 몇 글자 (열람으로 세지 않는다) */
-export interface ShareCard {
-  name: string;
-  customerName: string | null;
-  company: { name: string };
-}
-export const loadCard = cache(async (token: string) => read<ShareCard>(`share/${encodeURIComponent(token)}/card`).catch(() => null));
-
 export const STATUS_LABEL: Record<ShareData['project']['status'], string> = {
   CONTRACTED: '계약',
   STARTED: '착공',

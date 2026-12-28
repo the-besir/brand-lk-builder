@@ -14,3 +14,10 @@ export function toast(message: string, ms = 2600) {
   clearTimeout(timer);
   timer = setTimeout(() => el?.classList.remove('show'), ms);
 }
+
+/** 떠 있는 안내를 바로 지운다 (탭 · 화면을 바꿀 때 앞 화면 안내가 남지 않게) */
+export function clearToast() {
+  if (typeof document === 'undefined') return;
+  clearTimeout(timer);
+  document.getElementById('toast')?.classList.remove('show');
+}

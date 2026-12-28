@@ -14,7 +14,7 @@ import {
   type LeadLogKindKey,
   type LeadStatusKey,
 } from '@the-besir/shared';
-import { Empty, toast } from '@the-besir/ui';
+import { clearToast, Empty, toast } from '@the-besir/ui';
 import { api, useCan, useMe } from '@the-besir/web/client';
 import { DesignTab } from './design-tab';
 import { ProjectChat } from './chat-room';
@@ -91,6 +91,7 @@ export function LeadWindow({
   const estUrl = estimateId ? `/studio/est/${estimateId}?from=lead` : `/studio/est/new?lead=${id}&from=lead`;
   /** 탭을 주소에도 남긴다. 3D 시안에 들어갔다 나오면 보던 탭으로 돌아온다 */
   const pick = (k: LeadTabKey) => {
+    clearToast();
     setTab(k);
     const u = new URL(location.href);
     u.searchParams.set('tab', k);
@@ -207,7 +208,7 @@ export function LeadWindow({
                 <button
                   key={t.key}
                   className={`tab ${tab === t.key ? 'on' : ''}`}
-                  onClick={() => (t.key === 'est' && estAccess !== 'NONE' ? router.push(estUrl) : pick(t.key))}
+                  onClick={() => (t.key === 'est' && estAccess !== 'NONE' ? (clearToast(), router.push(estUrl)) : pick(t.key))}
                 >
                   {t.label}
                   {t.key === 'log' && lead.logs.length > 0 && (
