@@ -9,6 +9,7 @@ import { useCameFrom } from '@/components/came-from';
 import { EstimateTab } from '@/components/estimate-editor';
 import { tel, won, type Estimate, type LeadDetail } from '@/components/interior';
 import { useHoldPage } from '@/components/unsaved-guard';
+import { consultUrl } from '@/components/consult-open';
 
 /**
  * 견적서 화면: 견적마다 주소가 있다 (/studio/est/견적id).
@@ -77,11 +78,12 @@ function Page() {
     [who, fromLead],
   );
 
-  const from = useCameFrom(['/studio', '/lead', '/studio/design']);
+  const from = useCameFrom(['/studio', '/lead', '/consult/*', '/studio/design']);
   const toLead = who && `/lead?open=${who.id}`;
+  const toConsult = who && consultUrl(who.id);
   const back = from
-    ? { href: from, label: from.startsWith('/lead') ? '상담으로' : from.startsWith('/studio/design/') ? '3D 시안으로' : '견적 목록' }
-    : fromLead && toLead && seesLead ? { href: toLead, label: '상담으로' } : { href: '/studio', label: '견적 목록' };
+    ? { href: from, label: from.startsWith('/lead') || from.startsWith('/consult/') ? '상담으로' : from.startsWith('/studio/design/') ? '3D 시안으로' : '견적 목록' }
+    : fromLead && toConsult && seesLead ? { href: toConsult, label: '상담으로' } : { href: '/studio', label: '견적 목록' };
 
   return (
     <div className="lk-ep">
@@ -92,11 +94,11 @@ function Page() {
         </Link>
         <span className="grow" />
         {toLead && seesLead && can('est.studio') && (
-          <Link href={`${toLead}&tab=3d&ret=${encodeURIComponent(here)}`} className="btn sm">
+          <Link href={consultUrl(who.id, { tab: '3d', ret: here })} className="btn sm">
             3D 시안
           </Link>
         )}
-        {toLead && seesLead && !back.href.startsWith('/lead') && (
+        {toLead && seesLead && !back.href.startsWith('/lead') && !back.href.startsWith('/consult/') && (
           <Link href={toLead} className="btn sm">
             상담 보기
           </Link>

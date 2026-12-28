@@ -40,7 +40,10 @@ export interface Lead {
   memo: string | null;
   preferredStyle: string | null;
   desiredTiming: string | null;
+  /** 계약한 현장 */
   projects: { id: string; name: string; status: ProjectStatusKey }[];
+  /** 계약 전 채팅 · 고객 페이지를 담는 상담 현장 (계약하면 이 현장이 계약 현장이 된다) */
+  consultProject: { id: string; name: string; status: ProjectStatusKey } | null;
   createdAt: string;
 }
 
@@ -67,6 +70,8 @@ export interface LeadEvent {
 export interface LeadDetail extends Lead {
   logs: LeadLog[];
   events: LeadEvent[];
+  /** 현장 '상담' 탭에서 적은 기록 (같은 상담 기록으로 함께 보인다) */
+  consultLogs: { id: string; projectId: string; kind: string; who: string; content: string; photos: number; byName: string | null; createdAt: string }[];
 }
 
 export interface Project {

@@ -240,6 +240,13 @@ export class LeadsController {
     return this.leads.removeLog(id, logId);
   }
 
+  /** 상담 현장 열기: 손님 상담 창의 채팅 · 고객 페이지가 쓸 현장(없으면 '상담중'으로 만든다) */
+  @Post(':id/project')
+  @Menu('lead', 'WRITE')
+  consultProject(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.leads.consultProject(u, id);
+  }
+
   /** 계약 전환은 현장을 만드는 일이라 현장 관리 쓰기 권한도 본다(서비스 안이 아니라 메뉴 규칙 하나만 붙일 수 있어 proj 기준) */
   @Post(':id/convert')
   @Menu('proj', 'WRITE')

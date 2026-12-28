@@ -744,3 +744,8 @@ textarea.lk-ap-edit { display: block; width: 100%; max-width: 704px; padding: 16
 }
 .lk-ap-n { margin-left: 6px; font-weight: 500; color: var(--tb-text-3); font-variant-numeric: tabular-nums; }
 .seg button.on .lk-ap-n { color: var(--tb-accent); }
+
+/* 손님 상담 창을 새 창(/consult/:id)으로 열 때: 모달 틀 그대로 창 전체를 쓴다 */
+.modal.lk-win { position: static; display: flex; min-height: 100dvh; padding: 0; background: var(--white); align-items: stretch; }
+.modal.lk-win .box, .modal.lk-win .box.wide { max-width: none; max-height: none; border-radius: 0; box-shadow: none; overflow: visible; padding: 0 32px; }
+.modal.lk-win .box > .row:first-child { margin: -28px -32px 8px !important; padding: 24px 32px 12px; }

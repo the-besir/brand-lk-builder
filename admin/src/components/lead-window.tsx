@@ -17,6 +17,11 @@ import {
 import { Empty, toast } from '@the-besir/ui';
 import { api, useCan, useMe } from '@the-besir/web/client';
 import { DesignTab } from './design-tab';
+import { ProjectChat } from './chat-room';
+import { ShareTab } from './share-tab';
+import { ClientItems } from './client-items';
+import { ConsultTab } from './projx-consult';
+import { usePxConfig, type PxDetail } from './projx-kit';
 import { MessageButton } from './message';
 import {
   dateInput,
@@ -34,8 +39,9 @@ import {
 import { DateInput, DateTimeInput } from '@/components/date-field';
 
 /**
- * 손님 상담 창 (수플렉스 프로젝트 화면처럼 손님 한 명의 모든 것을 한 창에).
- * 지금 탭: 개요 · 상담 기록 · 일정 · 견적서(공간별) · 계약 · 현장 · 3D 렌더링(3D 상담 스튜디오 시안). 고객 페이지 · 채팅은 다음 단계에서 붙인다.
+ * 손님 상담 창 (수플렉스 프로젝트 화면처럼 손님 한 명의 모든 것을 한 창에). 손님과 함께 보는 화면이라 새 브라우저 창(/consult/:id)으로 연다.
+ * 탭: 개요 · 상담 기록 · 일정 · 견적서(공간별) · 계약 · 현장 · 고객 페이지 · 3D 렌더링 · 채팅.
+ * 고객 페이지 · 채팅은 프로젝트 화면과 같은 것을 보여 준다(현장에 달려 있다). 계약 전이면 '상담중' 현장을 만들어 쓰고, 계약하면 그 현장이 계약 현장이 된다.
  */
 const TABS = [
   { key: 'info', label: '개요' },
@@ -43,9 +49,9 @@ const TABS = [
   { key: 'sched', label: '일정' },
   { key: 'est', label: '견적서' },
   { key: 'contract', label: '계약 · 현장' },
-  { key: 'page', label: '고객 페이지', soon: true },
+  { key: 'page', label: '고객 페이지' },
   { key: '3d', label: '3D 렌더링' },
-  { key: 'chat', label: '채팅', soon: true },
+  { key: 'chat', label: '채팅' },
 ] as const;
 export type LeadTabKey = (typeof TABS)[number]['key'];
 
@@ -56,8 +62,11 @@ export function LeadWindow({
   initialTab = 'info',
   estimateId,
   onGone,
+  page = false,
 }: {
   id: string;
+  /** 새 창으로 열었을 때: 모달 대신 창 전체를 쓴다 */
+  page?: boolean;
   onClose: () => void;
   onChanged: () => void;
   initialTab?: LeadTabKey;
@@ -81,7 +90,6 @@ export function LeadWindow({
   /** 탭을 주소에도 남긴다. 3D 시안에 들어갔다 나오면 보던 탭으로 돌아온다 */
   const pick = (k: LeadTabKey) => {
     setTab(k);
-    if (k === 'page' || k === 'chat') return;
     const u = new URL(location.href);
     u.searchParams.set('tab', k);
     window.history.replaceState(null, '', u.pathname + u.search);
@@ -124,8 +132,8 @@ export function LeadWindow({
   if (!me || toEst) return null;
   return (
     <div
-      className="modal show"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      className={`modal show${page ? ' lk-win' : ''}`}
+      onMouseDown={(e) => !page && e.target === e.currentTarget && onClose()}
     >
       <div className="box wide" style={{ maxWidth: 980 }}>
         {!lead ? (
@@ -200,7 +208,6 @@ export function LeadWindow({
                   onClick={() => (t.key === 'est' && estAccess !== 'NONE' ? router.push(estUrl) : pick(t.key))}
                 >
                   {t.label}
-                  {'soon' in t && <span className="tag" style={{ marginLeft: 6 }}>준비 중</span>}
                   {t.key === 'log' && lead.logs.length > 0 && (
                     <span className="c">{lead.logs.length}</span>
                   )}
@@ -221,7 +228,16 @@ export function LeadWindow({
                 }}
               />
             )}
-            {tab === 'log' && (
+            {tab === 'log' && (lead.consultProject ?? lead.projects[0]) && me.access.proj !== 'NONE' ? (
+              <LeadConsultLog
+                projectId={(lead.consultProject ?? lead.projects[0])!.id}
+                canWrite={me.access.proj === 'WRITE'}
+                onChanged={() => {
+                  reload();
+                  onChanged();
+                }}
+              />
+            ) : tab === 'log' && (
               <LogTab
                 lead={lead}
                 canWrite={canWrite}
@@ -265,16 +281,102 @@ export function LeadWindow({
               ) : (
                 <DesignTab leadId={lead.id} areaPyeong={lead.areaPyeong} defaultQuery={lead.siteName || lead.address || ''} canWrite={estAccess === 'WRITE'} />
               ))}
-            {TABS.find((t) => t.key === tab && 'soon' in t) && (
-              <Empty>
-                준비 중이에요. 고객 페이지 · 채팅은 다음 단계에서 이 창에
-                붙여요.
-              </Empty>
+            {(tab === 'page' || tab === 'chat') && (
+              <LeadProjectTab
+                lead={lead}
+                tab={tab}
+                canWrite={canWrite}
+                onMade={() => {
+                  reload();
+                  onChanged();
+                }}
+              />
             )}
           </>
         )}
       </div>
     </div>
+  );
+}
+
+/* ───────────── 상담 기록 (현장이 있으면 프로젝트 화면과 같은 것) ───────────── */
+
+/** 현장이 생긴 손님은 상담 기록도 프로젝트 화면 '상담' 탭과 같은 화면 · 같은 기록을 본다 (문의 때 적은 기록도 함께) */
+function LeadConsultLog({ projectId, canWrite, onChanged }: { projectId: string; canWrite: boolean; onChanged: () => void }) {
+  const [px, setPx] = useState<PxDetail | null>(null);
+  const [cfg] = usePxConfig();
+  useEffect(() => {
+    api<PxDetail>(`projx/${projectId}`)
+      .then(setPx)
+      .catch((e: Error) => toast(e.message));
+  }, [projectId]);
+  if (!px) return <Empty>불러오는 중</Empty>;
+  return <ConsultTab p={px} canWrite={canWrite} staff={cfg.staff} sub="log" onChanged={onChanged} />;
+}
+
+/* ───────────── 고객 페이지 · 채팅 (프로젝트 화면과 같은 것) ───────────── */
+
+/**
+ * 고객 페이지 · 채팅은 현장에 달려 있다. 계약한 현장이 있으면 그 현장, 없으면 상담 현장(상담중)을 보여 준다.
+ * 둘 다 없으면 상담 현장을 만들고 시작한다.
+ */
+function LeadProjectTab({
+  lead,
+  tab,
+  canWrite,
+  onMade,
+}: {
+  lead: LeadDetail;
+  tab: 'page' | 'chat';
+  canWrite: boolean;
+  onMade: () => void;
+}) {
+  const { me } = useMe();
+  const [busy, setBusy] = useState(false);
+  const project = lead.consultProject ?? lead.projects[0] ?? null;
+  const what = tab === 'page' ? '고객 페이지' : '채팅';
+
+  const make = async () => {
+    setBusy(true);
+    try {
+      await api(`leads/${lead.id}/project`, { method: 'POST' });
+      toast('상담 현장을 만들었어요.');
+      onMade();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!project)
+    return (
+      <Empty>
+        {what}는 현장에 달려 있어요. 상담 현장을 만들면 프로젝트 목록에
+        &lsquo;상담중&rsquo;으로 들어가고, 계약하면 그 현장이 그대로 계약 현장이
+        돼요.
+        {canWrite && (
+          <div style={{ marginTop: 12 }}>
+            <button className="btn acc" disabled={busy} onClick={make}>
+              상담 현장 만들고 {what} 쓰기
+            </button>
+          </div>
+        )}
+      </Empty>
+    );
+  if (tab === 'chat')
+    return (me?.access.chat ?? 'NONE') === 'NONE' ? (
+      <Empty>채팅 권한이 있어야 볼 수 있어요.</Empty>
+    ) : (
+      <ProjectChat projectId={project.id} />
+    );
+  return (me?.access.proj ?? 'NONE') === 'NONE' ? (
+    <Empty>고객 페이지는 현장 관리 권한이 있어야 볼 수 있어요.</Empty>
+  ) : (
+    <>
+      <ClientItems projectId={project.id} />
+      <ShareTab projectId={project.id} canWrite={me?.access.proj === 'WRITE'} />
+    </>
   );
 }
 

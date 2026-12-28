@@ -7,7 +7,8 @@ import { Card, Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { dayDiff, md, mdt, num, tel, today, useManagers, won, type Lead } from '@/components/interior';
 import { LeadPanel } from '@/components/lead-panel';
-import { LeadWindow, type LeadTabKey } from '@/components/lead-window';
+import { type LeadTabKey } from '@/components/lead-window';
+import { consultUrl, onLeadChanged, openConsult } from '@/components/consult-open';
 import { SidePanel } from '@/components/side-panel';
 import { SalesPanel } from '@/components/sales-panel';
 import { DateInput } from '@/components/date-field';
@@ -21,7 +22,7 @@ const STATUS_TONE: Record<LeadStatusKey, string> = {
   ON_HOLD: 'mut',
 };
 
-/** 문의 · 상담 관리: 상태별 칸반(끌어서 이동) · 전체 목록. 카드를 누르면 옆 패널, 더 깊은 일은 손님 상담 창(?tab=) */
+/** 문의 · 상담 관리: 상태별 칸반(끌어서 이동) · 전체 목록. 카드를 누르면 옆 패널, 더 깊은 일은 손님 상담 창(새 브라우저 창 /consult/:id) */
 export default function LeadPage() {
   return (
     <Suspense>
@@ -52,11 +53,17 @@ function Leads() {
     return () => clearTimeout(t);
   }, [reload, q]);
 
+  /** tab 이 있으면 손님 상담 창을 새 창으로 열고, 여기는 그 손님의 옆 패널을 띄워 둔다 */
   const open = (id: string, tab?: LeadTabKey, est?: string) => {
     setAdding(false);
-    router.replace(`/lead?open=${id}${tab ? `&tab=${tab}` : ''}${est ? `&est=${est}` : ''}`, { scroll: false });
+    if (tab) openConsult(id, { tab, est });
+    router.replace(`/lead?open=${id}`, { scroll: false });
   };
-  const fullTab = (['info', 'log', 'sched', 'est', 'contract', '3d'] as const).find((t) => t === params.get('tab'));
+  // 예전 주소(/lead?open=&tab=)로 오면 상담 창 주소로 보낸다
+  const oldTab = (['info', 'log', 'sched', 'est', 'contract', 'page', '3d', 'chat'] as const).find((t) => t === params.get('tab'));
+  useEffect(() => {
+    if (openId && oldTab) router.replace(consultUrl(openId, { tab: oldTab, est: params.get('est') ?? undefined, ret: params.get('ret') ?? undefined }));
+  }, [openId, oldTab, params, router]);
   const status = rows?.find((r) => r.id === openId)?.status;
   // 단계별은 같은 단계 안에서, 목록은 보이는 순서대로 넘긴다
   const ids = (rows ?? []).filter((r) => view === 'list' || r.status === status).map((r) => r.id);
@@ -66,13 +73,8 @@ function Leads() {
     reload();
     setVer((v) => v + 1);
   }, [reload]);
-  /** 상담 창을 닫으면 그 손님의 옆 패널로 돌아온다 */
-  const ret = params.get('ret');
-  const toPanel = useCallback(
-    // 견적서에서 넘어온 창이면 그 견적서로 돌아간다
-    () => (ret?.startsWith('/studio/est/') ? router.push(ret) : router.replace(`/lead?open=${openId}`, { scroll: false })),
-    [router, openId, ret],
-  );
+  // 새 창으로 연 상담 창에서 바꾼 것을 목록 · 옆 패널에 반영한다
+  useEffect(() => onLeadChanged(changed), [changed]);
 
   const move = async (id: string, status: LeadStatusKey) => {
     const cur = rows?.find((r) => r.id === id);
@@ -191,18 +193,8 @@ function Leads() {
         </Card>
       )}
 
-      {openId && !fullTab && (
+      {openId && !oldTab && (
         <LeadPanel id={openId} ids={ids} group={view === 'list' ? '전체' : undefined} onGo={(id) => open(id)} onFull={(tab, est) => open(openId, tab, est)} onClose={close} onChanged={changed} />
-      )}
-      {openId && fullTab && (
-        <LeadWindow
-          id={openId}
-          initialTab={fullTab}
-          estimateId={params.get('est') ?? undefined}
-          onClose={toPanel}
-          onGone={close}
-          onChanged={changed}
-        />
       )}
     </div>
   );

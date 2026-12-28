@@ -30,15 +30,48 @@ const optTime = (v: string | null | undefined) =>
 
 const leadInclude = {
   manager: { select: { id: true, name: true } },
-  projects: { select: { id: true, name: true, status: true } },
+  projects: {
+    where: { deletedAt: null },
+    select: { id: true, name: true, status: true, contractDate: true },
+    orderBy: { createdAt: 'asc' },
+  },
 } satisfies Prisma.LeadInclude;
 type LeadRow = Prisma.LeadGetPayload<{ include: typeof leadInclude }>;
 
-/** 응답용: 전화번호는 복호화해서 준다(직원이 손님에게 전화해야 한다). 해시는 빼고 */
+/**
+ * 상담 현장: 계약 전 손님의 채팅 · 고객 페이지를 담으려고 만든 현장 (수플렉스의 '상담중' 프로젝트).
+ * 계약일이 없고 상담중 · 견적중 상태인 현장. 계약하면 이 현장을 그대로 계약 현장으로 바꾼다
+ */
+const CONSULT_STATUS = ['ON_HOLD', 'QUOTING'] as const;
+const isConsult = (p: { status: string; contractDate: Date | null }) =>
+  !p.contractDate && (CONSULT_STATUS as readonly string[]).includes(p.status);
+
+/** 응답용: 전화번호는 복호화해서 준다(직원이 손님에게 전화해야 한다). 해시는 빼고.
+ *  projects 는 계약한 현장만, 상담 현장은 consultProject 로 따로 */
 function view(l: LeadRow) {
-  const { phoneEnc, phoneHash: _hash, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return { ...rest, phone: decryptField(phoneEnc) };
+  const { phoneEnc, phoneHash: _hash, projects, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const consult = projects.find(isConsult);
+  return {
+    ...rest,
+    phone: decryptField(phoneEnc),
+    projects: projects
+      .filter((p) => p !== consult)
+      .map(({ id, name, status }) => ({ id, name, status })),
+    consultProject: consult
+      ? { id: consult.id, name: consult.name, status: consult.status }
+      : null,
+  };
 }
+
+/** 현장 이름 기본값: 단지 · 평형 · 손님 이름 */
+const siteName = (l: {
+  siteName: string | null;
+  areaPyeong: number | null;
+  name: string;
+}) =>
+  [l.siteName, l.areaPyeong ? `${l.areaPyeong}평` : '', l.name]
+    .filter(Boolean)
+    .join(' ');
 
 /** 전화번호 → 암호문 · 해시. 빈 값은 지운다 */
 function phoneFields(raw: string | null | undefined) {
@@ -90,12 +123,34 @@ export class LeadsService {
     });
     if (!l) throw new NotFoundException('문의를 찾지 못했어요.');
     const { logs, events, ...lead } = l;
+    // 현장(상담 현장 · 계약 현장)의 상담 탭에서 적은 기록도 같은 상담 기록으로 함께 보여 준다
+    const consult = await this.prisma.consultLog.findMany({
+      where: { project: { leadId: id, deletedAt: null } },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+      select: {
+        id: true,
+        projectId: true,
+        kind: true,
+        who: true,
+        content: true,
+        fileIds: true,
+        by: true,
+        createdAt: true,
+      },
+    });
     const users = await this.userNames([
       ...logs.map((x) => x.by),
       ...events.map((x) => x.by),
+      ...consult.map((x) => x.by),
     ]);
     return {
       ...view(lead),
+      consultLogs: consult.map(({ fileIds, by, ...x }) => ({
+        ...x,
+        photos: fileIds.length,
+        byName: by ? (users[by] ?? null) : null,
+      })),
       logs: logs.map((x) => ({
         ...x,
         byName: x.by ? (users[x.by] ?? null) : null,
@@ -295,6 +350,47 @@ export class LeadsService {
   }
 
   /** 계약 전환: 현장을 만들고 문의를 '계약'으로. 견적(estimateId)을 고르면 그 견적도 '계약'으로 바꾸고 현장에 잇는다. 기본 수금 일정도 만든다. 공정표 자동 생성은 시공 단계에서 붙인다 */
+  /**
+   * 상담 현장 열기: 채팅 · 고객 페이지는 현장에 달려 있어서, 계약 전 손님도 쓰려면 현장이 있어야 한다.
+   * 이미 있으면 그 현장을, 없으면 '상담중' 현장을 만들어 돌려준다
+   */
+  async consultProject(actor: AuthUser, leadId: string) {
+    const lead = await this.prisma.lead.findUnique({ where: { id: leadId } });
+    if (!lead) throw new NotFoundException('문의를 찾지 못했어요.');
+    const rows = await this.prisma.project.findMany({
+      where: { leadId, deletedAt: null },
+      select: { id: true, name: true, status: true, contractDate: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    // 이미 계약한 손님은 계약 현장을 그대로 쓴다
+    const has = rows.find(isConsult) ?? rows[0];
+    if (has) return { id: has.id, name: has.name, status: has.status };
+    const p = await this.prisma.project.create({
+      data: {
+        leadId,
+        name: siteName(lead),
+        address: lead.address,
+        areaPyeong: lead.areaPyeong,
+        status: 'ON_HOLD',
+        managerId: lead.managerId,
+        managerIds: lead.managerId ? [lead.managerId] : [],
+        customerName: lead.name,
+        customerPhone: lead.phoneEnc,
+        source: lead.source,
+        expectedAmount: lead.budget,
+      },
+      select: { id: true, name: true, status: true },
+    });
+    await this.audit.log({
+      actor,
+      action: 'lead.consultProject',
+      target: 'Project',
+      targetId: p.id,
+      diff: { leadId },
+    });
+    return p;
+  }
+
   async convert(actor: AuthUser, leadId: string, d: ConvertLeadDto) {
     const lead = await this.prisma.lead.findUnique({ where: { id: leadId } });
     if (!lead) throw new NotFoundException('문의를 찾지 못했어요.');
@@ -307,6 +403,14 @@ export class LeadsService {
       if (est.status === 'CONTRACTED')
         throw new BadRequestException('이미 계약된 견적이에요.');
     }
+    // 상담 때 만든 현장이 있으면 새로 만들지 않고 그 현장을 계약 현장으로 바꾼다 (채팅 · 고객 페이지가 그대로 이어진다)
+    const consult = (
+      await this.prisma.project.findMany({
+        where: { leadId, deletedAt: null },
+        select: { id: true, status: true, contractDate: true },
+        orderBy: { createdAt: 'asc' },
+      })
+    ).find(isConsult);
     const project = await this.prisma.$transaction(async (tx) => {
       if (d.estimateId) {
         await tx.estimate.update({
@@ -314,24 +418,36 @@ export class LeadsService {
           data: { status: 'CONTRACTED' },
         });
       }
-      const p = await tx.project.create({
-        data: {
-          leadId,
-          name: d.name.trim(),
-          address: d.address?.trim() ?? lead.address,
-          areaPyeong: lead.areaPyeong,
-          contractAmount: d.contractAmount,
-          contractDate: d.contractDate
-            ? day(d.contractDate)
-            : day(new Date().toISOString()),
-          startDate: optDay(d.startDate),
-          endDate: optDay(d.endDate),
-          managerId: d.managerId || lead.managerId,
-          estimateId: d.estimateId || null,
-        },
-      });
-      // 수금 일정 자동 생성: 계약금 10 · 착공금 30 · 중도금 30 · 잔금 30 (VAT 포함)
-      await createDefaultMilestones(tx, p);
+      const managerId = d.managerId || lead.managerId;
+      const data = {
+        name: d.name.trim(),
+        address: d.address?.trim() ?? lead.address,
+        areaPyeong: lead.areaPyeong,
+        contractAmount: d.contractAmount,
+        contractDate: d.contractDate
+          ? day(d.contractDate)
+          : day(new Date().toISOString()),
+        startDate: optDay(d.startDate),
+        endDate: optDay(d.endDate),
+        managerId,
+        estimateId: d.estimateId || null,
+      };
+      const p = consult
+        ? await tx.project.update({
+            where: { id: consult.id },
+            data: {
+              ...data,
+              status: 'CONTRACTED',
+              managerIds: managerId ? { set: [managerId] } : undefined,
+            },
+          })
+        : await tx.project.create({ data: { leadId, ...data } });
+      // 수금 일정 자동 생성: 계약금 10 · 착공금 30 · 중도금 30 · 잔금 30 (VAT 포함). 상담 현장에 이미 적어 둔 회차가 있으면 그대로 둔다
+      if (
+        !consult ||
+        !(await tx.paymentMilestone.count({ where: { projectId: p.id } }))
+      )
+        await createDefaultMilestones(tx, p);
       await tx.lead.update({
         where: { id: leadId },
         data: { status: 'CONTRACTED' },

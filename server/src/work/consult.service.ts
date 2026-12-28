@@ -196,7 +196,7 @@ export class ConsultService {
       where: { id: projectId },
       select: { leadId: true },
     });
-    const [logs, pending, quote, upcoming] = await Promise.all([
+    const [logs, pending, quote, upcoming, leadLogs] = await Promise.all([
       this.logs(projectId),
       this.todos(projectId),
       this.quote(projectId),
@@ -211,10 +211,12 @@ export class ConsultService {
             take: 10,
           })
         : Promise.resolve([] as LeadLog[]),
+      p?.leadId ? this.leadLogs(p.leadId) : Promise.resolve([]),
     ]);
     return {
       leadId: p?.leadId ?? null,
       logs,
+      leadLogs,
       upcoming: upcoming.map((l) => {
         const k = new Date(
           l.scheduledAt!.getTime() + 9 * 3600_000,
@@ -230,6 +232,28 @@ export class ConsultService {
       pending,
       quote,
     };
+  }
+
+  /**
+   * 문의 · 상담(손님 상담 창 · 옆 패널)에서 적은 기록. 상담 기록은 한 줄로 보여서,
+   * 현장의 상담 탭에도 같은 손님의 문의 기록이 함께 나온다
+   */
+  private async leadLogs(leadId: string) {
+    const rows = await this.prisma.leadLog.findMany({
+      where: { leadId },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
+    const names = await this.lib.names(rows.map((r) => r.by));
+    return rows.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      content: r.content,
+      createdAt: r.createdAt.toISOString(),
+      byName: r.by ? (names[r.by] ?? null) : null,
+      scheduledAt: r.scheduledAt?.toISOString() ?? null,
+      done: r.done,
+    }));
   }
 
   /* ───────── 상담 기록 ───────── */

@@ -118,6 +118,21 @@ export function LeadPanel({
   const late = !!next && +new Date(next.scheduledAt!) < Date.now();
   const step = lead && active ? LEAD_STATUS_KEYS[LEAD_STATUS_KEYS.indexOf(lead.status) + 1] : undefined;
   const project = lead?.projects[0];
+  // 문의 · 상담 기록과 현장 '상담' 탭 기록을 한 줄로 (최근 것부터)
+  const history = [
+    ...(lead?.logs ?? []).map((l) => ({
+      id: l.id,
+      at: l.createdAt,
+      content: l.content,
+      meta: [md(l.createdAt), LEAD_LOG_KIND[l.kind], l.byName, l.scheduledAt ? `약속 ${mdt(l.scheduledAt)}` : ''].filter(Boolean).join(' · '),
+    })),
+    ...(lead?.consultLogs ?? []).map((l) => ({
+      id: l.id,
+      at: l.createdAt,
+      content: l.content,
+      meta: [md(l.createdAt), l.kind, l.who ? `${l.who} 님` : '', l.byName, l.photos ? `사진 ${l.photos}장` : ''].filter(Boolean).join(' · '),
+    })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
   const footer =
     !lead || mode !== 'read' ? null : project ? (
@@ -333,7 +348,7 @@ export function LeadPanel({
 
               <section>
                 <div className="st">
-                  <h3>상담 기록 {lead.logs.length || ''}</h3>
+                  <h3>상담 기록 {history.length || ''}</h3>
                   {canWrite && mode === 'read' && (
                     <button className="btn sm ghost" onClick={() => setMode('log')}>
                       <Icon name="plus" size={16} />
@@ -341,18 +356,16 @@ export function LeadPanel({
                     </button>
                   )}
                 </div>
-                {lead.logs.length === 0 && <p className="mut">아직 기록이 없어요.</p>}
-                {lead.logs.slice(0, LOGS).map((l) => (
+                {history.length === 0 && <p className="mut">아직 기록이 없어요.</p>}
+                {history.slice(0, LOGS).map((l) => (
                   <div key={l.id} className="log">
                     <p>{l.content}</p>
-                    <span className="sm mut">
-                      {[md(l.createdAt), LEAD_LOG_KIND[l.kind], l.byName, l.scheduledAt ? `약속 ${mdt(l.scheduledAt)}` : ''].filter(Boolean).join(' · ')}
-                    </span>
+                    <span className="sm mut">{l.meta}</span>
                   </div>
                 ))}
-                {lead.logs.length > LOGS && (
+                {history.length > LOGS && (
                   <button className="btn sm ghost" data-leave onClick={() => onFull('log')}>
-                    기록 {lead.logs.length}개 모두 보기
+                    기록 {history.length}개 모두 보기
                   </button>
                 )}
               </section>

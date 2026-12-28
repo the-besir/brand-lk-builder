@@ -57,6 +57,7 @@ import { viewPose } from '@/components/design-view';
 import { uploadDesignShot } from '@/components/interior';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
+import { consultUrl } from '@/components/consult-open';
 
 type Menu = 'furn' | 'build' | 'rooms' | 'qty' | 'shots' | 'help' | 'source';
 
@@ -115,7 +116,7 @@ const isRect = (r: DesignRoom) => r.pts.length === 4 && r.pts.every((p) => (p[0]
 export default function DesignPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { me } = useMe();
-  const from = useCameFrom(['/studio', '/lead', '/proj/*']);
+  const from = useCameFrom(['/studio', '/lead', '/consult/*', '/proj/*']);
   const canWrite = me?.access.studio === 'WRITE';
   const [v, setV] = useState<DesignView | null>(null);
   const [data, setData] = useState<DesignData | null>(null);
@@ -860,7 +861,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         )}
         <Link
           className="btn sm"
-          href={from ?? `/lead?open=${v.lead.id}&tab=3d`}
+          href={from ?? consultUrl(v.lead.id, { tab: '3d' })}
           style={{ textDecoration: 'none' }}
           title={from ? '들어온 화면으로 돌아가요' : `${v.lead.name}님 화면으로 나가요`}
           onClick={(e) => {

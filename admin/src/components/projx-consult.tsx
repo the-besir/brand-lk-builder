@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CONSULT_KIND_KEYS, PROJX_STATE_ORDER, type ConsultKind } from '@the-besir/shared';
+import { CONSULT_KIND_KEYS, LEAD_LOG_KIND, PROJX_STATE_ORDER, type ConsultKind, type LeadLogKindKey } from '@the-besir/shared';
 import { Empty, Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { TradeManager } from './board-dialogs';
@@ -35,6 +35,17 @@ interface Log {
   openText: string | null;
   openFileIds: string[] | null;
 }
+/** 문의 · 상담(손님 상담 창 · 옆 패널)에서 적은 기록. 같은 상담 기록 줄에 함께 보인다 */
+interface LeadLogRow {
+  src: 'lead';
+  id: string;
+  kind: LeadLogKindKey;
+  content: string;
+  createdAt: string;
+  byName: string | null;
+  scheduledAt: string | null;
+  done: boolean;
+}
 interface Pending {
   id: string;
   text: string;
@@ -56,6 +67,7 @@ interface Quote {
 interface Consult {
   leadId: string | null;
   logs: Log[];
+  leadLogs?: Omit<LeadLogRow, 'src'>[];
   upcoming: { id: string; title: string; date: string; time: string | null }[];
   pending: Pending[];
   quote: Quote;
@@ -224,6 +236,14 @@ function LogView({ p, d, canWrite, staff, reload, setPending }: { p: PxDetail; d
   };
   const open = d.pending.filter((x) => !x.done);
   const closed = d.pending.filter((x) => x.done);
+  // 현장 상담 기록과 문의 · 상담 기록을 한 줄로 (최근 것부터)
+  const merged: (Log | LeadLogRow)[] = [...d.logs, ...(d.leadLogs ?? []).map((l) => ({ ...l, src: 'lead' as const }))].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+  );
+  const dropLead = async (l: LeadLogRow) => {
+    if (!d.leadId || !confirm('이 기록을 지울까요?')) return;
+    await act(() => api(`leads/${d.leadId}/logs/${l.id}`, { method: 'DELETE' }), '지웠어요.');
+  };
 
   return (
     <div className="lk-cs-grid">
@@ -246,12 +266,35 @@ function LogView({ p, d, canWrite, staff, reload, setPending }: { p: PxDetail; d
           </section>
         )}
         <h3 className="lk-sec">
-          기록 <span className="n">{d.logs.length}건</span>
+          기록 <span className="n">{merged.length}건</span>
         </h3>
-        {d.logs.length === 0 ? (
+        {merged.length === 0 ? (
           <Empty>아직 기록이 없어요. {canWrite ? '위에 통화 · 문자 내용을 적고 기록해 보세요.' : ''}</Empty>
         ) : (
-          d.logs.map((l) => (
+          merged.map((l) =>
+            'src' in l ? (
+              <article key={l.id} className="lk-cs-log">
+                <div className="row head">
+                  <span className="tag acc">{LEAD_LOG_KIND[l.kind]}</span>
+                  <span className="tag">문의 · 상담에서 적음</span>
+                  <span className="sm mut">
+                    {ymd(new Date(Date.parse(l.createdAt) + 9 * 3600_000).toISOString())} · {l.byName ?? ''} · {ago(l.createdAt)}
+                  </span>
+                  <span className="grow" />
+                  {l.scheduledAt && <span className={`tag ${l.done ? '' : 'yel'}`}>약속 {ymd(new Date(Date.parse(l.scheduledAt) + 9 * 3600_000).toISOString())}</span>}
+                </div>
+                <p className="body">{l.content}</p>
+                {canWrite && (
+                  <div className="row acts">
+                    <span className="grow" />
+                    <button className="btn sm ghost" onClick={() => dropLead(l)} aria-label="기록 지우기">
+                      <Icon name="trash" size={16} />
+                      지우기
+                    </button>
+                  </div>
+                )}
+              </article>
+            ) : (
             <article key={l.id} className="lk-cs-log">
               <div className="row head">
                 <span className="tag acc">{l.kind}</span>

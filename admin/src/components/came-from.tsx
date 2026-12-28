@@ -30,6 +30,8 @@ const place = (url: string) => {
   const p = url.split('?')[0]!;
   // 현장을 바꿔 봐도 들어온 곳은 그대로 둔다
   if (p.startsWith('/proj/') && p !== '/proj/today') return '/proj/*';
+  // 손님 상담 창 (새 창)
+  if (p.startsWith('/consult/')) return '/consult/*';
   return ['/studio/est', '/studio/design'].find((g) => p.startsWith(`${g}/`)) ?? p;
 };
 
