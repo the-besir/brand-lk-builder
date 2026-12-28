@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DESIGN_PRESETS, DESIGN_PRESET_KEYS, presetForPyeong, type DesignPreset } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { DesignImport, useDesignTasks, type DesignAiStatus } from './design-import';
+import { DesignImport, Working, useDesignTasks, type DesignAiStatus } from './design-import';
 import { mdt } from './interior';
 
 export interface DesignRow {
@@ -121,13 +121,17 @@ export function DesignTab({ leadId, areaPyeong, defaultQuery = '', canWrite }: {
         </div>
       )}
       {canWrite && <DesignImport leadId={leadId} defaultQuery={defaultQuery} status={status} onStarted={reloadTasks} />}
-      {plans.map((t) => (
-        <div key={t.id} className={t.status === 'failed' ? 'note xs' : 'xs mut'}>
-          {t.status === 'running' ? `평면도 읽는 중… (${String(t.input.label ?? '평면도')}) 1~2분 걸려요` : `평면도 읽기 실패 (${String(t.input.label ?? '')}): ${t.error ?? ''}`}
-        </div>
-      ))}
+      {plans.map((t) =>
+        t.status === 'running' ? (
+          <Working key={t.id} title={`평면도를 읽고 있어요 · ${String(t.input.label ?? '평면도')}`} detail="Claude 가 방 · 문 · 창을 읽어 시안을 만들어요. 보통 1~2분 걸리고, 끝나면 아래 시안 목록에 생겨요." since={Date.parse(t.createdAt)} />
+        ) : (
+          <div key={t.id} className="lk-load err">
+            평면도 읽기 실패 ({String(t.input.label ?? '')}): {t.error ?? ''}
+          </div>
+        ),
+      )}
       {!rows ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>시안을 불러오고 있어요</Empty>
       ) : rows.length === 0 ? (
         <Empty>아직 3D 시안이 없어요. 상담하면서 손님 집 평면을 잡고 마감재를 입혀 보여 주세요. 고른 마감재는 견적 줄로 바로 넣을 수 있어요.</Empty>
       ) : (

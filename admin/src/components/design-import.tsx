@@ -81,20 +81,45 @@ export function useDesignTasks(q: string, onDone: () => void) {
 
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
+/** 오래 걸리는 일 진행 표시: 돌아가는 동그라미 · 무엇을 하는지 · 걸린 시간 */
+export function Working({ title, detail, since }: { title: string; detail?: string; since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const h = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(h);
+  }, []);
+  const sec = Math.max(0, Math.round((now - since) / 1000));
+  return (
+    <div className="lk-load" role="status" aria-live="polite">
+      <span className="sp" aria-hidden />
+      <span className="col grow" style={{ gap: 2 }}>
+        <b>{title}</b>
+        {detail && <span>{detail}</span>}
+      </span>
+      <span className="t">{sec < 60 ? `${sec}초` : `${Math.floor(sec / 60)}분 ${sec % 60}초`}</span>
+    </div>
+  );
+}
+
+type Progress = { title: string; detail?: string; since: number };
+
 /**
  * 주소(단지 이름)로 네이버 부동산 평면도 찾기 → 평형 고르기 → Claude 가 방 배치로 읽어 새 시안.
  * 평면도 사진을 직접 올려도 된다(손님이 준 도면 · 분양 카탈로그).
  */
 export function DesignImport({ leadId, defaultQuery, status, onStarted }: { leadId: string; defaultQuery: string; status: DesignAiStatus | null; onStarted: () => void }) {
   const [q, setQ] = useState(defaultQuery);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const busy = progress !== null;
+  const setBusy = (title: string | null, detail?: string) => setProgress(title ? { title, detail, since: Date.now() } : null);
   const [job, setJob] = useState<LandJob | null>(null);
   const [addr, setAddr] = useState('');
   const [last, setLast] = useState<{ body: { query?: string; complexNo?: string }; address: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
   const search = async (body: { query?: string; complexNo?: string }, address = '', fresh = false) => {
-    setBusy(body.complexNo ? '평형과 평면도를 불러오고 있어요' : '네이버 부동산에서 찾고 있어요');
+    const title = body.complexNo ? '평형과 평면도를 불러오고 있어요' : '네이버 부동산에서 단지를 찾고 있어요';
+    setBusy(title, fresh ? '네이버 부동산에서 새로 가져와요' : undefined);
     setAddr(address);
     setLast({ body, address });
     try {
@@ -106,9 +131,25 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
       }
       const jobId = r.jobId!;
       // 맥미니 수집기가 일을 가져가기까지 20초쯤 걸릴 수 있어 넉넉히 기다린다
+      const t0 = Date.now();
       for (let i = 0; i < 75; i++) {
         await wait(i < 5 ? 1500 : 2500);
         const j = await api<LandJob>(`designs/land/${jobId}`);
+        const waited = Date.now() - t0;
+        // 지금 어느 단계인지 보여 준다
+        setProgress((p) =>
+          p && {
+            ...p,
+            detail:
+              j.status === 'QUEUED'
+                ? waited > 40_000
+                  ? '맥미니 수집기가 다른 일을 끝내는 중이라 조금 더 걸려요'
+                  : '맥미니 수집기에 맡겼어요. 곧 가져가요'
+                : j.status === 'LEASED' || j.status === 'RUNNING'
+                  ? '수집기가 네이버 부동산을 열어 읽고 있어요'
+                  : p.detail,
+          },
+        );
         if (j.status === 'DONE') {
           setJob(j);
           if (!j.complexes.length && !j.pyeongs.length) toast('찾은 단지가 없어요. 단지 이름(예: 삼례 이지움)으로 찾아보세요.');
@@ -119,7 +160,7 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
           return;
         }
       }
-      toast('맥미니 수집기가 아직 일을 가져가지 않았어요. 잠시 뒤 다시 눌러 주세요.');
+      toast('맥미니 수집기가 아직 끝내지 못했어요. 잠시 뒤 다시 눌러 주세요.');
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -167,27 +208,27 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
       {status && !status.collectorOnline && <div className="note xs">맥미니 수집기가 15분 넘게 연락이 없어요. 네이버 부동산 찾기는 수집기가 켜져야 돼요. 평면도 사진 올리기는 돼요.</div>}
       <div className="row wrap" style={{ gap: 6 }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && q.trim() && !busy && void search({ query: q.trim() })} placeholder="단지 이름 · 주소 (예: 삼례 이지움)" style={{ maxWidth: 280 }} />
-        <button className="btn sm" disabled={!!busy || !q.trim()} onClick={() => search({ query: q.trim() })}>
-          네이버 부동산에서 찾기
+        <button className="btn sm" disabled={busy || !q.trim()} onClick={() => search({ query: q.trim() })}>
+          {busy ? '찾고 있어요' : '네이버 부동산에서 찾기'}
         </button>
-        <button className="btn sm ghost" disabled={!!busy || !planReady} onClick={() => file.current?.click()}>
+        <button className="btn sm ghost" disabled={busy || !planReady} onClick={() => file.current?.click()}>
           평면도 사진 올리기
         </button>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => (e.target.files?.[0] && void upload(e.target.files[0]), (e.target.value = ''))} />
-        {busy && <span className="xs mut">{busy}</span>}
       </div>
+      {progress && <Working title={progress.title} detail={progress.detail} since={progress.since} />}
       {job && job.complexes.length > 0 && !job.pyeongs.length && (
         <div className="col" style={{ gap: 4 }}>
           <div className="row" style={{ gap: 6 }}>
             <span className="xs mut grow">단지를 골라 주세요</span>
             {job.remembered && last && (
-              <button className="btn xs ghost" disabled={!!busy} onClick={() => search(last.body, last.address, true)} title="기억해 둔 결과 대신 네이버 부동산에서 다시 가져와요">
+              <button className="btn xs ghost" disabled={busy} onClick={() => search(last.body, last.address, true)} title="기억해 둔 결과 대신 네이버 부동산에서 다시 가져와요">
                 네이버에서 새로 가져오기
               </button>
             )}
           </div>
           {job.complexes.map((c) => (
-            <button key={c.no} className="row" disabled={!!busy} onClick={() => search({ complexNo: c.no }, c.address)} style={{ gap: 8, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 8, background: 'none', textAlign: 'left', cursor: 'pointer' }}>
+            <button key={c.no} className="row" disabled={busy} onClick={() => search({ complexNo: c.no }, c.address)} style={{ gap: 8, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 8, background: 'none', textAlign: 'left', cursor: 'pointer' }}>
               <b className="sm grow">{c.name}</b>
               <span className="xs mut">
                 {[c.type, c.address, c.households ? `${c.households}세대` : '', c.year ? `${c.year}년` : ''].filter(Boolean).join(' · ')}
@@ -201,7 +242,7 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
           <div className="row" style={{ gap: 6 }}>
             <span className="xs mut grow">{job.complex?.name} · 평형을 골라 주세요 (공급 / 전용)</span>
             {job.remembered && last && (
-              <button className="btn xs ghost" disabled={!!busy} onClick={() => search(last.body, last.address, true)} title="기억해 둔 결과 대신 네이버 부동산에서 다시 가져와요">
+              <button className="btn xs ghost" disabled={busy} onClick={() => search(last.body, last.address, true)} title="기억해 둔 결과 대신 네이버 부동산에서 다시 가져와요">
                 네이버에서 새로 가져오기
               </button>
             )}
@@ -228,7 +269,7 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
                 </span>
                 <button
                   className="btn xs acc"
-                  disabled={!!busy || !p.planUrl || !planReady}
+                  disabled={busy || !p.planUrl || !planReady}
                   onClick={() =>
                     fromPlan(
                       {
@@ -247,7 +288,7 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
                 {p.remembered && (
                   <button
                     className="btn xs ghost"
-                    disabled={!!busy || !planReady}
+                    disabled={busy || !planReady}
                     title="읽어 둔 결과 대신 Claude 가 평면도를 다시 읽어요 (1~2분)"
                     onClick={() =>
                       fromPlan({

@@ -236,7 +236,17 @@ table { border-collapse: collapse; }
 .modal .box.col > :last-child:has(.btn) { margin-top: 8px !important; }
 .modal .tabs { margin: 8px 0 20px; }
 .modal .card { padding: 20px; border-radius: 16px; }
-body:has(.modal.show) { overflow: hidden; }
+/* 창이 떠 있으면 뒤 화면은 멈춘다. 상담 창을 새 창(.lk-win)으로 연 화면은 창 자체가 페이지라 스크롤돼야 한다 */
+body:has(.modal.show:not(.lk-win)) { overflow: hidden; }
+
+/* 오래 걸리는 일 진행 표시: 돌아가는 동그라미 + 무엇을 하는지 + 걸린 시간 */
+.lk-load { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--tb-line); border-radius: var(--tb-r-m); background: var(--cool-25); font: var(--tb-body-xs); color: var(--tb-text-2); }
+.lk-load > b { font-weight: 600; color: var(--tb-text); }
+.lk-load .sp { flex: none; width: 18px; height: 18px; border: 2px solid var(--cool-200); border-top-color: var(--tb-accent); border-radius: 50%; animation: lk-spin 0.8s linear infinite; }
+.lk-load .grow { min-width: 0; }
+.lk-load .t { flex: none; font-variant-numeric: tabular-nums; color: var(--tb-text-3); }
+.lk-load.err { border-color: transparent; background: var(--cool-100); color: var(--tb-danger-text); }
+@keyframes lk-spin { to { transform: rotate(360deg); } }
 
 /* ===== 안내 ===== */
 #toast { position: fixed; bottom: 32px; left: 50%; z-index: 200; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: var(--tb-r-m); background: var(--cool-900); box-shadow: var(--tb-shadow-pop); font: var(--tb-body-xs); color: var(--white); opacity: 0; pointer-events: none; transform: translate(-50%, 8px); transition: opacity 0.16s, transform 0.16s; }
