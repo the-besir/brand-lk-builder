@@ -16,7 +16,9 @@ export type AiTask =
   /** 콘솔 AI 비서 (질문 · 사용법 · 등록 제안) */
   | 'assistant'
   /** 요청 체크: 카톡 · 문자 캡처에서 손님 질문 · 요청 뽑기 */
-  | 'consult.ask';
+  | 'consult.ask'
+  /** 상담 기록 요약: 공정별 이야기 · 정할 것 */
+  | 'consult.summary';
 
 export interface AiRequest {
   task: AiTask;

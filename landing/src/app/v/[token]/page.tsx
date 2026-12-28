@@ -61,7 +61,7 @@ export default async function VendorViewPage({ params }: { params: Promise<{ tok
       <main className="lk-vv cl">
         <div className="lk-vv-head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="logo" src={'/logo.png'} alt="엘케이빌더" />
+          <img className="logo" src={'/logo/square'} alt="엘케이빌더" />
           <h1>링크를 열 수 없어요</h1>
           <p>주소가 바뀌었거나 닫혔어요. 담당자에게 새 주소를 받아 주세요.</p>
         </div>
@@ -79,7 +79,7 @@ export default async function VendorViewPage({ params }: { params: Promise<{ tok
     <main className="lk-vv cl">
       <header className="lk-vv-head">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="logo" src={'/logo.png'} alt="엘케이빌더" />
+        <img className="logo" src={'/logo/square'} alt="엘케이빌더" />
         <div>
           <h1>{d.vendor.name} 일정</h1>
           <p>

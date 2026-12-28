@@ -746,6 +746,11 @@ textarea.lk-ap-edit { display: block; width: 100%; max-width: 704px; padding: 16
 .seg button.on .lk-ap-n { color: var(--tb-accent); }
 
 /* 손님 상담 창을 새 창(/consult/:id)으로 열 때: 모달 틀 그대로 창 전체를 쓴다 */
+/* 손님 상담 창(새 브라우저 창)에서 견적서 · 3D 시안 같은 콘솔 화면을 열면 콘솔 틀을 숨긴다. data-win 은 admin 루트 layout 이 창 이름(lk-consult-)을 보고 붙인다 */
+html[data-win] .app { display: block; }
+html[data-win] :is(.side, .tophdr, .bnav2, .lk-quick.fab, .lk-fb, .lk-ai-fab, .lk-notice, .lk-foot), html[data-win] .main > .top { display: none !important; }
+html[data-win] .main { padding: 24px 32px 48px; }
+@media (max-width: 860px) { html[data-win] .main { padding: 12px 16px 32px; } }
 .modal.lk-win { position: static; display: flex; min-height: 100dvh; padding: 0; background: var(--white); align-items: stretch; }
 .modal.lk-win .box, .modal.lk-win .box.wide { max-width: none; max-height: none; border-radius: 0; box-shadow: none; overflow: visible; padding: 0 32px; }
 .modal.lk-win .box > .row:first-child { margin: -28px -32px 8px !important; padding: 24px 32px 12px; }

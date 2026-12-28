@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import {Fragment} from 'react'
 import {Items} from './items';
 import { AsForm } from './as-form';
@@ -6,7 +7,7 @@ import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
-import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadShare, type ShareAs, type ShareAsk, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadCard, loadShare, type ShareAs, type ShareAsk, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
 import { ReviewButton, SurveyForm } from './survey';
 import { PunchList } from './punch';
 import { ASK_STATUS, SHARE_THEMES } from '@the-besir/shared';
@@ -19,11 +20,38 @@ import { OptOut } from './opt-out';
 import { SaveAll } from './save-all';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = {
-  title: '우리 집 공사 현황 · 엘케이빌더',
-  robots: { index: false, follow: false },
-  referrer: 'no-referrer',
-};
+
+/** 카톡 · 문자 · 슬랙 같은 링크 미리 보기 로봇 */
+const BOT = /kakaotalk-scrap|facebookexternalhit|facebookcatalog|slackbot|twitterbot|discordbot|telegrambot|whatsapp|linkedinbot|yeti|daumoa|bingbot|googlebot|bot\/|crawler|spider|preview/i;
+const isBot = async () => BOT.test((await headers()).get('user-agent') ?? '');
+
+/** 링크 미리 보기 (카톡에 링크를 붙이면 뜨는 카드): 회사 로고 · 현장 이름. 주소 · 금액은 넣지 않는다 */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const h = await headers();
+  const host = h.get('x-forwarded-host') ?? h.get('host');
+  const proto = h.get('x-forwarded-proto') ?? (host?.startsWith('localhost') ? 'http' : 'https');
+  const base = host ? new URL(`${proto}://${host}`) : undefined;
+  const c = await loadCard(token);
+  const co = c?.company.name || '엘케이빌더';
+  const title = c ? `${c.customerName ? `${c.customerName} 고객님 · ` : ''}${c.name} 공사 현황` : `우리 집 공사 현황 · ${co}`;
+  const description = `${co}에서 보내 드린 고객 페이지예요. 공정 · 현장 사진 · 일정을 한곳에서 확인하세요.`;
+  return {
+    metadataBase: base,
+    title: `${title} · ${co}`,
+    description,
+    robots: { index: false, follow: false },
+    referrer: 'no-referrer',
+    openGraph: {
+      type: 'website',
+      siteName: co,
+      title,
+      description,
+      images: [{ url: '/logo/square', alt: co }],
+    },
+    twitter: { card: 'summary', title, description, images: ['/logo/square'] },
+  };
+}
 
 /**
  * 고객 페이지 (손님용, 로그인 없음). 담당자가 콘솔 현장 상세 '고객 페이지' 탭에서 링크를 켜서 보낸다.
@@ -40,7 +68,7 @@ const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
 export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const d = await loadShare(token);
+  const d = await loadShare(token, !(await isBot()));
   if (!d) {
     return (
       <Shell>
@@ -326,7 +354,7 @@ function Header({ d, today }: { d: ShareData; today: string }) {
       <div className="top">
         <span className="logo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={'/logo.png'} alt="" />
+          <img src={'/logo/square'} alt="" />
         </span>
         <b className="co">{d.company?.name || '엘케이빌더'}</b>
         {badge && <span className="dday">{badge}</span>}

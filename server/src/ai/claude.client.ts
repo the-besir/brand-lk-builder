@@ -155,6 +155,70 @@ export class ClaudeClient {
     };
   }
 
+  /** 글을 주고 정해진 JSON 모양으로 답을 받는다 (상담 요약 등) */
+  async readText(req: {
+    instructions: string;
+    prompt: string;
+    schema: Record<string, unknown>;
+  }): Promise<{ json: unknown; result: AiResult }> {
+    if (cliOn()) {
+      const r = await this.cli({
+        system: req.instructions,
+        prompt: req.prompt,
+        effort: 'medium',
+        schema: req.schema,
+      });
+      return { json: r.json, result: r.result };
+    }
+    let res: Anthropic.Beta.BetaMessage;
+    try {
+      this.client ??= new Anthropic();
+      res = await this.client.beta.messages.create({
+        model: this.model(),
+        max_tokens: 8000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system: req.instructions,
+        output_config: {
+          effort: 'medium',
+          format: { type: 'json_schema', schema: req.schema },
+        },
+        messages: [{ role: 'user', content: req.prompt }],
+      });
+    } catch (e) {
+      throw new ServiceUnavailableException(
+        `Claude 호출 실패: ${(e as Error).message}`,
+      );
+    }
+    if (res.stop_reason === 'refusal')
+      throw new UnprocessableEntityException('Claude 가 응답을 거절했다.');
+    if (res.stop_reason === 'max_tokens')
+      throw new UnprocessableEntityException('답이 너무 길어 끊겼다.');
+    const text = res.content
+      .flatMap((b) => (b.type === 'text' ? [b.text] : []))
+      .join('');
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new UnprocessableEntityException(
+        'Claude 답을 JSON 으로 읽지 못했다.',
+      );
+    }
+    return {
+      json,
+      result: {
+        text,
+        model: res.model,
+        usage: {
+          inputTokens: res.usage.input_tokens,
+          outputTokens: res.usage.output_tokens,
+          cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+        },
+      },
+    };
+  }
+
   /** 구독 Claude Code 길. 실패는 API 길과 같은 예외로 바꾼다 */
   private async cli(t: Parameters<typeof runClaudeCli>[0]) {
     try {

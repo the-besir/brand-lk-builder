@@ -45,7 +45,7 @@ export default async function InquiryPage({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 className="blogo"
-                src={'/logo.png'}
+                src={'/logo/wide'}
                 alt="엘케이빌더"
                 style={{ height: 56, margin: '0 auto 12px' }}
               />

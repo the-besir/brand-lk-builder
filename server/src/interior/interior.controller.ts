@@ -1378,8 +1378,15 @@ export class ShareController {
 
   @Public()
   @Get(':token')
-  view(@Param('token') token: string) {
-    return this.share.view(token);
+  view(@Param('token') token: string, @Query('count') count?: string) {
+    return this.share.view(token, count !== '0');
+  }
+
+  /** 링크 미리 보기 카드 (카톡 등). 열람으로 세지 않는다 */
+  @Public()
+  @Get(':token/card')
+  card(@Param('token') token: string) {
+    return this.share.card(token);
   }
 
   /** 손님 A/S 사진 올릴 자리 (사진만, 50MB 까지) */

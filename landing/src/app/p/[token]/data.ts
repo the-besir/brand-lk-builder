@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { read } from '@/api';
 import type { ShareComment, ShareContact, ShareDate, ShareQuote, ShareThemeKey } from '@the-besir/shared';
 
@@ -247,13 +248,25 @@ export interface ShareData {
 }
 
 /** 토큰으로 불러오기. 없거나 꺼졌으면 null */
-export async function loadShare(token: string): Promise<ShareData | null> {
-  const d = await read<ShareData>(`share/${encodeURIComponent(token)}`);
+/**
+ * count=false: 링크 미리 보기 로봇(카톡 등)이 연 것이라 손님 열람으로 세지 않는다.
+ * cache: 한 번 그리는 동안 몇 번 불러도 서버에는 한 번만 간다
+ */
+export const loadShare = cache(async (token: string, count = true): Promise<ShareData | null> => {
+  const d = await read<ShareData>(`share/${encodeURIComponent(token)}${count ? '' : '?count=0'}`);
   if (!d) return null;
   // 공정 날짜에는 시각이 붙어 온다. 날짜끼리 비교하려고 날짜만 남긴다
   d.tasks = d.tasks?.map((t) => ({ ...t, startDate: t.startDate.slice(0, 10), endDate: t.endDate.slice(0, 10) })) ?? null;
   return d;
+});
+
+/** 링크 미리 보기 카드에 쓰는 몇 글자 (열람으로 세지 않는다) */
+export interface ShareCard {
+  name: string;
+  customerName: string | null;
+  company: { name: string };
 }
+export const loadCard = cache(async (token: string) => read<ShareCard>(`share/${encodeURIComponent(token)}/card`).catch(() => null));
 
 export const STATUS_LABEL: Record<ShareData['project']['status'], string> = {
   CONTRACTED: '계약',

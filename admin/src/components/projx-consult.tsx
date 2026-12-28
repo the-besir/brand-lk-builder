@@ -19,7 +19,10 @@ interface Summary {
   trades: { trade: string; note: string }[];
   todos: { text: string; date: string | null }[];
   at: string;
+  /** ai: Claude 요약, example: AI 가 안 돼서 규칙으로 뽑은 것 (예전 기록은 비어 있어 예시로 본다) */
+  by?: 'ai' | 'example';
 }
+const isAi = (s: Summary) => s.by === 'ai';
 interface Log {
   id: string;
   content: string;
@@ -217,7 +220,11 @@ function LogView({ p, d, canWrite, staff, reload, setPending }: { p: PxDetail; d
   };
   const summarize = async (l: Log) => {
     setBusy(l.id);
-    await act(() => api(`projx/${p.id}/consult/logs/${l.id}/summary`, { method: 'POST' }), '요약했어요. 지금은 예시 결과예요.');
+    let ai = true;
+    await act(async () => {
+      ai = (await api<{ ai?: boolean }>(`projx/${p.id}/consult/logs/${l.id}/summary`, { method: 'POST' })).ai !== false;
+    });
+    toast(ai ? 'AI 가 요약했어요. 읽어 보고 확인을 눌러 주세요.' : 'AI 가 안 돼서 글에서 규칙으로 뽑았어요. 잠시 뒤 다시 요약해 보세요.');
     setBusy('');
   };
   const pend = async (path: string, method: string, body?: object, msg?: string) => {
@@ -332,7 +339,7 @@ function LogView({ p, d, canWrite, staff, reload, setPending }: { p: PxDetail; d
                 <div className="lk-cs-sum">
                   <div className="row">
                     <b>요약</b>
-                    <span className="lk-sample">예시 결과</span>
+                    {!isAi(l.summary) && <span className="lk-sample">규칙 요약</span>}
                     <span className="grow" />
                     {l.confirmed && <span className="tag grn">확인함</span>}
                   </div>
@@ -357,13 +364,16 @@ function LogView({ p, d, canWrite, staff, reload, setPending }: { p: PxDetail; d
                       ))}
                     </ul>
                   )}
-                  <p className="sm mut">실제 AI 를 부르지 않고 글에서 규칙으로 뽑은 예시예요. {l.confirmed ? '' : "확인을 누르면 정할 것 · 약속이 '안 정해진 것'으로 가요."}</p>
+                  <p className="sm mut">
+                    {isAi(l.summary) ? 'AI 가 기록을 읽고 정리했어요. 틀린 곳이 없는지 읽어 주세요. ' : 'AI 를 부르지 못해 글에서 규칙으로 뽑았어요. 다시 요약하면 AI 로 정리해요. '}
+                    {l.confirmed ? '' : "확인을 누르면 정할 것 · 약속이 '안 정해진 것'으로 가요."}
+                  </p>
                 </div>
               )}
               {canWrite && (
                 <div className="row acts">
                   <button className="btn sm" disabled={busy === l.id} onClick={() => summarize(l)}>
-                    {busy === l.id ? '요약하는 중…' : l.summary ? '다시 요약' : 'AI 요약'}
+                    {busy === l.id ? '요약하는 중' : l.summary ? '다시 요약' : 'AI 요약'}
                   </button>
                   {l.summary && !l.confirmed && (
                     <button className="btn sm on" onClick={() => act(() => api(`projx/${p.id}/consult/logs/${l.id}`, { method: 'PATCH', body: { confirmed: true } }), "확인했어요. '안 정해진 것'에 올렸어요.")}>
@@ -963,7 +973,7 @@ export function ConsultLogDialog({ projectId, onClose, onSaved }: { projectId?: 
             </button>
           ) : (
             <button className="btn acc" disabled={step.busy} onClick={() => void summarize()}>
-              {step.busy ? '요약하는 중…' : 'AI 요약'}
+              {step.busy ? '요약하는 중' : 'AI 요약'}
             </button>
           )
         }
@@ -974,7 +984,7 @@ export function ConsultLogDialog({ projectId, onClose, onSaved }: { projectId?: 
           <div className="lk-cs-sum">
             <div className="row">
               <b>요약</b>
-              <span className="lk-sample">예시 결과</span>
+              {!isAi(m) && <span className="lk-sample">규칙 요약</span>}
             </div>
             <p>{m.text}</p>
             {m.trades.length > 0 && (

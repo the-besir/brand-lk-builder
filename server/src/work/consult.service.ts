@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { ConsultLog, ConsultTodo, LeadLog, Prisma } from '@prisma/client';
 import { TRADES } from '@the-besir/shared';
+import { AiService } from '../ai/ai.service';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { FilesService } from '../files/files.service';
@@ -17,6 +19,85 @@ export interface Summary {
   trades: { trade: string; note: string }[];
   todos: { text: string; date: string | null }[];
   at: string;
+  /** 누가 만든 요약인지. ai: Claude, example: AI 가 안 될 때 쓰는 규칙 요약 (예전 기록은 비어 있음) */
+  by?: 'ai' | 'example';
+}
+
+const SUMMARY_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['text', 'trades', 'todos'],
+  properties: {
+    text: { type: 'string' },
+    trades: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['trade', 'note'],
+        properties: {
+          trade: { type: 'string', enum: [...TRADES] },
+          note: { type: 'string' },
+        },
+      },
+    },
+    todos: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text', 'date'],
+        properties: {
+          text: { type: 'string' },
+          date: { type: ['string', 'null'] },
+        },
+      },
+    },
+  },
+} as const;
+
+const SUMMARY_INSTRUCTIONS = `너는 인테리어 회사 영업 담당자의 상담 기록을 정리한다.
+- text: 상담 핵심을 2~3문장으로. 손님이 원하는 것과 정해진 것 위주. 300자 이내.
+- trades: 공정(공종)별로 나온 이야기. trade 는 주어진 목록의 이름 그대로, note 는 그 공정에 대해 손님이 원하거나 정한 것을 120자 이내로. 이야기가 없는 공정은 넣지 않는다.
+- todos: 회사나 손님이 앞으로 해야 할 일, 아직 정하지 못한 것, 약속. 한 줄씩 200자 이내, 최대 10개. 날짜가 나오면 date 에 YYYY-MM-DD, 없으면 null. 해를 말하지 않은 날짜는 오늘 이후 가장 가까운 날로 본다.
+- 기록에 없는 내용은 지어내지 않는다. 금액 · 이름 · 날짜는 적힌 그대로 옮긴다.
+- 말투는 짧은 메모체(예: '거실 바닥은 강마루로 정함').`;
+
+const isDate = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !Number.isNaN(Date.parse(v));
+
+/** AI 답을 Summary 로 (모양이 틀린 것은 버린다) */
+export function toSummary(raw: unknown): Summary {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const arr = (v: unknown) =>
+    (Array.isArray(v) ? v : []) as Record<string, unknown>[];
+  const str = (v: unknown, n: number) =>
+    typeof v === 'string' ? v.trim().slice(0, n) : '';
+  const known = new Set<string>(TRADES);
+  const seen = new Set<string>();
+  return {
+    text: str(r.text, 300),
+    trades: arr(r.trades)
+      .map((t) => ({ trade: str(t.trade, 40), note: str(t.note, 120) }))
+      .filter(
+        (t) =>
+          known.has(t.trade) &&
+          t.note &&
+          !seen.has(t.trade) &&
+          !!seen.add(t.trade),
+      ),
+    todos: arr(r.todos)
+      .map((t) => ({
+        text: str(t.text, 200),
+        date: isDate(t.date) ? t.date : null,
+      }))
+      .filter((t) => t.text)
+      .slice(0, 10),
+    at: new Date().toISOString(),
+    by: 'ai',
+  };
 }
 
 /** 2026-12-27 + 지금 시각 → 그날 그 시각 (적은 날을 고르면 기록 시각도 그날로) */
@@ -65,17 +146,21 @@ export function exampleSummary(content: string): Summary {
     trades,
     todos,
     at: new Date().toISOString(),
+    by: 'example',
   };
 }
 
 /** 프로젝트 > 상담: 상담 기록 · 안 정해진 것 · 견적상담 */
 @Injectable()
 export class ConsultService {
+  private readonly logger = new Logger(ConsultService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly lib: WorkLib,
+    private readonly ai: AiService,
   ) {}
 
   private async logs(projectId: string) {
@@ -369,7 +454,12 @@ export class ConsultService {
 
   async summarize(u: AuthUser, projectId: string, id: string) {
     const l = await this.log(projectId, id);
-    const summary = exampleSummary(l.content);
+    const summary = await this.aiSummary(l).catch(
+      (e: Error) => {
+        this.logger.warn(`상담 요약 AI 실패, 규칙 요약으로: ${e.message}`);
+        return exampleSummary(l.content);
+      },
+    );
     await this.prisma.consultLog.update({
       where: { id },
       data: {
@@ -377,7 +467,35 @@ export class ConsultService {
         confirmed: false,
       },
     });
-    return { summary };
+    return { summary, ai: summary.by === 'ai' };
+  }
+
+  /** Claude 로 요약. 글이 너무 짧으면 부르지 않고 규칙 요약 */
+  private async aiSummary(l: ConsultLog): Promise<Summary> {
+    const content = l.content.trim();
+    if (content.length < 20) return exampleSummary(content);
+    const raw = await this.ai.readText({
+      task: 'consult.summary',
+      refType: 'ConsultLog',
+      refId: l.id,
+      instructions: SUMMARY_INSTRUCTIONS,
+      prompt: [
+        `오늘: ${kstToday()}`,
+        `기록한 날: ${iso(new Date(l.createdAt.getTime() + 9 * 3600_000))}`,
+        l.kind ? `방식: ${l.kind}` : '',
+        l.who ? `상대: ${l.who}` : '',
+        `공정 목록: ${TRADES.join(', ')}`,
+        '',
+        '상담 기록:',
+        content.slice(0, 20000),
+      ]
+        .filter((x) => x !== '')
+        .join('\n'),
+      schema: SUMMARY_SCHEMA as unknown as Record<string, unknown>,
+    });
+    const s = toSummary(raw);
+    if (!s.text) s.text = content.slice(0, 300);
+    return s;
   }
 
   /* ───────── 안 정해진 것 ───────── */

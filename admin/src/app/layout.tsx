@@ -29,6 +29,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ko" data-theme="light" data-tb="n" data-mood="krea" suppressHydrationWarning>
       <head>
+        {/* 손님 상담 창(openConsult 가 연 창, 이름 lk-consult-손님id)이면 그 안에서 연 콘솔 화면도 틀 없이 (lk.css html[data-win]) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{if(/^lk-consult-/.test(window.name))document.documentElement.dataset.win='1'}catch(e){}",
+          }}
+        />
         <link
           rel="stylesheet"
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"

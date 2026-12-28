@@ -202,11 +202,25 @@ export class ShareService {
     );
   }
 
-  async view(token: string) {
+  /**
+   * 링크 미리 보기(카톡 · 문자에 붙인 링크 카드)용 몇 글자. 열람으로 세지 않는다.
+   * 주소 · 금액처럼 대화방에 그대로 보이면 안 되는 것은 주지 않는다
+   */
+  async card(token: string) {
+    const p = await this.byToken(token, true);
+    return {
+      name: p.name,
+      customerName: p.customerName || p.lead?.name || null,
+      company: { name: (await this.company.get()).name },
+    };
+  }
+
+  /** count=false: 링크 미리 보기 로봇(카톡 등)이 연 것이라 손님 열람으로 세지 않는다 */
+  async view(token: string, count = true) {
     const p = await this.byToken(token, true);
     const has = (s: string) => p.shareSections.includes(s);
     // 직원 미리 보기는 손님 열람으로 세지 않는다
-    if (!p.peek)
+    if (!p.peek && count)
       await this.prisma.project.update({
         where: { id: p.id },
         data: { shareViewedAt: new Date(), shareViews: { increment: 1 } },
