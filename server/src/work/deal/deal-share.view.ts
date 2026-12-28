@@ -63,6 +63,7 @@ type Db = Pick<
   | 'siteLog'
   | 'sitePhoto'
   | 'consultLog'
+  | 'consultAsk'
   | 'driveDoc'
   | 'dealShareComment'
   | 'dealProject'
@@ -303,11 +304,40 @@ export async function dealShareView<T extends Base>(
         }))
       : null;
 
+  // 요청 처리 현황: 요청 체크에서 공개한 손님 질문 · 요청과 상태 (원문 · 내부 메모 · 담당자는 빼고)
+  const asks = has('ask')
+    ? (
+        await db.consultAsk.findMany({
+          where: { projectId, open: true },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          select: {
+            id: true,
+            question: true,
+            status: true,
+            reply: true,
+            askedOn: true,
+            doneAt: true,
+            updatedAt: true,
+          },
+        })
+      ).map((r) => ({
+        id: r.id,
+        question: r.question,
+        status: r.status,
+        reply: r.reply,
+        askedOn: r.askedOn ? day(r.askedOn) : null,
+        doneAt: r.doneAt?.toISOString() ?? null,
+        updatedAt: r.updatedAt.toISOString(),
+      }))
+    : null;
+
   return {
     ...out,
     tasks,
     finishes,
     changes,
+    asks,
     survey: x.surveyOff ? null : out.survey,
     extra: {
       theme: x.theme ?? base.theme,

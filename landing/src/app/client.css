@@ -38,3 +38,14 @@
 .cl .cl-hero .prow b { font-size: 14px; }
 .cl .cl-hero .pbar { height: 6px; margin-top: 6px; border-radius: 99px; background: color-mix(in srgb, var(--white) 25%, transparent); overflow: hidden; }
 .cl .cl-hero .pbar i { display: block; height: 100%; border-radius: 99px; background: var(--white); }
+
+/* 요청 처리 현황: 물어보신 것 한 줄 · 상태 · 처리 내용 */
+.cl .cl-asks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.cl .cl-asks li { padding: 12px 0; border-top: 1px solid var(--line); }
+.cl .cl-asks li:first-child { border-top: 0; padding-top: 0; }
+.cl .cl-asks .q { display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 500; }
+.cl .cl-asks .st { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 12px; line-height: 20px; font-weight: 600; white-space: nowrap; background: var(--tb-block); color: var(--tb-text-2); }
+.cl .cl-asks .st.DOING, .cl .cl-asks .st.CHECKING { background: color-mix(in srgb, var(--acc) 14%, var(--white)); color: var(--acc); }
+.cl .cl-asks .st.DONE { background: var(--acc); color: var(--white); }
+.cl .cl-asks .re { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--tb-block); font-size: 14px; line-height: 21px; white-space: pre-wrap; }
+.cl .cl-asks .when { margin: 6px 0 0; font-size: 12px; line-height: 18px; }

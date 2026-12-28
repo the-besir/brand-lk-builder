@@ -15,7 +15,13 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { AS_BEARERS, AS_FAULTS, CONSULT_KIND_KEYS } from '@the-besir/shared';
+import {
+  AS_BEARERS,
+  AS_FAULTS,
+  ASK_STATUS_KEYS,
+  CONSULT_KIND_KEYS,
+  type AskStatus,
+} from '@the-besir/shared';
 
 const Nullable = () => ValidateIf((_, v) => v !== null);
 
@@ -146,4 +152,47 @@ export class AsExtraDto {
 
 export class AsNoteDto {
   @IsString() @Length(1, 1000) text!: string;
+}
+
+/* ───────── 요청 체크 (캡처 → 손님 질문 · 요청 체크리스트) ───────── */
+
+export class AskReadDto {
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  fileIds!: string[];
+}
+
+export class AskItemDto {
+  @IsOptional() @IsString() @Length(0, 40) who?: string;
+  @IsString() @Length(1, 300) question!: string;
+  @IsOptional() @Nullable() @IsString() @Length(0, 1000) quote?: string | null;
+  @IsOptional() @Nullable() @IsDateString() askedOn?: string | null;
+  @IsOptional() @IsIn(ASK_STATUS_KEYS) status?: AskStatus;
+  @IsOptional() @Nullable() @IsString() @Length(0, 1000) reply?: string | null;
+  @IsOptional() @IsBoolean() open?: boolean;
+}
+
+export class AskAddDto {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => AskItemDto)
+  items!: AskItemDto[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  fileIds?: string[];
+}
+
+export class AskPatchDto {
+  @IsOptional() @IsString() @Length(0, 40) who?: string;
+  @IsOptional() @IsString() @Length(1, 300) question?: string;
+  @IsOptional() @Nullable() @IsDateString() askedOn?: string | null;
+  @IsOptional() @IsIn(ASK_STATUS_KEYS) status?: AskStatus;
+  @IsOptional() @Nullable() @IsString() @Length(0, 1000) reply?: string | null;
+  @IsOptional() @Nullable() @IsString() @Length(0, 1000) memo?: string | null;
+  @IsOptional() @Nullable() @IsString() managerId?: string | null;
+  @IsOptional() @IsBoolean() open?: boolean;
 }

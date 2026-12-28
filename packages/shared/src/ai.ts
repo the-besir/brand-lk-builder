@@ -14,7 +14,9 @@ export type AiTask =
   | 'sns.caption'
   | 'sns.reply-draft'
   /** 콘솔 AI 비서 (질문 · 사용법 · 등록 제안) */
-  | 'assistant';
+  | 'assistant'
+  /** 요청 체크: 카톡 · 문자 캡처에서 손님 질문 · 요청 뽑기 */
+  | 'consult.ask';
 
 export interface AiRequest {
   task: AiTask;

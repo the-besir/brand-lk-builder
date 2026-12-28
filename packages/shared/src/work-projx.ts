@@ -106,3 +106,17 @@ export const INQUIRY_FORM_DEFAULT: InquiryFormConfig = {
   done: '담당자가 확인하고 남겨 주신 번호로 연락드릴게요.',
   fields: { address: 'on', scope: 'on', area: 'on', timing: 'on', budget: 'on', message: 'on' },
 };
+
+/**
+ * 요청 체크: 카톡 · 문자 캡처에서 뽑은 손님 질문 · 요청과 처리 상태.
+ * 상태 이름은 고객 페이지 '요청 처리 현황'에도 그대로 보인다
+ */
+export const ASK_STATUS = {
+  NEW: '접수',
+  CHECKING: '확인 중',
+  DOING: '진행 중',
+  DONE: '완료',
+  HOLD: '보류',
+} as const;
+export type AskStatus = keyof typeof ASK_STATUS;
+export const ASK_STATUS_KEYS = Object.keys(ASK_STATUS) as AskStatus[];

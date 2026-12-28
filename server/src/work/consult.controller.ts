@@ -12,6 +12,9 @@ import {
 import { CurrentUser, Menu, Public } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
 import {
+  AskAddDto,
+  AskPatchDto,
+  AskReadDto,
   AsExtraDto,
   AsExtrasDto,
   AsNoteDto,
@@ -25,6 +28,7 @@ import {
   StampDto,
   TodoDto,
 } from './consult.dto';
+import { ConsultAskService } from './consult-ask.service';
 import { ConsultService } from './consult.service';
 import { LaborService } from './labor.service';
 
@@ -37,7 +41,58 @@ export class ConsultController {
   constructor(
     private readonly consult: ConsultService,
     private readonly labor: LaborService,
+    private readonly asks: ConsultAskService,
   ) {}
+
+  /* ── 요청 체크: 캡처를 읽어 손님 질문 · 요청을 체크리스트로 ── */
+
+  @Get(':id/asks')
+  @Menu('proj', 'READ')
+  askList(@Param('id') id: string) {
+    return this.asks.list(id);
+  }
+
+  /** 캡처 읽기 (저장하지 않고 후보만) */
+  @Post(':id/asks/read')
+  @Menu('proj', 'WRITE')
+  askRead(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: AskReadDto,
+  ) {
+    return this.asks.read(u, id, d.fileIds);
+  }
+
+  @Post(':id/asks')
+  @Menu('proj', 'WRITE')
+  askAdd(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: AskAddDto,
+  ) {
+    return this.asks.add(u, id, d);
+  }
+
+  @Patch(':id/asks/:aid')
+  @Menu('proj', 'WRITE')
+  askPatch(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('aid') aid: string,
+    @Body() d: AskPatchDto,
+  ) {
+    return this.asks.update(u, id, aid, d);
+  }
+
+  @Delete(':id/asks/:aid')
+  @Menu('proj', 'WRITE')
+  askRemove(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Param('aid') aid: string,
+  ) {
+    return this.asks.remove(u, id, aid);
+  }
 
   /* ── 상담 ── */
 

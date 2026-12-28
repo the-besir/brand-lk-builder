@@ -9,6 +9,7 @@ import { BillingTab } from '@/components/billing-tab';
 import { ExpensePanel } from '@/components/expense-panel';
 import { FinishTab } from '@/components/finish-tab';
 import { ShareTab } from '@/components/share-tab';
+import { AskTab } from '@/components/ask-tab';
 import { ScheduleTab } from '@/components/schedule-tab';
 import { SiteTab } from '@/components/site-tab';
 import { DocsTab } from '@/components/docs-tab';
@@ -61,6 +62,7 @@ const TABS = [
   { key: 'estimate', label: '견적 · 계약' },
   { key: 'info', label: '개요' },
   { key: 'consult', label: '상담 기록' },
+  { key: 'ask', label: '요청 체크' },
   { key: 'quote', label: '견적 상담' },
   { key: 'site', label: '현장일지' },
   { key: 'memo', label: '메모' },
@@ -84,7 +86,7 @@ type TabKey = (typeof TABS)[number]['key'];
 
 const groups: Record<string, TabKey[]> = {
   sched: ['sched', 'list', 'legacy'],
-  consult: ['consult', 'quote', 'design'],
+  consult: ['consult', 'ask', 'quote', 'design'],
   page: ['page'],
   deal: ['estimate', 'pay'],
   finish: ['finish'],
@@ -655,6 +657,8 @@ export default function ProjectPage({
           canWrite={canWrite}
           onChanged={reload}
         />
+      ) : tab === 'ask' ? (
+        <AskTab projectId={p.id} canWrite={canWrite} />
       ) : tab === 'chat' ? (
         (me?.access.chat ?? 'NONE') === 'NONE' ? (
           <Card>

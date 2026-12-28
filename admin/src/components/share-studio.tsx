@@ -40,6 +40,7 @@ const HINT: Record<Key, string> = {
   talk: '상담 탭에서 적은 공개할 글. 원문은 나가지 않아요',
   quote: '올릴 때 모습 그대로 고정한 견적서',
   contact: '전화 · 카카오톡 단추가 있는 연락처',
+  ask: '요청 체크에서 공개한 손님 요청의 상태와 처리 내용. 대화 원문 · 내부 메모는 나가지 않아요',
 };
 /** 구획 → 하나씩 고르는 창 */
 const PICK: Partial<Record<Key, SharePickKey>> = { sched: 'sched', photos: 'photos', finish: 'finish', news: 'news', design: 'design', talk: 'talk', pay: 'changes' };

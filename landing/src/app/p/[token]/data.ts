@@ -32,6 +32,15 @@ export interface ShareFinish {
   confirmedAt: string | null;
   photoUrl: string | null;
 }
+export interface ShareAsk {
+  id: string;
+  question: string;
+  status: 'NEW' | 'CHECKING' | 'DOING' | 'DONE' | 'HOLD';
+  reply: string | null;
+  askedOn: string | null;
+  doneAt: string | null;
+  updatedAt: string;
+}
 export interface ShareMilestone {
   id: string;
   label: string;
@@ -225,6 +234,8 @@ export interface ShareData {
   };
   /** 머리말에 쓰는 회사 이름 */
   company?: { name: string };
+  /** 요청 처리 현황: 카톡 · 문자로 물어보신 것과 처리 상태 (공개한 것만) */
+  asks?: ShareAsk[] | null;
   sections: string[];
   tasks: ShareTask[] | null;
   photos: SharePhoto[] | null;

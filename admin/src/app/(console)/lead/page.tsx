@@ -60,7 +60,7 @@ function Leads() {
     router.replace(`/lead?open=${id}`, { scroll: false });
   };
   // 예전 주소(/lead?open=&tab=)로 오면 상담 창 주소로 보낸다
-  const oldTab = (['info', 'log', 'sched', 'est', 'contract', 'page', '3d', 'chat'] as const).find((t) => t === params.get('tab'));
+  const oldTab = (['info', 'log', 'ask', 'sched', 'est', 'contract', 'page', '3d', 'chat'] as const).find((t) => t === params.get('tab'));
   useEffect(() => {
     if (openId && oldTab) router.replace(consultUrl(openId, { tab: oldTab, est: params.get('est') ?? undefined, ret: params.get('ret') ?? undefined }));
   }, [openId, oldTab, params, router]);

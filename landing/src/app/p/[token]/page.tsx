@@ -6,10 +6,10 @@ import { ConfirmButton } from './confirm-button';
 import { ContractSection } from './contract';
 import { ChangesSection } from './changes';
 import { CompletionSection } from './completion';
-import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadShare, type ShareAs, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
+import { AS_LABEL, FINISH_LABEL, MILESTONE_LABEL, loadShare, type ShareAs, type ShareAsk, type ShareData, type ShareDoc, type ShareFinish, type SharePhoto, type ShareSurvey, type ShareTask, type ShareWeek } from './data';
 import { ReviewButton, SurveyForm } from './survey';
 import { PunchList } from './punch';
-import { SHARE_THEMES } from '@the-besir/shared';
+import { ASK_STATUS, SHARE_THEMES } from '@the-besir/shared';
 import { Contacts, Dates, Designs, News, Quotes, SchedCalendar, Talk, counts } from './extra';
 import { sectionMeta } from './meta';
 import { ddayLabel, progressOf, todayLine } from './progress';
@@ -32,6 +32,8 @@ export const metadata: Metadata = {
 
 const SPACES = ['공통', '현관', '거실', '주방', '안방', '작은방1', '작은방2', '드레스룸', '욕실1', '욕실2', '발코니'];
 const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+/** 시각(UTC) → 한국 날짜 */
+const kst = (v: string) => new Date(Date.parse(v) + 9 * 3600_000).toISOString();
 const md = (v: string | null) => (v ? `${Number(v.slice(5, 7))}.${Number(v.slice(8, 10))}` : '');
 const ymd = (v: string | null) => (v ? `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월 ${Number(v.slice(8, 10))}일` : '');
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
@@ -70,6 +72,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
     x?.talk && ['talk', '상담 요약'],
     x?.quotes && ['quote', '견적서'],
     x?.contacts && ['contact', '연락처'],
+    !!d.asks?.length && ['ask', '요청 처리 현황'],
     d.tasks && ['sched', '공정'],
     !!d.inspections?.length && ['check', '품질 점검'],
     d.photos && ['photos', '현장 사진'],
@@ -120,6 +123,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
  {k==='talk'&&x?.talk&&<Talk S={Section} rows={x.talk}/>}
  {k==='quote'&&x?.quotes&&<Quotes S={Section} rows={x.quotes}/>}
  {k==='contact'&&x?.contacts&&<Contacts S={Section} rows={x.contacts}/>}
+ {k==='ask'&&!!d.asks?.length&&<Asks rows={d.asks}/>}
  {k==='sched'&&!!d.inspections?.length&&<Inspections list={d.inspections}/>}
  {k==='photos'&&d.photos&&<Photos photos={d.photos} logs={d.siteLogs??[]}/>}
  {k==='finish'&&d.items&&<Section id={d.finishes?'items':'finish'} title={itemsTitle(x?.finishParts)}><Items token={token} rows={d.items} kinds={x?.finishParts}/></Section>}
@@ -256,6 +260,32 @@ function Shell({ children, acc }: { children: React.ReactNode; acc?: string }) {
     <main className="cl" style={{ ...(acc ? { '--acc': acc } : {}), maxWidth: 560, margin: '0 auto', padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {children}
     </main>
+  );
+}
+
+/** 요청 처리 현황: 카톡 · 문자로 물어보신 것과 지금 상태. 끝나지 않은 것부터 */
+function Asks({ rows }: { rows: ShareAsk[] }) {
+  const rank = { NEW: 1, CHECKING: 1, DOING: 0, HOLD: 2, DONE: 3 } as const;
+  const list = [...rows].sort((a, b) => rank[a.status] - rank[b.status] || b.updatedAt.localeCompare(a.updatedAt));
+  const done = rows.filter((r) => r.status === 'DONE').length;
+  return (
+    <Section id="ask" title="요청 처리 현황" sub={`${rows.length}건 중 완료 ${done}건`}>
+      <ul className="cl-asks">
+        {list.map((r) => (
+          <li key={r.id}>
+            <div className="q">
+              <span className={`st ${r.status}`}>{ASK_STATUS[r.status]}</span>
+              <span>{r.question}</span>
+            </div>
+            {r.reply && <p className="re">{r.reply}</p>}
+            <p className="when mut">
+              {r.askedOn && <>요청 {md(r.askedOn)} · </>}
+              {r.status === 'DONE' && r.doneAt ? `완료 ${md(kst(r.doneAt))}` : `확인 ${md(kst(r.updatedAt))}`}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

@@ -473,6 +473,7 @@ export const SHARE_SECTION_LABEL = {
   talk: '상담 요약',
   quote: '견적서',
   contact: '연락처',
+  ask: '요청 처리 현황',
 } as const;
 export const SHARE_SECTIONS = Object.keys(SHARE_SECTION_LABEL) as string[];
 

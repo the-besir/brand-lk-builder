@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { LeadWindow, type LeadTabKey } from '@/components/lead-window';
 import { tellLeadChanged } from '@/components/consult-open';
 
-const TAB_KEYS: LeadTabKey[] = ['info', 'log', 'sched', 'est', 'contract', 'page', '3d', 'chat'];
+const TAB_KEYS: LeadTabKey[] = ['info', 'log', 'ask', 'sched', 'est', 'contract', 'page', '3d', 'chat'];
 
 /** 손님 상담 창 (새 창). 콘솔에서 '상담 창'을 누르면 이 주소가 새 브라우저 창으로 열린다 */
 export default function ConsultPage({ params }: { params: Promise<{ id: string }> }) {

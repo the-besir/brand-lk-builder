@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from '../ai/ai.module';
 import { InteriorModule } from '../interior/interior.module';
 import { ConsultController, SiteQrController } from './consult.controller';
+import { ConsultAskService } from './consult-ask.service';
 import { ConsultService } from './consult.service';
 import { DriveService } from './drive.service';
 import { LaborService } from './labor.service';
@@ -15,7 +17,7 @@ import { WorkLib } from './work-lib';
  * ProjxController 를 맨 뒤에 둔다: GET projx/memos 같은 고정 주소가 GET projx/:id 에 잡히지 않게.
  */
 @Module({
-  imports: [InteriorModule],
+  imports: [InteriorModule, AiModule],
   controllers: [
     ConsultController,
     SiteQrController,
@@ -27,6 +29,7 @@ import { WorkLib } from './work-lib';
     SiteService,
     DriveService,
     ConsultService,
+    ConsultAskService,
     LaborService,
     WorkLib,
   ],

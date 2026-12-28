@@ -20,6 +20,7 @@ import { DesignTab } from './design-tab';
 import { ProjectChat } from './chat-room';
 import { ShareTab } from './share-tab';
 import { ClientItems } from './client-items';
+import { AskTab } from './ask-tab';
 import { ConsultTab } from './projx-consult';
 import { usePxConfig, type PxDetail } from './projx-kit';
 import { MessageButton } from './message';
@@ -46,6 +47,7 @@ import { DateInput, DateTimeInput } from '@/components/date-field';
 const TABS = [
   { key: 'info', label: '개요' },
   { key: 'log', label: '상담 기록' },
+  { key: 'ask', label: '요청 체크' },
   { key: 'sched', label: '일정' },
   { key: 'est', label: '견적서' },
   { key: 'contract', label: '계약 · 현장' },
@@ -281,7 +283,7 @@ export function LeadWindow({
               ) : (
                 <DesignTab leadId={lead.id} areaPyeong={lead.areaPyeong} defaultQuery={lead.siteName || lead.address || ''} canWrite={estAccess === 'WRITE'} />
               ))}
-            {(tab === 'page' || tab === 'chat') && (
+            {(tab === 'page' || tab === 'chat' || tab === 'ask') && (
               <LeadProjectTab
                 lead={lead}
                 tab={tab}
@@ -327,14 +329,14 @@ function LeadProjectTab({
   onMade,
 }: {
   lead: LeadDetail;
-  tab: 'page' | 'chat';
+  tab: 'page' | 'chat' | 'ask';
   canWrite: boolean;
   onMade: () => void;
 }) {
   const { me } = useMe();
   const [busy, setBusy] = useState(false);
   const project = lead.consultProject ?? lead.projects[0] ?? null;
-  const what = tab === 'page' ? '고객 페이지' : '채팅';
+  const what = tab === 'page' ? '고객 페이지' : tab === 'ask' ? '요청 체크' : '채팅';
 
   const make = async () => {
     setBusy(true);
@@ -363,6 +365,12 @@ function LeadProjectTab({
           </div>
         )}
       </Empty>
+    );
+  if (tab === 'ask')
+    return (me?.access.proj ?? 'NONE') === 'NONE' ? (
+      <Empty>요청 체크는 현장 관리 권한이 있어야 볼 수 있어요.</Empty>
+    ) : (
+      <AskTab projectId={project.id} canWrite={me?.access.proj === 'WRITE'} />
     );
   if (tab === 'chat')
     return (me?.access.chat ?? 'NONE') === 'NONE' ? (

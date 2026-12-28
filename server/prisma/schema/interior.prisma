@@ -155,8 +155,8 @@ model Project {
   shareTokenHash String?       @unique
   shareTokenEnc  String?
   shareOn        Boolean       @default(false)
-  /// 고객 페이지에 보일 묶음: sched · photos · finish · pay
-  shareSections  String[]      @default(["sched", "photos", "finish", "pay", "as"])
+  /// 고객 페이지에 보일 묶음: sched · photos · finish · pay · as · ask(요청 처리 현황)
+  shareSections  String[]      @default(["sched", "photos", "finish", "pay", "as", "ask"])
   shareViewedAt  DateTime?
   shareViews     Int           @default(0)
   createdAt      DateTime      @default(now())
@@ -173,6 +173,7 @@ model Project {
   finishes      FinishSelection[]
   snsPosts      SnsPost[]
   asTickets     AsTicket[]
+  consultAsks   ConsultAsk[]
   payDays       PayDay[]
   manager       User?              @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
   contractSigns ContractSign[]
@@ -1234,6 +1235,36 @@ model ConsultLog {
 }
 
 /// 안 정해진 것 (상담에서 나온 정할 것 · 약속)
+/// 요청 체크: 카톡 · 문자 캡처를 AI 로 읽어 뽑은 손님 질문 · 요청과 처리 상태. open 이면 고객 페이지 '요청 처리 현황'에 보인다
+model ConsultAsk {
+  id        String    @id @default(uuid(7))
+  projectId String
+  /// 물어본 사람 (손님 · 배우자 등, 대화에 보이는 이름)
+  who       String    @default("")
+  /// 질문 · 요청 (고객 페이지에도 이 글이 보인다)
+  question  String
+  /// 대화 원문 발췌 (직원만)
+  quote     String?
+  askedOn   DateTime? @db.Date
+  /// NEW · CHECKING · DOING · DONE · HOLD (ASK_STATUS)
+  status    String    @default("NEW")
+  /// 처리 내용 · 답변 (고객 페이지에 보인다)
+  reply     String?
+  /// 내부 메모 (직원만)
+  memo      String?
+  managerId String?
+  open      Boolean   @default(true)
+  /// 읽은 캡처 사진
+  fileIds   String[]  @default([])
+  by        String?
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
 model ConsultTodo {
   id        String    @id @default(uuid(7))
   projectId String
