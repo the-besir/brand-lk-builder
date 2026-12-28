@@ -320,3 +320,9 @@ body:has(.modal.show) .lk-ai-fab { visibility: hidden; }
   .lk-ai-input .hint { display: none; }
 }
 @media print { .lk-ai-fab, .lk-ai { display: none !important; } }
+/* AI 비서: 견적 바뀜 카드 */
+.lk-ai-act .est { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding: 10px 12px; border-radius: 12px; background: var(--tb-block); }
+.lk-ai-act .est ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding-left: 18px; font: var(--tb-caption); color: var(--tb-text); }
+.lk-ai-act .est li { overflow-wrap: anywhere; }
+.lk-ai-act .est .sum { font: var(--tb-label); color: var(--tb-text-2); }
+.lk-ai-act .est .sum b { color: var(--tb-text); }

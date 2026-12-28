@@ -7,10 +7,7 @@ import {
   route,
   weeks,
 } from './assistant-lib';
-import {
-  AssistantService,
-  NOT_CONNECTED,
-} from './assistant.service';
+import { AssistantService, NOT_CONNECTED } from './assistant.service';
 
 const staff = (access: Record<string, 'NONE' | 'READ' | 'WRITE'> = {}) =>
   ({
@@ -37,7 +34,6 @@ describe('날짜', () => {
       nextTo: '2027-01-10',
     });
   });
-
 });
 
 describe('route (질문 → 자료 묶음)', () => {
@@ -197,6 +193,9 @@ describe('AssistantService', () => {
     const context = { build: jest.fn().mockResolvedValue({ today: 'x' }) };
     const actions = {
       allowed: jest.fn().mockReturnValue(over.allowed ?? true),
+      prepare: jest.fn((_u: unknown, action: unknown) =>
+        Promise.resolve({ action }),
+      ),
     };
     const svc = new AssistantService(
       prisma as never,

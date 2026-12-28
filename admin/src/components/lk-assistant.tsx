@@ -12,9 +12,14 @@ interface Msg {
   role: 'user' | 'assistant';
   text: string;
   files: { id: string; url: string | null }[];
-  action: { type: string; summary: string } | null;
+  action: {
+    type: string;
+    summary: string;
+    /** 견적 바뀜 (판매가 기준) */
+    detail?: { title: string; lines: string[]; before?: number; after?: number; note?: string };
+  } | null;
   actionState: 'PENDING' | 'DONE' | 'CANCELLED' | 'FAILED' | null;
-  actionResult: { href?: string; kind?: string; error?: string } | null;
+  actionResult: { href?: string; kind?: string; error?: string; no?: string; version?: number; after?: number } | null;
   createdAt: string;
 }
 interface ChatRow {
@@ -202,7 +207,8 @@ function AssistantPanel({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const r = await api<{ chat: { id: string }; user: Msg; assistant: Msg }>('assistant/ask', {
-        body: { chatId: chatId ?? undefined, text: q, fileIds: sent.map((f) => f.id) },
+        // 지금 보는 화면 주소: 견적을 고칠 때 대상 견적을 찾는 데 쓴다
+        body: { chatId: chatId ?? undefined, text: q, fileIds: sent.map((f) => f.id), path: (window.location.pathname + window.location.search).slice(0, 300) },
       });
       setChatId(r.chat.id);
       setMsgs((m) => [...m.filter((x) => x.id !== temp.id), { ...r.user, files: temp.files }, r.assistant]);
@@ -214,7 +220,7 @@ function AssistantPanel({ onClose }: { onClose: () => void }) {
       setFiles(sent);
       const status = e instanceof ApiError ? e.status : 0;
       setNotice(
-        status === 503 || status === 429 || status === 422 || status === 400 || status === 403
+        status === 503 || status === 422 || status === 400 || status === 403 || status === 404
           ? (e as Error).message
           : '답을 받지 못했어요. 잠시 뒤 다시 보내 주세요.',
       );
@@ -402,12 +408,39 @@ function AssistantPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+const won = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+
+function EstimateDetail({ d, done }: { d: NonNullable<NonNullable<Msg['action']>['detail']>; done: Msg['actionResult'] }) {
+  const after = done?.after ?? d.after;
+  return (
+    <div className="est">
+      <small>{d.title}</small>
+      <ul>
+        {d.lines.map((l, i) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ul>
+      {d.before !== undefined && after !== undefined && (
+        <p className="sum">
+          공급가 {won(d.before)} → <b>{won(after)}</b>
+        </p>
+      )}
+      {done?.no && (
+        <p className="sum">
+          새 버전 {done.no} v{done.version} 을 만들었어요.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ActionCard({ m, busy, decide }: { m: Msg; busy: boolean; decide: (m: Msg, ok: boolean) => Promise<void> }) {
   const s = m.actionState;
   return (
     <div className={`lk-ai-act ${s?.toLowerCase() ?? ''}`}>
       <small>{s === 'PENDING' ? '확인하면 반영돼요' : s === 'DONE' ? '반영했어요' : s === 'CANCELLED' ? '취소했어요' : '반영하지 못했어요'}</small>
       <b>{m.action!.summary}</b>
+      {m.action!.detail && <EstimateDetail d={m.action!.detail} done={s === 'DONE' ? m.actionResult : null} />}
       {s === 'FAILED' && m.actionResult?.error && <p>{m.actionResult.error}</p>}
       {s === 'DONE' && m.actionResult?.kind === 'approval' && <p>직원 연차는 승인함으로 올라갔어요. 승인되면 달력에 들어가요.</p>}
       {s === 'PENDING' && (

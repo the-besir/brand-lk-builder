@@ -15,6 +15,7 @@ import { ChecklistService } from '../board/checklist.service';
 import { OfficeService } from '../office/office.service';
 import { day, iso, isBoss } from '../work-lib';
 import { addDays, kday, weeks, type Topic } from './assistant-lib';
+import { AssistantEstimates } from './assistant-estimate';
 
 const DONE_STATUS = ['COMPLETED', 'AFTER_SERVICE'] as const;
 const MILESTONE_LABEL = {
@@ -39,9 +40,18 @@ export class AssistantContext {
     private readonly prisma: PrismaService,
     private readonly office: OfficeService,
     private readonly checklist: ChecklistService,
+    private readonly estimates: AssistantEstimates,
   ) {}
 
-  async build(u: AuthUser, topics: Set<Topic>, today: string) {
+  async build(
+    u: AuthUser,
+    topics: Set<Topic>,
+    today: string,
+    q: { path?: string; text: string; question: string } = {
+      text: '',
+      question: '',
+    },
+  ) {
     const w = weeks(today);
     const proj = can(u, 'proj');
     const sched = can(u, 'proj', 'sched');
@@ -98,6 +108,10 @@ export class AssistantContext {
     }
     if (want('lead', lead, '문의 · 상담')) put('leads', this.leads(today));
     if (topics.has('act')) put('staff', this.staff());
+    if (want('est', can(u, 'studio'), '견적'))
+      jobs.push(
+        this.estimates.context(u, q).then((v) => void Object.assign(out, v)),
+      );
     await Promise.all(jobs);
     if (hidden.length) out.hidden = hidden;
     return out;

@@ -18,6 +18,7 @@ import { AssistantActions } from './assistant-actions';
 import { AssistantContext } from './assistant-context';
 import {
   INSTRUCTIONS,
+  type ActionDetail,
   checkAction,
   parseActionBlock,
   route,
@@ -76,7 +77,11 @@ export function errorText(e: unknown, fallback: string) {
   return fallback;
 }
 
-type ActionView = { type: string; summary: string } | null;
+type ActionView = {
+  type: string;
+  summary: string;
+  detail?: ActionDetail;
+} | null;
 
 /**
  * AI 비서: 대화 · 질문 · 제안 확인.
@@ -178,7 +183,13 @@ export class AssistantService {
 
     const today = kstToday();
     const images = await this.readImages(u, fileIds);
-    const data = await this.context.build(u, topics, today);
+    // 견적 대상 찾기: 지금 화면 주소 → 질문 · 최근 대화에 나온 이름
+    const recent = [text, ...past.slice(-4).map((m) => m.text)].join('\n');
+    const data = await this.context.build(u, topics, today, {
+      path: d.path,
+      text: recent,
+      question: text,
+    });
 
     const parts = [`[회사 자료]\n${JSON.stringify(data)}`];
     if (topics.has('help')) parts.push(`[사용법]\n${usageGuide()}`);
@@ -257,8 +268,15 @@ export class AssistantService {
         reply: this.note(reply, '이 일은 권한이 없어 대신 등록할 수 없어요.'),
         action: null,
       };
-    if (!reply) reply = '아래 내용으로 등록할까요? 확인을 누르면 반영돼요.';
-    return { reply, action: c.action };
+    const prep = await this.actions.prepare(u, c.action);
+    if ('error' in prep)
+      return {
+        reply: this.note(reply, `제안은 반영할 수 없어 뺐어요: ${prep.error}`),
+        action: null,
+      };
+    if (prep.note) reply = this.note(reply, prep.note);
+    if (!reply) reply = '아래 내용으로 반영할까요? 확인을 누르면 반영돼요.';
+    return { reply, action: prep.action };
   }
 
   private note(reply: string, why: string) {
@@ -402,9 +420,19 @@ export class AssistantService {
       : [];
     const urls = fs.length ? await this.files.urls(fs) : {};
     return ms.map((m) => {
-      const a = m.action as { type?: string; summary?: string } | null;
+      const a = m.action as {
+        type?: string;
+        summary?: string;
+        detail?: ActionDetail;
+      } | null;
       const action: ActionView =
-        a?.type && a.summary ? { type: a.type, summary: a.summary } : null;
+        a?.type && a.summary
+          ? {
+              type: a.type,
+              summary: a.summary,
+              ...(a.detail ? { detail: a.detail } : {}),
+            }
+          : null;
       return {
         id: m.id,
         role: m.role as 'user' | 'assistant',
