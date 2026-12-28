@@ -11,6 +11,7 @@ import { AuditService } from '../../audit/audit.service';
 import type { AuthUser } from '../../auth/auth.types';
 import { FilesService } from '../../files/files.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CHAT_DRIVE_FOLDER } from '../drive.service';
 import { isBoss, WorkLib } from '../work-lib';
 import type {
   ChatScope,
@@ -764,6 +765,28 @@ export class ChatService {
           select: { id: true, key: true },
         })
       : [];
+    // 현장 채팅방 파일이 자료실에 남아 있는지 (true 저장됨, false 없음, null 현장방 아님)
+    const roomIds = [...new Set(live.map((r) => r.roomId))];
+    const [projRooms, saved] = await Promise.all([
+      roomIds.length
+        ? this.prisma.chatRoom.findMany({
+            where: { id: { in: roomIds }, kind: 'PROJECT' },
+            select: { id: true },
+          })
+        : Promise.resolve([] as { id: string }[]),
+      fileIds.length
+        ? this.prisma.driveDoc.findMany({
+            where: {
+              fileId: { in: fileIds },
+              folder: CHAT_DRIVE_FOLDER,
+              deletedAt: null,
+            },
+            select: { fileId: true },
+          })
+        : Promise.resolve([] as { fileId: string }[]),
+    ]);
+    const projRoom = new Set(projRooms.map((r) => r.id));
+    const inDrive = new Set(saved.map((d) => d.fileId));
     const [urls, names] = await Promise.all([
       this.files.urls(fobjs),
       this.lib.names([
@@ -791,8 +814,7 @@ export class ChatService {
               size: f.size,
               image: f.image,
               url: urls[f.fileId] ?? null,
-              // 현장 자료실 백업은 아직 하지 않는다 (null 이면 화면이 안내를 띄우지 않는다)
-              doc: null,
+              doc: projRoom.has(m.roomId) ? inDrive.has(f.fileId) : null,
             })),
         replyTo:
           gone || !rp
@@ -1040,7 +1062,37 @@ export class ChatService {
       });
       return m;
     });
+    if (fileIds.length) await this.backup(u, c.room, msg.files);
     return { message: (await this.views([msg]))[0] };
+  }
+
+  /** 현장 채팅방 파일은 현장 자료실 '채팅방 백업' 칸에도 둔다. 실패해도 말은 보낸다 */
+  private async backup(
+    u: AuthUser,
+    room: ChatRoom,
+    files: { fileId: string; name: string }[],
+  ) {
+    if (room.kind !== 'PROJECT' || !room.projectId) return;
+    try {
+      const p = await this.prisma.project.findUnique({
+        where: { id: room.projectId },
+        select: { deletedAt: true },
+      });
+      if (!p || p.deletedAt) return;
+      await this.prisma.driveDoc.createMany({
+        data: files.map((f) => ({
+          projectId: room.projectId!,
+          fileId: f.fileId,
+          folder: CHAT_DRIVE_FOLDER,
+          title: f.name,
+          by: u.id,
+        })),
+      });
+    } catch (e) {
+      this.logger.warn(
+        `채팅 파일 자료실 저장 실패 ${room.id}: ${(e as Error).message}`,
+      );
+    }
   }
 
   private async mine(u: AuthUser, id: string) {

@@ -98,3 +98,17 @@ model OfficeDriveAsset {
   @@index([folder, name])
   @@index([deletedAt])
 }
+
+/// 팀 일정 미리 알림을 보낸 표시. 반복 일정은 날마다 따로 보낸다.
+/// 보낼 시각(at)을 같이 키로 둬서 시간 · 알림을 바꾸면 새로 보낸다. 30일 지난 것은 알림 시계가 지운다 (server/src/work/alarms)
+model OfficeAlarmSent {
+  eventId String
+  /// 보낼 시각 (일정 시작 시각에서 알림만큼 앞)
+  at      DateTime
+  /// 반복 일정의 그날 (시작일)
+  on      DateTime @db.Date
+  sentAt  DateTime @default(now())
+
+  @@id([eventId, at])
+  @@index([at])
+}

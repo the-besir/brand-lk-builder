@@ -24,11 +24,15 @@
 
 ## 1차 초벌에서 덜 된 것
 
-- 기존 API 가 새 칸을 아직 안 돌려준다: `GET projects/:id/contract` 의 `terms`(계약 조항 화면 첫 열기), `GET projects/:id/finishes` 의 브랜드 · 모델 · 크기. deal 쪽(`DealMiscService.contract`, `DealFinishService.list`)에 새 모양이 있으니 기존 서비스가 그걸 쓰게 바꾸면 된다.
-- 고객 화면 미리보기 링크(`ShareStatus.peek` · `portal`)
-- 부가세 화면에서 사무실 지출 줄을 누르면 현장 링크(`/proj/?tab=exp`)로 가서 빈 화면이 된다. 서버는 현장 이름 자리에 '사무실'을 넣어 보낸다.
-- 알림이 실제로 나가지 않는 것: 일정 미리 알림(HomeTaskAlarm), 사무실 일정 알람, 알림 설정에 따른 거르기
-- 채팅 첨부의 드라이브 백업, 실시간 연결(지금은 폴링)
+2026-12-28 에 마친 것: `GET projects/:id/contract` 의 `terms` 와 현장 조항(인쇄 · 서명 계약서에도 들어간다),
+`GET projects/:id/finishes` 의 브랜드 · 모델 · 크기 · 발주 자리, 고객 화면 미리 보기(`ShareStatus.peek` 30분 · `portal`),
+일정판 `hideFromClient` 를 고객 화면에서 빼기. InteriorModule 이 견적 · 마감재 · 계약 · 수금 · 회사 서비스를 내보내 DealModule 이 같이 쓴다.
+
+또 마친 것: 콘솔 알림 실제 발송(server/src/work/alarms: 일정 미리 알림 · 사무실 일정 알람을 1분마다 확인해 알림함에 넣는다. JOB_WORKER=off 또는 ALARMS=off 면 돌지 않는다), 알림 설정(끄기 · 짧게)을 모든 알림에 적용,
+현장 채팅방 파일을 현장 자료실 '채팅방 백업' 칸에 같이 저장(자료실에서 지워도 채팅 원본은 남는다), BFF 가 content-disposition 을 넘겨 내려받기 파일 이름 유지, 부가세 화면의 사무실 지출 줄은 지출 화면으로 간다.
+
+남은 것:
+- 채팅 실시간 연결 (지금은 3~12초 폴링)
+- 아침 요약 시각(briefTime) · 아침에 모아서(scheduleWhen) 알림 설정은 저장만 한다
 - 날씨(home/today), 영수증 읽기, 창고 품목 읽기, 상담 요약은 예시 값(AI 2차)
-- 일정판의 `hideFromClient` 는 저장만 하고 고객 화면에서 아직 안 숨긴다
-- admin BFF 가 `content-disposition` 을 넘기지 않아 회사 자료실 내려받기에 파일 이름이 빠진다
+- 문자 · 알림톡 (신청 중)

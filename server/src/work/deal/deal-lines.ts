@@ -79,6 +79,25 @@ export function readLines(e: {
   }));
 }
 
+/** 마감재 id → 들어가 있는 발주 자리 (뒤 차수가 앞 차수를 덮는다) */
+export function finishOrderIndex(
+  rounds: { id: string; item: string; status: ExpenseStatus; lines: unknown }[],
+) {
+  const m = new Map<
+    string,
+    { expenseId: string; status: ExpenseStatus; state: 'WAIT' | 'DONE' }
+  >();
+  for (const r of rounds)
+    for (const l of readLines(r))
+      if (l.finishId)
+        m.set(l.finishId, {
+          expenseId: r.id,
+          status: r.status,
+          state: l.state,
+        });
+  return m;
+}
+
 /** 지출 품목 이름: "목공 발주 · 천장 외 2건" (100자 안) */
 export function roundTitle(trade: string, lines: { name: string }[]) {
   const head = lines[0]?.name ?? '품목 없음';

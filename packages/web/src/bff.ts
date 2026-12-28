@@ -65,11 +65,16 @@ export function createBff(opts: BffOptions) {
     return h;
   };
 
-  const toResponse = async (r: Response) =>
-    new NextResponse(r.status === 204 ? null : await r.arrayBuffer(), {
-      status: r.status,
-      headers: { 'content-type': r.headers.get('content-type') ?? 'application/json' },
-    });
+  /** 내려받기 파일 이름(content-disposition)과 캐시 정책까지 넘긴다 */
+  const PASS = ['content-disposition', 'cache-control'];
+  const toResponse = async (r: Response) => {
+    const headers: Record<string, string> = { 'content-type': r.headers.get('content-type') ?? 'application/json' };
+    for (const k of PASS) {
+      const v = r.headers.get(k);
+      if (v) headers[k] = v;
+    }
+    return new NextResponse(r.status === 204 ? null : await r.arrayBuffer(), { status: r.status, headers });
+  };
 
   async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
     const { path } = await ctx.params;

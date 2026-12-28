@@ -1,6 +1,7 @@
 import { categoryOfTrade, mergeGroups } from './deal-finish.service';
 import {
   coreDiff,
+  finishOrderIndex,
   readLines,
   roundStatus,
   roundTitle,
@@ -146,5 +147,33 @@ describe('시안 칸 보이기', () => {
     expect(showAllows('photo', 'application/pdf')).toBe(false);
     expect(showAllows('file', 'application/pdf')).toBe(true);
     expect(showAllows('off', 'image/png')).toBe(false);
+  });
+});
+
+describe('finishOrderIndex', () => {
+  it('마감재 줄이 들어간 발주 자리를 찾고, 뒤 차수가 앞 차수를 덮는다', () => {
+    const line = (finishId: string, state: 'WAIT' | 'DONE') => ({
+      ref: `finish:${finishId}`,
+      name: '타일',
+      finishId,
+      state,
+    });
+    const idx = finishOrderIndex([
+      { id: 'e1', item: '', status: 'REQUESTED', lines: [line('f1', 'WAIT')] },
+      {
+        id: 'e2',
+        item: '',
+        status: 'ORDERED',
+        lines: [line('f1', 'DONE'), line('f2', 'WAIT')],
+      },
+      { id: 'e3', item: '예전 지출', status: 'PAID', lines: null },
+    ]);
+    expect(idx.get('f1')).toEqual({
+      expenseId: 'e2',
+      status: 'ORDERED',
+      state: 'DONE',
+    });
+    expect(idx.get('f2')?.state).toBe('WAIT');
+    expect(idx.size).toBe(2);
   });
 });

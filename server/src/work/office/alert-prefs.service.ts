@@ -17,7 +17,7 @@ const key = (userId: string) => `alerts.prefs.${userId}`;
 
 /**
  * 사람마다 알림 설정 (끈 묶음 · 브리핑 시각 · 짧게/길게 · 일정 알림 때 · 휴대폰 안내).
- * 지금은 저장만 한다. 실제로 알림을 거르거나 묶는 일은 알림 발송(NotificationsService)에 붙일 때 이 값을 읽는다.
+ * 끈 묶음 · 짧게는 NotificationsService.notifyUsers 가 이 값을 읽어 거른다. 브리핑 시각 · 일정 알림 때(아침에 모아서)는 아직 쓰지 않는다.
  */
 @Injectable()
 export class AlertPrefsService {

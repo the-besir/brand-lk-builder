@@ -296,7 +296,7 @@ export function VatPanel({ canWrite }: { canWrite: boolean }) {
                     <td>
                       {x.vendor ?? <span className="mut">업체 미지정</span>} · {x.item}
                       <div className="xs mut">
-                        <Link href={`/proj/${x.project.id}?tab=exp`}>{x.project.name}</Link> · {x.trade} · {EXPENSE_STATUS[x.status]}
+                        {x.project.id ? <Link href={`/proj/${x.project.id}?tab=exp`}>{x.project.name}</Link> : <Link href="/exp">{x.project.name}</Link>}{x.trade ? ` · ${x.trade}` : ''} · {EXPENSE_STATUS[x.status]}
                         {x.method ? ` · ${x.method}` : ''}
                       </div>
                     </td>

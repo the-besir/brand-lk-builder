@@ -7,33 +7,19 @@ import {
 } from '@the-besir/shared';
 import { AuditService } from '../../audit/audit.service';
 import type { AuthUser } from '../../auth/auth.types';
-import { ContractService } from '../../interior/contract.service';
+import {
+  applyProjectTerms,
+  ContractService,
+  type ProjectTerms,
+} from '../../interior/contract.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { kstToday, WorkLib } from '../work-lib';
 import { DealStore, DEAL_KEY } from './deal-store';
 import type { ContractTermsDto, InquiryFormDto } from './deal.dto';
 
-export interface ProjectTerms {
-  /** null 이면 회사 기본 조항 */
-  terms: { title: string; body: string }[] | null;
-  attach: string[];
-}
+// 조항 계산은 ContractService 쪽에 두고 여기서는 다시 내보낸다 (인쇄 · 서명 계약서도 같은 조항을 쓴다)
+export { applyProjectTerms, type ProjectTerms };
 const NO_TERMS: ProjectTerms = { terms: null, attach: [] };
-
-/**
- * 계약서에 들어갈 조항: 이 현장 조항이 있으면 그것, 없으면 회사 조항. 붙임 문서는 '붙임' 조로 맨 뒤에.
- * ContractService.snapshot 도 이 함수를 쓰면 인쇄 · 서명 계약서에 현장 조항이 들어간다(리드 확인)
- */
-export function applyProjectTerms(
-  company: { title: string; body: string }[],
-  own: ProjectTerms | null | undefined,
-) {
-  const base = (own?.terms ?? company).filter((t) => t.title !== '붙임');
-  const attach = own?.attach ?? [];
-  return attach.length
-    ? [...base, { title: '붙임', body: attach.join(', ') }]
-    : base;
-}
 
 const NEEDS: InquiryNeed[] = ['off', 'on', 'must'];
 const ymKst = (d: Date) =>
@@ -52,18 +38,9 @@ export class DealMiscService {
 
   /* ───────── 계약 조항 ───────── */
 
-  async contract(projectId: string) {
-    const own = await this.store.field<ProjectTerms | null>(
-      projectId,
-      'contract',
-      null,
-    );
-    const s = await this.contracts.get(projectId);
-    return {
-      ...s,
-      live: { ...s.live, terms: applyProjectTerms(s.live.terms, own) },
-      terms: { own: !!own?.terms, attach: own?.attach ?? [] },
-    };
+  /** 계약서 상태 + 이 현장 조항 (ContractService.get 이 조항까지 돌려준다) */
+  contract(projectId: string) {
+    return this.contracts.get(projectId);
   }
 
   async setTerms(u: AuthUser, projectId: string, d: ContractTermsDto) {

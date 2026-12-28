@@ -63,6 +63,25 @@ export function parseTerms(text: string) {
     });
 }
 
+/** 현장별 계약 조항 (DealProject.contract) */
+export interface ProjectTerms {
+  /** null 이면 회사 기본 조항 */
+  terms: { title: string; body: string }[] | null;
+  attach: string[];
+}
+
+/** 계약서에 들어갈 조항: 이 현장 조항이 있으면 그것, 없으면 회사 조항. 붙임 문서는 '붙임' 조로 맨 뒤에 */
+export function applyProjectTerms(
+  company: { title: string; body: string }[],
+  own: ProjectTerms | null | undefined,
+) {
+  const base = (own?.terms ?? company).filter((t) => t.title !== '붙임');
+  const attach = own?.attach ?? [];
+  return attach.length
+    ? [...base, { title: '붙임', body: attach.join(', ') }]
+    : base;
+}
+
 /** 키 순서까지 고정해 지문을 만든다 */
 const stable = (v: unknown): string =>
   Array.isArray(v)
@@ -94,6 +113,15 @@ export class ContractService {
     private readonly throttle: ThrottleService,
   ) {}
 
+  /** 이 현장만의 조항 · 붙임 문서 (없으면 null) */
+  async projectTerms(projectId: string): Promise<ProjectTerms | null> {
+    const d = await this.prisma.dealProject.findUnique({
+      where: { projectId },
+      select: { contract: true },
+    });
+    return (d?.contract as ProjectTerms | null | undefined) ?? null;
+  }
+
   async snapshot(projectId: string): Promise<ContractSnapshot> {
     const p = await this.prisma.project.findUnique({
       where: { id: projectId },
@@ -110,9 +138,10 @@ export class ContractService {
       },
     });
     if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
-    const [b, co, est] = await Promise.all([
+    const [b, co, own, est] = await Promise.all([
       this.billing.detail(projectId),
       this.company.get(),
+      this.projectTerms(projectId),
       p.estimateId
         ? this.prisma.estimate.findUnique({
             where: { id: p.estimateId },
@@ -149,7 +178,7 @@ export class ContractService {
         phone: co.phone,
       },
       account: companyAccountLine(co),
-      terms: parseTerms(co.contractTerms),
+      terms: applyProjectTerms(parseTerms(co.contractTerms), own),
     };
   }
 
@@ -190,7 +219,10 @@ export class ContractService {
 
   /** 콘솔: 지금 내용 + 서명 건 + 지난 기록 */
   async get(projectId: string) {
-    const live = await this.snapshot(projectId);
+    const [live, own] = await Promise.all([
+      this.snapshot(projectId),
+      this.projectTerms(projectId),
+    ]);
     const [cur, history, share] = await Promise.all([
       this.current(projectId),
       this.prisma.contractSign.findMany({
@@ -219,6 +251,8 @@ export class ContractService {
       changed: cur ? cur.hash !== contractHash(live) : false,
       shareOn: !!share?.shareOn,
       history,
+      /** 이 현장 조항을 따로 정했는지 · 붙임 문서 */
+      terms: { own: !!own?.terms, attach: own?.attach ?? [] },
     };
   }
 

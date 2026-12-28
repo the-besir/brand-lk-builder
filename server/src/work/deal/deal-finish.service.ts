@@ -62,49 +62,9 @@ export class DealFinishService {
 
   /* ───────── 목록 (덧붙는 값 포함) ───────── */
 
-  /**
-   * 마감재 목록 + 브랜드 · 모델 · 치수 · 직접 붙인 사진 · 발주 자리.
-   * 기존 GET projects/:id/finishes 도 이 모양을 주도록 바꾸면 화면이 같은 값을 본다(리드 확인)
-   */
-  async list(u: AuthUser, projectId: string) {
-    const [rows, xs, idx] = await Promise.all([
-      this.finishes.list(u, projectId),
-      this.prisma.dealFinishExtra.findMany({ where: { projectId } }),
-      this.orders.finishIndex(projectId),
-    ]);
-    const ex = new Map(xs.map((x) => [x.finishId, x]));
-    const photoIds = xs.flatMap((x) => (x.photoId ? [x.photoId] : []));
-    const photos = photoIds.length
-      ? await this.prisma.fileObject.findMany({
-          where: { id: { in: photoIds } },
-          select: { id: true, key: true },
-        })
-      : [];
-    const urls = await this.files.urls(photos);
-    return rows.map((r) => {
-      const x = ex.get(r.id);
-      const own = x?.photoId ? (urls[x.photoId] ?? null) : null;
-      const o = idx.get(r.id);
-      return {
-        ...r,
-        brand: x?.brand || r.material?.brand || null,
-        model: x?.model || null,
-        w: x?.w ?? null,
-        d: x?.d ?? null,
-        h: x?.h ?? null,
-        ownPhoto: !!own,
-        photoUrl: own ?? r.photoUrl,
-        order: o
-          ? o
-          : r.expense
-            ? {
-                expenseId: r.expense.id,
-                status: r.expense.status,
-                state: r.expense.status === 'REQUESTED' ? 'WAIT' : 'DONE',
-              }
-            : null,
-      };
-    });
+  /** 마감재 목록 + 브랜드 · 모델 · 치수 · 직접 붙인 사진 · 발주 자리 (기존 GET projects/:id/finishes 와 같은 모양) */
+  list(u: AuthUser, projectId: string) {
+    return this.finishes.list(u, projectId);
   }
 
   /* ───────── 그룹 ───────── */

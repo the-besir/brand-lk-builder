@@ -68,6 +68,7 @@ type Db = Pick<
   | 'dealProject'
   | 'homeClientItem'
   | 'fileObject'
+  | 'boardTaskExtra'
 >;
 
 async function setting<T>(db: Db, key: string, fallback: T): Promise<T> {
@@ -144,8 +145,15 @@ export async function dealShareView<T extends Base>(
   const { state: x, base } = await readShareState(db, projectId);
   const hidden = (k: keyof ShareState['hide']) => new Set(x.hide[k] ?? []);
 
-  // 공정: 내린 것 빼기
+  // 공정: 고객 페이지에서 내린 것 · 일정판에서 '고객에게 숨김'으로 둔 것 빼기
   const hs = hidden('sched');
+  if (out.tasks?.length) {
+    const board = await db.boardTaskExtra.findMany({
+      where: { projectId, hideFromClient: true },
+      select: { taskId: true },
+    });
+    for (const b of board) hs.add(b.taskId);
+  }
   const tasks = out.tasks?.filter((t) => !hs.has(t.id)) ?? null;
   // 마감재: '마감재' 칸을 끄면 null, 내린 것 · 비고 숨김
   const hf = hidden('finish');

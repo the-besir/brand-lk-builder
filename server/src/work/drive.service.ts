@@ -25,6 +25,8 @@ interface FolderDef {
 }
 
 const BASE_KEY = 'drive.base';
+/** 현장 채팅방에 올린 파일이 같이 저장되는 칸. 회사가 칸을 바꿔도 늘 맨 끝에 있다 */
+export const CHAT_DRIVE_FOLDER = '채팅방 백업';
 const projectKey = (id: string) => `drive.folders.${id}`;
 /** 처음 칸: 시안은 고객에게 보이고 나머지는 우리만 */
 const DEFAULT_BASE: FolderDef[] = [...DRIVE_FOLDERS, '기타'].map((name) => ({
@@ -72,10 +74,15 @@ export class DriveService {
   }
 
   private async folders(projectId: string) {
-    return (
+    const fs =
       (await this.setting<FolderDef[]>(projectKey(projectId))) ??
-      (await this.base())
-    );
+      (await this.base());
+    return fs.some((f) => f.name === CHAT_DRIVE_FOLDER)
+      ? fs
+      : [
+          ...fs,
+          { name: CHAT_DRIVE_FOLDER, show: 'off', lock: false, subs: [] },
+        ];
   }
 
   /** 잠긴 칸은 대표 · 운영자만 */
@@ -388,9 +395,15 @@ export class DriveService {
       where: { fileIds: { hasSome: fileIds } },
       select: { fileIds: true },
     });
+    // 채팅방에 남아 있는 파일은 자료실에서 지워도 원본을 남긴다
+    const chatUse = await this.prisma.chatAttachment.findMany({
+      where: { fileId: { in: fileIds } },
+      select: { fileId: true },
+    });
     const inMemo = new Set([
       ...memoUse.flatMap((m) => m.fileIds),
       ...consultUse.flatMap((m) => m.fileIds),
+      ...chatUse.map((c) => c.fileId),
     ]);
     const free = still
       .filter(

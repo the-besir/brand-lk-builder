@@ -10,6 +10,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { finishOrderIndex, isRound } from '../work/deal/deal-lines';
 import type {
   CreateFinishDto,
   OrderFinishDto,
@@ -49,24 +50,67 @@ export class FinishesService {
     private readonly files: FilesService,
   ) {}
 
-  private async views(u: AuthUser, rows: Row[]) {
-    const urls = await this.files.urls(
-      rows.flatMap((r) => (r.material?.photo ? [r.material.photo] : [])),
-    );
-    return rows.map(({ material, ...f }) => ({
-      ...f,
-      material: material
-        ? {
-            id: material.id,
-            brand: material.brand,
-            price: material.price,
-            ...(u.canSeeCost ? { cost: material.cost } : {}),
-            vendorId: material.vendorId,
-            active: material.active,
-          }
-        : null,
-      photoUrl: material?.photo ? (urls[material.photo.id] ?? null) : null,
-    }));
+  /**
+   * 화면에 줄 모양: 라이브러리 값 + 덧붙인 값(브랜드 · 모델 · 치수 · 직접 붙인 사진, DealFinishExtra)
+   * + 발주 탭에서 이 마감재가 있는 자리
+   */
+  private async views(u: AuthUser, projectId: string, rows: Row[]) {
+    const [xs, exps] = await Promise.all([
+      this.prisma.dealFinishExtra.findMany({ where: { projectId } }),
+      this.prisma.expense.findMany({
+        where: { projectId },
+        orderBy: [{ createdAt: 'asc' }],
+        select: { id: true, item: true, status: true, lines: true },
+      }),
+    ]);
+    const ex = new Map(xs.map((x) => [x.finishId, x]));
+    const idx = finishOrderIndex(exps.filter(isRound));
+    const ownIds = xs.flatMap((x) => (x.photoId ? [x.photoId] : []));
+    const owns = ownIds.length
+      ? await this.prisma.fileObject.findMany({
+          where: { id: { in: ownIds } },
+          select: { id: true, key: true },
+        })
+      : [];
+    const urls = await this.files.urls([
+      ...rows.flatMap((r) => (r.material?.photo ? [r.material.photo] : [])),
+      ...owns,
+    ]);
+    return rows.map(({ material, ...f }) => {
+      const x = ex.get(f.id);
+      const own = x?.photoId ? (urls[x.photoId] ?? null) : null;
+      const lib = material?.photo ? (urls[material.photo.id] ?? null) : null;
+      const o = idx.get(f.id);
+      return {
+        ...f,
+        material: material
+          ? {
+              id: material.id,
+              brand: material.brand,
+              price: material.price,
+              ...(u.canSeeCost ? { cost: material.cost } : {}),
+              vendorId: material.vendorId,
+              active: material.active,
+            }
+          : null,
+        brand: x?.brand || material?.brand || null,
+        model: x?.model || null,
+        w: x?.w ?? null,
+        d: x?.d ?? null,
+        h: x?.h ?? null,
+        ownPhoto: !!own,
+        photoUrl: own ?? lib,
+        order:
+          o ??
+          (f.expense
+            ? {
+                expenseId: f.expense.id,
+                status: f.expense.status,
+                state: f.expense.status === 'REQUESTED' ? 'WAIT' : 'DONE',
+              }
+            : null),
+      };
+    });
   }
 
   async list(u: AuthUser, projectId: string) {
@@ -76,7 +120,7 @@ export class FinishesService {
       include,
       orderBy: [{ sort: 'asc' }, { createdAt: 'asc' }],
     });
-    return this.views(u, rows);
+    return this.views(u, projectId, rows);
   }
 
   async add(u: AuthUser, projectId: string, d: CreateFinishDto) {

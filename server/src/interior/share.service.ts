@@ -34,12 +34,19 @@ import { dealShareView } from '../work/deal/deal-share.view';
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
+/** 직원 미리 보기 토큰: 30분. Setting 'share.peek.<토큰 해시>' 에 현장 id 만 둔다 (토큰 원문은 두지 않는다) */
+export const PEEK_TTL_MS = 30 * 60_000;
+const PEEK_PREFIX = 'share.peek.';
+const peekKey = (token: string) => `${PEEK_PREFIX}${sha256(token)}`;
+const portalBase = () => process.env.PORTAL_URL?.replace(/\/$/, '') || null;
+
 /**
  * 고객 페이지: 손님이 로그인 없이 링크 하나로 공정 · 사진 · 마감재 · 결제 일정을 본다(portal /p/:token).
  * - 토큰은 32바이트 난수. DB 에는 해시(찾기용)와 암호문(콘솔에 링크를 다시 보여 주기용)만 둔다
  * - 원가 · 업체 · 지출 · 내부 메모는 어떤 경우에도 내보내지 않는다. 사진은 '고객 페이지에서 숨김'이 아닌 것만
  * - 손님은 후보 마감재를 '확정'할 수 있다(기록에 '고객'으로 남는다)
  * - 링크를 새로 만들면 전 링크는 바로 막힌다
+ * - 콘솔은 링크가 꺼져 있어도 30분짜리 미리 보기 토큰(peek)으로 같은 화면을 본다. 미리 보기는 읽기만 되고 열람 수에 안 센다
  */
 @Injectable()
 export class ShareService {
@@ -80,7 +87,40 @@ export class ShareService {
       sections: p.shareSections,
       viewedAt: p.shareViewedAt,
       views: p.shareViews,
+      /** 손님 포털 주소 (서버 환경변수 PORTAL_URL, 없으면 null 이라 콘솔이 자기 기본 주소를 쓴다) */
+      portal: portalBase(),
+      /** 30분짜리 미리 보기 토큰. 링크가 꺼져 있어도 열린다 */
+      peek: await this.mintPeek(projectId),
     };
+  }
+
+  /** 미리 보기 토큰을 새로 만들고, 시간이 지난 것은 지운다 */
+  private async mintPeek(projectId: string) {
+    const token = randomToken();
+    const now = Date.now();
+    await this.prisma.setting.deleteMany({
+      where: {
+        key: { startsWith: PEEK_PREFIX },
+        updatedAt: { lt: new Date(now - PEEK_TTL_MS) },
+      },
+    });
+    await this.prisma.setting.create({
+      data: {
+        key: peekKey(token),
+        value: { projectId, exp: new Date(now + PEEK_TTL_MS).toISOString() },
+      },
+    });
+    return token;
+  }
+
+  /** 미리 보기 토큰 → 현장 id (없거나 30분 지났으면 null) */
+  private async peekProject(token: string) {
+    const s = await this.prisma.setting.findUnique({
+      where: { key: peekKey(token) },
+    });
+    const v = s?.value as { projectId?: string; exp?: string } | null;
+    if (!v?.projectId || !v.exp || Date.parse(v.exp) < Date.now()) return null;
+    return v.projectId;
   }
 
   /** 켜기 · 끄기 · 보일 묶음 · 링크 새로 만들기. 처음 켤 때 링크가 없으면 만든다 */
@@ -125,40 +165,51 @@ export class ShareService {
 
   /* ── 손님 (로그인 없음) ── */
 
-  private async byToken(token: string) {
+  /**
+   * 링크 토큰 → 현장. 손님 쓰기(서명 · 접수 · 확정)는 진짜 링크만 받고,
+   * 읽기(view)만 allowPeek 로 직원 미리 보기 토큰도 받는다
+   */
+  private async byToken(token: string, allowPeek = false) {
     // 토큰 모양이 아니면 DB 까지 가지 않는다
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(token))
       throw new NotFoundException('링크를 찾지 못했어요.');
+    const select = {
+      id: true,
+      shareOn: true,
+      shareSections: true,
+      name: true,
+      address: true,
+      areaPyeong: true,
+      status: true,
+      startDate: true,
+      endDate: true,
+      manager: { select: { name: true } },
+      lead: { select: { name: true } },
+    } as const;
     const p = await this.prisma.project.findUnique({
       where: { shareTokenHash: sha256(token) },
-      select: {
-        id: true,
-        shareOn: true,
-        shareSections: true,
-        name: true,
-        address: true,
-        areaPyeong: true,
-        status: true,
-        startDate: true,
-        endDate: true,
-        manager: { select: { name: true } },
-        lead: { select: { name: true } },
-      },
+      select,
     });
-    if (!p || !p.shareOn)
-      throw new NotFoundException(
-        '링크를 찾지 못했어요. 담당자에게 새 링크를 받아 주세요.',
-      );
-    return p;
+    if (p?.shareOn) return { ...p, peek: false };
+    const peekId = allowPeek && !p ? await this.peekProject(token) : null;
+    const q = peekId
+      ? await this.prisma.project.findUnique({ where: { id: peekId }, select })
+      : null;
+    if (q) return { ...q, peek: true };
+    throw new NotFoundException(
+      '링크를 찾지 못했어요. 담당자에게 새 링크를 받아 주세요.',
+    );
   }
 
   async view(token: string) {
-    const p = await this.byToken(token);
+    const p = await this.byToken(token, true);
     const has = (s: string) => p.shareSections.includes(s);
-    await this.prisma.project.update({
-      where: { id: p.id },
-      data: { shareViewedAt: new Date(), shareViews: { increment: 1 } },
-    });
+    // 직원 미리 보기는 손님 열람으로 세지 않는다
+    if (!p.peek)
+      await this.prisma.project.update({
+        where: { id: p.id },
+        data: { shareViewedAt: new Date(), shareViews: { increment: 1 } },
+      });
 
     const tasks = has('sched')
       ? await this.prisma.scheduleTask.findMany({
@@ -300,6 +351,8 @@ export class ShareService {
       photos: has('photos') ? photos : null,
       finishes,
       pay,
+      /** 직원 미리 보기 (손님 화면은 보내기 버튼을 막는다) */
+      ...(p.peek ? { peek: true } : {}),
     };
     // 고객 페이지 덧붙임(extra) · 가전 가구(items) · 공개 현장일지(siteLogs), 하나씩 내린 것 빼기 (work/deal)
     return dealShareView(this.prisma, this.files, p.id, out);

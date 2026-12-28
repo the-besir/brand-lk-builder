@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { INVITE_DAYS, INVITE_METHODS, ORG_ROLES, TEAM_PERMS, teamPermDefault, type InviteMethod, type TeamPermMap } from '@the-besir/shared';
 import { Empty, Icon, toast } from '@the-besir/ui';
@@ -439,7 +438,7 @@ function InviteResult({ url, example }: { url: string; example: boolean }) {
       <p className="sm mut">초대장 하나는 한 사람만 쓸 수 있고, {INVITE_DAYS}일 뒤에 닫혀요.</p>
       {example && (
         <div className="note">
-          <b>예시 결과</b> · 알림톡 연결 전이라 실제로는 나가지 않아요. <Link href="/approvals">승인함</Link>에 올려 두었으니, 지금은 위 링크를 복사해 직접 전해 주세요.
+          <b>예시 결과</b> · 알림톡 연결 전이라 실제로는 나가지 않아요. 지금은 위 링크를 복사해 직접 전해 주세요.
         </div>
       )}
     </div>

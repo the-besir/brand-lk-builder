@@ -45,7 +45,7 @@ export function ContractDialog({ projectId, canWrite, onClose, onTab }: { projec
   if (!s)
     return (
       <Modal title="표준계약서" onClose={onClose}>
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중이에요</p>
       </Modal>
     );
   const c = s.live;

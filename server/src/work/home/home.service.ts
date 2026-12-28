@@ -339,7 +339,7 @@ export class HomeService {
     return { alarm: a?.alarm ?? null };
   }
 
-  /** 보내는 일은 알림 작업(JobsService)이 맡는다. 여기서는 값만 남긴다 */
+  /** 보내는 일은 미리 알림 시계(work/alarms)가 맡는다. 여기서는 값만 남긴다 */
   async saveTaskAlarm(u: AuthUser, id: string, d: HomeTaskAlarmDto) {
     const t = await this.task(id);
     if (d.alarm)

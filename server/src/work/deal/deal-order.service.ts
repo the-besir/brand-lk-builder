@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Expense, ExpenseStatus, Prisma } from '@prisma/client';
+import type { Expense, Prisma } from '@prisma/client';
 import {
   BOARD_COLORS_DEFAULT,
   mergeTrades,
@@ -23,6 +23,7 @@ import { day, iso, kstToday, WorkLib } from '../work-lib';
 import {
   coreDiff,
   finishCore,
+  finishOrderIndex,
   finishTrade,
   isLocked,
   isRound,
@@ -128,20 +129,7 @@ export class DealOrderService {
 
   /** 마감재 id → 들어가 있는 발주 자리 (마감재 탭의 order 칸 · '발주 목록에 없는' 수) */
   async finishIndex(projectId: string) {
-    const rs = await this.rounds(projectId);
-    const m = new Map<
-      string,
-      { expenseId: string; status: ExpenseStatus; state: 'WAIT' | 'DONE' }
-    >();
-    for (const r of rs)
-      for (const l of readLines(r))
-        if (l.finishId)
-          m.set(l.finishId, {
-            expenseId: r.id,
-            status: r.status,
-            state: l.state,
-          });
-    return m;
+    return finishOrderIndex(await this.rounds(projectId));
   }
 
   /** 확정했지만 발주 목록에 없는 마감재 */

@@ -894,7 +894,7 @@ function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVe
           {!l.hasPhone && canWrite && <p className="sm mut">전화번호가 없어 보낼 수 없어요. [수정]에서 전화를 넣거나 주소를 복사해 전해 주세요.</p>}
           {sent && (
             <div className="note">
-              <b>예시 결과</b> · 알림톡 연결 전이라 실제로는 나가지 않아요. <Link href="/approvals">승인함</Link>에 올려 두었으니, 지금은 주소를 복사해 직접 전해 주세요.
+              <b>예시 결과</b> · 알림톡 연결 전이라 실제로는 나가지 않아요. 지금은 주소를 복사해 직접 전해 주세요.
             </div>
           )}
           <div className="lk-tm-f full">
