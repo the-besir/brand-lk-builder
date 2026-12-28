@@ -20,6 +20,7 @@ interface Account {
   note: string | null;
   message: string | null;
   checkedAt: string | null;
+  hasLogin?: boolean;
 }
 interface MetaStatus {
   configured: boolean;
@@ -46,6 +47,7 @@ interface Overview {
 
 const TONE: Record<AccountStatusKey, string> = {
   not_set: '',
+  checking: 'yel',
   connected: 'grn',
   login_failed: 'red',
   expired: 'yel',
@@ -62,7 +64,7 @@ export default function ConnPage() {
   const { me } = useMe();
   const canWrite = me?.access.conn === 'WRITE';
   const [o, setO] = useState<Overview | null>(null);
-  const [edit, setEdit] = useState<Account | null>(null);
+  const [login, setLogin] = useState(false);
 
   const reload = useCallback(() => {
     api<Overview>('conn')
@@ -116,14 +118,13 @@ export default function ConnPage() {
                 ? `맥미니 수집기 연락 끊김 · 마지막 ${mdt(o.agentSeenAt)}`
                 : null
         }
-        onMemo={setEdit}
+        onLogin={() => setLogin(true)}
       />
 
-      {edit && (
-        <EditDialog
-          a={edit}
-          onClose={() => setEdit(null)}
-          onSaved={(x) => (setO(x), setEdit(null))}
+      {login && (
+        <LoginDialog
+          onClose={() => setLogin(false)}
+          onSaved={(x) => (setO(x), setLogin(false))}
         />
       )}
     </div>
@@ -141,14 +142,14 @@ function AccountsCard({
   onChange,
   ohou,
   collector,
-  onMemo,
+  onLogin,
 }: {
   meta: Record<MetaCh, MetaStatus>;
   canWrite: boolean;
   onChange: (o: Overview) => void;
   ohou: Account | null;
   collector: string | null;
-  onMemo: (a: Account) => void;
+  onLogin: () => void;
 }) {
   const [busy, setBusy] = useState<MetaCh | null>(null);
   const connect = async (ch: MetaCh) => {
@@ -179,6 +180,22 @@ function AccountsCard({
       toast((e as Error).message);
     } finally {
       setBusy(null);
+    }
+  };
+  const logout = async () => {
+    if (
+      !confirm(
+        '오늘의집 연결을 끊을까요? 저장한 아이디 · 비밀번호를 지우고 상담 신청 수집을 멈춰요.',
+      )
+    )
+      return;
+    try {
+      onChange(
+        await api<Overview>('conn/accounts/ohou/login', { method: 'DELETE' }),
+      );
+      toast('연결을 끊었어요.');
+    } catch (e) {
+      toast((e as Error).message);
     }
   };
   return (
@@ -264,26 +281,50 @@ function AccountsCard({
                 오늘의집
               </td>
               <td className="sm">
-                {ohou.status === 'connected' ? (
+                {ohou.hasLogin ? (
                   <>
-                    {[ohou.username, ohou.note].filter(Boolean).join(' · ')}
+                    {ohou.username}
                     <span className="mut">
-                      {ohou.username || ohou.note ? ' · ' : ''}
-                      상담 신청 20분마다 가져옴
-                      {ohou.checkedAt && ` · 확인 ${mdt(ohou.checkedAt)}`}
+                      {ohou.status === 'checking'
+                        ? ' · 맥미니가 로그인해 보는 중이에요'
+                        : ohou.status === 'login_failed'
+                          ? ''
+                          : ' · 상담 신청 20분마다 가져옴'}
+                      {ohou.status !== 'checking' &&
+                        ohou.checkedAt &&
+                        ` · 확인 ${mdt(ohou.checkedAt)}`}
                     </span>
+                    {ohou.status === 'login_failed' && (
+                      <div className="xs red">
+                        {ohou.message ?? '로그인하지 못했어요'} · 아이디 ·
+                        비밀번호를 확인하고 다시 연결해 주세요
+                      </div>
+                    )}
                   </>
                 ) : (
                   <span className="mut">
-                    맥미니에서 오늘의집에 한 번 로그인하면 연결돼요
+                    아이디 · 비밀번호를 넣으면 맥미니가 로그인해서 상담 신청을
+                    가져와요
                   </span>
                 )}
                 {collector && <div className="xs red">{collector}</div>}
               </td>
               <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                 {canWrite && (
-                  <button className="btn sm ghost" onClick={() => onMemo(ohou)}>
-                    메모
+                  <button
+                    className={`btn sm ${ohou.hasLogin && ohou.status !== 'login_failed' ? '' : 'acc'}`}
+                    onClick={onLogin}
+                  >
+                    {ohou.hasLogin ? '다시 연결' : '연결'}
+                  </button>
+                )}
+                {canWrite && ohou.hasLogin && (
+                  <button
+                    className="btn sm ghost"
+                    style={{ marginLeft: 6 }}
+                    onClick={() => void logout()}
+                  >
+                    끊기
                   </button>
                 )}
               </td>
@@ -295,86 +336,70 @@ function AccountsCard({
   );
 }
 
-function EditDialog({
-  a,
+/** 오늘의집 아이디 · 비밀번호. 서버가 암호화해 두고 다시 보여 주지 않는다 */
+function LoginDialog({
   onClose,
   onSaved,
 }: {
-  a: Account;
   onClose: () => void;
   onSaved: (o: Overview) => void;
 }) {
   const [username, setUsername] = useState('');
-  const [note, setNote] = useState(a.note ?? '');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const save = async () => {
+    if (!username.trim() || !password) {
+      toast('아이디와 비밀번호를 넣어 주세요.');
+      return;
+    }
     setBusy(true);
     try {
-      const body: { note: string | null; username?: string | null } = {
-        note: note.trim() || null,
-      };
-      if (username.trim()) body.username = username.trim();
       onSaved(
-        await api<Overview>(`conn/accounts/${a.kind}`, {
-          method: 'PATCH',
-          body,
+        await api<Overview>('conn/accounts/ohou/login', {
+          method: 'PUT',
+          body: { username: username.trim(), password },
         }),
       );
-      toast('저장했어요.');
+      toast('저장했어요. 맥미니가 곧 로그인해 봐요.');
     } catch (e) {
       toast((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
-  const clearId = async () => {
-    try {
-      onSaved(
-        await api<Overview>(`conn/accounts/${a.kind}`, {
-          method: 'PATCH',
-          body: { username: null },
-        }),
-      );
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
   return (
     <div className="modal show" onClick={onClose}>
       <div className="box" onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>{a.label}</h3>
+        <h3 style={{ marginTop: 0 }}>오늘의집 연결</h3>
+        <p className="sm mut" style={{ marginTop: 0 }}>
+          오늘의집 시공 파트너센터 아이디 · 비밀번호예요. 암호화해서 저장하고,
+          로그인이 풀리면 맥미니가 이걸로 다시 로그인해요.
+        </p>
         <label className="sm">
-          아이디 (저장할 때 일부를 가려요)
-          {a.username && <span className="mut"> · 지금 {a.username}</span>}
+          아이디
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            maxLength={60}
-            placeholder={a.username ? '바꿀 때만 적어요' : '예: lkbuilder'}
+            maxLength={100}
             autoComplete="off"
+            autoFocus
           />
         </label>
         <label className="sm" style={{ display: 'block', marginTop: 10 }}>
-          메모 (계정 주인 · 담당자 등, 비밀번호는 적지 마세요)
+          비밀번호
           <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void save()}
             maxLength={200}
+            autoComplete="new-password"
           />
         </label>
         <div
           className="row"
           style={{ gap: 8, marginTop: 14, justifyContent: 'flex-end' }}
         >
-          {a.username && (
-            <button
-              className="btn ghost"
-              onClick={() => void clearId()}
-              style={{ marginRight: 'auto' }}
-            >
-              아이디 지우기
-            </button>
-          )}
           <button className="btn ghost" onClick={onClose}>
             닫기
           </button>

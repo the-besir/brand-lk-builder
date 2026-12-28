@@ -680,6 +680,7 @@ export const EXTERNAL_KINDS = EXTERNAL_ACCOUNTS.map((a) => a.kind) as ExternalAc
 /** 계정 상태 (ExternalAccount.status) */
 export const ACCOUNT_STATUS = {
   not_set: '연결 전',
+  checking: '확인 중',
   connected: '연결됨',
   login_failed: '로그인 실패',
   expired: '만료',

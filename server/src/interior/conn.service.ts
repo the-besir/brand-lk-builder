@@ -5,11 +5,13 @@ import {
   type ExternalAccountKind,
 } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
+import { encryptField } from '../common/crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { StorageService } from '../files/storage.service';
+import { CollectorService } from './collector.service';
 import { MetaOauthService } from './meta-oauth.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { UpdateAccountDto } from './conn.dto';
+import type { AccountLoginDto, UpdateAccountDto } from './conn.dto';
 
 const DAY = 86_400_000;
 
@@ -28,6 +30,8 @@ export function maskId(v: string) {
  * - 외부 계정: EXTERNAL_ACCOUNTS 목록에 ExternalAccount 상태를 붙인다. 콘솔은 표시용 아이디(가려서 저장) · 메모만 고친다.
  *   맥미니 계정 상태는 수집기가 5분마다 보내는 로그인 프로필로 맞춘다(collector.service).
  *   Meta(인스타 · 스레드)는 연결 화면에서 로그인(OAuth)으로 연결한다(meta-oauth.service). 예전 서버 환경변수 토큰도 그대로 쓴다.
+ *   오늘의집은 연결 화면에서 아이디 · 비밀번호를 받아 secret 에 암호화해 둔다. 맥미니 수집기가 일을 가져갈 때만 풀어서 넘기고(collector.lease),
+ *   로그인이 풀려 있으면 수집기가 그걸로 다시 로그인한다. 응답 · 감사 기록에는 비밀번호를 남기지 않는다(hasLogin 만).
  */
 @Injectable()
 export class ConnService {
@@ -36,6 +40,7 @@ export class ConnService {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly meta: MetaOauthService,
+    private readonly collector: CollectorService,
   ) {}
 
   async overview() {
@@ -123,6 +128,7 @@ export class ConnService {
           note: r?.note ?? null,
           message: r?.message ?? null,
           checkedAt: r?.checkedAt?.toISOString() ?? null,
+          hasLogin: !!r?.secret,
         };
       }),
     };
@@ -162,6 +168,55 @@ export class ConnService {
       target: 'ExternalAccount',
       targetId: kind,
       diff: data,
+    });
+    return this.overview();
+  }
+
+  /** 오늘의집: 아이디 · 비밀번호를 암호화해 두고 맥미니가 바로 로그인해 보게 한다 */
+  async setLogin(u: AuthUser, kindRaw: string, d: AccountLoginDto) {
+    const kind = this.kindOf(kindRaw);
+    if (kind !== 'ohou')
+      throw new BadRequestException(
+        '아이디 · 비밀번호로 연결하는 계정이 아니에요.',
+      );
+    const username = d.username.trim();
+    if (!username || !d.password)
+      throw new BadRequestException('아이디와 비밀번호를 넣어 주세요.');
+    const data = {
+      username: maskId(username),
+      secret: encryptField(JSON.stringify({ u: username, p: d.password })),
+      status: 'checking',
+      message: '맥미니가 로그인해 보는 중이에요',
+      checkedAt: new Date(),
+    };
+    await this.prisma.externalAccount.upsert({
+      where: { kind_scope: { kind, scope: 'company' } },
+      create: { kind, scope: 'company', ...data },
+      update: data,
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'conn.account.login',
+      target: 'ExternalAccount',
+      targetId: kind,
+      diff: { username: data.username },
+    });
+    await this.collector.ohouNow();
+    return this.overview();
+  }
+
+  /** 저장한 아이디 · 비밀번호를 지우고 수집을 멈춘다 */
+  async clearLogin(u: AuthUser, kindRaw: string) {
+    const kind = this.kindOf(kindRaw);
+    await this.prisma.externalAccount.updateMany({
+      where: { kind, scope: 'company' },
+      data: { secret: null, status: 'not_set', message: null, checkedAt: null },
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'conn.account.logout',
+      target: 'ExternalAccount',
+      targetId: kind,
     });
     return this.overview();
   }

@@ -1,3 +1,4 @@
+import { encryptField } from '../common/crypto';
 import { CollectorService } from './collector.service';
 import { InquiryService } from './inquiry.service';
 
@@ -11,6 +12,7 @@ const AT_2330 = new Date('2026-12-28T14:30:00Z');
 function collector(o: {
   enabled?: boolean;
   status?: string;
+  secret?: string;
   pending?: number;
 }) {
   const enqueue = jest.fn(async (...a: unknown[]) => ({ id: 'j1', args: a }));
@@ -21,17 +23,37 @@ function collector(o: {
       ),
     },
     externalAccount: {
-      findUnique: jest.fn(async () => (o.status ? { status: o.status } : null)),
+      findUnique: jest.fn(async () =>
+        o.status ? { status: o.status, secret: o.secret ?? null } : null,
+      ),
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
-    job: { count: jest.fn(async () => o.pending ?? 0) },
+    job: {
+      count: jest.fn(async () => o.pending ?? 0),
+      update: jest.fn(async () => ({})),
+      findFirst: jest.fn(async () => ({ id: 'j1', kind: 'ohou.inquiries' })),
+    },
+    setting: {
+      upsert: jest.fn(async () => ({})),
+      deleteMany: jest.fn(async () => ({})),
+    },
   };
   const svc = new CollectorService(
     prisma as any,
-    { enqueue } as any,
-    {} as any,
+    {
+      enqueue,
+      lease: jest.fn(async () => ({
+        id: 'j1',
+        kind: 'ohou.inquiries',
+        params: { scope: 'hq' },
+        attempts: 0,
+      })),
+      fail: jest.fn(async () => undefined),
+    } as any,
+    { notifyAdmins: jest.fn(async () => undefined) } as any,
     {} as any,
   );
-  return { svc, enqueue };
+  return { svc, enqueue, prisma };
 }
 
 describe('오늘의집 상담 신청 맡기기 (ohouTick)', () => {
@@ -70,6 +92,55 @@ describe('오늘의집 상담 신청 맡기기 (ohouTick)', () => {
     const { svc, enqueue } = collector({ status: 'connected' });
     await svc.ohouTick(AT_10);
     expect(enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('오늘의집 아이디 · 비밀번호 연결', () => {
+  const OLD = { ...process.env };
+  beforeAll(() => {
+    process.env.COLLECTOR_TOKEN = 'x'.repeat(24);
+    process.env.DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString('base64');
+  });
+  afterAll(() => (process.env = OLD));
+  const secret = () =>
+    encryptField(JSON.stringify({ u: 'lk@mail.com', p: 'pw1' }));
+
+  it('확인 중 · 만료여도 비밀번호가 있으면 계속 맡기고, 로그인 실패면 멈춘다', async () => {
+    for (const status of ['checking', 'expired', 'connected']) {
+      const { svc, enqueue } = collector({ status, secret: secret() });
+      await svc.ohouTick(AT_10);
+      expect(enqueue).toHaveBeenCalled();
+    }
+    const { svc, enqueue } = collector({
+      status: 'login_failed',
+      secret: secret(),
+    });
+    await svc.ohouTick(AT_10);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('일을 가져갈 때만 아이디 · 비밀번호를 붙인다 (DB params 는 그대로)', async () => {
+    const { svc, prisma } = collector({ status: 'checking', secret: secret() });
+    const [job] = await svc.lease('mac', ['ohou.inquiries'], 1);
+    expect(job.params).toEqual({
+      scope: 'hq',
+      username: 'lk@mail.com',
+      password: 'pw1',
+    });
+    expect(JSON.stringify(prisma.job.update.mock.calls)).not.toContain('pw1');
+  });
+
+  it('로그인이 필요하다고 실패하면 로그인 실패로 바꾼다', async () => {
+    const { svc, prisma } = collector({
+      status: 'connected',
+      secret: secret(),
+    });
+    await svc.fail('mac', 'j1', '아이디 또는 비밀번호가 틀렸어요', false, true);
+    expect(prisma.externalAccount.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'login_failed' }),
+      }),
+    );
   });
 });
 

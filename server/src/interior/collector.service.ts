@@ -6,6 +6,7 @@ import {
   type CollectorKind,
   type ExternalAccountKind,
 } from '@the-besir/shared';
+import { decryptField } from '../common/crypto';
 import { JobsService } from '../jobs/jobs.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -81,6 +82,8 @@ export class CollectorService {
     for (const kind of MAC_KINDS) {
       const row = rows.find((r) => r.kind === kind);
       const p = seen.get(kind);
+      // 아이디 · 비밀번호로 연결한 계정은 수집 결과(done · fail)로 상태를 맞춘다
+      if (row?.secret) continue;
       if (p) {
         await this.prisma.externalAccount.upsert({
           where: { kind_scope: { kind, scope: 'company' } },
@@ -135,11 +138,43 @@ export class CollectorService {
       out.push({
         id: job.id,
         kind: job.kind,
-        params: job.params,
+        params:
+          job.kind === 'ohou.inquiries'
+            ? await this.withOhouLogin(job.params)
+            : job.params,
         attempts: job.attempts,
       });
     }
     return out;
+  }
+
+  /** 오늘의집 아이디 · 비밀번호를 이번 응답에만 붙인다 (작업 기록 · DB 의 params 에는 남기지 않는다) */
+  private async withOhouLogin(params: Prisma.JsonValue) {
+    const base =
+      params && typeof params === 'object' && !Array.isArray(params)
+        ? params
+        : {};
+    const row = await this.prisma.externalAccount.findUnique({
+      where: { kind_scope: { kind: 'ohou', scope: 'company' } },
+    });
+    if (!row?.secret) return base;
+    try {
+      const c = JSON.parse(decryptField(row.secret) ?? '{}') as {
+        u?: string;
+        p?: string;
+      };
+      return c.u && c.p ? { ...base, username: c.u, password: c.p } : base;
+    } catch {
+      this.logger.warn('오늘의집 로그인 정보를 풀지 못했어요');
+      return base;
+    }
+  }
+
+  private async ohouStatus(status: string, message: string) {
+    await this.prisma.externalAccount.updateMany({
+      where: { kind: 'ohou', scope: 'company', secret: { not: null } },
+      data: { status, message: message.slice(0, 200), checkedAt: new Date() },
+    });
   }
 
   private async mine(worker: string, id: string) {
@@ -165,12 +200,15 @@ export class CollectorService {
       id,
       result as Prisma.InputJsonValue,
     );
-    if (job.kind === 'ohou.inquiries')
+    if (job.kind === 'ohou.inquiries') {
+      const n = Array.isArray(result.inquiries) ? result.inquiries.length : 0;
+      await this.ohouStatus('connected', `상담 신청 ${n}건 확인`);
       await this.inquiry
         .fromOhou(result)
         .catch((e: Error) =>
           this.logger.warn(`오늘의집 상담 신청 넣기 오류: ${e.message}`),
         );
+    }
     return { ok: true };
   }
 
@@ -189,6 +227,8 @@ export class CollectorService {
       error.slice(0, 1000),
       retry && !needsLogin,
     );
+    if (job.kind === 'ohou.inquiries' && needsLogin)
+      await this.ohouStatus('login_failed', error);
     if (needsLogin)
       await this.notifications.notifyAdmins({
         kind: 'collector.login',
@@ -241,12 +281,33 @@ export class CollectorService {
       }),
     ]);
     if (routine && !routine.enabled) return null;
-    if (account?.status !== 'connected' || pending) return null;
+    // 아이디 · 비밀번호로 연결했으면 로그인 실패 전까지 계속 (풀려도 수집기가 다시 로그인한다)
+    const ready = account?.secret
+      ? account.status !== 'login_failed'
+      : account?.status === 'connected';
+    if (!ready || pending) return null;
     const slot = Math.floor(now.getTime() / OHOU_EVERY_MS);
     return this.jobs.enqueue(
       'ohou.inquiries',
       { scope: 'hq' },
       { dedupeKey: `ohou.inquiries:${slot}`, maxAttempts: 2 },
+    );
+  }
+
+  /** 연결 화면에서 아이디 · 비밀번호를 넣은 직후: 시간대와 관계없이 바로 한 번 */
+  async ohouNow() {
+    if (!process.env.COLLECTOR_TOKEN) return null;
+    const pending = await this.prisma.job.count({
+      where: {
+        kind: 'ohou.inquiries',
+        status: { in: ['QUEUED', 'LEASED', 'RUNNING'] },
+      },
+    });
+    if (pending) return null;
+    return this.jobs.enqueue(
+      'ohou.inquiries',
+      { scope: 'hq' },
+      { dedupeKey: `ohou.inquiries:now:${Date.now()}`, maxAttempts: 1 },
     );
   }
 }

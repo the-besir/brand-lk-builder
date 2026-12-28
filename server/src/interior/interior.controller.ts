@@ -85,7 +85,7 @@ import { SetSpendDto } from './marketing.dto';
 import { MarketingService } from './marketing.service';
 import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
-import { UpdateAccountDto } from './conn.dto';
+import { AccountLoginDto, UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
 import { MetaOauthService } from './meta-oauth.service';
 import { CompanyService } from './company.service';
@@ -1816,6 +1816,22 @@ export class ConnController {
     @Body() d: UpdateAccountDto,
   ) {
     return this.conn.update(u, kind, d);
+  }
+
+  @Put('accounts/:kind/login')
+  @Menu('conn', 'WRITE')
+  setLogin(
+    @CurrentUser() u: AuthUser,
+    @Param('kind') kind: string,
+    @Body() d: AccountLoginDto,
+  ) {
+    return this.conn.setLogin(u, kind, d);
+  }
+
+  @Delete('accounts/:kind/login')
+  @Menu('conn', 'WRITE')
+  clearLogin(@CurrentUser() u: AuthUser, @Param('kind') kind: string) {
+    return this.conn.clearLogin(u, kind);
   }
 }
 
