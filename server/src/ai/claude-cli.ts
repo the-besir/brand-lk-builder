@@ -31,6 +31,7 @@ const EXT: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
+  'application/pdf': 'pdf',
 };
 
 /** 글(그리고 그림 한 장)을 주고 답을 받는다. schema 를 주면 그 모양의 JSON 으로 받는다 */
@@ -69,7 +70,7 @@ export async function runClaudeCli(t: {
     if (t.system) args.push('--system-prompt', t.system);
     if (t.schema) args.push('--json-schema', JSON.stringify(t.schema));
     const prompt = path
-      ? `${t.prompt}\n\n그림 파일 (Read 도구로 직접 열어 본다): ${path}`
+      ? `${t.prompt}\n\n읽을 파일 (Read 도구로 직접 열어 본다): ${path}`
       : t.prompt;
     return parseCli(await exec(args, prompt, dir), !!t.schema);
   } finally {

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Empty, Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { useTradeColor } from './company-trades';
-import type { Expense } from './interior';
+import { readDoc, type Expense } from './interior';
 import { Cell, splitUnit, type DealConfig } from './projx-deal-kit';
 import { Confirm, Modal, hit } from './projx-kit';
 import { download, readSheet, writeXlsx } from './spend-xlsx';
@@ -127,7 +127,11 @@ export function Warehouse({ trade, onPick, onClose }: { trade: string; onPick: (
     if (!f) return;
     void go(async () => {
       if (!f.size || f.size > 15 * 1024 * 1024) throw Error('파일은 15MB까지 읽을 수 있어요.');
-      if (/\.(pdf|png|jpe?g|webp|heic)$/i.test(f.name)) return setFile({ sample: true, items: await api<OrderItem[]>('home/warehouse/example') });
+      if (/\.(pdf|png|jpe?g|webp|heic)$/i.test(f.name)) {
+        const items = await readDoc<OrderItem[]>(f, 'home/warehouse/read');
+        if (!items.length) throw Error('읽을 품목을 찾지 못했어요. 품목이 잘 보이게 다시 찍어 주세요.');
+        return setFile({ sample: true, items });
+      }
       if (!/\.(csv|xlsx)$/i.test(f.name)) throw Error('엑셀, CSV, 사진, PDF 가운데 골라 주세요.');
       setFile({ sample: false, items: await readItems(f) });
     });
@@ -176,8 +180,8 @@ export function Warehouse({ trade, onPick, onClose }: { trade: string; onPick: (
         </div>
         {file && (
           <div className="lk-dl-note col">
-            <b>{file.sample ? '예시 품목이에요' : `가져올 품목 ${file.items.length}개`}</b>
-            {file.sample && <span className="sm">사진 · PDF 읽기는 아직 준비 중이라 예시로 보여 드려요. 파일은 어디에도 보내지 않아요.</span>}
+            <b>{`가져올 품목 ${file.items.length}개`}</b>
+            {file.sample && <span className="sm">AI 가 사진 · PDF 에서 읽은 품목이에요. 담기 전에 이름 · 수량을 확인해 주세요.</span>}
             {file.items.map((l, i) => (
               <div key={i} className="row">
                 <span className="grow">

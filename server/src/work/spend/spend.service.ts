@@ -30,7 +30,6 @@ import type {
   SpendOptsDto,
   SpendPaidDto,
   SpendProjectDto,
-  SpendReceiptDto,
   SpendRecurringDto,
   SpendSaveDto,
   SpendSplitDto,
@@ -987,27 +986,6 @@ export class SpendService {
       select: { id: true, name: true, status: true, colorKey: true },
     });
     return { ...p, trades: [] as string[] };
-  }
-
-  /** 영수증 읽기: 아직 연결 전이라 미리 정해 둔 예시 값을 준다(화면이 예시라고 알린다) */
-  receipt(d: SpendReceiptDto) {
-    return {
-      example: true,
-      source: d.name ?? '영수증',
-      date: kstToday(),
-      amount: 55000,
-      payee: '예시 자재상',
-      account: '',
-      kind: '자재',
-      trade: '',
-      item: '(예시) 실리콘 · 마스킹테이프',
-      vatType: '포함',
-      method: '카드',
-      lines: [
-        { name: '(예시) 실리콘', qty: 10, unit: '개', cost: 4000 },
-        { name: '(예시) 마스킹테이프', qty: 5, unit: '개', cost: 3000 },
-      ],
-    };
   }
 
   /* ───────── 설정 ───────── */

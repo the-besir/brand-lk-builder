@@ -18,7 +18,11 @@ export type AiTask =
   /** 요청 체크: 카톡 · 문자 캡처에서 손님 질문 · 요청 뽑기 */
   | 'consult.ask'
   /** 상담 기록 요약: 공정별 이야기 · 정할 것 */
-  | 'consult.summary';
+  | 'consult.summary'
+  /** 지출 등록: 영수증 · 세금계산서 사진 · PDF 읽기 */
+  | 'spend.receipt'
+  /** 발주 창고: 견적서 · 발주서 사진 · PDF 에서 품목 읽기 */
+  | 'warehouse.read';
 
 export interface AiRequest {
   task: AiTask;

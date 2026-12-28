@@ -9,11 +9,11 @@ import { TradeManager } from './board-dialogs';
 import {PurchasePicker} from './staff-requests';
 import { DateInput } from './date-field';
 import { SidePanel } from './side-panel';
-import { full, uploadDoc } from './interior';
+import { full, readDoc, uploadDoc } from './interior';
 import { Check, Dlg, MoneyInput, W, amountOf, isDone, kindLabel, payTypeLabel, pickFiles, useOutside, type Boot, type BootProject, type BootVendor, type SpendLineV, type SpendRow, type SpendWorkerV } from './spend-lib';
 
 export type SpendTool = 'recurring' | 'excel' | 'cards' | 'paySchedule' | 'invoice';
-type Receipt = { example: boolean; source: string; date: string; amount: number; payee: string; account: string; kind: string; trade: string; item: string; vatType: string; method: string; lines: { name: string; qty: number; unit: string; cost: number }[] };
+type Receipt = { example: boolean; source: string; date: string; amount: number; payee: string; account: string; kind: string; trade: string; item: string; vatType: string; method: string; lines: { name: string; spec?: string | null; qty: number; unit: string; cost: number }[] };
 interface Multi {
   key: number;
   projectId: string;
@@ -49,7 +49,7 @@ export function vendorFill(v: BootVendor, cards: Boot['cards']) {
 
 /**
  * 지출 추가. 목록 옆 패널에서 연다. 자주 쓰는 칸만 먼저 보이고 나머지는 '더 적기'에 접어 둔다.
- * 영수증을 올리면 읽어서 칸을 채우고(로컬에서는 예시 값), 나눠서 등록으로 여러 줄 · 회차를 한 번에 넣는다.
+ * 영수증을 올리면 AI 로 읽어서 칸을 채우고, 나눠서 등록으로 여러 줄 · 회차를 한 번에 넣는다.
  */
 export function SpendForm({
   boot,
@@ -142,8 +142,8 @@ export function SpendForm({
       if (!ok.length) return;
       setFiles((x) => [...x, ...ok]);
       try {
-        setBusy('영수증 읽는 중…');
-        const r = await api<Receipt>('spend/receipt/read', { body: { name: ok[0].name } });
+        setBusy('영수증을 읽고 있어요');
+        const r = await readDoc<Receipt>(ok[0], 'spend/receipt/read');
         setReceipt(r);
         const known = boot.vendors.find((v) => v.name === r.payee);
         const mem = boot.memory[known?.id ?? r.payee];
@@ -164,7 +164,7 @@ export function SpendForm({
         setMore(true);
         // 읽어서 채운 것도 적은 것으로 본다. 저장하지 않고 나가면 묻는다
         card.current?.dispatchEvent(new Event('change', { bubbles: true }));
-        setLines(r.lines.map((l, i) => ({ ref: `m:${i}`, name: l.name, spec: null, unit: l.unit, qty: l.qty, cost: l.cost })));
+        setLines(r.lines.map((l, i) => ({ ref: `m:${i}`, name: l.name, spec: l.spec ?? null, unit: l.unit, qty: l.qty, cost: l.cost })));
       } catch (e) {
         toast((e as Error).message);
       } finally {
@@ -495,14 +495,14 @@ export function SpendForm({
       {receipt && (
         <div className="lk-sp-read">
           <div className="row wrap">
-            <span className="tag acc">예시 결과</span>
+            <span className="tag acc">AI 읽기</span>
             <b className="sm">읽은 값으로 채웠어요. 맞는지 보고 고쳐 주세요.</b>
             <span className="grow" />
             <button type="button" className="btn xs ghost" onClick={() => setReceipt(null)}>
               알림 접기
             </button>
           </div>
-          <p className="xs mut">영수증 읽기가 연결되기 전이라 미리 정해 둔 예시 값이에요. 올린 파일({receipt.source})은 이 지출에 영수증으로 붙어요.</p>
+          <p className="xs mut">AI 가 읽은 값이라 틀릴 수 있어요. 올린 파일({receipt.source})은 이 지출에 영수증으로 붙어요.</p>
           <div className="row wrap">
             {lines.length > 0 && (
               <button type="button" className="btn xs" onClick={() => setLinesOpen((x) => !x)}>

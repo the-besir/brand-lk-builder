@@ -39,6 +39,8 @@ import {
   LOGO_SHAPES,
   type LogoShape,
 } from './home-asset.service';
+import { readDocBody } from '../../ai/doc-input';
+import { HomeWarehouseReadService } from './home-warehouse-read.service';
 import { HomeNoticeService } from './home-notice.service';
 import { HomeService } from './home.service';
 
@@ -71,6 +73,7 @@ export class HomeController {
     private readonly home: HomeService,
     private readonly notices: HomeNoticeService,
     private readonly assets: HomeAssetService,
+    private readonly warehouseRead: HomeWarehouseReadService,
   ) {}
 
   /* ── 오늘 · 활동 현황 ── */
@@ -279,6 +282,13 @@ export class HomeController {
   @Menu('proj', 'READ')
   example() {
     return this.assets.example();
+  }
+
+  /** 사진 · PDF 에서 품목 읽기: 본문은 파일 바이트(application/octet-stream) */
+  @Post('warehouse/read')
+  @Menu('proj', 'READ')
+  async readWarehouse(@CurrentUser() u: AuthUser, @Req() req: Request) {
+    return this.warehouseRead.read(u, await readDocBody(req));
   }
 
   @Post('warehouse')

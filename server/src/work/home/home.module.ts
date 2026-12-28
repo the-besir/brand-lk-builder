@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from '../../ai/ai.module';
 import { WorkLib } from '../work-lib';
 import { HomeAssetService } from './home-asset.service';
 import { HomeController } from './home.controller';
+import { HomeWarehouseReadService } from './home-warehouse-read.service';
 import { HomeNoticeService } from './home-notice.service';
 import { HomeService } from './home.service';
 
@@ -11,8 +13,15 @@ import { HomeService } from './home.service';
  * HomeService(고객 가전/가구 등록) · HomeAssetService(로고 파일 · 창고)는 고객 페이지 · 발주 묶음이 쓰도록 내보낸다
  */
 @Module({
+  imports: [AiModule],
   controllers: [HomeController],
-  providers: [HomeService, HomeNoticeService, HomeAssetService, WorkLib],
+  providers: [
+    HomeService,
+    HomeNoticeService,
+    HomeAssetService,
+    HomeWarehouseReadService,
+    WorkLib,
+  ],
   exports: [HomeService, HomeAssetService],
 })
 export class HomeModule {}

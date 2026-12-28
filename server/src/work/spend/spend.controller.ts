@@ -8,7 +8,10 @@ import {
   Post,
   Put,
   Query,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
+import { readDocBody } from '../../ai/doc-input';
 import { CurrentUser, Menu } from '../../auth/auth.decorators';
 import type { AuthUser } from '../../auth/auth.types';
 import { SpendIncomeService } from './spend-income.service';
@@ -26,13 +29,13 @@ import {
   SpendOptsDto,
   SpendPaidDto,
   SpendProjectDto,
-  SpendReceiptDto,
   SpendRecurringDto,
   SpendRoundToggleDto,
   SpendSaveDto,
   SpendSplitDto,
   SpendTradesDto,
 } from './spend.dto';
+import { SpendReceiptService } from './spend-receipt.service';
 import { SpendService } from './spend.service';
 
 type Q = Record<string, string | undefined>;
@@ -148,7 +151,10 @@ export class SpendReportController {
 
 @Controller('api/v1/spend')
 export class SpendController {
-  constructor(private readonly spend: SpendService) {}
+  constructor(
+    private readonly spend: SpendService,
+    private readonly receipts: SpendReceiptService,
+  ) {}
 
   /* ── 고정 주소 ── */
 
@@ -240,10 +246,19 @@ export class SpendController {
     return this.spend.project(u, d);
   }
 
+  /** 영수증 읽기: 본문은 사진 · PDF 바이트(application/octet-stream), 파일 이름은 ?name= */
   @Post('receipt/read')
   @Menu('exp', 'READ')
-  receipt(@Body() d: SpendReceiptDto) {
-    return this.spend.receipt(d);
+  async receipt(
+    @CurrentUser() u: AuthUser,
+    @Req() req: Request,
+    @Query('name') name?: string,
+  ) {
+    return this.receipts.read(
+      u,
+      await readDocBody(req),
+      (name ?? '').slice(0, 200),
+    );
   }
 
   @Post('bulk')

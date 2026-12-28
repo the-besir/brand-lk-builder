@@ -172,10 +172,6 @@ export class SpendProjectDto {
   @IsOptional() @IsString() @Length(0, 40) customerName?: string;
 }
 
-export class SpendReceiptDto {
-  @IsOptional() @IsString() @Length(0, 200) name?: string;
-}
-
 export class SpendTradesDto {
   @IsArray()
   @ArrayMaxSize(100)

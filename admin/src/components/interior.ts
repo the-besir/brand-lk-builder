@@ -377,6 +377,44 @@ export async function uploadProjectDoc(file: File): Promise<string> {
   return uploadFile(file, 'files/upload/doc', true);
 }
 
+/**
+ * 사진 · PDF 를 AI 로 읽는다 (저장소에 올리지 않고 본문으로 바로 보낸다).
+ * 사진은 긴 변 2000px JPEG 로 줄여 보내고, PDF 는 그대로(4MB 까지)
+ */
+export async function readDoc<T>(file: File, path: string): Promise<T> {
+  let blob: Blob = file;
+  if (file.type !== 'application/pdf') {
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+      const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+      if (b) blob = b;
+    } catch {
+      // 브라우저가 못 여는 형식(예: heic)은 그대로 보내고 서버가 알려 준다
+    }
+  }
+  if (blob.size > 4 * 1024 * 1024) throw new Error('파일은 4MB까지 읽을 수 있어요.');
+  const r = await fetch(`/api/${path}${path.includes('?') ? '&' : '?'}name=${encodeURIComponent(file.name)}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: blob,
+    cache: 'no-store',
+  });
+  if (!r.ok) {
+    let msg = '파일을 읽지 못했어요. 직접 적어 주세요.';
+    try {
+      const j = (await r.json()) as { message?: string | string[] };
+      if (j.message) msg = Array.isArray(j.message) ? j.message[0]! : j.message;
+    } catch {}
+    throw new Error(msg);
+  }
+  return (await r.json()) as T;
+}
+
 async function uploadFile(file: File, path: string, raw = false): Promise<string> {
   if (file.type === 'application/pdf' || raw) {
     const r = await api<{ id: string; uploadUrl: string }>(path, { body: { name: file.name, mime: file.type || 'application/octet-stream', size: file.size } });

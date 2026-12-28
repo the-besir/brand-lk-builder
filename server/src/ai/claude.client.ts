@@ -76,7 +76,13 @@ export class ClaudeClient {
    */
   async readImage(req: {
     image: Buffer;
-    mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+    /** 그림 또는 PDF 한 개 */
+    mime:
+      | 'image/jpeg'
+      | 'image/png'
+      | 'image/webp'
+      | 'image/gif'
+      | 'application/pdf';
     instructions: string;
     prompt: string;
     schema: Record<string, unknown>;
@@ -108,14 +114,23 @@ export class ClaudeClient {
           {
             role: 'user',
             content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: req.mime,
-                  data: req.image.toString('base64'),
-                },
-              },
+              req.mime === 'application/pdf'
+                ? {
+                    type: 'document',
+                    source: {
+                      type: 'base64',
+                      media_type: 'application/pdf',
+                      data: req.image.toString('base64'),
+                    },
+                  }
+                : {
+                    type: 'image',
+                    source: {
+                      type: 'base64',
+                      media_type: req.mime,
+                      data: req.image.toString('base64'),
+                    },
+                  },
               { type: 'text', text: req.prompt },
             ],
           },

@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from '../../ai/ai.module';
 import { InteriorModule } from '../../interior/interior.module';
 import { ProjxService } from '../projx.service';
 import { WorkLib } from '../work-lib';
 import { SpendController, SpendReportController } from './spend.controller';
 import { SpendIncomeService } from './spend-income.service';
+import { SpendReceiptService } from './spend-receipt.service';
 import { SpendReportService } from './spend-report.service';
 import { SpendService } from './spend.service';
 import { SpendStore } from './spend.store';
@@ -14,11 +16,12 @@ import { SpendStore } from './spend.store';
  * SpendReportController(settle · ledger · incomes) 를 앞에 둔다: GET spend/:id 에 잡히지 않게.
  */
 @Module({
-  imports: [InteriorModule],
+  imports: [InteriorModule, AiModule],
   controllers: [SpendReportController, SpendController],
   providers: [
     SpendService,
     SpendIncomeService,
+    SpendReceiptService,
     SpendReportService,
     SpendStore,
     ProjxService,
