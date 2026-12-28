@@ -54,7 +54,7 @@ const TONE: Record<AccountStatusKey, string> = {
 const AT = { macmini: '맥미니', server: '서버' } as const;
 
 /**
- * 연결: 서버 설정(DB · 저장소 · 작업 처리기 · 주소)과 외부 계정(인스타 · 스레드 · 오늘의집) 연결 상태.
+ * 연결: 외부 계정(인스타 · 스레드 · 오늘의집) 연결 상태. 서버 설정 상태 카드는 2026-12-28 뺐다(오늘의집 카드에 맥미니 수집기 상태만 남김).
  * 비밀번호 · 토큰은 여기서 받지 않는다. 로그인 계정은 맥미니에만, 공식 API 키는 서버 환경변수에만 둔다.
  * 인스타 · 스레드는 '연결' 버튼으로 Meta 로그인(OAuth)을 거쳐 서버가 토큰을 받아 암호화해 둔다.
  */
@@ -98,65 +98,36 @@ export default function ConnPage() {
         <Empty>불러오는 중…</Empty>
       </Card>
     );
-  const bad = o.server.filter((s) => !s.ok).length;
   const offline =
     !!o.agentSeenAt && Date.now() - Date.parse(o.agentSeenAt) > 3_600_000;
 
   return (
     <div className="col" style={{ gap: 14 }}>
+      <MetaCard meta={o.meta} canWrite={canWrite} onChange={setO} />
+
       <Card
-        title="서버"
+        title="오늘의집"
         right={
-          <span className={`tag ${bad ? 'red' : 'grn'}`}>
-            {bad ? `확인 필요 ${bad}` : '모두 정상'}
+          <span
+            className={`tag ${!o.collector ? '' : offline ? 'red' : o.agentSeenAt ? 'grn' : ''}`}
+          >
+            {!o.collector
+              ? '수집기 꺼짐'
+              : offline
+                ? '수집기 끊김'
+                : o.agentSeenAt
+                  ? '수집기 정상'
+                  : '수집기 대기'}
           </span>
         }
       >
-        <table>
-          <tbody>
-            {o.server.map((s) => (
-              <tr key={s.key}>
-                <td style={{ width: 28 }}>
-                  <span className={`tag ${s.ok ? 'grn' : 'red'}`}>
-                    {s.ok ? '정상' : '확인'}
-                  </span>
-                </td>
-                <td className="b">{s.label}</td>
-                <td className="sm mut" style={{ wordBreak: 'break-all' }}>
-                  {s.message}
-                </td>
-              </tr>
-            ))}
-            <tr>
-              <td>
-                <span
-                  className={`tag ${!o.collector ? '' : offline ? 'red' : o.agentSeenAt ? 'grn' : ''}`}
-                >
-                  {!o.collector
-                    ? '꺼짐'
-                    : offline
-                      ? '끊김'
-                      : o.agentSeenAt
-                        ? '정상'
-                        : '대기'}
-                </span>
-              </td>
-              <td className="b">맥미니 수집기</td>
-              <td className="sm mut">
-                {!o.collector
-                  ? '서버 환경변수 COLLECTOR_TOKEN(24자 이상)을 넣으면 맥미니 수집기가 붙을 수 있어요.'
-                  : o.agentSeenAt
-                    ? `마지막 연락 ${mdt(o.agentSeenAt)}${o.agent?.worker ? ` · ${o.agent.worker}` : ''}${o.agent?.version ? ` v${o.agent.version}` : ''}${o.agent?.profiles?.length ? ` · 로그인 ${o.agent.profiles.join(', ')}` : ''}`
-                    : '아직 연락이 없어요. 맥미니 수집기 brands.json 에 이 서버 주소와 키를 넣어 주세요.'}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </Card>
-
-      <MetaCard meta={o.meta} canWrite={canWrite} onChange={setO} />
-
-      <Card title="오늘의집">
+        <div className="sm mut" style={{ marginBottom: 10 }}>
+          {!o.collector
+            ? '서버 환경변수 COLLECTOR_TOKEN(24자 이상)을 넣으면 맥미니 수집기가 붙을 수 있어요.'
+            : o.agentSeenAt
+              ? `맥미니 수집기 마지막 연락 ${mdt(o.agentSeenAt)}${o.agent?.worker ? ` · ${o.agent.worker}` : ''}`
+              : '맥미니 수집기에서 아직 연락이 없어요. 수집기 brands.json 에 이 서버 주소와 키를 넣어 주세요.'}
+        </div>
         <div className="note" style={{ marginBottom: 12 }}>
           오늘의집은 <b>맥미니</b>에서 한 번 로그인해 두면 수집기가 상담 신청을
           20분마다(08~22시) 가져와 문의 · 상담에 넣어요. 비밀번호는 맥미니에만
