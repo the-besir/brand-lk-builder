@@ -1,8 +1,12 @@
 import { encryptField } from '../common/crypto';
-import { CollectorService } from './collector.service';
+import {
+  CollectorService,
+  nextStreak,
+  STREAK_ALERT,
+} from './collector.service';
 import { InquiryService } from './inquiry.service';
 
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/require-await, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- 가짜 DB */
+/* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- 가짜 DB */
 
 // 한국 시각 2026-12-28 10:05 (UTC 01:05)
 const AT_10 = new Date('2026-12-28T01:05:00Z');
@@ -248,5 +252,20 @@ describe('오늘의집 상담 신청 넣기 (fromOhou)', () => {
     expect(await t.svc.fromOhou({ inquiries: [] })).toEqual({ added: 0 });
     expect(await t.svc.fromOhou({})).toEqual({ added: 0 });
     expect(t.notifyUsers).not.toHaveBeenCalled();
+  });
+});
+
+describe('연속 실패 알림 (nextStreak)', () => {
+  it('3번째 연속 실패에 한 번만 알리고, 다시 성공하면 회복을 한 번', () => {
+    let cur: ReturnType<typeof nextStreak>['next'] = null;
+    const alerts: (string | null)[] = [];
+    for (let i = 0; i < STREAK_ALERT + 2; i++) {
+      const r = nextStreak(cur ?? undefined, false);
+      alerts.push(r.alert);
+      cur = r.next;
+    }
+    expect(alerts.filter((a) => a === 'fail')).toHaveLength(1);
+    expect(nextStreak(cur ?? undefined, true).alert).toBe('recover');
+    expect(nextStreak({ n: 1 }, true)).toEqual({ next: null, alert: null });
   });
 });

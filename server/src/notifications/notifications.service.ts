@@ -69,6 +69,18 @@ export class NotificationsService {
     );
   }
 
+  /** 더비서 운영자(OPERATOR) 전원에게: 맥미니처럼 운영사가 돌보는 일 */
+  async notifyOperators(n: NewNotification) {
+    const ops = await this.prisma.user.findMany({
+      where: { kind: 'OPERATOR', active: true },
+      select: { id: true },
+    });
+    await this.notifyUsers(
+      ops.map((a) => a.id),
+      n,
+    );
+  }
+
   list(userId: string) {
     return this.prisma.notification.findMany({
       where: { userId },

@@ -32,6 +32,22 @@ const MAC_KINDS = EXTERNAL_ACCOUNTS.filter((a) => a.at === 'macmini').map(
   (a) => a.kind,
 ) as ExternalAccountKind[];
 
+/** 같은 수집이 이만큼 연달아 실패하면 운영자에게 알린다 */
+export const STREAK_ALERT = 3;
+export type Streak = { n: number; alerted?: boolean };
+const streakKey = (kind: string) => `agent.streak.${kind}`;
+
+/** 연속 실패 수 갱신: 처음 STREAK_ALERT 번째 실패면 'fail', 알린 뒤 성공하면 'recover' 를 한 번씩 */
+export function nextStreak(
+  cur: Streak | undefined,
+  ok: boolean,
+): { next: Streak | null; alert: 'fail' | 'recover' | null } {
+  if (ok) return { next: null, alert: cur?.alerted ? 'recover' : null };
+  const n = (cur?.n ?? 0) + 1;
+  const alert = !cur?.alerted && n >= STREAK_ALERT ? 'fail' : null;
+  return { next: { n, alerted: !!cur?.alerted || alert === 'fail' }, alert };
+}
+
 /**
  * 맥미니 수집기 창구 (the-besir-collector 규격 v1, COLLECTOR_TOKEN) + 오늘의집 상담 신청.
  * - 살아 있음: 마지막 연락 시각 · 로그인 프로필을 남기고, 프로필로 연결 화면의 맥미니 계정 상태를 맞춘다(비밀번호는 서버에 없다)
@@ -209,7 +225,34 @@ export class CollectorService {
           this.logger.warn(`오늘의집 상담 신청 넣기 오류: ${e.message}`),
         );
     }
+    await this.trackStreak(job.kind, true).catch(() => undefined);
     return { ok: true };
+  }
+
+  /**
+   * 같은 수집이 STREAK_ALERT 번 연달아 실패하면 운영자에게 한 번, 다시 되면 한 번 더 알린다.
+   * 사이트가 자동 접속을 막는 것처럼 '다시 로그인'으로 잡히지 않는 실패도 놓치지 않게.
+   */
+  private async trackStreak(kind: string, ok: boolean, error?: string) {
+    const key = streakKey(kind);
+    const row = await this.prisma.setting.findUnique({ where: { key } });
+    if (ok && !row) return;
+    const { next, alert } = nextStreak(row?.value as Streak | undefined, ok);
+    if (next) await this.setSetting(key, next);
+    else await this.prisma.setting.deleteMany({ where: { key } });
+    if (alert === 'fail')
+      await this.notifications.notifyOperators({
+        kind: 'collector.streak',
+        title: `맥미니 수집기: ${kind} 가 계속 실패해요`,
+        body: `${STREAK_ALERT}번 연달아 실패했어요. 마지막 오류: ${(error ?? '').slice(0, 150)}`,
+        link: '/conn',
+      });
+    if (alert === 'recover')
+      await this.notifications.notifyOperators({
+        kind: 'collector.recovered',
+        title: `맥미니 수집기: ${kind} 가 다시 돼요`,
+        link: '/conn',
+      });
   }
 
   async fail(
@@ -227,6 +270,7 @@ export class CollectorService {
       error.slice(0, 1000),
       retry && !needsLogin,
     );
+    await this.trackStreak(job.kind, false, error).catch(() => undefined);
     if (job.kind === 'ohou.inquiries' && needsLogin)
       await this.ohouStatus('login_failed', error);
     if (needsLogin)
