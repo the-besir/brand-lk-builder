@@ -51,10 +51,9 @@ const TONE: Record<AccountStatusKey, string> = {
   expired: 'yel',
   revoked: 'red',
 };
-const AT = { macmini: '맥미니', server: '서버' } as const;
 
 /**
- * 연결: 외부 계정(인스타 · 스레드 · 오늘의집) 연결 상태. 서버 설정 상태 카드는 2026-12-28 뺐다(오늘의집 카드에 맥미니 수집기 상태만 남김).
+ * 연결: 인스타그램 · 스레드 · 오늘의집 연결 상태를 한 표로. 서버 상태 카드 · 안내 문구는 2026-12-28 뺐다.
  * 비밀번호 · 토큰은 여기서 받지 않는다. 로그인 계정은 맥미니에만, 공식 API 키는 서버 환경변수에만 둔다.
  * 인스타 · 스레드는 '연결' 버튼으로 Meta 로그인(OAuth)을 거쳐 서버가 토큰을 받아 암호화해 둔다.
  */
@@ -103,92 +102,22 @@ export default function ConnPage() {
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      <MetaCard meta={o.meta} canWrite={canWrite} onChange={setO} />
-
-      <Card
-        title="오늘의집"
-        right={
-          <span
-            className={`tag ${!o.collector ? '' : offline ? 'red' : o.agentSeenAt ? 'grn' : ''}`}
-          >
-            {!o.collector
-              ? '수집기 꺼짐'
+      <AccountsCard
+        meta={o.meta}
+        canWrite={canWrite}
+        onChange={setO}
+        ohou={o.accounts.find((a) => a.kind === 'ohou') ?? null}
+        collector={
+          !o.collector
+            ? '맥미니 수집기가 꺼져 있어요 (서버 환경변수 COLLECTOR_TOKEN 필요)'
+            : !o.agentSeenAt
+              ? '맥미니 수집기에서 아직 연락이 없어요'
               : offline
-                ? '수집기 끊김'
-                : o.agentSeenAt
-                  ? '수집기 정상'
-                  : '수집기 대기'}
-          </span>
+                ? `맥미니 수집기 연락 끊김 · 마지막 ${mdt(o.agentSeenAt)}`
+                : null
         }
-      >
-        <div className="sm mut" style={{ marginBottom: 10 }}>
-          {!o.collector
-            ? '서버 환경변수 COLLECTOR_TOKEN(24자 이상)을 넣으면 맥미니 수집기가 붙을 수 있어요.'
-            : o.agentSeenAt
-              ? `맥미니 수집기 마지막 연락 ${mdt(o.agentSeenAt)}${o.agent?.worker ? ` · ${o.agent.worker}` : ''}`
-              : '맥미니 수집기에서 아직 연락이 없어요. 수집기 brands.json 에 이 서버 주소와 키를 넣어 주세요.'}
-        </div>
-        <div className="note" style={{ marginBottom: 12 }}>
-          오늘의집은 <b>맥미니</b>에서 한 번 로그인해 두면 수집기가 상담 신청을
-          20분마다(08~22시) 가져와 문의 · 상담에 넣어요. 비밀번호는 맥미니에만
-          두고 여기엔 남지 않아요. 여기서는 연결 상태와 어떤 계정인지 알아보기
-          쉽게 아이디(일부 가림) · 메모만 적어요.
-        </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table>
-            <thead>
-              <tr>
-                <th>계정</th>
-                <th>쓰는 곳</th>
-                <th>보관</th>
-                <th>상태</th>
-                <th>마지막 확인</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {o.accounts
-                .filter((a) => a.kind !== 'meta')
-                .map((a) => (
-                  <tr key={a.kind}>
-                    <td>
-                      <div className="b">{a.label}</div>
-                      {(a.username || a.note) && (
-                        <div className="xs mut">
-                          {[a.username, a.note].filter(Boolean).join(' · ')}
-                        </div>
-                      )}
-                    </td>
-                    <td className="sm">{a.use}</td>
-                    <td className="sm">{AT[a.at]}</td>
-                    <td>
-                      <span className={`tag ${TONE[a.status]}`}>
-                        {ACCOUNT_STATUS[a.status] ?? a.status}
-                      </span>
-                    </td>
-                    <td className="sm">
-                      {a.checkedAt ? mdt(a.checkedAt) : '–'}
-                      {a.message && <div className="xs mut">{a.message}</div>}
-                    </td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      {canWrite && (
-                        <>
-                          <button className="btn sm" onClick={() => setEdit(a)}>
-                            메모
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="note" style={{ marginTop: 12 }}>
-          상태는 수집기가 5분마다 보내는 로그인 정보로 자동으로 바뀌어요.
-          로그인이 풀리면 맥미니에서 다시 로그인해 주세요.
-        </div>
-      </Card>
+        onMemo={setEdit}
+      />
 
       {edit && (
         <EditDialog
@@ -205,15 +134,21 @@ const ymd = (v: string) => v.slice(0, 10).replaceAll('-', '.');
 const daysLeft = (v: string) =>
   Math.ceil((Date.parse(v) - Date.now()) / 86_400_000);
 
-/** 인스타 · 스레드: Meta 로그인으로 연결 · 다시 연결 · 끊기 */
-function MetaCard({
+/** 인스타 · 스레드(Meta 로그인으로 연결 · 다시 연결 · 끊기)와 오늘의집(맥미니 로그인 상태)을 한 표로 */
+function AccountsCard({
   meta,
   canWrite,
   onChange,
+  ohou,
+  collector,
+  onMemo,
 }: {
   meta: Record<MetaCh, MetaStatus>;
   canWrite: boolean;
   onChange: (o: Overview) => void;
+  ohou: Account | null;
+  collector: string | null;
+  onMemo: (a: Account) => void;
 }) {
   const [busy, setBusy] = useState<MetaCh | null>(null);
   const connect = async (ch: MetaCh) => {
@@ -247,13 +182,7 @@ function MetaCard({
     }
   };
   return (
-    <Card title="인스타그램 · 스레드">
-      <div className="note" style={{ marginBottom: 12 }}>
-        <b>연결</b>을 누르면 Meta 로그인 창으로 넘어가요. 회사 계정으로 로그인해
-        허용하면 서버가 토큰을 받아 암호화해 두고, 인스타 · 스레드 화면에서
-        승인된 게시물을 자동으로 올려요. 비밀번호는 Meta 에만 넣고 여기엔 남지
-        않아요. 토큰은 60일짜리라 매일 새벽 루틴이 만료 전에 연장해요.
-      </div>
+    <Card title="연결">
       <table>
         <tbody>
           {(['ig', 'th'] as const).map((ch) => {
@@ -324,6 +253,42 @@ function MetaCard({
               </tr>
             );
           })}
+          {ohou && (
+            <tr>
+              <td style={{ width: 28 }}>
+                <span className={`tag ${TONE[ohou.status]}`}>
+                  {ACCOUNT_STATUS[ohou.status] ?? ohou.status}
+                </span>
+              </td>
+              <td className="b" style={{ whiteSpace: 'nowrap' }}>
+                오늘의집
+              </td>
+              <td className="sm">
+                {ohou.status === 'connected' ? (
+                  <>
+                    {[ohou.username, ohou.note].filter(Boolean).join(' · ')}
+                    <span className="mut">
+                      {ohou.username || ohou.note ? ' · ' : ''}
+                      상담 신청 20분마다 가져옴
+                      {ohou.checkedAt && ` · 확인 ${mdt(ohou.checkedAt)}`}
+                    </span>
+                  </>
+                ) : (
+                  <span className="mut">
+                    맥미니에서 오늘의집에 한 번 로그인하면 연결돼요
+                  </span>
+                )}
+                {collector && <div className="xs red">{collector}</div>}
+              </td>
+              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                {canWrite && (
+                  <button className="btn sm ghost" onClick={() => onMemo(ohou)}>
+                    메모
+                  </button>
+                )}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </Card>
