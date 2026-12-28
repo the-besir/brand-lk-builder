@@ -126,13 +126,7 @@ import {
   UpdateSnsPostDto,
 } from './sns.dto';
 import { SnsService } from './sns.service';
-import {
-  DoneDto,
-  FailDto,
-  HeartbeatDto,
-  LeaseDto,
-  PlaceSettingsDto,
-} from './collector.dto';
+import { DoneDto, FailDto, HeartbeatDto, LeaseDto } from './collector.dto';
 import { CollectorGuard } from './collector.guard';
 import { CollectorService } from './collector.service';
 import { AsService } from './as.service';
@@ -2055,31 +2049,6 @@ export class CollectorController {
       d.retry ?? true,
       d.needsLogin ?? false,
     );
-  }
-}
-
-/** 네이버 플레이스 (메뉴 naver): 플레이스 번호 · 하루 기록 */
-@Controller('api/v1/place')
-export class PlaceController {
-  constructor(private readonly svc: CollectorService) {}
-
-  @Get()
-  @Menu('naver', 'READ')
-  get() {
-    return this.svc.place();
-  }
-
-  @Put('settings')
-  @Menu('naver', 'WRITE')
-  set(@CurrentUser() u: AuthUser, @Body() d: PlaceSettingsDto) {
-    return this.svc.setPlace(u, d.place);
-  }
-
-  @Post('collect')
-  @HttpCode(200)
-  @Menu('naver', 'WRITE')
-  collect(@CurrentUser() u: AuthUser) {
-    return this.svc.collectNow(u);
   }
 }
 

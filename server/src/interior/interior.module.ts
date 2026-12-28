@@ -44,7 +44,6 @@ import {
   RoutinesController,
   SnsController,
   CollectorController,
-  PlaceController,
   DashboardController,
   TodayController,
   InspectionController,
@@ -127,7 +126,6 @@ import { AiModule } from '../ai/ai.module';
     RoutinesController,
     SnsController,
     CollectorController,
-    PlaceController,
   ],
   providers: [
     DesignService,

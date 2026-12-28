@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   COLLECTOR_KINDS,
@@ -6,23 +6,22 @@ import {
   type CollectorKind,
   type ExternalAccountKind,
 } from '@the-besir/shared';
-import { AuditService } from '../audit/audit.service';
-import type { AuthUser } from '../auth/auth.types';
 import { JobsService } from '../jobs/jobs.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { InquiryService } from './inquiry.service';
 
 const SEEN = 'agent.lastSeen';
 const INFO = 'agent.info';
 const ALERTED = 'agent.alertedAt';
-const PLACE = 'naver.placeId';
 const HB_MSG = '맥미니 로그인 프로필';
 /** 수집기가 맡은 일은 10분 안에 끝내거나 다시 대기열로 (규격 v1) */
 const COLLECTOR_LEASE_MS = 10 * 60_000;
 const OFFLINE_MS = 60 * 60_000;
 const KST = 9 * 3_600_000;
-const kstDate = (d = new Date()) =>
-  new Date(d.getTime() + KST).toISOString().slice(0, 10);
+/** 오늘의집 상담 신청은 20분마다, 한국 시각 08~22시에만 (밤에는 사람이 안 보고, 자주 열면 막힌다) */
+const OHOU_EVERY_MS = 20 * 60_000;
+const OHOU_HOURS = [8, 22] as const;
 
 /** 수집기 프로필 폴더 첫 이름 → 연결 화면의 계정 */
 const PROFILE_KIND: Record<string, ExternalAccountKind> = {
@@ -38,21 +37,11 @@ const MAC_KINDS = EXTERNAL_ACCOUNTS.filter((a) => a.at === 'macmini').map(
   (a) => a.kind,
 ) as ExternalAccountKind[];
 
-/** 플레이스 번호 또는 주소에서 번호만: map.naver.com/p/entry/place/123 · m.place.naver.com/restaurant/123 · 123 */
-export function placeIdOf(v: string) {
-  const t = v.trim();
-  if (!t) return null;
-  if (/^\d{5,15}$/.test(t)) return t;
-  const m =
-    /(?:place|restaurant|hospital|hairshop|accommodation)\/(\d{5,15})/.exec(t);
-  return m ? m[1] : undefined;
-}
-
 /**
- * 맥미니 수집기 창구 (the-besir-collector 규격 v1, COLLECTOR_TOKEN) + 네이버 플레이스 기록.
+ * 맥미니 수집기 창구 (the-besir-collector 규격 v1, COLLECTOR_TOKEN) + 오늘의집 상담 신청.
  * - 살아 있음: 마지막 연락 시각 · 로그인 프로필을 남기고, 프로필로 연결 화면의 맥미니 계정 상태를 맞춘다(비밀번호는 서버에 없다)
  * - 1시간 넘게 연락이 없으면 대표에게 한 번 알린다 (루틴 시계가 watch 를 부른다)
- * - naver.place-stats 결과는 PlaceStat 에 날짜별로
+ * - ohou.inquiries: 20분마다 맡기고, 결과는 문의 · 상담으로 (InquiryService.fromOhou). 네이버 플레이스 기록(naver.place-stats)은 2026-12-28 메뉴와 함께 뺐다
  */
 @Injectable()
 export class CollectorService {
@@ -62,7 +51,7 @@ export class CollectorService {
     private readonly prisma: PrismaService,
     private readonly jobs: JobsService,
     private readonly notifications: NotificationsService,
-    private readonly audit: AuditService,
+    private readonly inquiry: InquiryService,
   ) {}
 
   private setSetting(key: string, value: Prisma.InputJsonValue) {
@@ -182,7 +171,12 @@ export class CollectorService {
       id,
       result as Prisma.InputJsonValue,
     );
-    if (job.kind === 'naver.place-stats') await this.savePlace(result);
+    if (job.kind === 'ohou.inquiries')
+      await this.inquiry
+        .fromOhou(result)
+        .catch((e: Error) =>
+          this.logger.warn(`오늘의집 상담 신청 넣기 오류: ${e.message}`),
+        );
     return { ok: true };
   }
 
@@ -211,27 +205,6 @@ export class CollectorService {
     return { ok: true };
   }
 
-  /** 숫자를 못 읽은 칸은 null 그대로 */
-  private async savePlace(r: Record<string, unknown>) {
-    const num = (v: unknown) =>
-      typeof v === 'number' && Number.isFinite(v) ? v : null;
-    const int = (v: unknown) => {
-      const n = num(v);
-      return n == null ? null : Math.round(n);
-    };
-    const data = {
-      visitorReviews: int(r.visitorReviews),
-      blogReviews: int(r.blogReviews),
-      rating: num(r.rating),
-    };
-    const date = new Date(`${kstDate()}T00:00:00Z`);
-    await this.prisma.placeStat.upsert({
-      where: { date },
-      create: { date, ...data },
-      update: data,
-    });
-  }
-
   /** 1시간 넘게 연락이 없으면 대표에게 한 번 (다시 연락이 오면 풀린다) */
   async watch() {
     const [seen, alerted] = await Promise.all([
@@ -250,85 +223,36 @@ export class CollectorService {
     });
   }
 
-  // ───────────── 네이버 플레이스 (메뉴 naver) ─────────────
+  // ───────────── 오늘의집 상담 신청 ─────────────
 
-  async placeId() {
-    const s = await this.prisma.setting.findUnique({ where: { key: PLACE } });
-    return typeof s?.value === 'string' ? s.value : null;
-  }
-
-  async place() {
-    const [placeId, stats, jobs, seen] = await Promise.all([
-      this.placeId(),
-      this.prisma.placeStat.findMany({ orderBy: { date: 'desc' }, take: 90 }),
-      this.prisma.job.findMany({
-        where: { kind: 'naver.place-stats' },
-        orderBy: { createdAt: 'desc' },
-        take: 1,
+  /**
+   * 루틴 시계(1분마다)가 부른다. 20분 칸마다 한 번 수집기에 맡긴다.
+   * 수집기 키가 있고, 연결 화면의 오늘의집이 연결됨(맥미니에 로그인 프로필이 있음)이고, 루틴을 끄지 않았을 때만.
+   * 맥미니가 꺼져 있어 아직 안 가져간 일이 있으면 더 쌓지 않는다
+   */
+  async ohouTick(now = new Date()) {
+    if (!process.env.COLLECTOR_TOKEN) return null;
+    const h = new Date(now.getTime() + KST).getUTCHours();
+    if (h < OHOU_HOURS[0] || h >= OHOU_HOURS[1]) return null;
+    const [routine, account, pending] = await Promise.all([
+      this.prisma.routine.findUnique({ where: { key: 'ohou.inquiries' } }),
+      this.prisma.externalAccount.findUnique({
+        where: { kind_scope: { kind: 'ohou', scope: 'company' } },
       }),
-      this.prisma.setting.findUnique({ where: { key: SEEN } }),
+      this.prisma.job.count({
+        where: {
+          kind: 'ohou.inquiries',
+          status: { in: ['QUEUED', 'LEASED', 'RUNNING'] },
+        },
+      }),
     ]);
-    const last = jobs[0];
-    return {
-      placeId,
-      agentSeenAt: typeof seen?.value === 'string' ? seen.value : null,
-      collector: !!process.env.COLLECTOR_TOKEN,
-      last: last
-        ? {
-            status: last.status,
-            createdAt: last.createdAt.toISOString(),
-            finishedAt: last.finishedAt?.toISOString() ?? null,
-            error: last.error,
-          }
-        : null,
-      stats: stats.map((s) => ({
-        date: s.date.toISOString().slice(0, 10),
-        visitorReviews: s.visitorReviews,
-        blogReviews: s.blogReviews,
-        rating: s.rating,
-      })),
-    };
-  }
-
-  async setPlace(u: AuthUser, place: string) {
-    const id = placeIdOf(place);
-    if (id === undefined)
-      throw new BadRequestException(
-        '플레이스 번호를 찾지 못했어요. 네이버 지도에서 업체를 열고 주소창의 주소를 붙여 넣어 주세요.',
-      );
-    if (id) await this.setSetting(PLACE, id);
-    else await this.prisma.setting.deleteMany({ where: { key: PLACE } });
-    await this.audit.log({
-      actor: u,
-      action: 'place.set',
-      target: 'Setting',
-      targetId: PLACE,
-      diff: { placeId: id },
-    });
-    return this.place();
-  }
-
-  /** 수집기에 맡긴다. 같은 때(trigger 키)에 두 번 쌓이지 않게 */
-  async collect(trigger: string) {
-    const placeId = await this.placeId();
-    if (!placeId) return null;
+    if (routine && !routine.enabled) return null;
+    if (account?.status !== 'connected' || pending) return null;
+    const slot = Math.floor(now.getTime() / OHOU_EVERY_MS);
     return this.jobs.enqueue(
-      'naver.place-stats',
-      { storeId: 'hq', placeId },
-      { dedupeKey: `place.stats:${placeId}:${trigger}`, maxAttempts: 3 },
+      'ohou.inquiries',
+      { scope: 'hq' },
+      { dedupeKey: `ohou.inquiries:${slot}`, maxAttempts: 2 },
     );
-  }
-
-  async collectNow(u: AuthUser) {
-    if (!(await this.placeId()))
-      throw new BadRequestException('플레이스 번호를 먼저 넣어 주세요.');
-    await this.collect(`manual:${Math.floor(Date.now() / 600_000)}`);
-    await this.audit.log({
-      actor: u,
-      action: 'place.collect',
-      target: 'Setting',
-      targetId: PLACE,
-    });
-    return this.place();
   }
 }

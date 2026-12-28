@@ -41,8 +41,3 @@ export class HeartbeatDto {
   profiles?: string[];
   @IsOptional() @IsString() @MaxLength(20) kind?: string;
 }
-
-export class PlaceSettingsDto {
-  /** 플레이스 번호 또는 네이버 지도 · 플레이스 주소 */
-  @IsString() @Length(0, 300) place!: string;
-}

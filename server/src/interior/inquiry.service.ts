@@ -156,12 +156,141 @@ export class InquiryService {
     return { ok: true };
   }
 
+  /**
+   * 오늘의집 시공 파트너센터 상담 신청 (맥미니 수집기 ohou.inquiries 결과).
+   * - 오늘의집 신청 번호로 한 번만 넣는다 (LeadEvent kind 'ohou', from = 신청 번호)
+   * - 같은 번호로 60일 안에 계약 전 문의가 있으면 그 문의의 상담 기록에 붙인다 (문의 폼과 같다)
+   * - 처음 연결했을 때 지난 신청이 한꺼번에 들어와 알림이 쏟아지지 않게, 30일 넘은 신청은 넣지 않고 알림은 한 번에 모아서
+   * 번호를 가린 신청(수락 전)은 번호 없이 넣는다.
+   */
+  async fromOhou(result: Record<string, unknown>) {
+    const raw = Array.isArray(result.inquiries) ? result.inquiries : [];
+    const str = (v: unknown, max: number) =>
+      typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
+    const int = (v: unknown, min: number, max: number) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max
+        ? Math.round(v)
+        : null;
+    const source = INQUIRY_CHANNELS.ohou;
+    const now = Date.now();
+    const oldest = new Date(now - 30 * 24 * HOUR).toISOString().slice(0, 10);
+    const made: { id: string; name: string; merged: boolean }[] = [];
+    for (const r of raw.slice(0, 100) as Record<string, unknown>[]) {
+      const ref = str(r?.id, 64);
+      if (!ref) continue;
+      const done = await this.prisma.leadEvent.findFirst({
+        where: { kind: 'ohou', from: ref },
+        select: { id: true },
+      });
+      if (done) continue;
+      const asked = str(r.requestedAt, 10);
+      const day =
+        asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : kstToday();
+      if (day < oldest) continue;
+      const name = str(r.name, 30) ?? '오늘의집 고객';
+      const p = normalizePhone(str(r.phone, 20) ?? '');
+      const phone = /^0\d{8,11}$/.test(p) ? p : null;
+      const hash = phone ? phoneHash(phone) : null;
+      const areaPyeong = int(r.areaPyeong, 1, 2000);
+      const budgetMan = int(r.budgetMan, 1, 1_000_000);
+      const timing = str(r.timing, 60);
+      const message = str(r.message, 2000);
+      const address = str(r.address, 200) ?? '';
+      const summary = [
+        `오늘의집 상담 신청 #${ref}`,
+        areaPyeong && `평수: ${areaPyeong}평`,
+        budgetMan && `생각하는 예산: ${budgetMan.toLocaleString('ko-KR')}만원`,
+        timing && `희망 시기: ${timing}`,
+        !phone && '연락처는 오늘의집 파트너센터에서 확인해 주세요',
+        message,
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const existing = hash
+        ? await this.prisma.lead.findFirst({
+            where: {
+              phoneHash: hash,
+              status: { not: 'CONTRACTED' },
+              projects: { none: {} },
+              receivedAt: { gte: new Date(now - MERGE_DAYS * 24 * HOUR) },
+            },
+            orderBy: { receivedAt: 'desc' },
+          })
+        : null;
+      if (existing) {
+        await this.prisma.$transaction([
+          this.prisma.leadLog.create({
+            data: {
+              leadId: existing.id,
+              kind: 'MESSAGE',
+              content: `오늘의집으로 다시 문의${name !== existing.name ? ` (이름 ${name})` : ''}\n${summary}`,
+            },
+          }),
+          this.prisma.leadEvent.create({
+            data: { leadId: existing.id, kind: 'ohou', from: ref, to: source },
+          }),
+        ]);
+        made.push({ id: existing.id, name, merged: true });
+        continue;
+      }
+      const l = await this.prisma.lead.create({
+        data: {
+          name,
+          phoneEnc: phone ? encryptField(phone) : null,
+          phoneHash: hash,
+          address,
+          areaPyeong: areaPyeong ?? undefined,
+          budget: budgetMan != null ? budgetMan * 10_000 : undefined,
+          source,
+          receivedAt: new Date(`${day}T00:00:00Z`),
+          memo: summary,
+          desiredTiming: timing,
+          externalRef: { ohou: { id: ref } },
+          events: { create: { kind: 'ohou', from: ref, to: source } },
+        },
+      });
+      made.push({ id: l.id, name, merged: false });
+    }
+    if (made.length) {
+      const staff = await this.prisma.user.findMany({
+        where: {
+          active: true,
+          OR: [
+            { kind: { in: ['ADMIN', 'OPERATOR'] } },
+            {
+              permissions: { some: { menu: 'lead', access: { not: 'NONE' } } },
+            },
+          ],
+        },
+        select: { id: true },
+      });
+      const one = made.length === 1 ? made[0] : null;
+      await this.notifications.notifyUsers(
+        staff.map((u) => u.id),
+        {
+          kind: 'lead.ohou',
+          title: one
+            ? one.merged
+              ? `${one.name}님이 오늘의집으로 다시 문의했어요`
+              : `새 문의: ${one.name}님 (오늘의집)`
+            : `오늘의집 상담 신청 ${made.length}건이 들어왔어요`,
+          body: made
+            .map((m) => m.name)
+            .join(', ')
+            .slice(0, 200),
+          link: one ? `/lead?open=${one.id}` : '/lead',
+        },
+      );
+    }
+    return { added: made.length };
+  }
+
   /** 채널 연동 화면: 최근 문의 폼 접수와 이번 달 채널별 수 */
   async recent() {
     const monthStart = new Date(`${kstToday().slice(0, 7)}-01T00:00:00+09:00`);
     const [events, month] = await Promise.all([
       this.prisma.leadEvent.findMany({
-        where: { kind: 'web' },
+        where: { kind: { in: ['web', 'ohou'] } },
         orderBy: { at: 'desc' },
         take: 30,
         select: {
@@ -173,7 +302,7 @@ export class InquiryService {
       }),
       this.prisma.leadEvent.groupBy({
         by: ['to'],
-        where: { kind: 'web', at: { gte: monthStart } },
+        where: { kind: { in: ['web', 'ohou'] }, at: { gte: monthStart } },
         _count: { _all: true },
       }),
     ]);
