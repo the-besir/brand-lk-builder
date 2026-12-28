@@ -274,7 +274,6 @@ export class AssistantService {
         reply: this.note(reply, `제안은 반영할 수 없어 뺐어요: ${prep.error}`),
         action: null,
       };
-    if (prep.note) reply = this.note(reply, prep.note);
     if (!reply) reply = '아래 내용으로 반영할까요? 확인을 누르면 반영돼요.';
     return { reply, action: prep.action };
   }

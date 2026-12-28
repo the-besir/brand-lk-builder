@@ -8,6 +8,7 @@ import {
   EstimateItemsAddDto,
   EstimateItemsRemoveDto,
   EstimateItemsUpdateDto,
+  EstimateEditDto,
   EstimateNewVersionDto,
 } from './assistant.dto';
 
@@ -129,6 +130,7 @@ export const ACTION_TYPES = [
   'estimate_items_update',
   'estimate_items_remove',
   'estimate_new_version',
+  'estimate_edit',
 ] as const;
 export type ActionType = (typeof ACTION_TYPES)[number];
 
@@ -137,6 +139,7 @@ export const ESTIMATE_ACTIONS: readonly ActionType[] = [
   'estimate_items_update',
   'estimate_items_remove',
   'estimate_new_version',
+  'estimate_edit',
 ];
 
 /** 카드에 보일 견적 바뀜 (판매가만, 원가는 넣지 않는다) */
@@ -164,6 +167,7 @@ const DTO: Record<ActionType, new () => object> = {
   estimate_items_update: EstimateItemsUpdateDto,
   estimate_items_remove: EstimateItemsRemoveDto,
   estimate_new_version: EstimateNewVersionDto,
+  estimate_edit: EstimateEditDto,
 };
 
 /** 제안마다 꼭 있어야 하는 칸 (DTO 는 고치기에도 쓰여 다 optional 이다) */
@@ -176,6 +180,7 @@ const REQUIRED: Record<ActionType, string[]> = {
   estimate_items_update: ['estimateId', 'changes'],
   estimate_items_remove: ['estimateId', 'itemIds'],
   estimate_new_version: ['estimateId'],
+  estimate_edit: ['estimateId'],
 };
 
 /** 제안으로 받지 않는 칸 (사진 붙이기 · 완료 표시 · 고정 같은 것은 화면에서) */
@@ -188,6 +193,7 @@ const BLOCKED: Record<ActionType, string[]> = {
   estimate_items_update: [],
   estimate_items_remove: [],
   estimate_new_version: [],
+  estimate_edit: [],
 };
 
 const BLOCK_RE = /```\s*action\s*\n?([\s\S]*?)```/gi;
@@ -280,6 +286,8 @@ function defaultSummary(type: ActionType, a: Record<string, unknown>) {
       return '견적에서 항목 빼기';
     case 'estimate_new_version':
       return '견적 새 버전 만들기';
+    case 'estimate_edit':
+      return '견적 고치기';
   }
 }
 
@@ -432,8 +440,59 @@ const label = (l: {
   spec?: string | null;
 }) => `${l.space} · ${l.trade} · ${l.name}${l.spec ? ` ${l.spec}` : ''}`;
 
+type NewLine = SaveLine & { cost?: number };
+type Change = {
+  itemId: string;
+  qty?: number;
+  price?: number;
+  cost?: number;
+  name?: string;
+  spec?: string | null;
+  unit?: string;
+  space?: string;
+};
+
+/** 줄 바뀜 묶음. 예전 한 종류 제안(추가 · 고치기 · 빼기)도 이 모양으로 맞춘다 */
+export function editParts(a: {
+  type: ActionType;
+  args: Record<string, unknown>;
+}): { add: NewLine[]; update: Change[]; remove: string[] } {
+  const g = a.args;
+  const arr = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : []);
+  if (a.type === 'estimate_items_add')
+    return { add: arr(g.items), update: [], remove: [] };
+  if (a.type === 'estimate_items_update')
+    return { add: [], update: arr(g.changes), remove: [] };
+  if (a.type === 'estimate_items_remove')
+    return { add: [], update: [], remove: arr(g.itemIds) };
+  return { add: arr(g.add), update: arr(g.update), remove: arr(g.remove) };
+}
+
+/** 계약 견적을 복사한 새 버전에 맞춰 줄 id 를 바꾼다 (복사는 같은 순서로 줄을 만든다) */
+export function remapItemIds(
+  a: { type: ActionType; args: Record<string, unknown> },
+  map: Map<string, string>,
+): { type: ActionType; args: Record<string, unknown> } {
+  const to = (id: string) => {
+    const n = map.get(id);
+    if (!n)
+      throw new Error('새 버전의 줄을 맞추지 못했어요. 다시 물어봐 주세요.');
+    return n;
+  };
+  const p = editParts(a);
+  return {
+    type: 'estimate_edit',
+    args: {
+      ...a.args,
+      add: p.add,
+      update: p.update.map((c) => ({ ...c, itemId: to(c.itemId) })),
+      remove: p.remove.map(to),
+    },
+  };
+}
+
 /**
- * 지금 견적 줄 전체에 제안 하나를 적용해 저장할 줄 전체를 만든다.
+ * 지금 견적 줄 전체에 제안을 적용해 저장할 줄 전체를 만든다. 빼기 → 고치기 → 추가 순서.
  * 원가(cost)는 canSeeCost 일 때만 넘기고, 아니면 버린다(서비스가 있던 원가 · 라이브러리 원가로 채운다).
  * 못 하는 제안이면 Error(한국어 문구)
  */
@@ -453,93 +512,83 @@ export function applyEdit(
     price: l.price,
     materialId: l.materialId,
   });
-  const items = cur.map(keep);
-  const lines: string[] = [];
+  const { add, update, remove } = editParts(a);
   const byId = new Map(cur.map((l) => [l.id, l]));
-  if (a.type === 'estimate_items_add') {
-    const adds = a.args.items as (SaveLine & { cost?: number })[];
-    for (const n of adds) {
-      const row: SaveLine = {
-        space: n.space.trim(),
-        trade: n.trade,
-        name: n.name.trim(),
-        spec: n.spec?.trim() || null,
-        unit: n.unit.trim(),
-        qty: n.qty,
-        price: n.price,
-        ...(n.priceItemId ? { priceItemId: n.priceItemId } : {}),
-        ...(n.materialId ? { materialId: n.materialId } : {}),
-        ...(canSeeCost && n.cost !== undefined ? { cost: n.cost } : {}),
-      };
-      // 같은 공간 줄 바로 뒤에 넣는다 (없으면 맨 뒤)
-      let at = -1;
-      items.forEach((x, i) => {
-        if (x.space === row.space) at = i;
-      });
-      items.splice(at === -1 ? items.length : at + 1, 0, row);
-      lines.push(
-        `${label(row)} ${qtyText(row.qty)}${row.unit} × ${won(row.price)} 추가${row.price === 0 ? ' (단가 확인 필요)' : ''}`,
-      );
+  const lines: string[] = [];
+  const gone = new Set(remove);
+  for (const id of gone) {
+    const was = byId.get(id);
+    if (!was) throw new Error('견적에 없는 항목이 있어요. 다시 물어봐 주세요.');
+    lines.push(
+      `${label(was)} 빼기 (${qtyText(was.qty)}${was.unit} × ${won(was.price)})`,
+    );
+  }
+  const items = cur.filter((l) => !gone.has(l.id)).map(keep);
+  let changed = 0;
+  for (const c of update) {
+    const was = byId.get(c.itemId);
+    if (!was) throw new Error('견적에 없는 항목이 있어요. 다시 물어봐 주세요.');
+    if (gone.has(c.itemId))
+      throw new Error('빼는 줄을 같이 고칠 수는 없어요. 다시 물어봐 주세요.');
+    const row = items.find((x) => x.id === c.itemId)!;
+    const diff: string[] = [];
+    if (c.space !== undefined && c.space.trim() !== was.space) {
+      row.space = c.space.trim();
+      diff.push(`공간 ${was.space} → ${row.space}`);
     }
-  } else if (a.type === 'estimate_items_update') {
-    const changes = a.args.changes as {
-      itemId: string;
-      qty?: number;
-      price?: number;
-      cost?: number;
-      name?: string;
-      spec?: string | null;
-      unit?: string;
-      space?: string;
-    }[];
-    for (const c of changes) {
-      const was = byId.get(c.itemId);
-      if (!was)
-        throw new Error('견적에 없는 항목이 있어요. 다시 물어봐 주세요.');
-      const row = items.find((x) => x.id === c.itemId)!;
-      const diff: string[] = [];
-      if (c.space !== undefined && c.space.trim() !== was.space) {
-        row.space = c.space.trim();
-        diff.push(`공간 ${was.space} → ${row.space}`);
-      }
-      if (c.name !== undefined && c.name.trim() !== was.name) {
-        row.name = c.name.trim();
-        diff.push(`이름 → ${row.name}`);
-      }
-      if (c.spec !== undefined && (c.spec?.trim() || null) !== was.spec) {
-        row.spec = c.spec?.trim() || null;
-        diff.push(`규격 → ${row.spec ?? '없음'}`);
-      }
-      if (c.unit !== undefined && c.unit.trim() !== was.unit) {
-        row.unit = c.unit.trim();
-        diff.push(`단위 ${was.unit} → ${row.unit}`);
-      }
-      if (c.qty !== undefined && c.qty !== was.qty) {
-        row.qty = c.qty;
-        diff.push(`수량 ${qtyText(was.qty)} → ${qtyText(c.qty)}`);
-      }
-      if (c.price !== undefined && c.price !== was.price) {
-        row.price = c.price;
-        diff.push(`단가 ${won(was.price)} → ${won(c.price)}`);
-      }
-      if (canSeeCost && c.cost !== undefined) {
-        row.cost = c.cost;
-        diff.push(`원가 → ${won(c.cost)}`);
-      }
-      if (diff.length) lines.push(`${label(was)}: ${diff.join(', ')}`);
+    if (c.name !== undefined && c.name.trim() !== was.name) {
+      row.name = c.name.trim();
+      diff.push(`이름 → ${row.name}`);
     }
-    if (!lines.length) throw new Error('바뀌는 내용이 없어요.');
-  } else if (a.type === 'estimate_items_remove') {
-    const ids = new Set(a.args.itemIds as string[]);
-    for (const id of ids) {
-      const was = byId.get(id);
-      if (!was)
-        throw new Error('견적에 없는 항목이 있어요. 다시 물어봐 주세요.');
-      lines.push(
-        `${label(was)} 빼기 (${qtyText(was.qty)}${was.unit} × ${won(was.price)})`,
-      );
+    if (c.spec !== undefined && (c.spec?.trim() || null) !== was.spec) {
+      row.spec = c.spec?.trim() || null;
+      diff.push(`규격 → ${row.spec ?? '없음'}`);
     }
-    return { items: items.filter((x) => !ids.has(x.id!)), lines };
+    if (c.unit !== undefined && c.unit.trim() !== was.unit) {
+      row.unit = c.unit.trim();
+      diff.push(`단위 ${was.unit} → ${row.unit}`);
+    }
+    if (c.qty !== undefined && c.qty !== was.qty) {
+      row.qty = c.qty;
+      diff.push(`수량 ${qtyText(was.qty)} → ${qtyText(c.qty)}`);
+    }
+    if (c.price !== undefined && c.price !== was.price) {
+      row.price = c.price;
+      diff.push(`단가 ${won(was.price)} → ${won(c.price)}`);
+    }
+    if (canSeeCost && c.cost !== undefined) {
+      row.cost = c.cost;
+      diff.push(`원가 → ${won(c.cost)}`);
+    }
+    if (diff.length) {
+      changed++;
+      lines.push(`${label(was)}: ${diff.join(', ')}`);
+    }
+  }
+  if (a.type === 'estimate_items_update' && !changed)
+    throw new Error('바뀌는 내용이 없어요.');
+  for (const n of add) {
+    const row: SaveLine = {
+      space: n.space.trim(),
+      trade: n.trade,
+      name: n.name.trim(),
+      spec: n.spec?.trim() || null,
+      unit: n.unit.trim(),
+      qty: n.qty,
+      price: n.price,
+      ...(n.priceItemId ? { priceItemId: n.priceItemId } : {}),
+      ...(n.materialId ? { materialId: n.materialId } : {}),
+      ...(canSeeCost && n.cost !== undefined ? { cost: n.cost } : {}),
+    };
+    // 같은 공간 줄 바로 뒤에 넣는다 (없으면 맨 뒤)
+    let at = -1;
+    items.forEach((x, i) => {
+      if (x.space === row.space) at = i;
+    });
+    items.splice(at === -1 ? items.length : at + 1, 0, row);
+    lines.push(
+      `${label(row)} ${qtyText(row.qty)}${row.unit} × ${won(row.price)} 추가${row.price === 0 ? ' (단가 확인 필요)' : ''}`,
+    );
   }
   if (items.length > 500) throw new Error('견적 줄은 500개까지예요.');
   return { items, lines };
@@ -557,12 +606,10 @@ type 과 args:
 - office_todo_create (할 일): title(120자까지), detail?, dueDate?(YYYY-MM-DD), dueTime?("HH:MM"), assigneeIds?, important?, projectId?(현장 id 를 주면 그 현장 체크리스트 항목이 된다)
 - site_memo_create (현장 메모): projectId(현장 id, 필수), content(필수), title?, tag?("공사내용" · "현장환경" · "자재발주" · "피드백" · "진행상황" · "기타")
 - checklist_done (체크리스트 항목 완료): id(자료의 체크리스트 항목 id)
-- estimate_items_add (견적에 줄 추가): estimateId, items: [{space, trade, name, spec?, unit, qty, price, priceItemId?, materialId?}]
-- estimate_items_update (견적 줄 고치기): estimateId, changes: [{itemId, qty?, price?, name?, spec?, unit?, space?}]
-- estimate_items_remove (견적 줄 빼기): estimateId, itemIds: [줄 id]
+- estimate_edit (견적 고치기, 한 카드에 여러 바뀜을 같이 담는다): estimateId, add?: [{space, trade, name, spec?, unit, qty, price, priceItemId?, materialId?}], update?: [{itemId, qty?, price?, name?, spec?, unit?, space?}], remove?: [줄 id], discountPct?(0~100, 할인율 %), memo?(견적서 아래 비고, 손님에게 보인다. 지우려면 null), title?(견적 제목), status?("DRAFT" 작성중 · "SENT" 발송)
 - estimate_new_version (견적 새 버전): estimateId(복사해 올 견적), title?
 id 는 자료에 있는 값만 쓴다. 현장이나 사람을 딱 하나로 고를 수 없으면 덩어리를 붙이지 말고 먼저 물어본다. 날짜는 자료의 today · days 를 보고 YYYY-MM-DD 로 바꾼다.
-이것들 말고는(지우기, 수금 · 지출 바꾸기, 견적 상태 · 할인 바꾸기 등) 대신 할 수 없다고 말하고 어느 화면에서 하면 되는지 알려 준다.
+이것들 말고는(지우기, 수금 · 지출 바꾸기, 견적을 계약으로 바꾸기 등) 대신 할 수 없다고 말하고 어느 화면에서 하면 되는지 알려 준다.
 
 견적 고치기:
 - 대상은 자료의 estimate 다(foundBy 가 찾은 까닭). estimate 가 없고 estimateChoices · recentEstimates 만 있으면 어느 견적인지 먼저 묻는다. 고치기 전에 어느 견적(번호 · 버전 · 제목)인지 답에 밝힌다.
@@ -571,8 +618,10 @@ id 는 자료에 있는 값만 쓴다. 현장이나 사람을 딱 하나로 고�
 - 단가: 사용자가 말한 값을 쓰고, 없으면 priceItems(회사 단가표) · materials(마감재 라이브러리)에서 맞는 것을 골라 그 price 와 priceItemId 또는 materialId 를 넣는다. 어디에도 없으면 단가를 지어내지 말고 먼저 묻거나, price 0 으로 넣고 "단가 확인이 필요해요"라고 말한다.
 - "1만2천원"은 12000 처럼 원 단위 정수로 바꾼다. 수량은 숫자만.
 - 원가(cost)는 자료에 원가가 있을 때만 말하고, 자료에 없으면 원가 · 이익을 말하지 않는다.
-- estimate.status 가 계약이면 고칠 수 없다. 그때는 estimate_new_version 을 제안하고, 새 버전이 생긴 뒤 같은 부탁을 다시 해 달라고 말한다.
-- 덩어리 하나에는 한 종류만 넣는다. 추가와 빼기를 같이 부탁받으면 하나를 먼저 제안하고 나머지는 확인 뒤에 이어서 하겠다고 말한다.`;
+- "철거 빼고 도배 넣고 할인 5%로"처럼 여러 가지를 부탁받으면 estimate_edit 하나에 모두 담는다. 바꾸지 않는 칸은 넣지 않는다.
+- estimate.status 가 계약이어도 estimate_edit 를 그대로 제안한다. 확인을 누르면 계약 견적은 그대로 두고 새 버전을 만들어 거기에 반영된다고 답에 말한다. 줄 id 는 계약 견적의 것을 그대로 쓴다.
+- 바뀌는 것 없이 복사만 원하면 estimate_new_version 을 쓴다.
+- 상태는 작성중 · 발송만 바꿀 수 있다. 발송으로 바꿔도 손님에게 저절로 보내지지는 않는다(링크는 견적 화면에서 보낸다).`;
 
 export const INSTRUCTIONS = `너는 인테리어 회사 엘케이빌더의 회사 콘솔 안에 있는 'AI 비서'다. 직원이 회사 자료를 묻거나, 콘솔 사용법을 묻거나, 일정 · 할 일 · 메모 등록을 부탁한다.
 
@@ -612,5 +661,5 @@ ${menus}
 - 수금: 현장 > '견적·계약' 탭 > '계약 금액'에서 회차별 수금 일정과 입금 기록을 봐요. 전체 현황은 '수금 · 손익' 메뉴(원가 권한 필요).
 - 현장 일정판: '현장 일정' 메뉴에서 진행 현장 공정을 한눈에 보고 끌어서 날짜를 옮겨요.
 - 견적 고치기: 견적 · 상담 스튜디오나 손님 상담 창의 견적서에서 버전을 열고 줄을 더하거나 고친 뒤 저장해요. 계약된 견적은 고칠 수 없어 '새 버전'으로 복사해서 고쳐요. 단가표 · 마감재 라이브러리에서 넣은 줄은 원가가 저절로 채워져요.
-- AI 비서: 오른쪽 아래 'AI 비서' 버튼. 등록 · 수정(일정 · 할 일 · 메모 · 체크리스트 완료 · 견적 줄 추가 · 고치기 · 빼기 · 새 버전)은 카드의 '확인'을 눌러야 반영돼요. 견적은 보고 있는 화면의 견적이나 질문에 나온 현장 · 손님 이름으로 찾아요.`;
+- AI 비서: 오른쪽 아래 'AI 비서' 버튼. 등록 · 수정(일정 · 할 일 · 메모 · 체크리스트 완료 · 견적 줄 추가 · 고치기 · 빼기 · 할인율 · 비고 · 상태 · 새 버전)은 카드의 '확인'을 눌러야 반영돼요. 견적은 보고 있는 화면의 견적이나 질문에 나온 현장 · 손님 이름으로 찾아요. 계약된 견적을 고치라고 하면 확인 한 번에 새 버전을 만들어 거기에 반영해요.`;
 }

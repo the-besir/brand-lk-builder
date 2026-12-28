@@ -205,6 +205,7 @@ export class AssistantEstimates {
       site: e.lead.siteName ?? undefined,
       foundBy: from === 'path' ? '지금 보는 화면' : '질문에 나온 이름',
       discountPct: e.discountPct || undefined,
+      memo: e.memo ?? undefined,
       totals: {
         sale: t.sale,
         discount: t.discount || undefined,

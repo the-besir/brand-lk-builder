@@ -122,3 +122,41 @@ export class EstimateNewVersionDto {
   @IsString() @Length(1, 60) estimateId!: string;
   @IsOptional() @IsString() @Length(1, 80) title?: string;
 }
+
+/**
+ * 견적 고치기 한 장: 줄 빼기 · 고치기 · 추가와 머리 정보(할인율 · 비고 · 제목 · 상태)를 한 카드로.
+ * 하나 이상은 바뀌어야 한다 (prepare 에서 본다). 상태는 작성중 · 발송만 ('계약'은 계약 전환에서)
+ */
+export class EstimateEditDto {
+  @IsString() @Length(1, 60) estimateId!: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => EstimateNewItemDto)
+  add?: EstimateNewItemDto[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => EstimateItemChangeDto)
+  update?: EstimateItemChangeDto[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  remove?: string[];
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  discountPct?: number;
+  @IsOptional() @Nullable() @IsString() @Length(0, 2000) memo?: string | null;
+  @IsOptional() @IsString() @Length(1, 80) title?: string;
+  @IsOptional()
+  @IsIn(['DRAFT', 'SENT'], {
+    message:
+      "상태는 작성중 · 발송만 바꿀 수 있어요. '계약'은 계약 전환에서 해요.",
+  })
+  status?: 'DRAFT' | 'SENT';
+}

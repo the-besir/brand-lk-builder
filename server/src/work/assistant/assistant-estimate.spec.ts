@@ -1,9 +1,5 @@
 import type { AuthUser } from '../../auth/auth.types';
-import {
-  AssistantActions,
-  CONTRACTED_NOTE,
-  stripCost,
-} from './assistant-actions';
+import { AssistantActions, stripCost } from './assistant-actions';
 import { AssistantEstimates } from './assistant-estimate';
 import {
   applyEdit,
@@ -298,8 +294,17 @@ describe('견적 제안 검사 · 준비', () => {
   });
 
   const actions = (e: ReturnType<typeof est> | null) => {
-    const prisma = { estimate: { findUnique: jest.fn().mockResolvedValue(e) } };
-    const estimates = { save: jest.fn(), create: jest.fn() };
+    const prisma = {
+      estimate: {
+        findUnique: jest.fn().mockResolvedValue(e),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    };
+    const estimates = {
+      save: jest.fn(),
+      create: jest.fn(),
+      setStatus: jest.fn(),
+    };
     return {
       a: new AssistantActions(
         {} as never,
@@ -309,6 +314,7 @@ describe('견적 제안 검사 · 준비', () => {
         prisma as never,
       ),
       estimates,
+      prisma,
     };
   };
 
@@ -346,8 +352,9 @@ describe('견적 제안 검사 · 준비', () => {
     expect(JSON.stringify(p.save)).not.toContain('25000');
   });
 
-  it('계약된 견적은 새 버전 만들기로 바꾸고 안내를 붙인다', async () => {
-    const { a } = actions(est({ status: 'CONTRACTED' }));
+  it('계약된 견적은 고치기 그대로 두고 새 버전에 반영한다고 적는다', async () => {
+    const { a, prisma } = actions(est({ status: 'CONTRACTED' }));
+    prisma.estimate.findFirst.mockResolvedValue({ version: 3 });
     const c = await checkAction({
       type: 'estimate_items_remove',
       args: { estimateId: 'e1', itemIds: ['i2'] },
@@ -355,10 +362,113 @@ describe('견적 제안 검사 · 준비', () => {
     if (!('action' in c)) throw new Error(c.error);
     const p = await a.prepare(user(true), c.action);
     if ('error' in p) throw new Error(p.error);
-    expect(p.action.type).toBe('estimate_new_version');
-    expect(p.action.args).toEqual({ estimateId: 'e1' });
-    expect(p.note).toBe(CONTRACTED_NOTE);
-    expect(p.save).toBeUndefined();
+    expect(p.action.type).toBe('estimate_items_remove');
+    expect(p.viaNewVersion).toBe(true);
+    expect(p.action.detail!.lines[0]).toBe(
+      '계약된 LK-2612-001 v2 는 그대로 두고, 복사한 새 버전 v4 에 반영해요.',
+    );
+  });
+
+  it('한 카드에 빼기 · 추가 · 할인율 · 비고 · 상태를 같이', async () => {
+    const { a } = actions(est());
+    const c = await checkAction({
+      type: 'estimate_edit',
+      args: {
+        estimateId: 'e1',
+        remove: ['i1'],
+        add: [
+          {
+            space: '거실',
+            trade: '도배',
+            name: '실크벽지',
+            unit: '평',
+            qty: 10,
+            price: 30000,
+          },
+        ],
+        discountPct: 10,
+        memo: '부가세 별도',
+        status: 'SENT',
+      },
+    });
+    if (!('action' in c)) throw new Error(c.error);
+    const p = await a.prepare(user(true), c.action);
+    if ('error' in p) throw new Error(p.error);
+    expect(p.save!.discountPct).toBe(10);
+    expect(p.save!.memo).toBe('부가세 별도');
+    expect(p.status).toBe('SENT');
+    expect(p.save!.items.map((x) => x.name)).toEqual(['철거', '실크벽지']);
+    const ls = p.action.detail!.lines.join('\n');
+    expect(ls).toContain('빼기');
+    expect(ls).toContain('추가');
+    expect(ls).toContain('할인율 0% → 10%');
+    expect(ls).toContain('비고 → 부가세 별도');
+    expect(ls).toContain('상태 작성중 → 발송');
+  });
+
+  it('계약 상태로는 못 바꾸고, 바뀌는 게 없으면 거절', async () => {
+    const r = await checkAction({
+      type: 'estimate_edit',
+      args: { estimateId: 'e1', status: 'CONTRACTED' },
+    });
+    expect('error' in r).toBe(true);
+    const { a } = actions(est());
+    const p = await a.prepare(user(true), {
+      type: 'estimate_edit',
+      args: { estimateId: 'e1', discountPct: 0 },
+      summary: 's',
+    });
+    expect(p).toEqual({ error: '바뀌는 내용이 없어요.' });
+  });
+
+  it('확인하면 계약 견적을 복사한 새 버전에 줄 id 를 맞춰 반영', async () => {
+    const src = est({ status: 'CONTRACTED' });
+    const copy = {
+      ...est({ id: 'e2', version: 3 }),
+      items: src.items.map((x, i) => ({
+        ...x,
+        id: `n${i + 1}`,
+        estimateId: 'e2',
+      })),
+    };
+    const { a, prisma, estimates } = actions(src);
+    prisma.estimate.findUnique.mockImplementation(
+      ({ where }: { where: { id: string } }) =>
+        Promise.resolve(where.id === 'e2' ? copy : src),
+    );
+    prisma.estimate.findFirst.mockResolvedValue({ version: 2 });
+    estimates.create.mockResolvedValue({
+      id: 'e2',
+      no: 'LK-2612-001',
+      version: 3,
+    });
+    estimates.save.mockResolvedValue({ totals: { supply: 1 } });
+    const r = await a.run(user(true), {
+      type: 'estimate_edit',
+      args: { estimateId: 'e1', remove: ['i1'], status: 'SENT' },
+      summary: '바닥타일 빼고 발송',
+    });
+    expect(estimates.create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ copyFrom: 'e1' }),
+    );
+    expect(estimates.save).toHaveBeenCalledWith(
+      expect.anything(),
+      'e2',
+      expect.objectContaining({
+        items: [expect.objectContaining({ id: 'n2' })],
+      }),
+    );
+    expect(estimates.setStatus).toHaveBeenCalledWith(
+      expect.anything(),
+      'e2',
+      'SENT',
+    );
+    expect(r).toMatchObject({
+      estimateId: 'e2',
+      no: 'LK-2612-001',
+      version: 3,
+    });
   });
 
   it('없는 견적이면 거절', async () => {
