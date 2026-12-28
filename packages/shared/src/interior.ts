@@ -668,12 +668,10 @@ export const freelancerTax = (amount: number) => Math.floor((amount * 0.03) / 10
  * 연결(메뉴 conn)에 보이는 외부 계정. 비밀번호 · 토큰은 콘솔에서 받지 않는다:
  * 로그인해서 쓰는 곳(at 'macmini')은 맥미니 수집기에만, 공식 API 키(at 'server')는 서버 환경변수에만 둔다.
  * 상태는 맥미니 수집기 · 서버가 확인해 ExternalAccount 에 남긴다.
+ * 2026-12-28 네이버 플레이스 · 톡톡 · 카카오 채널은 쓰지 않아 뺐다(인스타 · 스레드 · 오늘의집만).
  */
 export const EXTERNAL_ACCOUNTS = [
   { kind: 'ohou', label: '오늘의집', use: '시공 사례 · 상담 신청 · 리뷰', at: 'macmini' },
-  { kind: 'naver_place', label: '네이버 플레이스 · 광고', use: '플레이스 순위 · 리뷰 · 광고 성과', at: 'macmini' },
-  { kind: 'naver_talktalk', label: '네이버 톡톡', use: '톡톡 문의를 문의 · 상담에 자동으로', at: 'macmini' },
-  { kind: 'kakao_channel', label: '카카오 채널', use: '카카오 문의를 문의 · 상담에 자동으로', at: 'macmini' },
   { kind: 'meta', label: '인스타그램 · 스레드', use: '현장 사진 게시물 올리기 (Meta 공식 API, 로그인으로 연결)', at: 'server' },
 ] as const;
 export type ExternalAccountKind = (typeof EXTERNAL_ACCOUNTS)[number]['kind'];

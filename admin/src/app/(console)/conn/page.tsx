@@ -54,7 +54,7 @@ const TONE: Record<AccountStatusKey, string> = {
 const AT = { macmini: '맥미니', server: '서버' } as const;
 
 /**
- * 연결: 서버 설정(DB · 저장소 · 작업 처리기 · 주소)과 외부 계정 연결 상태.
+ * 연결: 서버 설정(DB · 저장소 · 작업 처리기 · 주소)과 외부 계정(인스타 · 스레드 · 오늘의집) 연결 상태.
  * 비밀번호 · 토큰은 여기서 받지 않는다. 로그인 계정은 맥미니에만, 공식 API 키는 서버 환경변수에만 둔다.
  * 인스타 · 스레드는 '연결' 버튼으로 Meta 로그인(OAuth)을 거쳐 서버가 토큰을 받아 암호화해 둔다.
  */
@@ -156,12 +156,12 @@ export default function ConnPage() {
 
       <MetaCard meta={o.meta} canWrite={canWrite} onChange={setO} />
 
-      <Card title="외부 계정">
+      <Card title="오늘의집">
         <div className="note" style={{ marginBottom: 12 }}>
-          비밀번호 · 토큰은 이 화면에 넣지 않아요. 로그인해서 쓰는 곳은{' '}
-          <b>맥미니</b>에만, 공식 API 키는 <b>서버 환경변수</b>에만 둬요.
-          여기서는 연결 상태를 보고, 어떤 계정인지 알아보기 쉽게 아이디(일부
-          가림) · 메모만 적어요.
+          오늘의집은 <b>맥미니</b>에서 한 번 로그인해 두면 수집기가 상담 신청을
+          20분마다(08~22시) 가져와 문의 · 상담에 넣어요. 비밀번호는 맥미니에만
+          두고 여기엔 남지 않아요. 여기서는 연결 상태와 어떤 계정인지 알아보기
+          쉽게 아이디(일부 가림) · 메모만 적어요.
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table>
@@ -176,46 +176,46 @@ export default function ConnPage() {
               </tr>
             </thead>
             <tbody>
-              {o.accounts.map((a) => (
-                <tr key={a.kind}>
-                  <td>
-                    <div className="b">{a.label}</div>
-                    {(a.username || a.note) && (
-                      <div className="xs mut">
-                        {[a.username, a.note].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-                  </td>
-                  <td className="sm">
-                    {a.use}
-                  </td>
-                  <td className="sm">{AT[a.at]}</td>
-                  <td>
-                    <span className={`tag ${TONE[a.status]}`}>
-                      {ACCOUNT_STATUS[a.status] ?? a.status}
-                    </span>
-                  </td>
-                  <td className="sm">
-                    {a.checkedAt ? mdt(a.checkedAt) : '–'}
-                    {a.message && <div className="xs mut">{a.message}</div>}
-                  </td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    {canWrite && (
-                      <>
-                        <button className="btn sm" onClick={() => setEdit(a)}>
-                          메모
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {o.accounts
+                .filter((a) => a.kind !== 'meta')
+                .map((a) => (
+                  <tr key={a.kind}>
+                    <td>
+                      <div className="b">{a.label}</div>
+                      {(a.username || a.note) && (
+                        <div className="xs mut">
+                          {[a.username, a.note].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </td>
+                    <td className="sm">{a.use}</td>
+                    <td className="sm">{AT[a.at]}</td>
+                    <td>
+                      <span className={`tag ${TONE[a.status]}`}>
+                        {ACCOUNT_STATUS[a.status] ?? a.status}
+                      </span>
+                    </td>
+                    <td className="sm">
+                      {a.checkedAt ? mdt(a.checkedAt) : '–'}
+                      {a.message && <div className="xs mut">{a.message}</div>}
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {canWrite && (
+                        <>
+                          <button className="btn sm" onClick={() => setEdit(a)}>
+                            메모
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
         <div className="note" style={{ marginTop: 12 }}>
-          맥미니 계정은 수집기가 5분마다 보내는 로그인 상태로 자동으로 바뀌어요.
-          로그인은 맥미니에서 직접 해요(비밀번호는 맥미니에만).
+          상태는 수집기가 5분마다 보내는 로그인 정보로 자동으로 바뀌어요.
+          로그인이 풀리면 맥미니에서 다시 로그인해 주세요.
         </div>
       </Card>
 
@@ -231,7 +231,8 @@ export default function ConnPage() {
 }
 
 const ymd = (v: string) => v.slice(0, 10).replaceAll('-', '.');
-const daysLeft = (v: string) => Math.ceil((Date.parse(v) - Date.now()) / 86_400_000);
+const daysLeft = (v: string) =>
+  Math.ceil((Date.parse(v) - Date.now()) / 86_400_000);
 
 /** 인스타 · 스레드: Meta 로그인으로 연결 · 다시 연결 · 끊기 */
 function MetaCard({
@@ -277,11 +278,10 @@ function MetaCard({
   return (
     <Card title="인스타그램 · 스레드">
       <div className="note" style={{ marginBottom: 12 }}>
-        <b>연결</b>을 누르면 Meta 로그인 창으로 넘어가요. 회사 계정으로
-        로그인해 허용하면 서버가 토큰을 받아 암호화해 두고, 인스타 · 스레드
-        화면에서 승인된 게시물을 자동으로 올려요. 비밀번호는 Meta 에만 넣고
-        여기엔 남지 않아요. 토큰은 60일짜리라 매일 새벽 루틴이 만료 전에
-        연장해요.
+        <b>연결</b>을 누르면 Meta 로그인 창으로 넘어가요. 회사 계정으로 로그인해
+        허용하면 서버가 토큰을 받아 암호화해 두고, 인스타 · 스레드 화면에서
+        승인된 게시물을 자동으로 올려요. 비밀번호는 Meta 에만 넣고 여기엔 남지
+        않아요. 토큰은 60일짜리라 매일 새벽 루틴이 만료 전에 연장해요.
       </div>
       <table>
         <tbody>
@@ -313,8 +313,8 @@ function MetaCard({
                     </>
                   ) : m.via === 'env' ? (
                     <span className="mut">
-                      서버 환경변수 토큰으로 올리는 중 (로그인으로 연결하면
-                      그걸 먼저 써요)
+                      서버 환경변수 토큰으로 올리는 중 (로그인으로 연결하면 그걸
+                      먼저 써요)
                     </span>
                   ) : m.configured ? (
                     <span className="mut">연결하면 자동 게시가 켜져요</span>

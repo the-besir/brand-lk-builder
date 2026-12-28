@@ -25,12 +25,6 @@ const OHOU_HOURS = [8, 22] as const;
 
 /** 수집기 프로필 폴더 첫 이름 → 연결 화면의 계정 */
 const PROFILE_KIND: Record<string, ExternalAccountKind> = {
-  naver: 'naver_place',
-  naver_place: 'naver_place',
-  talktalk: 'naver_talktalk',
-  naver_talktalk: 'naver_talktalk',
-  kakao: 'kakao_channel',
-  kakao_channel: 'kakao_channel',
   ohou: 'ohou',
 };
 const MAC_KINDS = EXTERNAL_ACCOUNTS.filter((a) => a.at === 'macmini').map(

@@ -32,7 +32,7 @@ export const ADMIN_MENUS = {
   pay: { label: '급여 관리', title: '급여 관리', sub: '직원 · 현장 인력 급여 · 일당 · 지급 내역', costOnly: true },
   as: { label: 'A/S', title: 'A/S 관리', sub: '접수 · 방문 예정 · 처리 완료' },
   vend: { label: '협력업체', title: '협력업체', sub: '공종 · 담당 · 연락처 · 평가 · 진행 현장' },
-  conn: { label: '연결', title: '연결', sub: '오늘의집 · 네이버 · 카카오 · 인스타 계정 상태' },
+  conn: { label: '연결', title: '연결', sub: '인스타그램 · 스레드 · 오늘의집 계정 상태' },
   approvals: { label: '승인함', title: '승인함', sub: '견적 링크 발송 · 인스타 · 스레드 게시 전 확인' },
   routines: { label: '루틴', title: '루틴', sub: '자동 수집 · 안내 발송 · 브리핑 실행 현황' },
   settings: { label: '설정', title: '설정', sub: '계정 · 권한 · 회사 정보 · 견적 문구 · 알림 템플릿' },
