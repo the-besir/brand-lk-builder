@@ -20,6 +20,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CollectorService } from './collector.service';
+import { LandPrefetchService } from './land-prefetch.service';
 import { CareService } from './care.service';
 import { PayablesService } from './payables.service';
 import { VatService } from './vat.service';
@@ -89,6 +90,7 @@ export class RoutinesService
     private readonly sales: SalesService,
     private readonly months: MonthReportService,
     private readonly meta: MetaOauthService,
+    private readonly landPrefetch: LandPrefetchService,
   ) {}
 
   onApplicationBootstrap() {
@@ -109,6 +111,11 @@ export class RoutinesService
       .ohouTick(now)
       .catch((e: Error) =>
         this.logger.warn(`오늘의집 상담 신청 맡기기 오류: ${e.message}`),
+      );
+    await this.landPrefetch
+      .tick(now)
+      .catch((e: Error) =>
+        this.logger.warn(`네이버 부동산 미리 찾기 오류: ${e.message}`),
       );
     try {
       const rows = await this.prisma.routine.findMany();

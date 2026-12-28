@@ -10,6 +10,12 @@ import { decryptField } from '../common/crypto';
 import { JobsService } from '../jobs/jobs.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  LAND_KIND,
+  landRemember,
+  landView,
+  type LandParams,
+} from './land-cache';
 import { InquiryService } from './inquiry.service';
 
 const SEEN = 'agent.lastSeen';
@@ -225,6 +231,15 @@ export class CollectorService {
           this.logger.warn(`오늘의집 상담 신청 넣기 오류: ${e.message}`),
         );
     }
+    // 네이버 부동산 결과는 화면이 읽기 전에 바로 기억한다 (미리 찾기도 이걸로 쓰인다)
+    if (job.kind === LAND_KIND)
+      await landRemember(
+        this.prisma,
+        job.params as LandParams,
+        landView('DONE', null, result),
+      ).catch((e: Error) =>
+        this.logger.warn(`부동산 결과 기억 오류: ${e.message}`),
+      );
     await this.trackStreak(job.kind, true).catch(() => undefined);
     return { ok: true };
   }

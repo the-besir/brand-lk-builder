@@ -85,6 +85,7 @@ import { DesignController } from './design.controller';
 import { DesignService } from './design.service';
 import { DesignAiService } from './design-ai.service';
 import { AiModule } from '../ai/ai.module';
+import { LandPrefetchService } from './land-prefetch.service';
 
 /** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재, 고객 페이지, A/S, 급여 */
 @Module({
@@ -175,6 +176,7 @@ import { AiModule } from '../ai/ai.module';
     SnsService,
     SnsMediaService,
     CollectorService,
+    LandPrefetchService,
   ],
   // 새 화면 API(work) 가 출역 원가 경고를 같이 쓰고, 거래 묶음(work/deal)이 견적 · 마감재 · 계약 · 수금 · 회사를 같이 쓴다
   exports: [

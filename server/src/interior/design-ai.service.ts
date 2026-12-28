@@ -28,6 +28,8 @@ import { FilesService } from '../files/files.service';
 import { JobsService } from '../jobs/jobs.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PLAN_INSTRUCTIONS, PLAN_SCHEMA, planToDesign } from './design-plan';
+import { LAND_KIND, landCached, landView, type LandView } from './land-cache';
+export { landKey, type LandPyeong } from './land-cache';
 
 const KST = 9 * 3_600_000;
 /** 이보다 오래 '하는 중'이면 서버가 다시 켜지며 끊긴 것으로 본다 */
@@ -35,33 +37,11 @@ const STALE_MS = 6 * 60_000;
 const IMG_MAX = 5 * 1024 * 1024;
 /** 네이버 부동산 평면도 그림 주소만 받는다 (서버가 남의 주소를 대신 열지 않게) */
 const PLAN_HOST = /^https:\/\/[a-z0-9-]+\.pstatic\.net\//i;
-const LAND_KIND = 'naver.land-plan';
 const DAY_MS = 86_400_000;
-/** 네이버 부동산 결과 기억: 단지 번호 → 평형 · 평면도는 30일, 검색어 → 단지 목록은 7일 */
-const LAND_KEEP = { c: 30 * DAY_MS, q: 7 * DAY_MS } as const;
 /** 같은 평면도 그림을 Claude 가 읽은 결과는 90일 기억한다 (같은 평형을 다시 고르면 바로 시안) */
 const PLAN_KEEP = 90 * DAY_MS;
-
-/** 검색어를 기억 열쇠로: 띄어쓰기 · 대소문자 무시 */
-export const landKey = (d: {
-  query?: string | null;
-  complexNo?: string | null;
-}) =>
-  d.complexNo
-    ? `land.cache.c.${d.complexNo}`
-    : `land.cache.q.${(d.query ?? '').replace(/\s+/g, '').toLowerCase().slice(0, 60)}`;
 const planKey = (url: string) =>
   `plan.read.${createHash('sha256').update(url).digest('hex').slice(0, 40)}`;
-
-type LandView = {
-  status: string;
-  error: string | null;
-  complexes: unknown[];
-  complex: unknown;
-  pyeongs: (LandPyeong & { remembered?: boolean })[];
-  /** 기억해 둔 결과를 바로 준 것 */
-  remembered?: boolean;
-};
 
 type Mime = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 function sniff(b: Buffer): Mime | null {
@@ -80,14 +60,6 @@ const limit = (name: string, dflt: number) => {
   const n = Number(process.env[name]);
   return Number.isFinite(n) && n >= 0 ? n : dflt;
 };
-
-export interface LandPyeong {
-  name: string;
-  supplyM2: number | null;
-  exclusiveM2: number | null;
-  exclusivePyeong: number | null;
-  planUrl: string | null;
-}
 
 /**
  * 3D 스튜디오 AI 일
@@ -486,7 +458,7 @@ export class DesignAiService {
     if (complexNo && !/^\d{1,12}$/.test(complexNo))
       throw new BadRequestException('단지 번호가 이상해요.');
     const params = complexNo ? { complexNo } : { query: query!.slice(0, 60) };
-    const hit = d.fresh ? null : await this.landCached(params);
+    const hit = d.fresh ? null : await landCached(this.prisma, params);
     if (hit)
       return {
         jobId: null,
@@ -522,26 +494,7 @@ export class DesignAiService {
     const j = await this.prisma.job.findUnique({ where: { id } });
     if (!j || j.kind !== LAND_KIND)
       throw new NotFoundException('검색 작업을 찾지 못했어요.');
-    const r = (j.result ?? null) as {
-      complexes?: unknown[];
-      complex?: unknown;
-      pyeongs?: LandPyeong[];
-    } | null;
-    const v: LandView = {
-      status: j.status,
-      error: j.error,
-      complexes: Array.isArray(r?.complexes) ? r.complexes.slice(0, 30) : [],
-      complex: r?.complex ?? null,
-      pyeongs: Array.isArray(r?.pyeongs) ? r.pyeongs.slice(0, 40) : [],
-    };
-    if (j.status === 'DONE')
-      await this.landRemember(
-        j.params as { query?: string; complexNo?: string },
-        v,
-      ).catch((e: Error) =>
-        this.logger.warn(`부동산 결과 기억 실패: ${e.message}`),
-      );
-    return this.markPlans(v);
+    return this.markPlans(landView(j.status, j.error, j.result));
   }
 
   /** 평형마다 Claude 가 읽어 둔 평면도인지 (그러면 시안이 바로 생긴다) */
@@ -567,43 +520,6 @@ export class DesignAiService {
         remembered: !!p.planUrl && fresh.has(planKey(p.planUrl)),
       })),
     };
-  }
-
-  /** 기억해 둔 부동산 결과 (기간이 지났으면 없음) */
-  private async landCached(params: {
-    query?: string;
-    complexNo?: string;
-  }): Promise<LandView | null> {
-    const row = await this.prisma.setting.findUnique({
-      where: { key: landKey(params) },
-    });
-    const v = row?.value as { at?: number; view?: LandView } | undefined;
-    const keep = params.complexNo ? LAND_KEEP.c : LAND_KEEP.q;
-    if (!v?.view || !v.at || Date.now() - v.at > keep) return null;
-    return v.view;
-  }
-
-  /** 찾은 것이 있을 때만 기억한다. 단지가 하나라 평형까지 받았으면 단지 번호로도 */
-  private async landRemember(
-    params: { query?: string; complexNo?: string },
-    v: LandView,
-  ) {
-    if (!v.complexes.length && !v.pyeongs.length) return;
-    v = {
-      ...v,
-      remembered: undefined,
-      pyeongs: v.pyeongs.map((p) => ({ ...p, remembered: undefined })),
-    };
-    const put = (key: string, view: LandView) =>
-      this.prisma.setting.upsert({
-        where: { key },
-        create: { key, value: { at: Date.now(), view } as never },
-        update: { value: { at: Date.now(), view } as never },
-      });
-    await put(landKey(params), v);
-    const no = (v.complex as { no?: string } | null)?.no;
-    if (!params.complexNo && no && /^\d{1,12}$/.test(no) && v.pyeongs.length)
-      await put(landKey({ complexNo: no }), { ...v, complexes: [] });
   }
 
   // ───────────────────────── 평면도 → 시안
