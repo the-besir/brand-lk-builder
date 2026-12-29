@@ -250,11 +250,17 @@ export class LeadsService {
   async remove(actor: AuthUser, id: string) {
     const l = await this.prisma.lead.findUnique({
       where: { id },
-      include: { _count: { select: { projects: true } } },
+      include: {
+        _count: { select: { projects: { where: { deletedAt: null } } } },
+      },
     });
     if (!l) throw new NotFoundException('문의를 찾지 못했어요.');
+    // 살아 있는 현장이 있으면 막는다. 현장이 모두 휴지통에 있으면 지울 수 있다
+    // (휴지통 현장의 문의 · 계약 견적 연결은 비워진다: Project.lead · estimate 는 SetNull)
     if (l._count.projects > 0) {
-      throw new BadRequestException('현장으로 전환된 문의는 지울 수 없어요.');
+      throw new BadRequestException(
+        '현장으로 전환된 문의는 지울 수 없어요. 현장을 먼저 휴지통으로 보낸 뒤 지워 주세요.',
+      );
     }
     await this.prisma.lead.delete({ where: { id } });
     await this.audit.log({

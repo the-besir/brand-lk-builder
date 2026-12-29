@@ -102,8 +102,9 @@ export class HomeService {
     const raw = (company?.value as { address?: unknown } | null)?.address;
     const address = typeof raw === 'string' ? raw : '';
     const region = regionOf(address);
-    // 회사 주소 지역의 지금 날씨(기상청). 키가 없거나 못 받으면 null — 화면은 날씨를 뺀다
-    const w = await this.weather.now(address, region);
+    // 회사 주소 지역의 지금 날씨(기상청). 키가 없거나 못 받으면 null — 화면은 날씨를 뺀다.
+    // 회사 주소가 비어 있으면 엉뚱한 곳(서울) 날씨를 보이지 않게 날씨를 뺀다
+    const w = address.trim() ? await this.weather.now(address, region) : null;
     return { tasks, sites, region, temp: w?.temp ?? null, sky: w?.sky ?? null };
   }
 
