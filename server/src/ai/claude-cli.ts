@@ -34,22 +34,33 @@ const EXT: Record<string, string> = {
   'application/pdf': 'pdf',
 };
 
-/** 글(그리고 그림 한 장)을 주고 답을 받는다. schema 를 주면 그 모양의 JSON 으로 받는다 */
+/** 글(그리고 그림 몇 장)을 주고 답을 받는다. schema 를 주면 그 모양의 JSON 으로 받는다 */
 export async function runClaudeCli(t: {
   system?: string;
   prompt: string;
   effort?: 'low' | 'medium' | 'high';
   image?: { data: Buffer; mime: string };
+  /** 여러 장일 때 (image 와 같이 주면 image 가 먼저) */
+  images?: { data: Buffer; mime: string }[];
   schema?: Record<string, unknown>;
 }): Promise<{ text: string; json?: unknown; result: AiResult }> {
   const dir = mkdtempSync(join(tmpdir(), 'lk-ai-'));
   try {
-    let path = '';
-    if (t.image) {
+    const imgs = [...(t.image ? [t.image] : []), ...(t.images ?? [])];
+    const paths: string[] = [];
+    if (imgs.length) {
       mkdirSync(join(dir, 'files'));
-      path = join(dir, 'files', `plan.${EXT[t.image.mime] ?? 'png'}`);
-      writeFileSync(path, t.image.data);
+      imgs.forEach((im, i) => {
+        const p = join(
+          dir,
+          'files',
+          `${imgs.length > 1 ? `photo-${i + 1}` : 'plan'}.${EXT[im.mime] ?? 'png'}`,
+        );
+        writeFileSync(p, im.data);
+        paths.push(p);
+      });
     }
+    const path = paths.join('\n');
     const tools = path ? ['Read'] : [];
     const args = [
       '-p',
@@ -70,7 +81,7 @@ export async function runClaudeCli(t: {
     if (t.system) args.push('--system-prompt', t.system);
     if (t.schema) args.push('--json-schema', JSON.stringify(t.schema));
     const prompt = path
-      ? `${t.prompt}\n\n읽을 파일 (Read 도구로 직접 열어 본다): ${path}`
+      ? `${t.prompt}\n\n읽을 파일 (Read 도구로 직접 열어 본다${paths.length > 1 ? ', 모두' : ''}):\n${path}`
       : t.prompt;
     return parseCli(await exec(args, prompt, dir), !!t.schema);
   } finally {

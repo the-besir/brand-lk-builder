@@ -42,6 +42,16 @@ export class AiService {
     return r.json;
   }
 
+  /** 사진 여러 장 읽기 (JSON 답). 사용량은 run 과 같이 AiUsage 에 */
+  async readImages(
+    req: Parameters<ClaudeClient['readImages']>[0] &
+      Pick<AiRequest, 'task' | 'refType' | 'refId'>,
+  ) {
+    const r = await this.claude.readImages(req);
+    await this.usage(req, r.result);
+    return r.json;
+  }
+
   /** 글 읽기 (JSON 답). 사용량은 run 과 같이 AiUsage 에 */
   async readText(
     req: Parameters<ClaudeClient['readText']>[0] &

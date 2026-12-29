@@ -227,7 +227,7 @@ function PostsTab({ canWrite }: { canWrite: boolean }) {
               <>
                 아직 게시물이 없어요.
                 <br />
-                시공 사진 · 영상 한 개면 AI 가 캡션을 3가지로 써 드려요.
+                시공 사진만 넣으면 AI 가 사진을 보고 캡션을 써 드려요.
               </>
             ) : (
               '해당하는 게시물이 없어요.'
@@ -555,12 +555,19 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
       return n;
     });
 
+  /** AI 가 볼 사진: 현장 사진과 직접 올린 사진 (영상 빼고, 서버가 앞 4장만 본다) */
+  const aiMedia = () => ({
+    photoIds: items.flatMap((m) => (m.photoId ? [m.photoId] : [])),
+    fileIds: items.flatMap((m) => (!m.photoId && m.fileId && m.kind === 'image' ? [m.fileId] : [])),
+  });
+
   async function write() {
+    if (uploading) return toast('사진을 올리는 중이에요. 다 올라가면 눌러 주세요.');
     setWriting(true);
     try {
       const L = await api<Draft[]>('sns/captions', {
         method: 'POST',
-        body: { memo: memo.trim() || '시공 사진', projectId: projectId || undefined, photoIds: items.flatMap((m) => (m.photoId ? [m.photoId] : [])), channels },
+        body: { memo: memo.trim() || '시공 사진', projectId: projectId || undefined, ...aiMedia(), channels },
       });
       setDrafts(L);
       choose(L, 0);
@@ -570,6 +577,31 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
       setWriting(false);
     }
   }
+  /** AI 초안 (안성깍두기처럼): 넣은 사진을 보고 무엇에 대한 글인지 · 캡션 · 해시태그를 한 번에 채운다. 적어 둔 메모는 방향으로 같이 넘긴다 */
+  const [drafting, setDrafting] = useState(false);
+  async function draftOne() {
+    if (uploading) return toast('사진을 올리는 중이에요. 다 올라가면 눌러 주세요.');
+    if (!items.length && !memo.trim()) return toast('사진을 넣거나 무엇에 대한 글인지 적어 주세요.');
+    if (caption.trim() && !window.confirm('지금 쓴 캡션을 AI 초안으로 바꿀까요?')) return;
+    setDrafting(true);
+    try {
+      const [d] = await api<Draft[]>('sns/captions', {
+        method: 'POST',
+        body: { memo: memo.trim(), projectId: projectId || undefined, ...aiMedia(), channels, one: true },
+      });
+      if (!d) return toast('초안을 만들지 못했어요. 다시 눌러 주세요.');
+      if (!memo.trim() && d.title) setMemo(d.title);
+      setDrafts(null);
+      setCaption(d.caption);
+      setTags(d.hashtags);
+      toast('AI 초안을 채웠어요. 고쳐서 올려 주세요.');
+    } catch (e) {
+      err(e);
+    } finally {
+      setDrafting(false);
+    }
+  }
+
   function choose(L: Draft[], i: number) {
     if (caption.trim() && drafts === null && !window.confirm('지금 쓴 캡션을 AI 글로 바꿀까요?')) return;
     setPick(i);
@@ -674,7 +706,13 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
             </Step>
 
             <Step n={2} title="무엇에 대한 글인가요?" done={memo.trim().length > 0}>
-              <input value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={500} placeholder="예: 삼봉 34평 전체 리모델링 완료, 주방 · 욕실 위주" />
+              <div className="row" style={{ gap: 8 }}>
+                <input value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={500} placeholder="예: 삼봉 34평 전체 리모델링 완료, 주방 · 욕실 위주" style={{ flex: 1 }} />
+                <button className="btn sm acc" style={{ flex: 'none' }} onClick={() => void draftOne()} disabled={drafting || writing || (!items.length && !memo.trim())} title="넣은 사진을 AI 가 보고 캡션 · 해시태그 초안을 채워요. 적어 둔 내용은 방향으로 따라요.">
+                  {drafting ? 'AI 가 쓰고 있어요' : '✨ AI 초안'}
+                </button>
+              </div>
+              <div className="xs mut" style={{ marginTop: 6 }}>사진만 넣고 AI 초안을 누르면 사진을 보고 글을 채워요. 적어 두면 그 방향으로 써요.</div>
               <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
                 {IDEAS.map((x) => (
                   <button key={x} className={`btn sm ${memo === x ? 'acc' : 'ghost'}`} onClick={() => setMemo(x)}>
@@ -728,10 +766,10 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
             <Step n={4} title="캡션" done={!needCaption || caption.trim().length > 0}>
               {writing ? (
                 <div className="sm mut" style={{ padding: '18px 0', textAlign: 'center' }}>
-                  AI 가 캡션을 쓰고 있어요… 보통 10~30초 걸려요
+                  AI 가 사진을 보고 캡션을 쓰고 있어요. 보통 20~40초 걸려요
                 </div>
               ) : (
-                <button className="btn sm acc" onClick={() => void write()} disabled={!memo.trim() && !items.length}>
+                <button className="btn sm acc" onClick={() => void write()} disabled={drafting || (!memo.trim() && !items.length)}>
                   ✨ AI 로 캡션 {drafts ? '다시 ' : ''}3개 만들기
                 </button>
               )}

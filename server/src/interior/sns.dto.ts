@@ -82,7 +82,15 @@ export class SnsCaptionsDto {
   @ArrayMaxSize(10)
   @IsString({ each: true })
   photoIds?: string[];
+  /** 직접 올린 사진 · 영상 (영상은 AI 가 보지 않는다) */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  fileIds?: string[];
   @IsArray() @IsIn(SNS_CHANNEL_KEYS, { each: true }) channels!: string[];
+  /** AI 초안: 한 안만 (게시물 이름 · 캡션 · 해시태그) */
+  @IsOptional() @IsBoolean() one?: boolean;
 }
 
 export class SnsReplyDto {

@@ -187,6 +187,33 @@ export class SnsMediaService {
     }
   }
 
+  /** AI 가 볼 작은 JPEG (긴 쪽 1024px). 저장하지 않고 바이트만 돌려준다 */
+  async aiJpeg(key: string): Promise<Buffer> {
+    const dir = await mkdtemp(join(tmpdir(), 'lk-aiimg-'));
+    try {
+      const body = await this.storage.get(key, undefined, 60_000);
+      if (!body) throw new Error('사진을 받지 못했어요');
+      const src = join(dir, 'src');
+      const out = join(dir, 'out.jpg');
+      await writeFile(src, body);
+      await this.run([
+        '-y',
+        '-i',
+        src,
+        '-vf',
+        "scale='if(gte(iw,ih),min(1024,iw),-2)':'if(gte(iw,ih),-2,min(1024,ih))'",
+        '-frames:v',
+        '1',
+        '-q:v',
+        '4',
+        out,
+      ]);
+      return await readFile(out);
+    } finally {
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
   private run(args: string[]) {
     return new Promise<void>((resolve, reject) => {
       const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args, {

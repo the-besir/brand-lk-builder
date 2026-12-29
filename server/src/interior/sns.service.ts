@@ -81,6 +81,28 @@ const INC = {
   project: { select: { id: true, name: true } },
 } as const;
 
+/** AI 캡션 답 모양 (사진을 볼 때 JSON 으로 받는다). 배열 하나를 drafts 로 감싼다 */
+const CAPTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    drafts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          caption: { type: 'string' },
+          hashtags: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['title', 'caption', 'hashtags'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['drafts'],
+  additionalProperties: false,
+};
+
 /** 회사 소개 (AI 글쓰기 지시에 넣는다) */
 const BRAND =
   '엘케이빌더: 전북 완주 · 전주의 아파트 · 주택 인테리어 리모델링 회사. 말투는 믿음직하고 따뜻하게, 과장 없이.';
@@ -899,7 +921,48 @@ export class SnsService
 
   // ───────── AI 캡션
 
-  /** AI 캡션 3안 (사람이 기다림, 10~30초). AI 가 안 되면 정해진 초안 하나 */
+  /** AI 가 볼 사진 (최대 4장, 영상 빼고). 현장 사진 · 직접 올린 사진 순서 그대로 */
+  private async aiPhotos(photoIds: string[] = [], fileIds: string[] = []) {
+    const sp = photoIds.length
+      ? await this.prisma.sitePhoto.findMany({
+          where: { id: { in: photoIds } },
+          select: { id: true, fileId: true },
+        })
+      : [];
+    const order = [
+      ...photoIds.flatMap((id) => {
+        const x = sp.find((p) => p.id === id);
+        return x ? [x.fileId] : [];
+      }),
+      ...fileIds,
+    ];
+    const fs = order.length
+      ? await this.prisma.fileObject.findMany({
+          where: { id: { in: order } },
+          select: { id: true, key: true, mime: true },
+        })
+      : [];
+    const keys = order
+      .flatMap((id) => {
+        const f = fs.find((x) => x.id === id);
+        return f?.mime.startsWith('image/') ? [f.key] : [];
+      })
+      .slice(0, 4);
+    const out: { data: Buffer; mime: 'image/jpeg' }[] = [];
+    for (const k of keys) {
+      try {
+        out.push({ data: await this.media.aiJpeg(k), mime: 'image/jpeg' });
+      } catch (e) {
+        this.logger.warn(`AI 사진 준비 실패: ${(e as Error).message}`);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * AI 캡션 3안 (사람이 기다림, 10~30초) · AI 초안(one: 한 안).
+   * 사진이 있으면 AI 가 사진을 직접 보고 쓴다(최대 4장, 더비서 라이트 · 안성깍두기와 같이). AI 가 안 되면 정해진 초안 하나
+   */
   async captions(d: SnsCaptionsDto) {
     const proj = d.projectId
       ? await this.prisma.project.findUnique({
@@ -919,6 +982,7 @@ export class SnsService
     const place = proj?.lead?.siteName ?? null;
     const pyeong = proj?.areaPyeong ?? null;
     const thOnly = d.channels.length > 0 && d.channels.every((c) => c === 'th');
+    const n = d.one ? 1 : 3;
     const fallback = () => {
       const text = snsCaptionDraft({ place, pyeong, trades });
       const [body, tags] = text.split(/\n\n(?=#)/);
@@ -930,40 +994,69 @@ export class SnsService
         },
       ];
     };
+    const images = await this.aiPhotos(d.photoIds, d.fileIds);
+    const memo = d.memo.trim();
+    const instructions = [
+      `너는 인테리어 회사의 인스타그램 · 스레드 담당자다. ${BRAND}`,
+      images.length
+        ? '첨부한 시공 사진을 직접 보고, 보이는 공간 · 마감 · 색감 · 분위기를 바탕으로 쓴다. 사진에 없는 공정 · 자재는 지어내지 않는다.'
+        : '주어진 메모와 현장 정보로 쓴다.',
+      '"memo" 가 있으면 그 내용과 방향을 가장 먼저 따른다.',
+      n === 1
+        ? '게시물 초안을 1개 쓴다.'
+        : '게시물 캡션을 서로 다른 느낌으로 3개 쓴다 (예: 1) 시공 결과 소개 2) 고객 · 생활 이야기 3) 짧고 가벼운 한두 줄).',
+      '규칙: 고객 이름 · 동 · 호수 · 정확한 주소는 절대 쓰지 않는다. 가격 · 할인은 메모에 있을 때만.',
+      thOnly
+        ? '스레드용이라 캡션은 해시태그 포함 400자 안으로 짧게.'
+        : '캡션은 3~8줄, 줄바꿈과 이모지는 적당히. 마지막 줄에 상담 · 실측 문의는 프로필 링크로 남겨 달라는 안내.',
+      '해시태그는 캡션에 넣지 말고 hashtags 에 # 없이 8~15개 (지역 · 평수 · 공종 · 아파트인테리어 등).',
+      'title 은 화면에서만 보는 짧은 이름 (예: 무엇을 올리는 게시물인지, 15자 이내).',
+      images.length
+        ? '답은 {"drafts":[{"title":"","caption":"","hashtags":["..."]}]} 모양.'
+        : '답은 JSON 배열만: [{"title":"","caption":"","hashtags":["..."]}]',
+    ].join('\n');
+    const input = JSON.stringify({
+      memo,
+      place,
+      pyeong,
+      trades,
+      photoNotes: photos
+        .flatMap((p) => (p.caption ? [p.caption] : []))
+        .slice(0, 10),
+      channels: d.channels,
+      photos: images.length,
+    });
     try {
-      const r = await this.ai.run({
-        task: 'sns.caption',
-        refType: 'SnsPost',
-        instructions: [
-          `너는 인테리어 회사의 인스타그램 · 스레드 담당자다. ${BRAND}`,
-          '주어진 메모와 현장 정보로 게시물 캡션을 서로 다른 느낌으로 3개 쓴다.',
-          '규칙: 고객 이름 · 동 · 호수 · 정확한 주소는 절대 쓰지 않는다. 가격 · 할인은 메모에 있을 때만.',
-          thOnly
-            ? '스레드용이라 캡션은 해시태그 포함 400자 안으로 짧게.'
-            : '캡션은 3~8줄, 줄바꿈과 이모지는 적당히. 마지막 줄에 상담 · 실측 문의는 프로필 링크로 남겨 달라는 안내.',
-          '해시태그는 캡션에 넣지 말고 hashtags 에 # 없이 8~15개 (지역 · 평수 · 공종 · 아파트인테리어 등).',
-          '답은 JSON 배열만: [{"title":"짧은 느낌 이름","caption":"...","hashtags":["..."]}]',
-        ].join('\n'),
-        input: JSON.stringify({
-          memo: d.memo,
-          place,
-          pyeong,
-          trades,
-          photoNotes: photos
-            .flatMap((p) => (p.caption ? [p.caption] : []))
-            .slice(0, 10),
-          channels: d.channels,
-        }),
-        maxOutputTokens: 2000,
-      });
-      const L = pickJson<
-        { title?: string; caption?: string; hashtags?: string[] }[]
-      >(r.text);
+      let L: { title?: string; caption?: string; hashtags?: string[] }[] | null;
+      if (images.length) {
+        const j = await this.ai.readImages({
+          task: 'sns.caption',
+          refType: 'SnsPost',
+          images,
+          instructions,
+          prompt: `${input}\n\n첨부한 사진 ${images.length}장을 보고 써 주세요.`,
+          schema: CAPTION_SCHEMA,
+        });
+        L = Array.isArray(j)
+          ? (j as typeof L)
+          : ((j as { drafts?: typeof L } | null)?.drafts ?? null);
+      } else {
+        const r = await this.ai.run({
+          task: 'sns.caption',
+          refType: 'SnsPost',
+          instructions,
+          input,
+          maxOutputTokens: 2000,
+        });
+        L = pickJson<
+          { title?: string; caption?: string; hashtags?: string[] }[]
+        >(r.text);
+      }
       const out = (Array.isArray(L) ? L : [])
         .filter((x) => x?.caption)
-        .slice(0, 3)
+        .slice(0, n)
         .map((x, i) => ({
-          title: x.title?.slice(0, 20) || `안 ${i + 1}`,
+          title: x.title?.trim().slice(0, 20) || `안 ${i + 1}`,
           caption: x.caption!.trim().slice(0, 2000),
           hashtags: cleanTags(x.hashtags),
         }));
