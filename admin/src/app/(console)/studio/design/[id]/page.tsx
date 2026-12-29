@@ -82,7 +82,15 @@ interface DesignView {
   source: { planUrl?: string | null; label?: string | null; complex?: string | null; note?: string; scaled?: number } | null;
   /** 방마다 미리 구운 360° 실사 */
   panos?: PanoRec[];
+  /** 마지막으로 '견적에 넣기' 한 견적 */
+  estimate?: DesignEst | null;
   updatedAt: string;
+}
+interface DesignEst {
+  id: string;
+  no: string;
+  version: number;
+  status: string;
 }
 interface PanoRec {
   id: string;
@@ -380,7 +388,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   if (!v || !data) {
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   }
@@ -854,6 +862,11 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
             <button className="btn sm" disabled={!!busy} title="저장하지 않은 변경이 있으면 저장부터 하고 넣어요" onClick={async () => (!dirty || (await save())) && setToEst(true)}>
               견적에 넣기
             </button>
+            {v?.estimate && (
+              <Link className="tag grn" href={`/studio/est/${v.estimate.id}`} title="이 시안을 마지막으로 넣은 견적이에요. 누르면 견적서가 열려요">
+                견적 있음 · {v.estimate.no} v{v.estimate.version}
+              </Link>
+            )}
             <button className={`btn sm ${dirty ? 'acc' : 'ghost'}`} disabled={!!busy || !dirty} onClick={save}>
               {busy ?? (dirty ? '저장' : '저장됨')}
             </button>
@@ -1317,7 +1330,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           }}
         />
       )}
-      {toEst && <EstimateDialog designId={id} leadId={v.lead.id} onClose={() => setToEst(false)} />}
+      {toEst && (
+        <EstimateDialog
+          designId={id}
+          leadId={v.lead.id}
+          last={v.estimate ?? null}
+          onClose={() => {
+            setToEst(false);
+            load();
+          }}
+        />
+      )}
       <style>{STUDIO_CSS}</style>
     </div>
   );
@@ -1942,9 +1965,10 @@ interface LinesView {
   estimates: { id: string; no: string; version: number; title: string; status: string }[];
 }
 
-function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadId: string; onClose: () => void }) {
+function EstimateDialog({ designId, leadId, last, onClose }: { designId: string; leadId: string; last: DesignEst | null; onClose: () => void }) {
   const [r, setR] = useState<LinesView | null>(null);
-  const [target, setTarget] = useState('');
+  // 이미 넣은 견적이 계약 전이면 그 견적을 먼저 골라 둔다
+  const [target, setTarget] = useState(last && last.status !== 'CONTRACTED' ? last.id : '');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ estimateId: string; no: string; added: number; guess: number } | null>(null);
   useEffect(() => {
@@ -1985,7 +2009,7 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
             </Link>
           </div>
         ) : !r ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : r.lines.length === 0 ? (
           <Empty>마감재를 고른 면 · 문이 없어요. 방을 누르고 바닥 · 벽 · 천장에 마감재 라이브러리 품목을 골라 주세요(무늬 · 색만 고른 면은 견적에 안 들어가요).</Empty>
         ) : (
@@ -2024,6 +2048,11 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
                 </tbody>
               </table>
             </div>
+            {last && (
+              <div className="note">
+                이 시안은 이미 {last.no} v{last.version} 견적에 넣었어요. 같은 견적에 다시 넣으면 줄이 한 번 더 들어가니, 바뀐 것만 넣으려면 새 견적 버전으로 넣어 비교해 주세요.
+              </div>
+            )}
             <div className="xs mut">벽 면적은 문 · 창을 뺀 값이에요. 로스(여유분)는 견적에서 더해 주세요. 마감재를 안 고른 면 {r.noMaterial}곳은 빠져요.</div>
             <div className="row wrap" style={{ gap: 8 }}>
               <select value={target} onChange={(e) => setTarget(e.target.value)} style={{ maxWidth: 360 }}>
@@ -2036,7 +2065,7 @@ function EstimateDialog({ designId, leadId, onClose }: { designId: string; leadI
               </select>
               <span className="grow" />
               <button className="btn sm acc" disabled={busy} onClick={go}>
-                {busy ? '넣는 중…' : `${r.lines.length}줄 넣기`}
+                {busy ? '넣는 중' : `${r.lines.length}줄 넣기`}
               </button>
             </div>
           </>

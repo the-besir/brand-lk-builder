@@ -224,6 +224,7 @@ model Estimate {
   lead     Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
   items    EstimateItem[]
   projects Project[]
+  designs  Design[]
 
   @@unique([leadId, version])
   @@index([status, date])
@@ -1126,6 +1127,9 @@ model Design {
   tasks     DesignTask[]
   /// 네이버 부동산 등에서 가져온 원본 평면도 (주소 · 평형 · 그림 주소)
   source    Json?
+  /// 마지막으로 '견적에 넣기' 한 견적 (시안 목록 · 편집 화면의 '견적 있음' 표시)
+  estimateId String?
+  estimate   Estimate?    @relation(fields: [estimateId], references: [id], onDelete: SetNull)
 
   @@index([leadId])
 }

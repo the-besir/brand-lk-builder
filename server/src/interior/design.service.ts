@@ -88,6 +88,7 @@ export class DesignService {
       take: leadId ? 50 : 60,
       include: {
         lead: { select: { id: true, name: true, areaPyeong: true } },
+        estimate: { select: { id: true, no: true, version: true, status: true } },
         shots: {
           where: NOT_PANO,
           orderBy: { sort: 'asc' },
@@ -114,6 +115,7 @@ export class DesignService {
         innerPyeong: q.innerPyeong,
         shots: d._count.shots,
         thumb: d.shots[0] ? (urls[d.shots[0].file.id] ?? null) : null,
+        estimate: d.estimate,
         updatedAt: d.updatedAt.toISOString(),
       };
     });
@@ -126,6 +128,7 @@ export class DesignService {
         lead: {
           select: { id: true, name: true, areaPyeong: true, siteName: true },
         },
+        estimate: { select: { id: true, no: true, version: true, status: true } },
         shots: {
           orderBy: { sort: 'asc' },
           include: { file: { select: { id: true, key: true } } },
@@ -154,6 +157,7 @@ export class DesignService {
       qty: designQty(data),
       materials: mats.map((m) => this.matView(m, urls)),
       source: d.source ?? null,
+      estimate: d.estimate,
       shots: d.shots
         .filter((s) => s.kind !== 'pano')
         .map((s) => ({
@@ -430,6 +434,8 @@ export class DesignService {
         })),
       ],
     });
+    // 시안 목록 · 편집 화면에 '견적 있음'으로 보이게 마지막으로 넣은 견적을 적어 둔다 (고친 시각은 그대로)
+    await this.prisma.$executeRaw`UPDATE "Design" SET "estimateId" = ${estimateId} WHERE id = ${id}`;
     await this.audit.log({
       actor: u,
       action: 'design.estimate',

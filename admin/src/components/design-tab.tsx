@@ -20,6 +20,8 @@ export interface DesignRow {
   innerPyeong: number;
   shots: number;
   thumb: string | null;
+  /** 마지막으로 '견적에 넣기' 한 견적 */
+  estimate?: { id: string; no: string; version: number; status: string } | null;
   updatedAt: string;
 }
 
@@ -41,6 +43,11 @@ export function DesignCards({ rows, showLead, onCopy, onRemove }: { rows: Design
             </span>
             <span className="xs mut">{mdt(r.updatedAt)} 고침</span>
           </Link>
+          {r.estimate && (
+            <Link className="tag grn" href={`/studio/est/${r.estimate.id}`} style={{ alignSelf: 'flex-start' }} title="이 시안을 넣은 견적이에요. 누르면 견적서가 열려요">
+              견적 있음 · {r.estimate.no} v{r.estimate.version}
+            </Link>
+          )}
           {(onCopy || onRemove) && (
             <div className="row" style={{ gap: 4 }}>
               {onCopy && (
