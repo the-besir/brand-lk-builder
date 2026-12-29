@@ -9,8 +9,9 @@ import {
   type LeadStatusKey,
 } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, useMe } from '@the-besir/web/client';
 import { PORTAL_URL, mdt } from '@/components/interior';
+import { FormDialog } from '@/components/projx-inquiry';
 
 interface Recent {
   recent: {
@@ -52,6 +53,8 @@ async function copy(text: string, what: string) {
  */
 export default function ChannelsPage() {
   const [r, setR] = useState<Recent | null>(null);
+  const { me } = useMe();
+  const [editing, setEditing] = useState(false);
   // 문의 폼은 고객 사이트(landing)의 /inquiry
   const base = PORTAL_URL;
   const linkOf = (k: InquiryChannelKey) => `${base}/inquiry?ch=${k}`;
@@ -67,14 +70,21 @@ export default function ChannelsPage() {
       <Card
         title="상담 문의 폼 링크"
         right={
-          <a
-            className="btn sm ghost"
-            href={linkOf('home')}
-            target="_blank"
-            rel="noreferrer"
-          >
-            폼 열어 보기
-          </a>
+          <div className="row" style={{ gap: 6 }}>
+            {me?.access.chan === 'WRITE' && (
+              <button type="button" className="btn sm" onClick={() => setEditing(true)}>
+                폼 고치기
+              </button>
+            )}
+            <a
+              className="btn sm ghost"
+              href={linkOf('home')}
+              target="_blank"
+              rel="noreferrer"
+            >
+              폼 열어 보기
+            </a>
+          </div>
         }
       >
         <div className="note" style={{ marginBottom: 12 }}>
@@ -190,6 +200,7 @@ export default function ChannelsPage() {
           </div>
         </Card>
       </div>
+      {editing && <FormDialog onClose={() => setEditing(false)} />}
     </div>
   );
 }

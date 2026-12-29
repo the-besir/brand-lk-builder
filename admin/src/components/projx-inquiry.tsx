@@ -127,7 +127,8 @@ function StatsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function FormDialog({ onClose }: { onClose: () => void }) {
+/** 문의 폼 설정 창 (프로젝트 > 견적 문의, 문의 폼 메뉴에서 같이 쓴다) */
+export function FormDialog({ onClose }: { onClose: () => void }) {
   const [v, setV] = useState<InquiryFormConfig | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
