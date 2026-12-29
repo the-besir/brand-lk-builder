@@ -1276,3 +1276,7 @@ form.lk-cs-memo textarea { flex: 1; min-width: 0; min-height: 64px; background-c
 .lk-estview-sum dt { color: var(--tb-text-2); }
 .lk-estview-sum dd { margin: 0; text-align: right; }
 .lk-estview-sum .b { font-weight: 700; color: var(--tb-text); }
+.lk-estview-total { font: 700 24px/32px var(--tb-font); color: var(--tb-text); }
+/* 고른 공간 견적 (견적 편집 합계 칸 · 상담 창 견적서 탭) */
+.lk-space { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; padding: 12px; border-radius: var(--tb-r-m); background: var(--white); border: 1px solid var(--tb-line); }
+.lk-space-line { padding: 8px 0; border-top: 1px dashed var(--tb-line); font: 400 14px/20px var(--tb-font); }

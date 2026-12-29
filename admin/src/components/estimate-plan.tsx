@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { type DesignData, type DesignRoom } from '@the-besir/shared';
+import { inPoly, lineAmount, type DesignData, type DesignRoom } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
+import { DesignPlan } from './design-plan';
 import { full } from './interior';
 
 /** 손님의 3D 시안 목록 한 줄 (designs?leadId=) */
-type DesignSum = { id: string; name: string; rooms: number; estimate: { id: string; no: string; version: number } | null };
-type DesignOne = { id: string; name: string; data: DesignData };
+export type DesignSum = { id: string; name: string; rooms: number; estimate: { id: string; no: string; version: number } | null };
+export type DesignOne = { id: string; name: string; data: DesignData };
 
 /**
  * 견적과 이어진 평면도: 이 견적을 넣은 시안 → 같은 견적 번호의 다른 차수에 넣은 시안 → 방이 있는 가장 최근 시안.
@@ -52,9 +53,20 @@ export function useEstimatePlan(leadId: string | undefined, estId: string, estNo
 /** 견적 줄의 공간 이름 = 3D 시안 방 이름 (견적에 넣기는 앞 30자를 쓴다) */
 export const roomKey = (r: DesignRoom) => r.name.slice(0, 30);
 
+/** 고른 것(방 · 가구 · 문창)이 들어 있는 방의 공간 이름 */
+function spaceOf(data: DesignData, id: string | null): string | null {
+  if (!id) return null;
+  const r = data.rooms.find((x) => x.id === id);
+  if (r) return roomKey(r);
+  const p = data.items.find((x) => x.id === id) ?? data.openings.find((x) => x.id === id);
+  if (!p) return null;
+  const at = data.rooms.find((x) => inPoly([p.x, p.y], x.pts)) ?? data.rooms.find((x) => x.x <= p.x && p.x <= x.x + x.w && x.y <= p.y && p.y <= x.y + x.d);
+  return at ? roomKey(at) : null;
+}
+
 /**
- * 평면도 위에 방마다 견적 금액을 적는다. 방을 누르면 그 공간 내역만 아래에 보인다.
- * 평면도에 없는 공간(공통 · 철거 · 경비 등)은 아래 칩으로.
+ * 견적 · 상담 스튜디오의 평면도 그대로(문 · 창 · 가구까지), 고치지는 못한다.
+ * 방(또는 그 안의 가구 · 문창)을 누르면 onPick(공간 이름). 아래 칩에 공간마다 금액, 평면도에 없는 공간도 칩으로.
  */
 export function EstimatePlan({
   design,
@@ -63,6 +75,7 @@ export function EstimatePlan({
   sums,
   pick,
   onPick,
+  height = 480,
 }: {
   design: DesignOne;
   list: DesignSum[];
@@ -71,21 +84,25 @@ export function EstimatePlan({
   sums: [string, number][];
   pick: string | null;
   onPick: (space: string | null) => void;
+  height?: number;
 }) {
-  const rooms = design.data.rooms;
-  const sum = new Map(sums);
-  const onPlan = new Set(rooms.map(roomKey));
-  const others = sums.filter(([s]) => !onPlan.has(s));
+  const data = design.data;
+  const sel = pick ? (data.rooms.find((r) => roomKey(r) === pick)?.id ?? null) : null;
   const total = sums.reduce((a, [, n]) => a + n, 0);
+  const onPlan = new Set(data.rooms.map(roomKey));
+  // 평면도에 있는 방 먼저(방 순서), 그다음 평면도에 없는 공간
+  const sum = new Map(sums);
+  const chips: [string, number, boolean][] = [
+    ...data.rooms.map(roomKey).filter((k, i, a) => a.indexOf(k) === i && sum.has(k)).map((k) => [k, sum.get(k)!, true] as [string, number, boolean]),
+    ...sums.filter(([s]) => !onPlan.has(s)).map(([s, n]) => [s, n, false] as [string, number, boolean]),
+  ];
 
   return (
     <div className="lk-estplan">
       <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-        <span className="sm mut">
-          {list.length > 1 ? '평면도' : `평면도 · ${design.name}`}
-        </span>
+        <span className="sm mut">{list.length > 1 ? '평면도' : `평면도 · ${design.name}`}</span>
         {list.length > 1 && (
-          <select value={design.id} onChange={(e) => (onDesign(e.target.value), onPick(null))} aria-label="평면도로 쓸 3D 시안">
+          <select value={design.id} onChange={(e) => (onDesign(e.target.value), onPick(null))} aria-label="평면도로 쓸 3D 시안" style={{ width: 'auto' }}>
             {list.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -95,16 +112,18 @@ export function EstimatePlan({
           </select>
         )}
         <span className="grow" />
-        <span className="sm mut">방을 누르면 그 공간 내역만 보여요</span>
+        <span className="sm mut">방을 누르면 오른쪽에 그 공간 견적이 보여요</span>
       </div>
-      <PlanSvg rooms={rooms} sums={sums} pick={pick} onPick={onPick} />
+      <div style={{ margin: '8px 0', borderRadius: 12, overflow: 'hidden' }}>
+        <DesignPlan data={data} selected={sel} onSelect={(id) => onPick(spaceOf(data, id))} onChange={() => undefined} readOnly height={height} />
+      </div>
       <div className="row wrap" style={{ gap: 6 }}>
         <button type="button" className={`chip${pick == null ? ' on' : ''}`} onClick={() => onPick(null)}>
-          전체 {full(total)}원
+          전체 {manwon(total)}
         </button>
-        {others.map(([s, n]) => (
-          <button key={s} type="button" className={`chip${pick === s ? ' on' : ''}`} onClick={() => onPick(pick === s ? null : s)} title="평면도에 없는 공간">
-            {s} {full(n)}원
+        {chips.map(([s, n, on]) => (
+          <button key={s} type="button" className={`chip${pick === s ? ' on' : ''}`} onClick={() => onPick(pick === s ? null : s)} title={on ? undefined : '평면도에 없는 공간'}>
+            {s} {manwon(n)}
           </button>
         ))}
       </div>
@@ -112,53 +131,40 @@ export function EstimatePlan({
   );
 }
 
-/** 방마다 이름과 금액을 적은 평면도. 방을 누르면 onPick(공간 이름), 다시 누르면 null */
-export function PlanSvg({ rooms, sums, pick, onPick, maxHeight = 420 }: { rooms: DesignRoom[]; sums: [string, number][]; pick: string | null; onPick: (space: string | null) => void; maxHeight?: number }) {
-  const sum = new Map(sums);
-  const max = Math.max(1, ...rooms.map((r) => sum.get(roomKey(r)) ?? 0));
-  const xs = rooms.flatMap((r) => r.pts.map((p) => p[0]));
-  const ys = rooms.flatMap((r) => r.pts.map((p) => p[1]));
-  const x0 = Math.min(...xs);
-  const y0 = Math.min(...ys);
-  const w = Math.max(...xs) - x0;
-  const h = Math.max(...ys) - y0;
-  const pad = Math.max(w, h) * 0.03;
-  const fs = Math.max(w, h) / 34;
+type Line = { id?: string; name: string; trade: string; spec: string | null; unit: string; qty: number; price: number };
 
+/** 고른 공간의 견적 (읽기 전용). 오른쪽 합계 칸 '손님이 낼 금액' 밑에 둔다 */
+export function SpaceDetail({ space, lines, onClose }: { space: string; lines: Line[]; onClose: () => void }) {
+  const rs = lines.filter((r) => r.name.trim());
+  const sub = rs.reduce((a, r) => a + lineAmount(r), 0);
   return (
-    <svg viewBox={`${x0 - pad} ${y0 - pad} ${w + pad * 2} ${h + pad * 2}`} role="img" aria-label="평면도 공간별 견적" style={{ width: '100%', maxHeight, display: 'block', margin: '8px 0' }}>
-        {rooms.map((r) => {
-          const k = roomKey(r);
-          const n = sum.get(k) ?? 0;
-          const on = pick === k;
-          const cx = r.x + r.w / 2;
-          const cy = r.y + r.d / 2;
-          const small = Math.min(r.w, r.d) < fs * 4;
-          return (
-            <g key={r.id} onClick={() => onPick(on ? null : k)} style={{ cursor: 'pointer' }} role="button" aria-pressed={on} aria-label={`${r.name} ${n ? `${full(n)}원` : '견적 없음'}`}>
-              <polygon
-                points={r.pts.map((p) => p.join(',')).join(' ')}
-                fill={on ? 'var(--acc)' : n ? 'var(--acc)' : 'var(--bg2)'}
-                fillOpacity={on ? 0.45 : n ? 0.08 + 0.27 * (n / max) : 1}
-                stroke={on ? 'var(--acc)' : 'var(--fg)'}
-                strokeWidth={on ? fs / 4 : fs / 9}
-                strokeLinejoin="round"
-              />
-              <text x={cx} y={cy - fs * 0.15} textAnchor="middle" fontSize={small ? fs * 0.75 : fs} fontWeight={700} fill="var(--fg)">
-                {r.name}
-              </text>
-              <text x={cx} y={cy + fs * (small ? 0.85 : 1.15)} textAnchor="middle" fontSize={small ? fs * 0.7 : fs * 0.9} fill={n ? 'var(--fg)' : 'var(--mut)'}>
-                {n ? `${won(n)}` : '견적 없음'}
-              </text>
-            </g>
-          );
-        })}
-    </svg>
+    <div className="lk-space">
+      <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
+        <b>{space}</b>
+        <span className="sm mut">{rs.length}개</span>
+        <span className="grow" />
+        <b>{full(sub)}원</b>
+        <button type="button" className="btn xs ghost" onClick={onClose} aria-label={`${space} 닫기`}>
+          닫기
+        </button>
+      </div>
+      {rs.length === 0 && <p className="sm mut">{space}에는 아직 견적 줄이 없어요.</p>}
+      {rs.map((r, i) => (
+        <div key={r.id ?? i} className="lk-space-line">
+          <div className="row" style={{ gap: 8 }}>
+            <span>{r.name}</span>
+            <span className="grow" />
+            <span>{full(lineAmount(r))}</span>
+          </div>
+          <div className="sm mut">{[r.trade, r.spec, r.qty !== 1 ? `${r.qty}${r.unit} × ${full(r.price)}` : ''].filter(Boolean).join(' · ')}</div>
+        </div>
+      ))}
+    </div>
   );
 }
 
-/** 1,234만 · 980만 · 35만 처럼 평면도 안에 짧게 */
-function won(n: number) {
+/** 1,234만원 · 74.9만원 처럼 짧게 */
+export function manwon(n: number) {
   if (n >= 10_000) {
     const man = n / 10_000;
     return `${man >= 100 ? Math.round(man).toLocaleString('ko-KR') : Math.round(man * 10) / 10}만원`;

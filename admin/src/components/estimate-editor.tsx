@@ -30,7 +30,7 @@ import { useCompanyTrades } from './company-trades';
 import { AskName, EstimateToFinish, quoteName, useQuotes } from './projx-deal-kit';
 import { CompareQuotes, ConfirmQuote, GuideDrawer, PastQuotes, QuoteState, diffText, quoteXlsx } from './projx-quote';
 import { MoneyInput } from './spend-lib';
-import { EstimatePlan, useEstimatePlan } from './estimate-plan';
+import { EstimatePlan, SpaceDetail, useEstimatePlan } from './estimate-plan';
 
 /**
  * 손님 상담 창 '견적서' 탭: 버전 목록 + 공간별 견적 편집.
@@ -431,7 +431,6 @@ export function EstimateEditor({
     () => (planOn ? spaces.filter((s) => s !== FEE_SPACE).map((s) => [s, rows.filter((r) => r.space === s).reduce((a, r) => a + lineAmount(r), 0)]) : []),
     [planOn, spaces, rows],
   );
-  const shown = planOn && pickSpace ? spaces.filter((s) => s === pickSpace) : spaces;
 
   const edit = (k: number, p: Partial<Row>) => {
     setRows((rs) => rs.map((r) => (r._k === k ? { ...r, ...p } : r)));
@@ -686,9 +685,7 @@ export function EstimateEditor({
       </div>
       {planOn && fp.design && <EstimatePlan design={fp.design} list={fp.list} onDesign={fp.pick} sums={spaceSums} pick={pickSpace} onPick={setPickSpace} />}
       {spaces.length === 0 && <Empty>아래에서 공간을 추가하고 항목을 넣어 주세요.</Empty>}
-      {planOn && pickSpace && shown.length === 0 && <Empty>{pickSpace}에는 아직 견적 줄이 없어요.</Empty>}
-      {shown.map((space) => {
-        const si = spaces.indexOf(space);
+      {spaces.map((space, si) => {
         const rs = rows.filter((r) => r[by] === space);
         const sub = rs.reduce((a, r) => a + lineAmount(r), 0);
         return (
@@ -863,6 +860,7 @@ export function EstimateEditor({
           <span className="sm mut">손님이 낼 금액</span>
           <b>{full(totals.total)}원</b>
         </div>
+        {planOn && pickSpace && <SpaceDetail space={pickSpace} lines={rows.filter((r) => r.space === pickSpace)} onClose={() => setPickSpace(null)} />}
         <div className="more">
           {(totals.discount > 0 || totals.cut > 0) && <Line label="공사금액" v={totals.sale} />}
           {totals.discount > 0 && <Line label={`할인 (${discount}%)`} v={-totals.discount} />}
