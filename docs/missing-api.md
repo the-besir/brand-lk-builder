@@ -11,16 +11,11 @@
 없는 API 를 부르면 화면에는 "아직 준비 중인 기능이에요."가 뜬다.
 문자 버튼은 `admin/src/components/message.tsx` 의 `SMS_ON` 으로 꺼 두었다.
 
-## 남은 것: 문자 · 알림톡 (일부러 뺐다)
+## 문자 · 알림톡 (2026-12-29 붙임)
 
-- `messages` ← admin/components/message.tsx
-- `messages/:id/withdraw` ← admin/components/message.tsx
-- `messages/draft` ← admin/components/message.tsx
-- `messages/vendors` ← admin/app/(console)/sched/page.tsx
-- `office/msgs` ← admin/components/office-msgs.tsx
-- `office/msgs/kinds/:id` ← admin/components/office-msgs.tsx
-
-알림톡으로 보내는 자리(초대, 협력팀 일정 링크 보내기)는 보내지 않고 `example: true` 만 돌려준다.
+`messages` · `messages/:id/withdraw` · `messages/draft` · `messages/vendors` · `messages/templates` · `office/msgs` · `office/msgs/kinds/:kind` 를 붙였다.
+팀원 초대 · 협력팀 일정 링크도 실제로 보낸다(솔라피 키가 없을 때만 `example: true`).
+남은 것: 손님 자동 안내(공정 시작 · 품질 점검 · 손볼 곳 처리 · 준공 확인 요청) 버튼 · 자동 초안, 주간 공사 보고 보내기 버튼, 견적서 링크 보내기 버튼.
 
 ## 1차 초벌에서 덜 된 것
 
@@ -35,6 +30,6 @@
 - 채팅 실시간 연결: 만들지 않는다. 고객 대화는 채팅방 캡처를 올려 '요청 체크'(OCR)로 체크리스트에 넣는 방식으로 대신한다. 콘솔 채팅방은 지금처럼 3~12초 폴링
 - 아침 요약 시각(briefTime) · 아침에 모아서(scheduleWhen) 알림 설정은 저장만 한다 (알림은 나중에, 보류)
 - (영수증 읽기 · 창고 품목 읽기 · 상담 요약은 2026-12-28 에 실제 AI 로, 날씨는 2026-12-29 에 기상청으로 바꿈)
-- 문자 · 알림톡 (신청 중)
+- 문자 · 알림톡: 붙임(2026-12-29). 반려된 템플릿 6개는 문구를 고쳐 다시 신청
 - 인스타 · 스레드 DM 응대: 하지 않기로 함 (댓글 응대만)
 - 협력팀 직접 가입: 가입 없이 일정 모아보기 링크로 한다(2026-12-29). 링크에서 공정마다 작업 완료 · 사진 · 메모를 보내고(VendorReport, 사진은 현장 사진에 고객 숨김), 현장 담당 · 배정 직원에게 알림, 콘솔 공정 상세에 협력팀 보고

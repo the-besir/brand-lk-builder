@@ -60,7 +60,7 @@ function readBody(req: Request, max: number) {
 
 /**
  * 사무실 (메뉴 office): 공통 정보 · 달력 · 일정 · 할 일 · 연차 · 회사 메모 · 현장일지 관리 · 드라이브 · 직원 승인 요청.
- * 알림톡 · 문자(office/msgs)는 이번 단계에서 뺐다.
+ * 알림톡 · 문자(office/msgs)는 interior/messages.controller.ts 의 OfficeMsgsController.
  */
 @Controller('api/v1/office')
 export class OfficeController {
