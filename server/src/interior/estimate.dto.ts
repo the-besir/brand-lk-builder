@@ -54,6 +54,24 @@ export class EstimateItemDto {
   @IsOptional() @IsString() priceItemId?: string;
 }
 
+/** 경비 · 요율 한 줄: 직접 적은 줄 합계 × 요율(%) */
+export class EstimateFeeDto {
+  @IsString() @Length(1, 30) name!: string;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) rate!: number;
+}
+
+/** 견적 덧붙임 (externalRef.extra 에 둔다) */
+export class EstimateExtraDto {
+  @IsOptional() @IsBoolean() vatIn?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(1_000_000_000) cut?: number;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => EstimateFeeDto)
+  fees?: EstimateFeeDto[];
+}
+
 /** 견적 저장: 머리 정보와 줄 전체를 한 번에 바꾼다 */
 export class SaveEstimateDto {
   @IsString() @Length(1, 80) title!: string;
@@ -69,6 +87,13 @@ export class SaveEstimateDto {
   @ValidateNested({ each: true })
   @Type(() => EstimateItemDto)
   items!: EstimateItemDto[];
+  /** 부가세 포함 단가 · 단수 조정 · 경비 요율 */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => EstimateExtraDto)
+  extra?: EstimateExtraDto;
+  /** 화면을 연 때의 저장 횟수(rev). 그사이 다른 사람이 저장했으면 덮어쓰지 않는다 */
+  @IsOptional() @IsInt() @Min(0) base?: number;
 }
 
 export class EstimateStatusDto {

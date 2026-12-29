@@ -428,8 +428,8 @@ export function EstimateEditor({
   const fp = useEstimatePlan(est?.lead.id, id, est?.no);
   const planOn = plan && by === 'space' && !!fp.design;
   const spaceSums = useMemo<[string, number][]>(
-    () => (planOn ? spaces.map((s) => [s, [...rows, ...feeRows].filter((r) => r.space === s).reduce((a, r) => a + lineAmount(r), 0)]) : []),
-    [planOn, spaces, rows, feeRows],
+    () => (planOn ? spaces.filter((s) => s !== FEE_SPACE).map((s) => [s, rows.filter((r) => r.space === s).reduce((a, r) => a + lineAmount(r), 0)]) : []),
+    [planOn, spaces, rows],
   );
   const shown = planOn && pickSpace ? spaces.filter((s) => s === pickSpace) : spaces;
 

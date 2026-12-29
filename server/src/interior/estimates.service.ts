@@ -1,10 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, type EstimateStatus } from '@prisma/client';
-import { estimateTotals } from '@the-besir/shared';
+import { estimateExtra, estimateTotals } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -218,6 +219,12 @@ export class EstimatesService {
       throw new BadRequestException(
         '계약된 견적은 고칠 수 없어요. 새 버전으로 복사해서 고쳐 주세요.',
       );
+    const was = estimateExtra(e.externalRef);
+    const rev = was.rev ?? 0;
+    if (d.base !== undefined && d.base !== rev)
+      throw new ConflictException(
+        '다른 사람이 먼저 이 견적을 저장했어요. 새로 불러온 뒤 다시 고쳐 주세요.',
+      );
     const oldCost = new Map(e.items.map((x) => [x.id, x.cost]));
     // 라이브러리 줄: 있는 품목인지 보고, 새 줄의 원가는 라이브러리 원가로 채운다(원가를 못 보는 사람이 넣어도)
     const mids = [
@@ -284,10 +291,28 @@ export class EstimatesService {
           date: day(d.date),
           discountPct: d.discountPct,
           memo: d.memo === undefined ? undefined : d.memo?.trim() || null,
+          externalRef: withExtra(e.externalRef, {
+            rev: rev + 1,
+            ...(d.extra
+              ? {
+                  vatIn: d.extra.vatIn || undefined,
+                  cut: d.extra.cut || undefined,
+                  fees: d.extra.fees?.length
+                    ? d.extra.fees.map((f) => ({
+                        name: f.name.trim(),
+                        rate: f.rate,
+                      }))
+                    : undefined,
+                }
+              : {}),
+          }),
         },
       }),
     ]);
-    const t = estimateTotals(rows, d.discountPct);
+    const t = estimateTotals(rows, d.discountPct, {
+      vatIn: d.extra ? d.extra.vatIn : was.vatIn,
+      cut: d.extra ? d.extra.cut : was.cut,
+    });
     await this.audit.log({
       actor: u,
       action: 'estimate.save',
@@ -393,4 +418,16 @@ export class EstimatesService {
       }
     }
   }
+}
+
+/** externalRef.extra 의 값만 바꾼다 (다른 키 · 차수 이름 · 대체됨 표시는 그대로, undefined 는 지운다) */
+function withExtra(ref: unknown, patch: Record<string, unknown>) {
+  const base = (ref && typeof ref === 'object' ? ref : {}) as Record<
+    string,
+    unknown
+  >;
+  const extra = { ...estimateExtra(ref), ...patch } as Record<string, unknown>;
+  for (const k of Object.keys(extra))
+    if (extra[k] === undefined) delete extra[k];
+  return { ...base, extra } as Prisma.InputJsonValue;
 }
