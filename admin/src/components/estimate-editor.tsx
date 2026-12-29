@@ -926,6 +926,35 @@ export function EstimateEditor({
 }
 
 /** 경비 · 요율: 공사비의 몇 % 로 붙는 줄 */
+/** 요율 칸: 적는 대로 금액에 반영한다. "5." 처럼 적는 중인 글자는 그대로 두고, 0~100 이 아니면 칸을 떠날 때 되돌린다 */
+function FeeRate({ name, rate, locked, onRate }: { name: string; rate: number; locked: boolean; onRate: (rate: number) => void }) {
+  const [text, setText] = useState(String(rate));
+  const parse = (t: string) => (t.trim() === '' ? NaN : Math.round(Number(t) * 100) / 100);
+  // 바깥에서 바뀐 요율(새로 불러오기 등)은 칸에도
+  useEffect(() => setText((t) => (parse(t) === rate ? t : String(rate))), [rate]);
+  return (
+    <input
+      value={text}
+      inputMode="decimal"
+      aria-label={`${name} 요율`}
+      disabled={locked}
+      onChange={(e) => {
+        const t = e.target.value.replace(/[^\d.]/g, '');
+        setText(t);
+        const v = parse(t);
+        if (v >= 0 && v <= 100 && v !== rate) onRate(v);
+      }}
+      onBlur={() => {
+        const v = parse(text);
+        if (!(v >= 0 && v <= 100)) {
+          if (text.trim()) toast('요율은 0~100 사이로 적어 주세요.');
+          setText(String(rate));
+        } else setText(String(v));
+      }}
+    />
+  );
+}
+
 function Fees({ fees, rows, locked, onChange }: { fees: EstimateFee[]; rows: EstimateItem[]; locked: boolean; onChange: (f: EstimateFee[]) => void }) {
   if (locked && !fees.length) return null;
   const left = FEE_PRESETS.filter((p) => !fees.some((f) => f.name === p.name));
@@ -941,19 +970,7 @@ function Fees({ fees, rows, locked, onChange }: { fees: EstimateFee[]; rows: Est
           <span className="grow">{f.name}</span>
           <label>
             <span className="sm mut">공사비의</span>
-            <input
-              key={f.rate}
-              defaultValue={f.rate}
-              inputMode="decimal"
-              aria-label={`${f.name} 요율`}
-              disabled={locked}
-              onBlur={(e) => {
-                const v = Number(e.target.value);
-                if (v === f.rate) return;
-                if (!(v >= 0 && v <= 100)) return toast('요율은 0~100 사이로 적어 주세요.');
-                onChange(fees.map((x, k) => (k === i ? { ...x, rate: Math.round(v * 100) / 100 } : x)));
-              }}
-            />
+            <FeeRate name={f.name} rate={f.rate} locked={locked} onRate={(rate) => onChange(fees.map((x, k) => (k === i ? { ...x, rate } : x)))} />
             <span className="sm mut">%</span>
           </label>
           <b>{full(rows[i]?.price ?? 0)}</b>
