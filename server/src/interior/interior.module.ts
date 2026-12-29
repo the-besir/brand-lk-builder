@@ -1,3 +1,4 @@
+import { OhouService } from './ohou.service';
 import { CollectorService } from './collector.service';
 import { SnsService } from './sns.service';
 import { SnsMediaService } from './sns-media';
@@ -38,6 +39,7 @@ import {
   PunchController,
   InquiryController,
   ConnController,
+  OhouController,
   MetaOauthController,
   CompanyController,
   EstimateViewController,
@@ -122,6 +124,7 @@ import { LandPrefetchService } from './land-prefetch.service';
     PunchController,
     InquiryController,
     ConnController,
+    OhouController,
     MetaOauthController,
     CompanyController,
     EstimateViewController,
@@ -155,6 +158,7 @@ import { LandPrefetchService } from './land-prefetch.service';
     PunchService,
     InquiryService,
     ConnService,
+    OhouService,
     MetaOauthService,
     CompanyService,
     EstimateLinkService,

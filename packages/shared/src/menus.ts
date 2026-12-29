@@ -27,7 +27,7 @@ export const ADMIN_MENUS = {
   mat: { label: '마감재 라이브러리', title: '마감재 라이브러리', sub: '바닥 · 벽 · 주방 · 욕실 · 조명 · 도어 품목과 단가' },
   mkt: { label: '마케팅 대시보드', title: '마케팅 대시보드', sub: '채널별 노출 · 문의 · 계약 전환과 광고비 대비 효과' },
   insta: { label: '인스타 · 스레드', title: '인스타그램 · 스레드', sub: '시공 사진으로 게시물 자동 작성 · 예약 게시 · 댓글 응대' },
-  ohou: { label: '오늘의집', title: '오늘의집', sub: '시공 사례 · 상담 신청 · 리뷰 관리' },
+  ohou: { label: '오늘의집', title: '오늘의집', sub: '시공 파트너센터 상담 신청 가져오기 · 가져온 신청 보기' },
   fin: { label: '수금 · 손익', title: '수금 · 손익', sub: '계약액 · 수금 · 미수 · 현장별 이익률 · 수금 일정', costOnly: true },
   pay: { label: '급여 관리', title: '급여 관리', sub: '직원 · 현장 인력 급여 · 일당 · 지급 내역', costOnly: true },
   as: { label: 'A/S', title: 'A/S 관리', sub: '접수 · 방문 예정 · 처리 완료' },

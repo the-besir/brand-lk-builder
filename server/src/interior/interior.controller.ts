@@ -87,6 +87,7 @@ import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
 import { AccountLoginDto, UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
+import { OhouService } from './ohou.service';
 import { MetaOauthService } from './meta-oauth.service';
 import { CompanyService } from './company.service';
 import { OrderService } from './order.service';
@@ -1832,6 +1833,25 @@ export class ConnController {
   @Menu('conn', 'WRITE')
   clearLogin(@CurrentUser() u: AuthUser, @Param('kind') kind: string) {
     return this.conn.clearLogin(u, kind);
+  }
+}
+
+/** 오늘의집 (메뉴 ohou): 가져온 상담 신청 · 가져오기 상태 · 지금 가져오기 */
+@Controller('api/v1/ohou')
+export class OhouController {
+  constructor(private readonly ohou: OhouService) {}
+
+  @Get()
+  @Menu('ohou', 'READ')
+  overview() {
+    return this.ohou.overview();
+  }
+
+  @Post('fetch')
+  @HttpCode(200)
+  @Menu('ohou', 'WRITE')
+  fetchNow() {
+    return this.ohou.fetchNow();
   }
 }
 
