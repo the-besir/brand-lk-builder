@@ -65,14 +65,14 @@ describe('오늘의집 상담 신청 맡기기 (ohouTick)', () => {
   beforeEach(() => (process.env.COLLECTOR_TOKEN = 'x'.repeat(24)));
   afterAll(() => (process.env.COLLECTOR_TOKEN = OLD));
 
-  it('연결됨이면 20분 칸마다 한 번 맡긴다', async () => {
+  it('연결됨이면 3분 칸마다 한 번 맡긴다', async () => {
     const { svc, enqueue } = collector({ status: 'connected' });
     await svc.ohouTick(AT_10);
     expect(enqueue).toHaveBeenCalledWith(
       'ohou.inquiries',
       { scope: 'hq' },
       expect.objectContaining({
-        dedupeKey: `ohou.inquiries:${Math.floor(AT_10.getTime() / 1_200_000)}`,
+        dedupeKey: `ohou.inquiries:${Math.floor(AT_10.getTime() / 180_000)}`,
       }),
     );
   });

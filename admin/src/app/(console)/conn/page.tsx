@@ -289,7 +289,7 @@ function AccountsCard({
                         ? ' · 맥미니가 로그인해 보는 중이에요'
                         : ohou.status === 'login_failed'
                           ? ''
-                          : ' · 상담 신청 20분마다 가져옴'}
+                          : ' · 상담 신청 3분마다 가져옴 (08~22시)'}
                       {ohou.status !== 'checking' &&
                         ohou.checkedAt &&
                         ` · 확인 ${mdt(ohou.checkedAt)}`}

@@ -26,8 +26,11 @@ const HB_MSG = '맥미니 로그인 프로필';
 const COLLECTOR_LEASE_MS = 10 * 60_000;
 const OFFLINE_MS = 60 * 60_000;
 const KST = 9 * 3_600_000;
-/** 오늘의집 상담 신청은 20분마다, 한국 시각 08~22시에만 (밤에는 사람이 안 보고, 자주 열면 막힌다) */
-const OHOU_EVERY_MS = 20 * 60_000;
+/**
+ * 오늘의집 상담 신청은 3분마다, 한국 시각 08~22시에만 (밤에는 사람이 안 보고, 너무 자주 열면 막힌다).
+ * 2026-12-29 20분 → 3분: 문의가 들어오고 20분씩 기다리지 않게
+ */
+const OHOU_EVERY_MS = 3 * 60_000;
 const OHOU_HOURS = [8, 22] as const;
 
 /** 수집기 프로필 폴더 첫 이름 → 연결 화면의 계정 */
@@ -58,7 +61,7 @@ export function nextStreak(
  * 맥미니 수집기 창구 (the-besir-collector 규격 v1, COLLECTOR_TOKEN) + 오늘의집 상담 신청.
  * - 살아 있음: 마지막 연락 시각 · 로그인 프로필을 남기고, 프로필로 연결 화면의 맥미니 계정 상태를 맞춘다(비밀번호는 서버에 없다)
  * - 1시간 넘게 연락이 없으면 대표에게 한 번 알린다 (루틴 시계가 watch 를 부른다)
- * - ohou.inquiries: 20분마다 맡기고, 결과는 문의 · 상담으로 (InquiryService.fromOhou). 네이버 플레이스 기록(naver.place-stats)은 2026-12-28 메뉴와 함께 뺐다
+ * - ohou.inquiries: 3분마다 맡기고, 결과는 문의 · 상담으로 (InquiryService.fromOhou). 네이버 플레이스 기록(naver.place-stats)은 2026-12-28 메뉴와 함께 뺐다
  */
 @Injectable()
 export class CollectorService {
@@ -319,7 +322,7 @@ export class CollectorService {
   // ───────────── 오늘의집 상담 신청 ─────────────
 
   /**
-   * 루틴 시계(1분마다)가 부른다. 20분 칸마다 한 번 수집기에 맡긴다.
+   * 루틴 시계(1분마다)가 부른다. 3분 칸마다 한 번 수집기에 맡긴다.
    * 수집기 키가 있고, 연결 화면의 오늘의집이 연결됨(맥미니에 로그인 프로필이 있음)이고, 루틴을 끄지 않았을 때만.
    * 맥미니가 꺼져 있어 아직 안 가져간 일이 있으면 더 쌓지 않는다
    */
