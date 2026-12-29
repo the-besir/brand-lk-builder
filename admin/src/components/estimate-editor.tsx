@@ -577,7 +577,7 @@ export function EstimateEditor({
         <div className="lk-qk">
           {kit.state}
           <div className="t">
-            <b>{est.no}</b>
+            <b>{est.no} v{est.version}</b>
             <span>{[`수정 ${md(est.updatedAt)}`, est.byName, kit.diff].filter(Boolean).join(' · ')}</span>
           </div>
           <div className="r">
@@ -589,7 +589,7 @@ export function EstimateEditor({
         </div>
       )}
       {!kit && <div className="row wrap" style={{ gap: 8 }}>
-        <span className="b">{est.no}</span>
+        <span className="b">{est.no} v{est.version}</span>
         {!projectId && <span className={`tag ${ESTIMATE_TONE[est.status]}`}>{ESTIMATE_STATUS[est.status]}</span>}
         {est.projects.length > 0 && <span className="xs mut">현장: {est.projects.map((p) => p.name).join(', ')}</span>}
         <span className="xs mut">

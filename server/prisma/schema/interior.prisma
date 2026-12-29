@@ -199,10 +199,10 @@ model Project {
   @@index([deletedAt])
 }
 
-/// 견적서. 문의 하나에 버전 여러 개(v1, v2 …). 번호 LK-YYMM-NNN 은 달마다 새로 센다
+/// 견적서. 문의 하나에 버전 여러 개(v1, v2 …). 번호 LK-YYMM-NNN 은 달마다 새로 세고, 같은 문의의 버전은 같은 번호(차수만 다름)
 model Estimate {
   id            String         @id @default(uuid(7))
-  no            String         @unique
+  no            String
   leadId        String
   version       Int
   title         String
@@ -227,6 +227,7 @@ model Estimate {
 
   @@unique([leadId, version])
   @@index([status, date])
+  @@index([no])
 }
 
 /// 견적 줄. 공간(거실 · 주방 · 욕실1 …)별로 묶어 보인다. cost 는 원가 열람 권한이 없으면 응답에서 뺀다

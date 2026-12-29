@@ -143,13 +143,22 @@ export class EstimatesService {
     if (d.copyFrom && !src)
       throw new NotFoundException('복사할 견적을 찾지 못했어요.');
 
-    const e = await this.withNumber(async (tx, no) => {
-      const last = await tx.estimate.findFirst({
-        where: { leadId: d.leadId },
-        orderBy: { version: 'desc' },
-        select: { version: true },
-      });
+    const e = await this.withNumber(async (tx, next) => {
+      const [first, last] = await Promise.all([
+        tx.estimate.findFirst({
+          where: { leadId: d.leadId },
+          orderBy: { version: 'asc' },
+          select: { no: true },
+        }),
+        tx.estimate.findFirst({
+          where: { leadId: d.leadId },
+          orderBy: { version: 'desc' },
+          select: { version: true },
+        }),
+      ]);
       const version = (last?.version ?? 0) + 1;
+      // 같은 문의의 새 버전은 첫 견적 번호를 그대로 쓰고 차수(version)만 올린다
+      const no = first?.no ?? (await next());
       const title =
         d.title?.trim() ||
         src?.title ||
@@ -331,20 +340,30 @@ export class EstimatesService {
     });
   }
 
-  /** 견적 번호 LK-YYMM-NNN (한국 시간 기준 달마다 001부터). 동시에 만들어 번호가 겹치면 다시 센다 */
-  private async withNumber<T>(fn: (tx: Tx, no: string) => Promise<T>) {
+  /**
+   * 견적 번호 LK-YYMM-NNN (한국 시간 기준 달마다 001부터). 같은 문의의 버전끼리 번호를 나눠 쓰므로
+   * 번호에 유일 제약이 없다: 번호 매기기를 잠금(pg_advisory_xact_lock)으로 한 줄로 세운다.
+   * next() 는 새 문의 첫 견적일 때만 부른다. 같은 문의에 동시에 만들어 차수가 겹치면 다시 한다
+   */
+  private async withNumber<T>(
+    fn: (tx: Tx, next: () => Promise<string>) => Promise<T>,
+  ) {
     const ym = kstToday().slice(2, 7).replace('-', '');
     const prefix = `LK-${ym}-`;
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.prisma.$transaction(async (tx) => {
-          const last = await tx.estimate.findFirst({
-            where: { no: { startsWith: prefix } },
-            orderBy: { no: 'desc' },
-            select: { no: true },
-          });
-          const n = last ? Number(last.no.slice(prefix.length)) + 1 : 1;
-          return fn(tx, `${prefix}${String(n).padStart(3, '0')}`);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('estimate.no'))`;
+          const next = async () => {
+            const last = await tx.estimate.findFirst({
+              where: { no: { startsWith: prefix } },
+              orderBy: { no: 'desc' },
+              select: { no: true },
+            });
+            const n = last ? Number(last.no.slice(prefix.length)) + 1 : 1;
+            return `${prefix}${String(n).padStart(3, '0')}`;
+          };
+          return fn(tx, next);
         });
       } catch (err) {
         if (

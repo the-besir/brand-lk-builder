@@ -24,7 +24,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   }, [id]);
   useEffect(() => {
     if (!e) return;
-    document.title = `견적서 ${e.no} ${e.lead.name}`;
+    document.title = `견적서 ${e.no}${e.version > 1 ? `-${e.version}차` : ''} ${e.lead.name}`;
   }, [e]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
@@ -66,7 +66,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
               </tr>
               <tr>
                 <th>견적 번호</th>
-                <td>{e.no}</td>
+                <td>{e.version > 1 ? `${e.no} (${e.version}차)` : e.no}</td>
               </tr>
               <tr>
                 <th>견적일</th>
@@ -216,7 +216,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
         </ul>
         <div className="foot">
           {co.name}
-          {` · ${e.no}`}
+          {` · ${e.no}${e.version > 1 ? ` (${e.version}차)` : ''}`}
         </div>
       </div>
     </div>
