@@ -50,7 +50,7 @@ export function useEstimatePlan(leadId: string | undefined, estId: string, estNo
 }
 
 /** 견적 줄의 공간 이름 = 3D 시안 방 이름 (견적에 넣기는 앞 30자를 쓴다) */
-const roomKey = (r: DesignRoom) => r.name.slice(0, 30);
+export const roomKey = (r: DesignRoom) => r.name.slice(0, 30);
 
 /**
  * 평면도 위에 방마다 견적 금액을 적는다. 방을 누르면 그 공간 내역만 아래에 보인다.
@@ -76,17 +76,7 @@ export function EstimatePlan({
   const sum = new Map(sums);
   const onPlan = new Set(rooms.map(roomKey));
   const others = sums.filter(([s]) => !onPlan.has(s));
-  const max = Math.max(1, ...rooms.map((r) => sum.get(roomKey(r)) ?? 0));
   const total = sums.reduce((a, [, n]) => a + n, 0);
-
-  const xs = rooms.flatMap((r) => r.pts.map((p) => p[0]));
-  const ys = rooms.flatMap((r) => r.pts.map((p) => p[1]));
-  const x0 = Math.min(...xs);
-  const y0 = Math.min(...ys);
-  const w = Math.max(...xs) - x0;
-  const h = Math.max(...ys) - y0;
-  const pad = Math.max(w, h) * 0.03;
-  const fs = Math.max(w, h) / 34;
 
   return (
     <div className="lk-estplan">
@@ -107,7 +97,36 @@ export function EstimatePlan({
         <span className="grow" />
         <span className="sm mut">방을 누르면 그 공간 내역만 보여요</span>
       </div>
-      <svg viewBox={`${x0 - pad} ${y0 - pad} ${w + pad * 2} ${h + pad * 2}`} role="img" aria-label="평면도 공간별 견적" style={{ width: '100%', maxHeight: 420, display: 'block', margin: '8px 0' }}>
+      <PlanSvg rooms={rooms} sums={sums} pick={pick} onPick={onPick} />
+      <div className="row wrap" style={{ gap: 6 }}>
+        <button type="button" className={`chip${pick == null ? ' on' : ''}`} onClick={() => onPick(null)}>
+          전체 {full(total)}원
+        </button>
+        {others.map(([s, n]) => (
+          <button key={s} type="button" className={`chip${pick === s ? ' on' : ''}`} onClick={() => onPick(pick === s ? null : s)} title="평면도에 없는 공간">
+            {s} {full(n)}원
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 방마다 이름과 금액을 적은 평면도. 방을 누르면 onPick(공간 이름), 다시 누르면 null */
+export function PlanSvg({ rooms, sums, pick, onPick, maxHeight = 420 }: { rooms: DesignRoom[]; sums: [string, number][]; pick: string | null; onPick: (space: string | null) => void; maxHeight?: number }) {
+  const sum = new Map(sums);
+  const max = Math.max(1, ...rooms.map((r) => sum.get(roomKey(r)) ?? 0));
+  const xs = rooms.flatMap((r) => r.pts.map((p) => p[0]));
+  const ys = rooms.flatMap((r) => r.pts.map((p) => p[1]));
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0;
+  const h = Math.max(...ys) - y0;
+  const pad = Math.max(w, h) * 0.03;
+  const fs = Math.max(w, h) / 34;
+
+  return (
+    <svg viewBox={`${x0 - pad} ${y0 - pad} ${w + pad * 2} ${h + pad * 2}`} role="img" aria-label="평면도 공간별 견적" style={{ width: '100%', maxHeight, display: 'block', margin: '8px 0' }}>
         {rooms.map((r) => {
           const k = roomKey(r);
           const n = sum.get(k) ?? 0;
@@ -134,18 +153,7 @@ export function EstimatePlan({
             </g>
           );
         })}
-      </svg>
-      <div className="row wrap" style={{ gap: 6 }}>
-        <button type="button" className={`chip${pick == null ? ' on' : ''}`} onClick={() => onPick(null)}>
-          전체 {full(total)}원
-        </button>
-        {others.map(([s, n]) => (
-          <button key={s} type="button" className={`chip${pick === s ? ' on' : ''}`} onClick={() => onPick(pick === s ? null : s)} title="평면도에 없는 공간">
-            {s} {full(n)}원
-          </button>
-        ))}
-      </div>
-    </div>
+    </svg>
   );
 }
 

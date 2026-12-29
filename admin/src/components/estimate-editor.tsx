@@ -897,24 +897,6 @@ export function EstimateEditor({
             </>
           )}
         </div>
-        {canSeeCost && totals.cost !== null && (
-          <div className="own">
-            <div className="lab">
-              <Icon name="lock" size={16} />
-              회사만 봐요
-            </div>
-            <div className="row">
-              <b>이익{totals.margin !== null ? ` ${Math.round(totals.margin * 1000) / 10}%` : ''}</b>
-              <span className="grow" />
-              <span>{won(totals.profit ?? 0)}</span>
-            </div>
-            <div className="row sm lab">
-              원가
-              <span className="grow" />
-              {full(totals.cost)}
-            </div>
-          </div>
-        )}
         {!locked && (
           <button className="btn acc" onClick={save} disabled={!dirty}>
             {dirty ? '견적 저장' : '저장됐어요'}

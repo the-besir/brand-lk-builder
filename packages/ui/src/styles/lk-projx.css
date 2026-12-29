@@ -1260,3 +1260,19 @@ form.lk-cs-memo textarea { flex: 1; min-width: 0; min-height: 64px; background-c
     padding-right: 20px !important;
   }
 }
+
+/* 손님 상담 창 견적서 탭: 왼쪽 평면도 · 오른쪽 견적 (읽기 전용) */
+.lk-estview { display: flex; flex-direction: column; gap: 12px; }
+.lk-estview-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .lk-estview-body { grid-template-columns: minmax(0, 1fr); } }
+.lk-estview-plan { min-width: 0; padding: 12px; border-radius: var(--tb-r-m); background: var(--tb-ctl-bg); }
+.lk-estview-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--tb-line); border-radius: var(--tb-r-m); background: var(--white); }
+.lk-estview-grp { border-bottom: 1px solid var(--tb-line); }
+.lk-estview-grp:last-of-type { border-bottom: 0; }
+.lk-estview-head { width: 100%; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none; font: 500 14px/20px var(--tb-font); color: var(--tb-text); text-align: left; cursor: pointer; }
+.lk-estview-head:disabled { cursor: default; }
+.lk-estview-line { padding: 8px 0; border-top: 1px dashed var(--tb-line); font: 400 14px/20px var(--tb-font); }
+.lk-estview-sum { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--tb-line); font: 400 14px/20px var(--tb-font); }
+.lk-estview-sum dt { color: var(--tb-text-2); }
+.lk-estview-sum dd { margin: 0; text-align: right; }
+.lk-estview-sum .b { font-weight: 700; color: var(--tb-text); }

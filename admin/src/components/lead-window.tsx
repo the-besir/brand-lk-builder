@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
   DESIRED_TIMING,
@@ -17,6 +16,7 @@ import {
 import { clearToast, Empty, toast } from '@the-besir/ui';
 import { api, useCan, useMe } from '@the-besir/web/client';
 import { DesignTab } from './design-tab';
+import { EstimateView } from './estimate-view';
 import { ProjectChat } from './chat-room';
 import { ShareTab } from './share-tab';
 import { ClientItems } from './client-items';
@@ -86,9 +86,6 @@ export function LeadWindow({
   const managers = useManagers();
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [tab, setTab] = useState<LeadTabKey>(initialTab);
-  const router = useRouter();
-  // 견적서는 화면 하나로 연다. 예전 주소(?tab=est)로 와도 그리로 보낸다
-  const estUrl = estimateId ? `/studio/est/${estimateId}?from=lead` : `/studio/est/new?lead=${id}&from=lead`;
   /** 탭을 주소에도 남긴다. 3D 시안에 들어갔다 나오면 보던 탭으로 돌아온다 */
   const pick = (k: LeadTabKey) => {
     clearToast();
@@ -97,10 +94,6 @@ export function LeadWindow({
     u.searchParams.set('tab', k);
     window.history.replaceState(null, '', u.pathname + u.search);
   };
-  const toEst = initialTab === 'est' && estAccess !== 'NONE';
-  useEffect(() => {
-    if (toEst) router.replace(estUrl);
-  }, [toEst, estUrl, router]);
 
   const reload = useCallback(() => {
     api<LeadDetail>(`leads/${id}`)
@@ -132,7 +125,7 @@ export function LeadWindow({
   const upcoming =
     lead?.logs.filter((l) => l.scheduledAt && !l.done).length ?? 0;
 
-  if (!me || toEst) return null;
+  if (!me) return null;
   return (
     <div
       className={`modal show${page ? ' lk-win' : ''}`}
@@ -208,7 +201,7 @@ export function LeadWindow({
                 <button
                   key={t.key}
                   className={`tab ${tab === t.key ? 'on' : ''}`}
-                  onClick={() => (t.key === 'est' && estAccess !== 'NONE' ? (clearToast(), router.push(estUrl)) : pick(t.key))}
+                  onClick={() => pick(t.key)}
                 >
                   {t.label}
                   {t.key === 'log' && lead.logs.length > 0 && (
@@ -260,6 +253,7 @@ export function LeadWindow({
                 }}
               />
             )}
+            {tab === 'est' && estAccess !== 'NONE' && <EstimateView leadId={lead.id} firstId={estimateId} canWrite={estAccess === 'WRITE'} />}
             {tab === 'est' &&
               estAccess === 'NONE' && (
                 <Empty>

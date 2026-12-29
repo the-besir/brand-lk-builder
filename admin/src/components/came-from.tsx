@@ -78,11 +78,6 @@ export function useCameFrom(bases: string[]) {
       // 여기서 들어갔다가 되돌아온 것이면 맨 처음 들어온 곳을 그대로 둔다
       const returned = place(u.searchParams.get('ret') ?? '') === me || place(read(FROM + place(last)) ?? '') === me;
       if (!returned) {
-        // 예전 견적 탭 주소는 견적 화면으로 다시 보내므로 상담 옆 패널로 돌아간다
-        if (u.searchParams.get('tab') === 'est') {
-          u.searchParams.delete('tab');
-          u.searchParams.delete('est');
-        }
         to = u.pathname + u.search;
         write(FROM + me, to);
       }
