@@ -757,7 +757,6 @@ export const ROUTINES = [
   { key: 'schedule.tomorrow', label: '내일 시작 공정 알림', desc: '내일 시작하는 공정을 현장 담당에게 (업체 연락 확인용)', at: 'server', time: '17:00' },
   { key: 'sns.token', label: '인스타 · 스레드 로그인 연장', desc: '연결 화면에서 로그인한 인스타 · 스레드 60일 토큰을 만료 전에 연장한다 (실패하면 연결 화면에 다시 연결 표시)', at: 'server', time: '04:30' },
   { key: 'ohou.inquiries', label: '오늘의집 상담 신청 모으기', desc: '맥미니 수집기가 오늘의집 시공 파트너센터의 새 상담 신청을 읽어 문의 · 상담에 넣는다 (연결 화면에서 오늘의집이 연결됨일 때)', at: 'macmini', time: '20분마다 (08~22시)' },
-  { key: 'chat.collect', label: '톡톡 · 카카오 문의 모으기', desc: '새 대화를 문의 · 상담으로 넣는다', at: 'macmini', time: '수시' },
 ] as const;
 export type RoutineKey = (typeof ROUTINES)[number]['key'];
 export const ROUTINE_RUN_STATUS = { running: '도는 중', ok: '완료', skipped: '보낼 것 없음', failed: '실패' } as const;

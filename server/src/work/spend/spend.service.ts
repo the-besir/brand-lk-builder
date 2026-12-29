@@ -311,7 +311,8 @@ export class SpendService {
       ref: `m:${i}`,
       name: l.name.trim(),
       spec: l.spec?.trim() || null,
-      unit: l.unit || '개',
+      // 단위가 없으면 비워 둔다 (영수증에 단위가 없을 때 지어낸 '개'를 넣지 않는다)
+      unit: l.unit?.trim() ?? '',
       qty: l.qty,
       cost: l.cost,
     }));
