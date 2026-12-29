@@ -98,6 +98,27 @@ const stable = (v: unknown): string =>
 export const stableHash = (v: unknown) => sha256(stable(v));
 export const contractHash = (s: ContractSnapshot) => stableHash(s);
 
+/** 계약서에서 무엇이 바뀌었는지 묶음 이름으로 (굳힌 계약서 → 지금 현장 내용) */
+const DIFF_GROUPS: [string, (keyof ContractSnapshot)[]][] = [
+  ['금액', ['amount', 'supply', 'vat']],
+  ['수금 일정', ['milestones']],
+  ['공사 기간', ['startDate', 'endDate']],
+  ['계약일', ['contractDate']],
+  ['현장 정보', ['projectName', 'address', 'areaPyeong']],
+  ['손님 이름', ['customer']],
+  ['견적', ['estimate']],
+  ['계약 조항', ['terms']],
+  ['회사 정보 · 계좌', ['company', 'account']],
+];
+export function contractDiff(
+  from: Partial<ContractSnapshot>,
+  to: ContractSnapshot,
+): string[] {
+  return DIFF_GROUPS.filter(([, keys]) =>
+    keys.some((k) => stableHash(from[k] ?? null) !== stableHash(to[k] ?? null)),
+  ).map(([name]) => name);
+}
+
 /**
  * 공사 계약서 · 온라인 서명. 콘솔(메뉴 proj)에서 서명을 요청하면 그때 계약서를 굳히고,
  * 손님은 고객 페이지에서 동의 · 이름 · 휴대폰 뒤 4자리 · 손 서명으로 서명한다(시간 · IP · 브라우저 기록).
@@ -243,12 +264,21 @@ export class ContractService {
         select: { shareOn: true },
       }),
     ]);
+    const changed = cur ? cur.hash !== contractHash(live) : false;
+    const diff =
+      changed && cur
+        ? contractDiff(
+            cur.snapshot as unknown as Partial<ContractSnapshot>,
+            live,
+          )
+        : [];
     return {
       live,
       missing: this.missing(live),
       current: this.view(cur),
-      /** 서명 대기 중인데 그 뒤로 현장 내용이 바뀌었는지 */
-      changed: cur ? cur.hash !== contractHash(live) : false,
+      /** 서명 요청(또는 서명) 뒤로 현장 내용이 바뀌었는지와 바뀐 묶음 */
+      changed,
+      diff,
       shareOn: !!share?.shareOn,
       history,
       /** 이 현장 조항을 따로 정했는지 · 붙임 문서 */

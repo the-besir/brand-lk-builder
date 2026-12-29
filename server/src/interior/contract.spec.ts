@@ -1,4 +1,5 @@
 import {
+  contractDiff,
   contractHash,
   parseTerms,
   type ContractSnapshot,
@@ -49,6 +50,27 @@ describe('contractHash', () => {
         terms: [{ title: '공사 범위', body: '견적서대로.' }],
       }),
     ).not.toBe(contractHash(base));
+  });
+});
+
+describe('contractDiff: 굳힌 계약서와 달라진 묶음', () => {
+  it('같으면 빈 목록', () => {
+    expect(contractDiff(base, base)).toEqual([]);
+  });
+  it('바뀐 묶음만 이름으로', () => {
+    expect(
+      contractDiff(base, {
+        ...base,
+        amount: 12_000_000,
+        endDate: '2027-02-10',
+        terms: [...base.terms, { title: '하자 보수', body: '2년' }],
+      }),
+    ).toEqual(['금액', '공사 기간', '계약 조항']);
+  });
+  it('예전 계약서에 없던 칸은 바뀐 것으로', () => {
+    const old: Partial<ContractSnapshot> = { ...base };
+    delete old.account;
+    expect(contractDiff(old, base)).toEqual(['회사 정보 · 계좌']);
   });
 });
 

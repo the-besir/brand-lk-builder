@@ -40,6 +40,8 @@ export interface ContractState {
   missing: string[];
   current: ContractSignView | null;
   changed: boolean;
+  /** 굳힌 계약서와 달라진 묶음 (금액 · 수금 일정 · 공사 기간 · 계약 조항 등) */
+  diff: string[];
   shareOn: boolean;
   history: { id: string; status: 'CANCELED' | 'SUPERSEDED'; requestedAt: string; signedAt: string | null; signerName: string | null; closedAt: string | null }[];
 }
@@ -126,7 +128,7 @@ function ContractModal({
             </div>
             {s.changed && (
               <div className="note sm">
-                요청한 뒤 현장 내용(금액 · 기간 · 수금 · 조항 등)이 바뀌었어요. 손님은 요청할 때 내용으로 서명해요. 바뀐 내용으로 받으려면 거두고 다시 요청해 주세요.
+                요청한 뒤 바뀐 것: <b>{s.diff.length ? s.diff.join(' · ') : '계약서 내용'}</b>. 손님은 요청할 때 내용으로 서명해요. 바뀐 내용으로 받으려면 &lsquo;바뀐 내용으로 다시 요청&rsquo;을 눌러 주세요.
               </div>
             )}
           </div>
@@ -146,6 +148,11 @@ function ContractModal({
               </div>
               <div className="xs mut">문서 지문 {c.hash.slice(0, 16)}</div>
             </div>
+          </div>
+        )}
+        {c?.status === 'SIGNED' && s.changed && (
+          <div className="note sm">
+            서명한 뒤 바뀐 것: <b>{s.diff.length ? s.diff.join(' · ') : '계약서 내용'}</b>. 변경 공사로 손님 동의를 받았다면 그대로 두어도 돼요. 계약서 자체를 바꿔 다시 받으려면 &lsquo;새 계약서로 다시 받기&rsquo;를 눌러 주세요.
           </div>
         )}
 
