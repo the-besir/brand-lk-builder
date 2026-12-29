@@ -72,20 +72,15 @@ export type OrgRoleKey = keyof typeof ORG_ROLES;
 export const OFFICE_TAGS = ['미팅', '연차', '반차', '반반차', '출장'] as const;
 export const LEAVE_DAYS: Record<string, number> = { 연차: 1, 반차: 0.5, 반반차: 0.25 };
 
-/** 문의 유입 채널 (기존 ERP CH_SRC) */
-export const LEAD_SOURCES = [
-  '홈페이지',
-  '리틀리',
-  '인스타그램',
-  '스레드',
-  '네이버 플레이스',
-  '네이버 톡톡',
-  '카카오 채널',
-  '오늘의집',
-  '전화',
-  '소개',
-  '기타',
-] as const;
+/**
+ * 문의 유입 채널 (기존 ERP CH_SRC).
+ * 2026-12-29 리틀리 · 네이버 플레이스 · 네이버 톡톡은 쓰지 않아 뺐다(RETIRED_LEAD_SOURCES).
+ * 그 채널로 이미 들어온 문의 · 광고비는 지우지 않고, 마케팅 대시보드에서는 '기타'로 묶는다.
+ */
+export const LEAD_SOURCES = ['홈페이지', '인스타그램', '스레드', '카카오 채널', '오늘의집', '전화', '소개', '기타'] as const;
+
+/** 예전에 쓰던 유입 채널. 새로 고를 수는 없고, 이미 적힌 문의 · 광고비를 보이고 지우는 데만 쓴다 */
+export const RETIRED_LEAD_SOURCES = ['리틀리', '네이버 플레이스', '네이버 톡톡'] as const;
 
 /** 손님 상담 기록 종류. SCHEDULE 은 날짜가 있는 할 일(방문 상담 · 실측 약속 등) */
 export const LEAD_LOG_KIND = {
@@ -100,22 +95,25 @@ export type LeadLogKindKey = keyof typeof LEAD_LOG_KIND;
 
 /**
  * 공개 문의 폼 링크의 채널 코드 (?ch=). 링크마다 코드를 달리 붙여 어디서 왔는지 남긴다.
- * 모르는 코드나 코드가 없으면 '홈페이지'.
+ * 모르는 코드나 코드가 없으면 '홈페이지'. 뺀 채널의 옛 링크(litly · place · talk)로 들어오면 '기타'.
  */
 export const INQUIRY_CHANNELS = {
   home: '홈페이지',
-  litly: '리틀리',
   insta: '인스타그램',
   threads: '스레드',
-  place: '네이버 플레이스',
-  talk: '네이버 톡톡',
   kakao: '카카오 채널',
   ohou: '오늘의집',
   etc: '기타',
 } as const satisfies Record<string, (typeof LEAD_SOURCES)[number]>;
 export type InquiryChannelKey = keyof typeof INQUIRY_CHANNELS;
+/** 뺀 채널의 문의 폼 링크 코드. 이미 붙여 둔 링크가 남아 있을 수 있다 */
+export const RETIRED_INQUIRY_CHANNELS = ['litly', 'place', 'talk'] as const;
 export const inquirySource = (ch: string | null | undefined) =>
-  ch && ch in INQUIRY_CHANNELS ? INQUIRY_CHANNELS[ch as InquiryChannelKey] : INQUIRY_CHANNELS.home;
+  ch && ch in INQUIRY_CHANNELS
+    ? INQUIRY_CHANNELS[ch as InquiryChannelKey]
+    : ch && (RETIRED_INQUIRY_CHANNELS as readonly string[]).includes(ch)
+      ? INQUIRY_CHANNELS.etc
+      : INQUIRY_CHANNELS.home;
 /** 공개 문의 폼에서 고르는 공사 범위 */
 export const INQUIRY_SCOPES = ['전체 리모델링', '부분 공사', '욕실', '주방', '도배 · 바닥', '상가 · 사무실', '기타'] as const;
 

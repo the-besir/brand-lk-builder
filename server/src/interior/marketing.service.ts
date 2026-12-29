@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { LEAD_SOURCES } from '@the-besir/shared';
+import { LEAD_SOURCES, RETIRED_LEAD_SOURCES } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,6 +34,7 @@ export interface MarketingRow {
  * - 기간 안에 들어온 문의를 채널(Lead.source)별로 묶어, 그 문의들이 어디까지 갔는지 본다(코호트).
  *   단계는 지금 상태와 상태 변경 이력 중 가장 멀리 간 곳. 보류된 문의도 그 전에 견적까지 갔으면 견적으로 센다.
  *   계약은 현장으로 넘어갔거나 '계약' 상태까지 간 문의, 계약액은 그 문의에서 나온 현장들의 계약 금액 합.
+ * - 지금 쓰지 않는 채널(RETIRED_LEAD_SOURCES)로 적힌 문의 · 광고비는 '기타'로 묶는다.
  * - 광고비는 달 · 채널마다 직접 넣는다. 문의당 = 광고비 ÷ 문의, 계약당 = 광고비 ÷ 계약, 배수 = 계약액 ÷ 광고비.
  */
 @Injectable()
@@ -170,6 +171,13 @@ export class MarketingService {
   }
 
   async setSpend(u: AuthUser, d: SetSpendDto) {
+    if (
+      d.amount > 0 &&
+      (RETIRED_LEAD_SOURCES as readonly string[]).includes(d.channel)
+    )
+      throw new BadRequestException(
+        `${d.channel}은 지금 쓰지 않는 채널이라 광고비를 지우기만 할 수 있어요.`,
+      );
     const key = { month_channel: { month: d.month, channel: d.channel } };
     if (d.amount === 0) {
       await this.prisma.adSpend.deleteMany({

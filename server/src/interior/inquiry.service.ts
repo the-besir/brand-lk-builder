@@ -4,7 +4,11 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
-import { INQUIRY_CHANNELS, inquirySource } from '@the-besir/shared';
+import {
+  INQUIRY_CHANNELS,
+  RETIRED_INQUIRY_CHANNELS,
+  inquirySource,
+} from '@the-besir/shared';
 import { encryptField, normalizePhone, phoneHash } from '../common/crypto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -122,7 +126,15 @@ export class InquiryService {
           consentAt: new Date(),
           externalRef: {
             web: {
-              ch: d.ch && d.ch in INQUIRY_CHANNELS ? d.ch : 'home',
+              // 뺀 채널의 옛 링크도 어디서 왔는지는 코드로 남긴다 (채널은 '기타')
+              ch:
+                d.ch &&
+                (d.ch in INQUIRY_CHANNELS ||
+                  (RETIRED_INQUIRY_CHANNELS as readonly string[]).includes(
+                    d.ch,
+                  ))
+                  ? d.ch
+                  : 'home',
               ref: d.ref?.slice(0, 300) || null,
             },
           },

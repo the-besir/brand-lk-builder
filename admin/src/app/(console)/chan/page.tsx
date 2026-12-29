@@ -26,11 +26,8 @@ interface Recent {
 /** 링크마다 어디에 붙이는지 */
 const WHERE: Record<InquiryChannelKey, string> = {
   home: '홈페이지 상담 버튼 · 메뉴',
-  litly: '리틀리 링크 목록',
   insta: '인스타그램 프로필 링크 · 하이라이트',
   threads: '스레드 프로필 링크',
-  place: '네이버 플레이스 홈 · 예약 · 소식',
-  talk: '네이버 톡톡 자동 응답',
   kakao: '카카오 채널 메뉴 · 자동 응답',
   ohou: '오늘의집 프로필 · 시공 사례 소개글',
   etc: '전단 · 현수막 QR 등 그 밖',
@@ -49,7 +46,7 @@ async function copy(text: string, what: string) {
 /**
  * 문의 폼 링크(메뉴 chan, 옛 이름 채널 연동): 공개 상담 문의 폼 링크를 채널마다 따로 만들어(?ch=) 붙이면, 손님이 남긴 문의가
  * 그 채널로 표시돼 문의 · 상담에 바로 들어온다(마케팅 대시보드 채널별 숫자에도 잡힌다).
- * 톡톡 · 카카오 대화 자동 수신은 계정 연결 뒤에 붙인다.
+ * 카카오 채널은 계정 연결 없이, 자동 응답 · 메뉴에 이 링크를 넣어 받는다.
  */
 export default function ChannelsPage() {
   const [r, setR] = useState<Recent | null>(null);
@@ -194,9 +191,8 @@ export default function ChannelsPage() {
             {EMBED}
           </pre>
           <div className="note" style={{ marginTop: 12 }}>
-            네이버 톡톡 · 카카오 채널 대화를 자동으로 문의에 넣는 건 그 계정을
-            연결한 뒤에 붙여요. 그 전에는 자동 응답 메시지에 위 링크를 넣어 두면
-            돼요.
+            카카오 채널은 자동 응답 메시지나 채널 메뉴에 위 카카오 채널 링크를 넣어
+            두면, 손님이 남긴 문의가 카카오 채널로 표시돼 들어와요.
           </div>
         </Card>
       </div>

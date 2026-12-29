@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * 공개 상담 문의 폼. 홈페이지 · 리틀리 · 인스타 프로필 등에 링크로 걸고, 링크마다 ?ch= 코드로 들어온 곳을 남긴다.
+ * 공개 상담 문의 폼. 홈페이지 · 인스타 · 스레드 프로필 · 카카오 채널 등에 링크로 걸고, 링크마다 ?ch= 코드로 들어온 곳을 남긴다.
  * ?embed=1 이면 홈페이지에 끼워 넣기(iframe) 용으로 로고 · 바깥 여백을 뺀다.
  */
 export default async function InquiryPage({

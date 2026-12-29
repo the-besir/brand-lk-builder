@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LEAD_SOURCES } from '@the-besir/shared';
+import { LEAD_SOURCES, RETIRED_LEAD_SOURCES } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { full, num, won } from '@/components/interior';
@@ -310,6 +310,8 @@ function SpendCard({
   const [draft, setDraft] = useState<Record<string, string>>({});
   useEffect(() => setDraft({}), [month, o]);
   const sum = [...saved.values()].reduce((a, b) => a + b, 0);
+  // 뺀 채널은 그 달에 예전 광고비가 남아 있을 때만 보여 지울 수 있게 한다
+  const retired = RETIRED_LEAD_SOURCES.filter((c) => saved.has(c));
 
   const save = async (channel: string) => {
     if (!(channel in draft)) return;
@@ -346,9 +348,14 @@ function SpendCard({
     >
       <table>
         <tbody>
-          {LEAD_SOURCES.map((c) => (
+          {[...LEAD_SOURCES, ...retired].map((c) => (
             <tr key={c}>
-              <td>{c}</td>
+              <td>
+                {c}
+                {retired.includes(c as (typeof retired)[number]) && (
+                  <div className="xs mut">지금은 안 쓰는 채널 · 0으로 지우세요</div>
+                )}
+              </td>
               <td style={{ textAlign: 'right' }}>
                 {canWrite ? (
                   <input

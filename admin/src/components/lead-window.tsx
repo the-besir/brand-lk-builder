@@ -527,6 +527,9 @@ export function InfoTab({
             {LEAD_SOURCES.map((s) => (
               <option key={s}>{s}</option>
             ))}
+            {!(LEAD_SOURCES as readonly string[]).includes(f.source) && f.source && (
+              <option value={f.source}>{f.source} (지금은 안 씀)</option>
+            )}
           </select>
         </div>
         <div>
