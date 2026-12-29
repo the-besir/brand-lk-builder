@@ -146,7 +146,7 @@ export default function StudioPage() {
                       <span className="mut">v{r.version}</span>
                     </td>
                     <td className="b">{r.lead.name}</td>
-                    <td style={{ whiteSpace: 'normal' }}>{r.title}</td>
+                    <td style={{ whiteSpace: 'normal', minWidth: 180 }}>{r.title}</td>
                     <td>
                       <span className={`tag ${ESTIMATE_TONE[r.status]}`}>{ESTIMATE_STATUS[r.status]}</span>
                     </td>

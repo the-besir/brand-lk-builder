@@ -112,7 +112,7 @@ function Users({ selfId, selfIsOperator }: { selfId: string; selfIsOperator: boo
         {!rows ? (
           <Empty>불러오는 중…</Empty>
         ) : (
-          <table>
+          <table className="lk-mtable">
             <thead>
               <tr>
                 <th align="left">이름</th>
@@ -129,14 +129,17 @@ function Users({ selfId, selfIsOperator }: { selfId: string; selfIsOperator: boo
                     <b>{u.name}</b>
                     {u.id === selfId && <span className="tag" style={{ marginLeft: 6 }}>나</span>}
                   </td>
-                  <td>{u.email}</td>
+                  <td className="lk-m-full">{u.email}</td>
                   <td>
                     {USER_KINDS[u.kind]}
                     {u.kind === 'STAFF' && u.canApprove && <span className="tag" style={{ marginLeft: 6 }}>승인</span>}
                     {u.kind === 'STAFF' && u.canSeeCost && <span className="tag" style={{ marginLeft: 6 }}>원가</span>}
                   </td>
                   <td className={u.active ? 'grn' : 'mut'}>{u.active ? '사용 중' : '중지'}</td>
-                  <td className="mut">{dt(u.lastLoginAt)}</td>
+                  <td className="mut">
+                    <span className="lk-m-only">최근 로그인 </span>
+                    {dt(u.lastLoginAt)}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -82,7 +82,7 @@ export default function ChannelsPage() {
           문의의 상담 기록에 붙어요.
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <table>
+          <table className="lk-mtable">
             <thead>
               <tr>
                 <th>채널</th>
@@ -97,13 +97,14 @@ export default function ChannelsPage() {
                 <tr key={k}>
                   <td className="b">{INQUIRY_CHANNELS[k]}</td>
                   <td className="sm mut">{WHERE[k]}</td>
-                  <td className="sm" style={{ wordBreak: 'break-all' }}>
+                  <td className="sm lk-m-full" style={{ wordBreak: 'break-all' }}>
                     {linkOf(k)}
                   </td>
-                  <td style={{ textAlign: 'right' }}>
+                  <td className="mut" style={{ textAlign: 'right' }}>
+                    <span className="lk-m-only">이번 달 </span>
                     {r ? (r.month[INQUIRY_CHANNELS[k]] ?? 0) : ''}
                   </td>
-                  <td style={{ textAlign: 'right' }}>
+                  <td className="lk-m-end" style={{ textAlign: 'right' }}>
                     <button
                       className="btn sm"
                       onClick={() =>

@@ -200,7 +200,7 @@ function AccountsCard({
   };
   return (
     <Card title="연결">
-      <table>
+      <table className="lk-mtable">
         <tbody>
           {(['ig', 'th'] as const).map((ch) => {
             const m = meta[ch];
@@ -217,7 +217,7 @@ function AccountsCard({
                 <td className="b" style={{ whiteSpace: 'nowrap' }}>
                   {META_LABEL[ch]}
                 </td>
-                <td className="sm">
+                <td className="sm lk-m-full">
                   {m.via === 'oauth' ? (
                     <>
                       {m.username}
@@ -246,7 +246,7 @@ function AccountsCard({
                   )}
                   {m.error && <div className="xs red">{m.error}</div>}
                 </td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <td className="lk-m-end" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {canWrite && m.configured && (
                     <button
                       className={`btn sm ${m.via === 'oauth' && !m.error ? '' : 'acc'}`}
@@ -280,7 +280,7 @@ function AccountsCard({
               <td className="b" style={{ whiteSpace: 'nowrap' }}>
                 오늘의집
               </td>
-              <td className="sm">
+              <td className="sm lk-m-full">
                 {ohou.hasLogin ? (
                   <>
                     {ohou.username}
@@ -309,7 +309,7 @@ function AccountsCard({
                 )}
                 {collector && <div className="xs red">{collector}</div>}
               </td>
-              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+              <td className="lk-m-end" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                 {canWrite && (
                   <button
                     className={`btn sm ${ohou.hasLogin && ohou.status !== 'login_failed' ? '' : 'acc'}`}

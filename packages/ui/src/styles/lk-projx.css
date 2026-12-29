@@ -1251,3 +1251,12 @@ form.lk-cs-memo textarea { flex: 1; min-width: 0; min-height: 64px; background-c
   .lk-ph-tabs > .lk-ph-more { margin-left: 16px; }
   .lk-ph-tabs > .lk-ph-more .tab { background: var(--white); }
 }
+
+/* 좁은 화면: 현장 상세 탭이 옆으로 밀려 '발주'가 반쯤 잘려 보이던 것 → 오른쪽 끝을 흐리게 해 밀어서 더 볼 수 있다는 걸 보이게 */
+@media (max-width: 860px) {
+  .lk-ph-tabs .tabs.lk-px-dtabs {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    padding-right: 20px !important;
+  }
+}
