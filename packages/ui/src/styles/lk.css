@@ -797,6 +797,8 @@ html[data-win] .main { padding: 24px 32px 48px; }
     padding: 0 !important;
     border: 0 !important;
     width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
     text-align: left !important;
     white-space: normal !important;
   }
