@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ADMIN_MENUS, type AdminMenuKey } from '@the-besir/shared';
 import { Icon, type IconName } from '@the-besir/ui';
 import { useOutside } from './board-lib';
@@ -59,47 +59,23 @@ export interface HeadTab {
   label: string;
   lock?: boolean;
 }
-/** 밖에 두는 탭 수. 순서는 메뉴 설정에서 정하고, 앞에서부터 이만큼 보인다 */
-export const TABS_OUT = 8;
-
-/** 현장 탭 줄: 앞의 8개 + 더보기 + 메뉴 설정. 더보기 안의 탭을 보고 있으면 그 탭도 밖에 나온다 */
+/** 현장 탭 줄: 메뉴 설정 순서대로 모두 한 줄에 늘어놓고, 넘치면 가로로 밀어서 본다. 고른 탭은 보이는 곳으로 */
 export function ProjTabs({ tabs, active, onPick, settings }: { tabs: HeadTab[]; active: string; onPick: (k: string) => void; settings?: ReactNode }) {
-  const [on, set] = useState(false);
-  const box = useOutside(on, () => set(false));
-  // 하나만 남으면 더보기에 넣지 않는다
-  const cut = tabs.length <= TABS_OUT + 1 ? tabs.length : TABS_OUT;
-  const rest = tabs.slice(cut);
-  const out = [...tabs.slice(0, cut), ...rest.filter((t) => t.key === active)];
-  const one = (t: HeadTab) => (
-    <button key={t.key} type="button" className={active === t.key ? 'tab on' : 'tab'} aria-current={active === t.key ? 'page' : undefined} onClick={() => onPick(t.key)}>
-      {t.label}
-      {t.lock && <Icon name="lock" size={14} className="lk-tablock" />}
-    </button>
-  );
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current?.querySelector<HTMLElement>('.tab.on');
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active]);
   return (
     <div className="lk-ph-tabs">
-      <div className="tabs lk-px-dtabs">{out.map(one)}</div>
-      {rest.length > 0 && (
-        <div className="lk-ph-more" ref={box}>
-          <button type="button" className="tab" aria-haspopup="menu" aria-expanded={on} onClick={() => set(!on)}>
-            더보기 {rest.length}
-            <Icon name="chevD" size={14} />
+      <div className="tabs lk-px-dtabs" ref={row}>
+        {tabs.map((t) => (
+          <button key={t.key} type="button" className={active === t.key ? 'tab on' : 'tab'} aria-current={active === t.key ? 'page' : undefined} onClick={() => onPick(t.key)}>
+            {t.label}
+            {t.lock && <Icon name="lock" size={14} className="lk-tablock" />}
           </button>
-          {on && (
-            <div className="lk-menu" role="menu">
-              {rest.map((t) => (
-                <button key={t.key} type="button" role="menuitemradio" aria-checked={t.key === active} onClick={() => (set(false), onPick(t.key))}>
-                  <span>
-                    {t.label}
-                    {t.lock && <Icon name="lock" size={14} />}
-                  </span>
-                  {t.key === active && <Icon name="check" size={16} />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+        ))}
+      </div>
       <span className="grow" />
       {settings}
     </div>

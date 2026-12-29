@@ -52,7 +52,7 @@ import { DesignTab } from '@/components/design-tab';
 import { PROJX_TABS, type ProjxTabConfig } from '@the-besir/shared';
 import { ProjectCalendar } from '@/components/project-calendar';
 import { ProjectActions } from '@/components/lk-project-actions';
-import { ProjBack, ProjTabs, TABS_OUT } from '@/components/proj-head';
+import { ProjBack, ProjTabs } from '@/components/proj-head';
 const TABS = [
   { key: 'legacy', label: '공정표' },
   { key: 'design', label: '3D 시안' },
@@ -262,7 +262,7 @@ function Settings({
         <h2>프로젝트 메뉴 설정</h2>
         <p>
           스위치로 메뉴를 표시하거나 숨기고, 드래그하거나 화살표를 눌러 순서를
-          바꾸세요. 앞에서부터 {TABS_OUT}개가 밖에 보이고 나머지는 ‘더보기’에 들어가요.
+          바꾸세요. 이 순서대로 한 줄에 모두 보이고, 넘치면 옆으로 밀어서 봐요.
         </p>
         <div className={styles.preview}>
           <b>상단 메뉴 미리보기</b> · {visible.length}개
