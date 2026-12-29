@@ -7,6 +7,7 @@ import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { full } from './interior';
 import { DateInput } from '@/components/date-field';
+import { MessageButton } from './message';
 
 export interface CompletionSnapshot {
   projectName: string;
@@ -243,6 +244,7 @@ function CompletionModal({
                 </button>
               </>
             )}
+            {c?.status === 'REQUESTED' && <MessageButton kind="cust.completion" refId={c.id} label="손님에게 알리기" className="btn sm" />}
             {c?.status === 'REQUESTED' && (
               <button className="btn sm ghost" disabled={busy} onClick={() => confirm('준공 확인 요청을 거둘까요?') && run('cancel', {}, '요청을 거뒀어요.')}>
                 요청 거두기

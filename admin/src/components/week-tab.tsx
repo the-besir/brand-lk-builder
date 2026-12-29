@@ -6,6 +6,7 @@ import { Card, Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { md, today } from './interior';
 import { DateInput } from '@/components/date-field';
+import { MessageButton } from './message';
 
 interface Report {
   id: string;
@@ -206,6 +207,7 @@ function Editor({ r, projectId, canWrite, onChanged }: { r: Report; projectId: s
       </div>
       {canWrite && (
         <div className="row wrap" style={{ gap: 8 }}>
+          {r.status === 'PUBLISHED' && !dirty && <MessageButton kind="week.report" refId={r.id} label="손님에게 보내기" className="btn sm" />}
           {r.status === 'DRAFT' && (
             <>
               <button className="btn sm ghost dan" disabled={busy} onClick={remove}>

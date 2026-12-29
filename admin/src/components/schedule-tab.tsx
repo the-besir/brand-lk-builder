@@ -9,6 +9,7 @@ import { ReviewCard } from './vendor-review';
 import { addDay, dateInput, dayDiff, md, today, useVendorOptions, type Task } from './interior';
 import { taskState } from './project-overview';
 import { DateInput } from '@/components/date-field';
+import { MessageButton } from './message';
 
 /** 공종별 막대 색 (14개를 4가지 톤으로 돌려 쓴다) */
 const TONES = ['var(--acc2)', 'var(--blu)', 'var(--yel)', 'var(--grn)'];
@@ -242,7 +243,8 @@ export function ScheduleTab({
                         </div>
                       </td>
                       {canWrite && (
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          {taskState(t) === 'plan' && <MessageButton kind="cust.task" refId={t.id} label="시작 안내" />}
                           <button
                             className="btn sm ghost"
                             title="공정 지우기"

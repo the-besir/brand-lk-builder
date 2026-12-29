@@ -106,6 +106,15 @@ const KIND_INFO: Partial<
   'lead.received': { where: '문의', to: '손님' },
   'lead.decline': { where: '문의', to: '손님' },
   'vendor.schedule': { where: '일정 > 업체에 2주 공정 보내기', to: '협력업체' },
+  'estimate.link': { where: '견적 > 손님 견적 링크', to: '손님' },
+  'week.report': { where: '프로젝트 > 주간 보고', to: '손님' },
+  'cust.task': { where: '프로젝트 > 공정표 (시작 전 공정)', to: '손님' },
+  'cust.inspect': { where: '프로젝트 > 품질 점검 (끝난 점검표)', to: '손님' },
+  'cust.punch': {
+    where: '프로젝트 > 손볼 곳 (손님이 남긴 것 처리 뒤)',
+    to: '손님',
+  },
+  'cust.completion': { where: '프로젝트 > 준공 확인 (확인 대기)', to: '손님' },
 };
 const KINDS_KEY = 'msg.kinds';
 

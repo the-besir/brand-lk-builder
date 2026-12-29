@@ -6,6 +6,7 @@ import { Card, Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { md, uploadPhoto } from './interior';
 import { tradeColor } from './schedule-tab';
+import { MessageButton } from './message';
 
 export interface InspItem {
   key: string;
@@ -110,6 +111,7 @@ export function InspectTab({ projectId, canWrite }: { projectId: string; canWrit
                     {r.inspection ? '점검표' : canWrite ? '점검하기' : '보기'}
                   </button>
                 )}
+                {canWrite && r.inspection?.status === 'DONE' && r.inspection.shared && <MessageButton kind="cust.inspect" refId={r.inspection.id} label="손님 안내" />}
               </div>
             );
           })}

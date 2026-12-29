@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
+import { MessageButton } from './message';
 
 interface LinkState {
   on: boolean;
@@ -85,6 +86,7 @@ function EstimateLinkModal({ estimateId, canWrite, dirty, onClose }: { estimateI
                 <button className={`btn sm ${s.on ? 'ghost' : 'acc'}`} onClick={() => put({ on: !s.on }, s.on ? '링크를 닫았어요. 손님이 더 열 수 없어요.' : '링크를 열었어요.')}>
                   {s.on ? '링크 닫기' : '링크 열기'}
                 </button>
+                {s.on && !dirty && <MessageButton kind="estimate.link" refId={estimateId} label="손님에게 보내기" className="btn sm" />}
                 {s.on && (
                   <button
                     className="btn sm ghost"

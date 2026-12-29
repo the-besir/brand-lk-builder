@@ -7,6 +7,7 @@ import { api } from '@the-besir/web/client';
 import { TradeOptions } from '@/components/company-trades';
 import { md, today, uploadPhoto, useVendorOptions } from './interior';
 import { DateInput } from '@/components/date-field';
+import { MessageButton } from './message';
 
 interface Photo {
   id: string;
@@ -214,6 +215,7 @@ export function PunchTab({ projectId, canWrite }: { projectId: string; canWrite:
                       다시 열기
                     </button>
                   )}
+                  {canWrite && i.status === 'DONE' && i.source === 'customer' && <MessageButton kind="cust.punch" refId={i.id} label="손님 안내" />}
                 </div>
                 {(i.photos.length > 0 || i.doneNote) && (
                   <div className="row wrap" style={{ gap: 6 }}>
