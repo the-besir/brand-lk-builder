@@ -39,7 +39,9 @@ interface Today {
   tasks: number;
   sites: number;
   region: string;
-  temp: number;
+  /** 회사 지역 지금 날씨(기상청). 못 받으면 null */
+  temp: number | null;
+  sky: string | null;
 }
 interface Dash {
   today: string;
@@ -109,9 +111,11 @@ export default function DashboardPage() {
               <span>
                 진행 현장 <b>{now.sites}곳</b>
               </span>
-              <span>
-                {now.region} <b>{now.temp}°</b> <span className="lk-sample">예시</span>
-              </span>
+              {now.temp != null && (
+                <span>
+                  {now.region} {now.sky} <b>{now.temp}°</b>
+                </span>
+              )}
             </>
           )}
         </p>

@@ -1,6 +1,5 @@
 import { sniffImage } from './home-asset.service';
 import {
-  exampleTemp,
   patchMaterials,
   pickNotice,
   regionOf,
@@ -47,11 +46,6 @@ describe('regionOf', () => {
     ['부산 해운대구', '부산'],
     ['', '서울'],
   ])('%s → %s', (a, r) => expect(regionOf(a)).toBe(r));
-});
-
-it('exampleTemp: 달마다 평균 기온', () => {
-  expect(exampleTemp('2026-12-27')).toBe(0);
-  expect(exampleTemp('2026-08-01')).toBe(26);
 });
 
 describe('patchMaterials', () => {

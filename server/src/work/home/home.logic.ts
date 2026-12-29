@@ -47,11 +47,6 @@ export function regionOf(address: string | null | undefined): string {
   return '서울';
 }
 
-/** 달마다 우리나라 평균 기온(°C, 대략). 진짜 날씨를 잇기 전까지 예시로 보여 준다 */
-const MONTH_TEMP = [-2, 1, 6, 12, 18, 22, 25, 26, 21, 15, 7, 0];
-export const exampleTemp = (isoDay: string) =>
-  MONTH_TEMP[Number(isoDay.slice(5, 7)) - 1] ?? 15;
-
 export type MaterialView = Record<string, { trade?: string; hidden?: boolean }>;
 
 /** 마감재 보기 설정에 고른 것들의 공정 · 숨김을 덮어쓴다. 빈 값은 지운다 */

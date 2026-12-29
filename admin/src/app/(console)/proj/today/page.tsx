@@ -41,6 +41,8 @@ interface TCard {
   reviews: PendingReview[] | null;
   checks: { taskId: string; trade: string; name: string; endDate: string; started: boolean }[];
   todo: number;
+  /** 일하는 현장의 지금 날씨(기상청). 못 받으면 null */
+  weather: { temp: number; sky: string; log: string } | null;
 }
 interface Today {
   today: string;
@@ -200,6 +202,11 @@ export default function TodayPage() {
                 <Link href={`/proj/${p.id}`} className="b">
                   {p.name}
                 </Link>
+                {p.weather && (
+                  <span className="xs mut">
+                    {p.weather.sky} {p.weather.temp}°
+                  </span>
+                )}
               </div>
               <div className="xs mut" style={{ marginTop: 4 }}>
                 {[p.address, p.managerName ? `담당 ${p.managerName}` : '담당 없음', p.endDate ? `준공 예정 ${md(p.endDate)}` : null].filter(Boolean).join(' · ')}
@@ -370,7 +377,8 @@ function Row({ tag, title, sub, action }: { tag: React.ReactNode; title: string;
 
 /** 오늘 일지 빨리 쓰기: 날씨 · 인원 · 내용 · 사진 */
 function LogDialog({ p, today, onClose, onDone }: { p: TCard; today: string; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ weather: '맑음', workers: '', content: '' });
+  // 날씨는 기상청 지금 날씨로 미리 골라 둔다(못 받으면 맑음)
+  const [f, setF] = useState({ weather: p.weather?.log ?? '맑음', workers: '', content: '' });
   const [busy, setBusy] = useState(false);
   const ph = usePhotoPicker();
   const save = async () => {

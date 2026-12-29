@@ -5,6 +5,9 @@ import { ExpensesService, include as expenseInclude } from './expenses.service';
 import { PunchService, include as punchInclude } from './punch.service';
 import { VendorReviewService } from './vendor-review.service';
 import { InspectionService } from './inspection.service';
+import { regionOf } from '../work/home/home.logic';
+import { knownPlace } from '../weather/weather-lib';
+import { WeatherService } from '../weather/weather.service';
 
 const ACTIVE = ['CONTRACTED', 'STARTED', 'IN_PROGRESS'] as const;
 const DAY = 86_400_000;
@@ -89,6 +92,7 @@ export class TodayService {
     private readonly punches: PunchService,
     private readonly reviews: VendorReviewService,
     private readonly inspections: InspectionService,
+    private readonly weather: WeatherService,
   ) {}
 
   async get(u: AuthUser, scopeIn?: string) {
@@ -281,12 +285,25 @@ export class TodayService {
       return { ...card, todo: todoCount(card, today) };
     });
     cards.sort((a, b) => b.todo - a.todo || +b.working - +a.working);
+    // 일하는 현장의 지금 날씨(기상청). 현장 주소에 지역이 없으면 회사 주소로 본다
+    const company = await this.prisma.setting.findUnique({
+      where: { key: 'company.profile' },
+    });
+    const raw = (company?.value as { address?: unknown } | null)?.address;
+    const home = typeof raw === 'string' ? raw : '';
+    const weather = await Promise.all(
+      cards.map(async (c) => {
+        if (!c.working) return null;
+        const a = knownPlace(c.address) ? c.address : home;
+        return this.weather.now(a, regionOf(a));
+      }),
+    );
     return {
       today,
       tomorrow,
       scope,
       mineCount,
-      projects: cards,
+      projects: cards.map((c, i) => ({ ...c, weather: weather[i] })),
       asVisits: canAs ? asRows : null,
       summary: {
         todo: cards.reduce((a, c) => a + c.todo, 0),

@@ -8,6 +8,7 @@ import type { Prisma, ProjectStatus } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import { CONSOLE_KINDS, type AuthUser } from '../../auth/auth.types';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WeatherService } from '../../weather/weather.service';
 import { day, kstToday, WorkLib } from '../work-lib';
 import type {
   HomeClientItemDto,
@@ -18,7 +19,6 @@ import type {
   HomeTaskAlarmDto,
 } from './home.dto';
 import {
-  exampleTemp,
   patchMaterials,
   regionOf,
   uniqueGroups,
@@ -58,6 +58,7 @@ export class HomeService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly lib: WorkLib,
+    private readonly weather: WeatherService,
   ) {}
 
   private async setting<T>(key: string, fallback: T): Promise<T> {
@@ -88,7 +89,7 @@ export class HomeService {
     });
   }
 
-  /** 홈 머리: 오늘 일정 수 · 진행 현장 수 · 지역 기온(예시) */
+  /** 홈 머리: 오늘 일정 수 · 진행 현장 수 · 회사 지역 지금 날씨 */
   async today() {
     const today = kstToday();
     const [tasks, sites, company] = await Promise.all([
@@ -98,15 +99,12 @@ export class HomeService {
       }),
       this.prisma.setting.findUnique({ where: { key: 'company.profile' } }),
     ]);
-    const address = (company?.value as { address?: unknown } | null)?.address;
-    return {
-      tasks,
-      sites,
-      region: regionOf(typeof address === 'string' ? address : ''),
-      // 날씨는 아직 잇지 않았다: 달마다 평균 기온을 예시로
-      temp: exampleTemp(today),
-      example: true,
-    };
+    const raw = (company?.value as { address?: unknown } | null)?.address;
+    const address = typeof raw === 'string' ? raw : '';
+    const region = regionOf(address);
+    // 회사 주소 지역의 지금 날씨(기상청). 키가 없거나 못 받으면 null — 화면은 날씨를 뺀다
+    const w = await this.weather.now(address, region);
+    return { tasks, sites, region, temp: w?.temp ?? null, sky: w?.sky ?? null };
   }
 
   /** 활동 현황 점: 오늘 움직이는 일정 · 프로젝트 수 · 등록한 일정 수 */

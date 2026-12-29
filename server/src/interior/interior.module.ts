@@ -71,6 +71,7 @@ import { MaterialsService } from './materials.service';
 import { ShareService } from './share.service';
 import { DashboardService } from './dashboard.service';
 import { TodayService } from './today.service';
+import { WeatherModule } from '../weather/weather.module';
 import { InspectionService } from './inspection.service';
 import { MonthReportService } from './month-report.service';
 import { AsService } from './as.service';
@@ -89,7 +90,7 @@ import { LandPrefetchService } from './land-prefetch.service';
 
 /** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재, 고객 페이지, A/S, 급여 */
 @Module({
-  imports: [AiModule],
+  imports: [AiModule, WeatherModule],
   controllers: [
     LeadsController,
     ProjectsController,
