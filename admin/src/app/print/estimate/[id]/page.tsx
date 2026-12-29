@@ -93,7 +93,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
               <tr>
                 <th>견적 번호</th>
                 <td>
-                  {e.no} (v{e.version})
+                  {e.version > 1 ? `${e.no} (${e.version}차)` : e.no}
                 </td>
               </tr>
               <tr>

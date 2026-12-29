@@ -107,7 +107,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
         <dl className="kv">
           <dt>견적 번호</dt>
           <dd>
-            {e.no} (v{e.version})
+            {e.version > 1 ? `${e.no} (${e.version}차)` : e.no}
           </dd>
           <dt>견적일</dt>
           <dd>{ymd(e.date)}</dd>
