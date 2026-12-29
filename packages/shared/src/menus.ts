@@ -16,7 +16,7 @@ export interface AdminMenu {
 export const ADMIN_MENUS = {
   dash: { label: '홈', title: '홈', sub: '진행 현장 · 이번 달 수금 · 미수금 · 이번 주 일정 · 영업 파이프라인' },
   lead: { label: '문의 · 상담', title: '문의 · 상담 관리', sub: '상태별 칸반 · 담당자 배정 · 손님 상담 창(채팅 · 일정 · 상담 기록 · 견적서) · 계약 전환' },
-  chan: { label: '문의 폼 링크', title: '문의 폼 링크', sub: '채널별 상담 문의 폼 링크 · 홈페이지 삽입 코드 · 채널별 유입' },
+  chan: { label: '문의 폼', title: '문의 폼', sub: '채널별 상담 문의 폼 링크 · 홈페이지 삽입 코드 · 채널별 유입' },
   studio: { label: '견적 · 상담 스튜디오', title: '견적 · 상담 스튜디오 (3D)', sub: '도면 → 컨셉 → 물량 · 공간별 견적, 3D 시안 · 견적서 · 고객 제안서' },
   office: { label: '사무실', title: '사무실', sub: '팀 캘린더 · 할 일 · 연차 · 회사 메모' },
   chat: { label: '채팅방', title: '채팅방', sub: '현장 채팅방 · 일반 채팅방' },
@@ -44,13 +44,13 @@ export type AdminMenuKey = keyof typeof ADMIN_MENUS;
 export const isCostMenu = (k: AdminMenuKey) =>
   (ADMIN_MENUS[k] as AdminMenu).costOnly === true;
 
-/** 사이드바 묶음. 대표 메뉴안 순서. 마감재는 견적 · 시공이 같이 쓰는 기준 정보라 시공 끝에, 연결 · 승인함 · 루틴은 '운영'에 둔다 */
+/** 사이드바 묶음. 대표 메뉴안 순서. 마감재는 견적 · 시공이 같이 쓰는 기준 정보라 시공 끝에, 문의 폼 · 연결 · 승인함 · 루틴은 '운영'에 둔다 */
 export const ADMIN_MENU_GROUPS: { label: string; keys: AdminMenuKey[] }[] = [
   { label: '', keys: ['dash', 'sched', 'office', 'chat', 'proj', 'exp', 'team'] },
-  { label: '영업 · 상담', keys: ['lead', 'chan', 'studio', 'mat'] },
+  { label: '영업 · 상담', keys: ['lead', 'studio', 'mat'] },
   { label: '마케팅', keys: ['mkt', 'insta', 'ohou'] },
   { label: '재무', keys: ['fin', 'pay', 'as', 'settings'] },
-  { label: '운영', keys: ['conn', 'approvals', 'routines'] },
+  { label: '운영', keys: ['chan', 'conn', 'approvals', 'routines'] },
 ];
 
 /** 사용자 종류. server prisma UserKind 와 같다 */
