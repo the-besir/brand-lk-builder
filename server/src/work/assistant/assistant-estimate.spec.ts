@@ -141,6 +141,15 @@ describe('이름 · 낱말 찾기', () => {
     expect(route('도배 단가 1만2천원으로 바꿔줘').has('est')).toBe(true);
     expect(route('철거 빼줘').has('est')).toBe(true);
     expect(route('내일 미팅 추가해줘').has('est')).toBe(false);
+    // 견적 머리 칸(할인 · 상태)도 고치는 말과 오면 견적
+    expect(route('할인 5%로 바꿔줘').has('est')).toBe(true);
+    // 견적 편집 화면에서는 견적 낱말이 없어도
+    expect(
+      route('상태를 발송으로 바꿔줘', false, '/studio/est/abc').has('est'),
+    ).toBe(true);
+    expect(route('내일 미팅 추가해줘', false, '/proj/abc').has('est')).toBe(
+      false,
+    );
   });
 });
 

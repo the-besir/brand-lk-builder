@@ -71,7 +71,8 @@ export function CompletionButton({ projectId, canWrite, onChanged }: { projectId
   const st = s?.current?.status;
   return (
     <>
-      <button className="btn sm" onClick={() => setOpen(true)}>
+      {/* 열 때마다 다시 읽는다: 고객 페이지 링크를 방금 열었거나 내용이 바뀌었을 수 있다 */}
+      <button className="btn sm" onClick={() => (load(), setOpen(true))}>
         준공
         {st && <span className={`tag ${st === 'REQUESTED' ? 'yel' : 'grn'}`} style={{ marginLeft: 6 }}>{st === 'REQUESTED' ? '확인 대기' : `${ymd(s!.current!.completedOn)} 준공`}</span>}
       </button>

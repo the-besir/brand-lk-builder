@@ -75,7 +75,8 @@ export function SpendForm({
   onBoot: (b: Boot) => void;
 }) {
   const active = useMemo(() => boot.projects.filter((p) => !isDone(p.status)), [boot.projects]);
-  const firstProject = fixedProjectId ?? active[0]?.id ?? '';
+  // 현장 화면에서 열었거나 진행 현장이 하나뿐일 때만 미리 고른다. 여럿이면 엉뚱한 현장에 붙지 않게 직접 고른다
+  const firstProject = fixedProjectId ?? (active.length === 1 ? active[0].id : '');
   const defCard = boot.cards.find((c) => c.active && c.isDefault);
   const blank = useCallback(
     () => ({
@@ -164,7 +165,8 @@ export function SpendForm({
         setMore(true);
         // 읽어서 채운 것도 적은 것으로 본다. 저장하지 않고 나가면 묻는다
         card.current?.dispatchEvent(new Event('change', { bubbles: true }));
-        setLines(r.lines.map((l, i) => ({ ref: `m:${i}`, name: l.name, spec: l.spec ?? null, unit: l.unit, qty: l.qty, cost: l.cost })));
+        // 내역 칸에 규격 칸이 없어 품명 뒤에 붙인다 (석고보드 9.5T). 자재 가격 추적도 규격까지 갈라 본다
+        setLines(r.lines.map((l, i) => ({ ref: `m:${i}`, name: l.spec ? `${l.name} ${l.spec}` : l.name, spec: null, unit: l.unit, qty: l.qty, cost: l.cost })));
       } catch (e) {
         toast((e as Error).message);
       } finally {

@@ -179,7 +179,11 @@ export class AssistantService {
       : [];
     // 이어 묻는 말("그럼 다음 주는?")도 앞 질문의 묶음을 쓰게 한다
     const lastAsk = [...past].reverse().find((m) => m.role === 'user');
-    const topics = route(`${text}\n${lastAsk?.text ?? ''}`, fileIds.length > 0);
+    const topics = route(
+      `${text}\n${lastAsk?.text ?? ''}`,
+      fileIds.length > 0,
+      d.path,
+    );
 
     const today = kstToday();
     const images = await this.readImages(u, fileIds);

@@ -100,7 +100,9 @@ export default function ChannelsPage() {
                   <td className="b">{INQUIRY_CHANNELS[k]}</td>
                   <td className="sm mut">{WHERE[k]}</td>
                   <td className="sm lk-m-full" style={{ wordBreak: 'break-all' }}>
-                    {linkOf(k)}
+                    <a href={linkOf(k)} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                      {linkOf(k)}
+                    </a>
                   </td>
                   <td className="mut" style={{ textAlign: 'right' }}>
                     <span className="lk-m-only">이번 달 </span>

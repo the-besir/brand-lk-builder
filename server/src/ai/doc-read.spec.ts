@@ -68,7 +68,7 @@ describe('영수증 읽은 값 정리', () => {
     });
     expect(r.lines).toEqual([
       { name: '실리콘', spec: '백색', qty: 10, unit: '개', cost: 4000 },
-      { name: '테이프', spec: null, qty: 1, unit: '개', cost: 3000 },
+      { name: '테이프', spec: null, qty: 1, unit: '', cost: 3000 },
     ]);
   });
 

@@ -62,7 +62,8 @@ export function ContractButton({ projectId, canWrite }: { projectId: string; can
   const st = s?.current?.status;
   return (
     <>
-      <button className="btn sm" onClick={() => setOpen(true)}>
+      {/* 열 때마다 다시 읽는다: 고객 페이지 링크를 방금 열었거나 내용이 바뀌었을 수 있다 */}
+      <button className="btn sm" onClick={() => (load(), setOpen(true))}>
         계약서
         {st && <span className={`tag ${st === 'SIGNED' ? 'grn' : 'yel'}`} style={{ marginLeft: 6 }}>{st === 'SIGNED' ? '서명 완료' : '서명 대기'}</span>}
       </button>

@@ -89,11 +89,27 @@ const EST_EDIT = /빼|넣어|넣어\s?줘|바꿔|바꾸|교체|추가|올려|내
 const EST_THING =
   /㎡|m2|㎥|\d\s?(개|식|평|장|원|각|m)|타일|도배|장판|마루|싱크|상부장|하부장|붙박이|철거|조명|도장|필름|욕실|주방|목공|설비|전기|중문|창호|몰딩|걸레받이/;
 
-/** 질문 글에서 필요한 자료 묶음을 고른다. 아무것도 안 걸리면 자주 묻는 묶음(일정 · 할 일)을 넣는다 */
-export function route(text: string, hasImages = false): Set<Topic> {
+/** 견적 머리 칸: 고치는 말과 같이 오면 견적 이야기 (할인 5%로 · 상태를 발송으로) */
+const EST_HEAD = /할인|비고|공사명|상태|발송|작성\s?중/;
+
+/**
+ * 질문 글에서 필요한 자료 묶음을 고른다. 아무것도 안 걸리면 자주 묻는 묶음(일정 · 할 일)을 넣는다.
+ * path: 지금 보는 화면 주소. 견적 편집 화면에서 고쳐 달라고 하면 견적 낱말이 없어도 견적 이야기로 본다.
+ */
+export function route(
+  text: string,
+  hasImages = false,
+  path?: string,
+): Set<Topic> {
   const out = new Set<Topic>();
   for (const [t, re] of RULES) if (re.test(text)) out.add(t);
-  if (EST_WORD.test(text) || (EST_EDIT.test(text) && EST_THING.test(text)))
+  const edit = EST_EDIT.test(text);
+  const onEstimate = pathTarget(path)?.kind === 'estimate';
+  if (
+    EST_WORD.test(text) ||
+    (edit && (EST_THING.test(text) || EST_HEAD.test(text))) ||
+    (onEstimate && (edit || EST_HEAD.test(text)))
+  )
     out.add('est');
   // 그림(영수증 · 메모)을 붙였으면 등록 제안이 잦다
   if (hasImages) out.add('act');
