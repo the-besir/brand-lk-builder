@@ -72,6 +72,7 @@ export function DesignPlan({
   readOnly,
   height = 520,
   mini,
+  roomNote,
 }: {
   data: DesignData;
   selected: string | null;
@@ -81,7 +82,13 @@ export function DesignPlan({
   height?: number | string;
   /** 3D 구석의 작은 평면도: 만질 수 없고, 버튼 · 고른 것 표시 대신 3D 에서 지금 서 있는 자리 · 바라보는 쪽을 그린다 */
   mini?: boolean;
+  /**
+   * 견적 보기: 방 이름 밑에 면적 대신 이 글자(예: 견적 금액)를 적는다.
+   * 주면 확대 · 축소 · 화면 옮기기 · 변 길이 · 집 면적도 감춘다(늘 집 전체가 보인다)
+   */
+  roomNote?: (r: DesignRoom) => string | null;
 }) {
+  const fixed = !!roomNote;
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   // 끄는 동안에는 보기 범위를 고정한다(꼭짓점 · 가구를 끌 때 화면이 따라 움직이지 않게)
@@ -135,12 +142,15 @@ export function DesignPlan({
     setView({ cx: ax + (v.cx - ax) * g, cy: ay + (v.cy - ay) * g, w, h: v.h * g });
   };
   const zoomRef = useRef(zoomAt);
+  const fixedRef = useRef(fixed);
+  fixedRef.current = fixed;
   zoomRef.current = zoomAt;
   // 휠 · 트랙패드 두 손가락(집기)으로 커서 자리 기준 확대 · 축소 (페이지는 안 움직이게 passive 끔)
   useEffect(() => {
     const el = svg.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if (fixedRef.current) return;
       e.preventDefault();
       const m = el.getScreenCTM()?.inverse();
       if (!m) return;
@@ -177,6 +187,7 @@ export function DesignPlan({
       const dy = e.clientY - P.sy;
       if (!P.moved && Math.hypot(dx, dy) < 4) return;
       P.moved = true;
+      if (fixed) return;
       setView({ cx: P.cx - dx * P.k, cy: P.cy - dy * P.k, w: P.w, h: P.h });
       return;
     }
@@ -325,11 +336,18 @@ export function DesignPlan({
                   {r.name}
                 </text>
               )}
-              {big && (
-                <text x={lx} y={ly + 13 * k} textAnchor="middle" fontSize={10 * k} fill="#6b665e">
-                  {q.floorM2}㎡ ({q.pyeong}평)
-                </text>
-              )}
+              {roomNote
+                ? r.w / k > 34 &&
+                  r.d / k > 18 && (
+                    <text x={lx} y={ly + (big ? 13 : 18) * k} textAnchor="middle" fontSize={11 * k} fontWeight={600} fill={roomNote(r) ? '#234720' : '#9a958c'}>
+                      {roomNote(r) ?? '견적 없음'}
+                    </text>
+                  )
+                : big && (
+                    <text x={lx} y={ly + 13 * k} textAnchor="middle" fontSize={10 * k} fill="#6b665e">
+                      {q.floorM2}㎡ ({q.pyeong}평)
+                    </text>
+                  )}
             </g>
           );
         })}
@@ -530,7 +548,7 @@ export function DesignPlan({
             </g>
           );
         })()}
-        {sel && (
+        {sel && !fixed && (
           <g>
             {/* 변 길이 */}
             {sel.pts.map((p, i) => {
@@ -595,7 +613,7 @@ export function DesignPlan({
         {mini && <ViewFan k={k} />}
       </svg>
       {/* 왼쪽 위: 평면도 정보 (집 면적 · 방 종류별 개수 · 가구) */}
-      {!mini && data.rooms.length > 0 && <PlanInfo data={data} />}
+      {!mini && !fixed && data.rooms.length > 0 && <PlanInfo data={data} />}
       {/* 오른쪽 위: 지금 고른 것 */}
       {!mini && (() => {
         const op = data.openings.find((o) => o.id === selected);
@@ -613,7 +631,7 @@ export function DesignPlan({
         );
       })()}
       {/* 확대 · 축소 · 전체 맞춤 (휠 · 두 손가락으로도, 빈 곳이나 방을 끌면 화면 옮기기) */}
-      {!mini && (
+      {!mini && !fixed && (
       <div className="row" style={{ position: 'absolute', right: 10, bottom: 10, gap: 4 }}>
         <button type="button" className="btn sm" style={{ minWidth: 34 }} title="확대 (휠을 위로)" onClick={() => zoomAt(1.4)}>
           ＋

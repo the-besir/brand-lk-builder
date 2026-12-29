@@ -115,7 +115,7 @@ export function EstimatePlan({
         <span className="sm mut">방을 누르면 오른쪽에 그 공간 견적이 보여요</span>
       </div>
       <div style={{ margin: '8px 0', borderRadius: 12, overflow: 'hidden' }}>
-        <DesignPlan data={data} selected={sel} onSelect={(id) => onPick(spaceOf(data, id))} onChange={() => undefined} readOnly height={height} />
+        <DesignPlan data={data} selected={sel} onSelect={(id) => onPick(spaceOf(data, id))} onChange={() => undefined} readOnly height={height} roomNote={(r) => (sum.get(roomKey(r)) ? manwon(sum.get(roomKey(r))!) : null)} />
       </div>
       <div className="row wrap" style={{ gap: 6 }}>
         <button type="button" className={`chip${pick == null ? ' on' : ''}`} onClick={() => onPick(null)}>
