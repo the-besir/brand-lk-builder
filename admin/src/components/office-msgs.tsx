@@ -122,7 +122,8 @@ export function OfficeMsgs() {
           </div>
         </div>
       )}
-      {data && !data.ready && <p className="note">이 서버에는 문자 서비스 키가 아직 없어요. 지금은 승인함으로 올릴 수 없고, 직접 보낸 뒤 &lsquo;직접 보냈어요&rsquo;로 남긴 기록만 쌓여요. 카카오 알림톡은 템플릿 승인 뒤에 붙어요.</p>}
+      {data && !data.ready && <p className="note">이 서버에는 문자 서비스(솔라피) 키가 아직 없어요. 지금은 승인함으로 올릴 수 없고, 직접 보낸 뒤 &lsquo;직접 보냈어요&rsquo;로 남긴 기록만 쌓여요.</p>}
+      {data?.ready && <p className="sm mut">카카오가 검수한 안내는 알림톡으로, 나머지는 문자로 나가요. 팀원 초대 · 협력팀 일정 링크는 그 화면에서 바로 나가고 여기 기록만 남아요.</p>}
 
       <div className="tabs">
         <button className={`tab ${tab === 'history' ? 'on' : ''}`} onClick={() => setTab('history')}>
@@ -134,7 +135,7 @@ export function OfficeMsgs() {
       </div>
 
       {!data ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오고 있어요</p>
       ) : tab === 'history' ? (
         <>
           <div className="lk-of-bar wrap">

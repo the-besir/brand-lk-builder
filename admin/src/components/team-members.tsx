@@ -343,7 +343,7 @@ function Fold({ title, count, open: first = false, children }: { title: string; 
 
 function Invites({ rows, jobs, onChanged }: { rows: InviteRow[]; jobs: Overview['jobRoles']; onChanged: () => void }) {
   const can = useCan();
-  const [sent, setSent] = useState<{ url: string; example: boolean } | null>(null);
+  const [sent, setSent] = useState<Sent | null>(null);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try {
       await fn();
@@ -355,8 +355,8 @@ function Invites({ rows, jobs, onChanged }: { rows: InviteRow[]; jobs: Overview[
   };
   const resend = async (i: InviteRow) => {
     try {
-      const r = await api<{ token: string; example: boolean }>(`team/invites/${i.id}/resend`, { method: 'POST' });
-      setSent({ url: joinUrl(r.token), example: r.example });
+      const r = await api<InviteRes>(`team/invites/${i.id}/resend`, { method: 'POST' });
+      setSent({ url: joinUrl(r.token), example: r.example, sent: r.sent ?? null, error: r.error ?? null });
       onChanged();
     } catch (e) {
       toast(errMsg(e));
@@ -418,14 +418,29 @@ function Invites({ rows, jobs, onChanged }: { rows: InviteRow[]; jobs: Overview[
       })}
       {sent && (
         <Modal title="초대장을 다시 만들었어요" narrow onClose={() => setSent(null)}>
-          <InviteResult url={sent.url} example={sent.example} />
+          <InviteResult r={sent} />
         </Modal>
       )}
     </Fold>
   );
 }
 
-function InviteResult({ url, example }: { url: string; example: boolean }) {
+interface InviteRes {
+  token: string;
+  /** 솔라피 키가 서버에 없어 보내지 않았다 */
+  example: boolean;
+  sent?: 'alimtalk' | 'sms' | null;
+  error?: string | null;
+}
+interface Sent {
+  url: string;
+  example: boolean;
+  sent: 'alimtalk' | 'sms' | null;
+  error: string | null;
+}
+
+function InviteResult({ r }: { r: Sent }) {
+  const { url, example, sent, error } = r;
   return (
     <div className="col" style={{ gap: 12 }}>
       <div className="lk-tm-link">
@@ -436,11 +451,13 @@ function InviteResult({ url, example }: { url: string; example: boolean }) {
         </button>
       </div>
       <p className="sm mut">초대장 하나는 한 사람만 쓸 수 있고, {INVITE_DAYS}일 뒤에 닫혀요.</p>
-      {example && (
-        <div className="note">
-          <b>예시 결과</b> · 알림톡 연결 전이라 실제로는 나가지 않아요. 지금은 위 링크를 복사해 직접 전해 주세요.
+      {sent && <div className="note">{sent === 'alimtalk' ? '카카오 알림톡으로 초대장을 보냈어요.' : '알림톡 템플릿이 아직 승인 전이라 문자로 초대장을 보냈어요.'}</div>}
+      {error && (
+        <div className="note red">
+          초대장을 보내지 못했어요 ({error}). 위 링크를 복사해 직접 전해 주세요.
         </div>
       )}
+      {example && <div className="note">문자 서비스 키가 서버에 아직 없어 보내지 않았어요. 위 링크를 복사해 직접 전해 주세요.</div>}
     </div>
   );
 }
@@ -451,15 +468,15 @@ function InviteModal({ d, onClose, onJobs, onDone }: { d: Overview; onClose: () 
   const can = useCan();
   const [f, setF] = useState({ name: '', jobRole: '', method: (can('client.alimtalk') ? 'ALIMTALK' : 'LINK') as InviteMethod, phone: '' });
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ url: string; example: boolean } | null>(null);
+  const [done, setDone] = useState<Sent | null>(null);
   const send = async () => {
     if (!f.name.trim()) return toast('받는 분 이름을 적어 주세요.');
     if (!f.jobRole) return toast('직무를 골라 주세요.');
     if (f.method === 'ALIMTALK' && f.phone.replace(/\D/g, '').length < 10) return toast('휴대폰 번호를 확인해 주세요.');
     setBusy(true);
     try {
-      const r = await api<{ token: string; example: boolean }>('team/invites', { body: { name: f.name.trim(), jobRole: f.jobRole, method: f.method, phone: f.method === 'ALIMTALK' ? f.phone : undefined } });
-      setDone({ url: joinUrl(r.token), example: r.example });
+      const r = await api<InviteRes>('team/invites', { body: { name: f.name.trim(), jobRole: f.jobRole, method: f.method, phone: f.method === 'ALIMTALK' ? f.phone : undefined } });
+      setDone({ url: joinUrl(r.token), example: r.example, sent: r.sent ?? null, error: r.error ?? null });
       onDone();
     } catch (e) {
       toast(errMsg(e));
@@ -470,7 +487,7 @@ function InviteModal({ d, onClose, onJobs, onDone }: { d: Overview; onClose: () 
   if (done)
     return (
       <Modal title={`${f.name} 님 초대장을 만들었어요`} onClose={onClose}>
-        <InviteResult url={done.url} example={done.example} />
+        <InviteResult r={done} />
       </Modal>
     );
   return (

@@ -812,7 +812,7 @@ function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVe
   const can = useCan();
   const [l, setL] = useState<LinkRes | null>(null);
   const [ask, setAsk] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ example: boolean; sent: 'alimtalk' | 'sms' | null } | null>(null);
   useEffect(() => {
     api<LinkRes>(`team/vendors/${v.id}/link`)
       .then(setL)
@@ -828,8 +828,7 @@ function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVe
   };
   const send = async () => {
     try {
-      await api(`team/vendors/${v.id}/link/send`, { method: 'POST' });
-      setSent(true);
+      setSent(await api<{ example: boolean; sent: 'alimtalk' | 'sms' | null }>(`team/vendors/${v.id}/link/send`, { method: 'POST' }));
     } catch (e) {
       toast(errMsg(e));
     }
@@ -894,7 +893,11 @@ function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVe
           {!l.hasPhone && canWrite && <p className="sm mut">전화번호가 없어 보낼 수 없어요. [수정]에서 전화를 넣거나 주소를 복사해 전해 주세요.</p>}
           {sent && (
             <div className="note">
-              <b>예시 결과</b> · 알림톡 연결 전이라 실제로는 나가지 않아요. 지금은 주소를 복사해 직접 전해 주세요.
+              {sent.example
+                ? '문자 서비스 키가 서버에 아직 없어 보내지 않았어요. 주소를 복사해 직접 전해 주세요.'
+                : sent.sent === 'alimtalk'
+                  ? '카카오 알림톡으로 일정 링크를 보냈어요.'
+                  : '알림톡 템플릿이 아직 승인 전이라 문자로 일정 링크를 보냈어요.'}
             </div>
           )}
           <div className="lk-tm-f full">

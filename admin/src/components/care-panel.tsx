@@ -6,6 +6,7 @@ import { CARE_KINDS, type CareKind } from '@the-besir/shared';
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { md } from './interior';
+import { MessageButton } from './message';
 
 interface CareItem {
   id: string;
@@ -92,6 +93,7 @@ export function CarePanel() {
       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
         {canWrite && x.status === 'OPEN' && noting?.id !== x.id && (
           <>
+            <MessageButton kind="care.notice" refId={x.id} label="안내 보내기" />
             <button
               className="btn sm ghost"
               onClick={() => {

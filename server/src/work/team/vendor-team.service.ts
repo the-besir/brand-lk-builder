@@ -18,6 +18,8 @@ import {
   randomToken,
   sha256,
 } from '../../common/crypto';
+import { CompanyService } from '../../interior/company.service';
+import { MessagingService } from '../../messaging/messaging.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DAY_MS, iso, kstToday } from '../work-lib';
 import { tokenShape } from './invite.service';
@@ -64,6 +66,8 @@ export class VendorTeamService {
     private readonly audit: AuditService,
     private readonly access: TeamAccess,
     private readonly reports: VendorReportService,
+    private readonly messaging: MessagingService,
+    private readonly company: CompanyService,
   ) {}
 
   /* ───────── 읽기 ───────── */
@@ -553,22 +557,52 @@ export class VendorTeamService {
     return this.link(id);
   }
 
-  /** 알림톡으로 링크 보내기. 아직 알림톡을 연결하지 않아 실제로는 보내지 않는다 */
+  /**
+   * 일정 모아보기 링크 보내기: 솔라피 '협력팀 일정 링크' 알림톡(승인 전이면 문자).
+   * 받는 번호는 업체 전화, 없으면 첫 담당자 전화. 솔라피 키가 없으면 example: true
+   */
   async sendLink(u: AuthUser, id: string) {
     await this.access.need(u, 'client.alimtalk');
     const l = await this.link(id);
     if (!l.on || !l.url)
       throw new BadRequestException('링크를 먼저 켜 주세요.');
-    if (!l.hasPhone)
-      throw new BadRequestException('전화번호를 먼저 넣어 주세요.');
+    const r = await this.one(id);
+    const person = r.people.find((p) => !!p.phoneEnc);
+    const phone = decryptField(r.phoneEnc ?? person?.phoneEnc);
+    if (!phone) throw new BadRequestException('전화번호를 먼저 넣어 주세요.');
+    if (!this.messaging.ready()) {
+      await this.audit.log({
+        actor: u,
+        action: 'team.vendor.link.send',
+        target: 'Vendor',
+        targetId: id,
+        diff: { example: true },
+      });
+      return { ok: true, example: true, sent: null };
+    }
+    const co = await this.company.get();
+    const token = decryptField(r.extra?.linkTokenEnc);
+    const res = await this.messaging.sendDirect({
+      kind: 'vendor.link',
+      refId: id,
+      toName: r.contactName || r.name,
+      phone,
+      vars: { 회사명: co.name, 업체명: r.name, 토큰: token },
+      smsText: [
+        `[${co.name}] ${r.name}님, 맡아 주실 현장 일정을 확인하실 수 있는 링크입니다.`,
+        '일정이 바뀌면 이 링크에 바로 반영됩니다.',
+        l.url,
+      ].join('\n'),
+      by: u.id,
+    });
     await this.audit.log({
       actor: u,
       action: 'team.vendor.link.send',
       target: 'Vendor',
       targetId: id,
-      diff: { example: true },
+      diff: { channel: res.channel },
     });
-    return { ok: true, example: true };
+    return { ok: true, example: false, sent: res.channel };
   }
 
   async setPhoneMode(u: AuthUser, phoneMode: string) {

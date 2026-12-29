@@ -28,6 +28,13 @@ import { SalesService } from './sales.service';
 import { VendorReviewService } from './vendor-review.service';
 import { PunchService } from './punch.service';
 import { Module } from '@nestjs/common';
+import { MessagingModule } from '../messaging/messaging.module';
+import { TeamModule } from '../work/team/team.module';
+import { MessagesService } from './messages.service';
+import {
+  MessagesController,
+  OfficeMsgsController,
+} from './messages.controller';
 import { BillingService } from './billing.service';
 import {
   AsController,
@@ -92,8 +99,10 @@ import { LandPrefetchService } from './land-prefetch.service';
 
 /** 영업 · 시공: 문의 · 상담, 견적, 현장, 수금, 공정표, 현장일지 · 사진, 협력업체, 발주 · 지출, 마감재, 고객 페이지, A/S, 급여 */
 @Module({
-  imports: [AiModule, WeatherModule],
+  imports: [AiModule, WeatherModule, MessagingModule, TeamModule],
   controllers: [
+    MessagesController,
+    OfficeMsgsController,
     LeadsController,
     ProjectsController,
     CareController,
@@ -133,6 +142,7 @@ import { LandPrefetchService } from './land-prefetch.service';
     CollectorController,
   ],
   providers: [
+    MessagesService,
     DesignService,
     DesignAiService,
     LeadsService,

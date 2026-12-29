@@ -6,6 +6,7 @@ import { SURVEY_LOW, SURVEY_SCORE_LABEL, SURVEY_STATUS } from '@the-besir/shared
 import { Empty, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { md } from './interior';
+import { MessageButton } from './message';
 
 interface Row {
   id: string;
@@ -210,6 +211,7 @@ function Item({ r, canWrite, onFollow, onChanged }: { r: Row; canWrite: boolean;
         <div className="row" style={{ gap: 6 }}>
           {r.status === 'OPEN' && (
             <>
+              <MessageButton kind="survey.link" refId={r.id} label="설문 보내기" onClose={onChanged} />
               <button className="btn sm ghost dan" onClick={remove}>
                 지우기
               </button>

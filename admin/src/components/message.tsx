@@ -12,6 +12,7 @@ interface MsgRow {
   toMask: string;
   text: string;
   status: MsgStatusKey;
+  channel: 'alimtalk' | 'sms';
   manual: boolean;
   error: string | null;
   reason: string | null;
@@ -25,7 +26,15 @@ interface Draft {
   toName: string;
   toMask: string | null;
   text: string;
+  /** alimtalk: 카카오가 검수한 문구 그대로 나가 고칠 수 없다. sms: 고쳐서 보낸다 */
+  channel: 'alimtalk' | 'sms';
+  /** 문자로 가는 까닭 (알림톡 템플릿이 승인 전 등) */
+  why: string | null;
+  /** 직접 보낼 때 쓰는 문자 문구 (주소가 들어 있다) */
+  smsText: string;
   ready: boolean;
+  /** 사무실 > 알림톡 · 문자에서 끈 종류 */
+  off: boolean;
   recent: MsgRow[];
 }
 
@@ -34,10 +43,10 @@ const dt = (iso: string) =>
   new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /**
- * 문자 보내기를 쓰는지. 2026-12-24 에 문자(솔라피) 발송을 서비스에서 뺐다. 서버에 messages API 가 다시 생기면 true 로.
- * 꺼져 있어도 버튼은 그대로 보인다. 누르면 아직 연결 전이라고 알리고, 켜면 바로 문자 창이 열린다.
+ * 문자 · 알림톡 보내기를 쓰는지 (2026-12-29 다시 붙임: 솔라피, 카카오 검수를 통과한 안내는 알림톡).
+ * 끄면 버튼은 그대로 보이고, 누르면 아직 연결 전이라고 알린다.
  */
-export const SMS_ON = false;
+export const SMS_ON = true;
 
 /** 문자 보내기 버튼. 누르면 MessageModal */
 export function MessageButton({
@@ -77,7 +86,8 @@ export function MessageButton({
 }
 
 /**
- * 문자 창: 서버가 만든 초안을 고쳐서 승인함에 올리거나(솔라피 키가 있을 때), 직접 보내고 기록한다.
+ * 문자 · 알림톡 창: 서버가 만든 초안을 승인함에 올리거나(솔라피 키가 있을 때), 직접 보내고 기록한다.
+ * 알림톡은 카카오가 검수한 문구 그대로라 고칠 수 없고, 문자는 고쳐서 보낸다.
  * 받는 번호는 가린 것만 보이고, 다른 번호로 보낼 때만 적는다.
  */
 export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: string; onClose: () => void }) {
@@ -93,7 +103,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
       api<Draft>(`messages/draft?kind=${kind}&ref=${refId}`)
         .then((x) => {
           setD(x);
-          if (!keepText) setText(x.text);
+          if (!keepText || x.channel === 'alimtalk') setText(x.text);
         })
         .catch((e: Error) => setErr(e.message)),
     [kind, refId],
@@ -102,14 +112,17 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
     void load(false);
   }, [load]);
 
+  const ata = d?.channel === 'alimtalk';
   const bytes = msgBytes(text);
   const noPhone = !d?.toMask && !other;
   const send = async (manual: boolean) => {
-    if (manual && !confirm('직접 보낸 문자로 기록할까요? (솔라피로는 보내지 않아요)')) return;
+    if (manual && !confirm('직접 보낸 것으로 기록할까요? (솔라피로는 보내지 않아요)')) return;
     setBusy(true);
     try {
-      await api('messages', { body: { kind, ref: refId, text, manual, ...(other && to.trim() ? { to: to.trim() } : {}) } });
-      toast(manual ? '보낸 문자로 기록했어요.' : '승인함에 올렸어요. 승인되면 보내져요.');
+      // 직접 보낸 기록은 주소가 들어 있는 문자 문구로 남긴다
+      const body = manual && ata ? (d?.smsText ?? text) : text;
+      await api('messages', { body: { kind, ref: refId, text: body, manual, ...(other && to.trim() ? { to: to.trim() } : {}) } });
+      toast(manual ? '직접 보낸 것으로 기록했어요.' : '승인함에 올렸어요. 승인되면 보내져요.');
       await load(true);
     } catch (e) {
       toast((e as Error).message);
@@ -127,15 +140,17 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
     }
   };
   const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    toast('문자 내용을 복사했어요.');
+    await navigator.clipboard.writeText(ata ? (d?.smsText ?? text) : text);
+    toast(ata ? '문자로 보낼 내용(주소 포함)을 복사했어요.' : '문자 내용을 복사했어요.');
   };
 
   return (
     <div className="modal show" style={{ zIndex: 120 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="box col" style={{ gap: 10, maxHeight: '90vh', overflowY: 'auto', maxWidth: 560 }}>
         <div className="row" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0 }}>{MSG_KINDS[kind].label} 문자</h2>
+          <h2 style={{ margin: 0 }}>
+            {MSG_KINDS[kind].label} {d ? (ata ? '알림톡' : '문자') : '안내'}
+          </h2>
           <span className="grow" />
           <button className="btn sm ghost" onClick={onClose}>
             닫기
@@ -144,7 +159,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
         {err ? (
           <div className="note red">{err}</div>
         ) : !d ? (
-          <div className="sm mut">초안을 만드는 중…</div>
+          <div className="sm mut">초안을 만들고 있어요</div>
         ) : (
           <>
             <div className="row wrap" style={{ gap: 8 }}>
@@ -158,13 +173,20 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
               </label>
             </div>
             {other && <input value={to} inputMode="tel" placeholder="010-0000-0000" onChange={(e) => setTo(e.target.value)} />}
-            <textarea rows={Math.min(14, Math.max(6, text.split('\n').length + 1))} value={text} onChange={(e) => setText(e.target.value)} />
-            <div className="xs mut" style={{ marginTop: -4 }}>
-              <span style={{ color: bytes > MSG_MAX_BYTES ? 'var(--red, #c0392b)' : undefined }}>
-                {bytes.toLocaleString()} / {MSG_MAX_BYTES.toLocaleString()}바이트
-              </span>{' '}
-              · {bytes > MSG_SMS_BYTES ? '장문(LMS)' : '단문(SMS)'}으로 가요
-            </div>
+            <textarea rows={Math.min(14, Math.max(6, text.split('\n').length + 1))} value={text} readOnly={ata} onChange={(e) => setText(e.target.value)} />
+            {ata ? (
+              <div className="xs mut" style={{ marginTop: -4 }}>
+                카카오 알림톡으로 가요. 카카오가 검수한 문구라 고칠 수 없어요. 버튼을 누르면 링크가 열려요. 카카오톡을 안 쓰는 번호면 같은 내용이 문자로 가요.
+              </div>
+            ) : (
+              <div className="xs mut" style={{ marginTop: -4 }}>
+                <span style={{ color: bytes > MSG_MAX_BYTES ? 'var(--red, #c0392b)' : undefined }}>
+                  {bytes.toLocaleString()} / {MSG_MAX_BYTES.toLocaleString()}바이트
+                </span>{' '}
+                · {bytes > MSG_SMS_BYTES ? '장문(LMS)' : '단문(SMS)'}으로 가요{d.ready && d.why ? ` · 알림톡이 아닌 까닭: ${d.why}` : ''}
+              </div>
+            )}
+            {d.off && <div className="note sm">이 안내는 사무실 &gt; 알림톡 · 문자에서 꺼 두어 승인함에 올릴 수 없어요. 직접 보냈다면 기록만 남길 수 있어요.</div>}
             {!d.ready && (
               <div className="note sm">
                 솔라피 키가 서버에 아직 없어 자동으로 보낼 수 없어요. 내용을 복사해 휴대폰으로 보내고 &lsquo;직접 보냈어요&rsquo;로 기록해 주세요. 키를 넣는 법은 연결 화면에 있어요.
@@ -180,7 +202,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
               <span className="grow" />
               <button
                 className="btn acc"
-                disabled={busy || !d.ready || !text.trim() || bytes > MSG_MAX_BYTES || (noPhone && !other) || (other && !to.trim())}
+                disabled={busy || !d.ready || d.off || !text.trim() || (!ata && bytes > MSG_MAX_BYTES) || (noPhone && !other) || (other && !to.trim())}
                 onClick={() => send(false)}
                 title={!d.ready ? '솔라피 키가 서버에 없어요' : noPhone ? '받는 번호가 없어요' : ''}
               >
@@ -189,11 +211,12 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
             </div>
             {d.recent.length > 0 && (
               <div className="col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-                <span className="b sm">이 건으로 보낸 문자</span>
+                <span className="b sm">이 건으로 보낸 안내</span>
                 {d.recent.map((m) => (
                   <div key={m.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', alignItems: 'stretch' }}>
                     <div className="sm" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', minWidth: 0 }}>
                       <span className={`tag ${TONE[m.status]}`}>{m.manual ? '직접 보냄' : MSG_STATUS[m.status]}</span>
+                      {!m.manual && <span className="xs mut">{m.channel === 'alimtalk' ? '알림톡' : '문자'}</span>}
                       <span style={{ whiteSpace: 'nowrap' }}>
                         {m.toName} {m.toMask}
                       </span>

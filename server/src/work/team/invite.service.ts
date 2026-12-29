@@ -18,6 +18,8 @@ import {
   randomToken,
   sha256,
 } from '../../common/crypto';
+import { CompanyService } from '../../interior/company.service';
+import { MessagingService } from '../../messaging/messaging.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DAY_MS, day, kstToday } from '../work-lib';
 import { TeamAccess } from './team-access';
@@ -33,7 +35,8 @@ export const inviteExpiry = (from = new Date()) =>
 export const tokenShape = (t: string) => /^[A-Za-z0-9_-]{40,60}$/.test(t);
 
 /**
- * 팀원 초대. 알림톡은 아직 연결하지 않아 실제로 보내지 않는다(example: true).
+ * 팀원 초대. 알림톡 방식이면 바로 보낸다(솔라피 '팀원 초대' 템플릿, 없으면 문자).
+ * 솔라피 키가 서버에 없으면 보내지 않고 example: true 를 돌려준다(화면이 링크를 직접 전하라고 안내).
  * 초대받은 사람은 admin /login/join/:token 에서 이메일 · 비밀번호를 정해 직원(STAFF) 계정을 만든다.
  */
 @Injectable()
@@ -43,7 +46,42 @@ export class InviteService {
     private readonly audit: AuditService,
     private readonly access: TeamAccess,
     private readonly team: TeamService,
+    private readonly messaging: MessagingService,
+    private readonly company: CompanyService,
   ) {}
+
+  /** 알림톡(없으면 문자)으로 초대장을 보낸다. 실패해도 초대장은 남기고 까닭을 돌려준다 */
+  private async deliver(
+    u: AuthUser,
+    i: { id: string; name: string; phoneEnc: string | null },
+    token: string,
+  ) {
+    const phone = decryptField(i.phoneEnc);
+    if (!phone || !this.messaging.ready())
+      return { example: true, sent: null, error: null };
+    const co = await this.company.get();
+    const admin = (
+      process.env.ADMIN_URL || 'https://admin.lk-builder.com'
+    ).replace(/\/$/, '');
+    try {
+      const r = await this.messaging.sendDirect({
+        kind: 'team.invite',
+        refId: i.id,
+        toName: i.name,
+        phone,
+        vars: { 회사명: co.name, 이름: i.name, 토큰: token },
+        smsText: [
+          `[${co.name}] ${i.name}님, 팀에 초대되었습니다.`,
+          '아래 주소에서 이메일과 비밀번호를 정하고 합류해 주세요.',
+          `${admin}/login/join/${token}`,
+        ].join('\n'),
+        by: u.id,
+      });
+      return { example: false, sent: r.channel, error: null };
+    } catch (e) {
+      return { example: false, sent: null, error: (e as Error).message };
+    }
+  }
 
   async create(u: AuthUser, d: InviteDto) {
     const w = await this.access.need(u, 'team.invite');
@@ -81,7 +119,9 @@ export class InviteService {
       targetId: i.id,
       diff: { name: i.name, jobRole: i.jobRole, method: i.method },
     });
-    return { token, example: d.method === 'ALIMTALK' };
+    if (d.method !== 'ALIMTALK')
+      return { token, example: false, sent: null, error: null };
+    return { token, ...(await this.deliver(u, i, token)) };
   }
 
   /** 다시 보내기: 새 토큰 · 새 기한. 전 주소는 막힌다 */
@@ -110,7 +150,9 @@ export class InviteService {
       target: 'StaffInvite',
       targetId: id,
     });
-    return { token, example: i.method === 'ALIMTALK' };
+    if (i.method !== 'ALIMTALK')
+      return { token, example: false, sent: null, error: null };
+    return { token, ...(await this.deliver(u, i, token)) };
   }
 
   /** 대기 중이면 취소, 지난 것은 기록 삭제 */

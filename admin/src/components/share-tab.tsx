@@ -5,6 +5,7 @@ import { Card, Empty, toast } from '@the-besir/ui';
 import {Logos} from './lk-logos';
 import { api, useMe } from '@the-besir/web/client';
 import { PORTAL_URL, mdt, type ShareStatus } from './interior';
+import { MessageButton } from './message';
 import { ShareStudio } from './share-studio';
 
 /**
@@ -93,6 +94,7 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
               <a className="btn sm ghost" href={s.peek ? `${base}/p/${s.peek}` : (url ?? '#')} target="_blank" rel="noreferrer" title="회사에서 연 것은 손님이 연 횟수에 세지 않아요">
                 열어 보기
               </a>
+              {canWrite && <MessageButton kind="share.link" refId={projectId} label="손님에게 보내기" />}
             </div>
             {canWrite && (
               <div>
