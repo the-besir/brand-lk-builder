@@ -74,6 +74,7 @@ function ReportForm({ token, taskId, mode, onClose }: { token: string; taskId: s
   const [photos, setPhotos] = useState<{ id: string; preview: string }[]>([]);
   const [uploading, setUploading] = useState(false);
   const [busy, start] = useTransition();
+  const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setBy(localStorage.getItem(NAME_KEY) ?? '');
@@ -81,13 +82,14 @@ function ReportForm({ token, taskId, mode, onClose }: { token: string; taskId: s
 
   const pick = async (files: FileList | null) => {
     if (!files?.length) return;
+    setErr('');
     setUploading(true);
     try {
       for (const file of Array.from(files).slice(0, 10 - photos.length)) {
         const s = await shrink(file);
         const r = await reportUploadSign(token, { name: s.name, mime: s.mime, size: s.blob.size, width: s.width, height: s.height });
         if (!r.ok) {
-          alert(r.message);
+          setErr(r.message);
           break;
         }
         const fd = new FormData();
@@ -95,7 +97,7 @@ function ReportForm({ token, taskId, mode, onClose }: { token: string; taskId: s
         fd.append('', s.blob, s.name);
         const up = await fetch(r.uploadUrl, { method: 'PUT', body: fd });
         if (!up.ok) {
-          alert('사진을 올리지 못했어요. 잠시 뒤 다시 해 주세요.');
+          setErr('사진을 올리지 못했어요. 잠시 뒤 다시 해 주세요.');
           break;
         }
         setPhotos((ps) => [...ps, { id: r.id, preview: URL.createObjectURL(file) }]);
@@ -108,11 +110,12 @@ function ReportForm({ token, taskId, mode, onClose }: { token: string; taskId: s
 
   const submit = () => {
     const name = by.trim();
-    if (!name) return alert('보내는 분 이름을 적어 주세요.');
-    if (mode === 'memo' && !text.trim() && !photos.length) return alert('메모를 적거나 사진을 넣어 주세요.');
+    if (!name) return setErr('보내는 분 이름을 적어 주세요.');
+    if (mode === 'memo' && !text.trim() && !photos.length) return setErr('메모를 적거나 사진을 넣어 주세요.');
+    setErr('');
     start(async () => {
       const r = await sendReport(token, taskId, { by: name, text: text.trim() || undefined, done: mode === 'done', photoIds: photos.map((p) => p.id) });
-      if (!r.ok) return alert(r.message);
+      if (!r.ok) return setErr(r.message);
       localStorage.setItem(NAME_KEY, name);
       onClose(mode === 'done' ? '작업 완료를 현장 담당에게 알렸어요.' : '현장 담당에게 보냈어요.');
     });
@@ -147,6 +150,11 @@ function ReportForm({ token, taskId, mode, onClose }: { token: string; taskId: s
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => pick(e.target.files)} />
       </div>
       <p className="hint">사진은 현장 담당만 봐요. 손님에게 보일지는 담당이 정해요.</p>
+      {err && (
+        <p className="err" role="alert">
+          {err}
+        </p>
+      )}
       <div className="row">
         <button type="button" onClick={() => onClose()}>
           취소

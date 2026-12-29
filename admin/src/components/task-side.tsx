@@ -582,7 +582,7 @@ export function VendorReports({ taskId }: { taskId: string }) {
           )}
         </div>
       ))}
-      <p className="sm mut">사진은 현장 사진에 들어가 있고 고객 페이지에는 숨겨져 있어요. 손님에게 보이려면 현장 사진에서 숨김을 풀어 주세요.</p>
+      <p className="sm mut">사진은 현장 사진에 고객 숨김으로 들어가 있어요. 손님에게 보이려면 현장 기록 보관함 &gt; 사진에서 사진을 열어 &lsquo;고객 페이지에서 숨김&rsquo;을 풀어 주세요.</p>
     </section>
   );
 }

@@ -432,6 +432,7 @@
 .lk-vv-rep .ph img { width: 100%; height: 100%; object-fit: cover; }
 .lk-vv-rep .ph button { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border: 0; border-radius: 99px; background: rgba(0, 0, 0, 0.6); color: var(--white); }
 .lk-vv-rep .add { width: 72px; height: 72px; border: 1px dashed var(--cool-300, #c5cad1); border-radius: 12px; background: transparent; font: var(--tb-body-xs); color: var(--tb-text-2); }
+.lk-vv-rep .err { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fdecec; font: 500 14px/22px var(--tb-font); color: #c62828; }
 .lk-vv-rep .hint { margin: 0; font: var(--tb-caption); color: var(--tb-text-3); }
 .lk-vv-rep .row { display: flex; gap: 8px; }
 .lk-vv-rep .row button { flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: var(--tb-block); font: 500 14px/22px var(--tb-font); color: var(--tb-text); }
