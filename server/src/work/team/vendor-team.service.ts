@@ -22,6 +22,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { DAY_MS, iso, kstToday } from '../work-lib';
 import { tokenShape } from './invite.service';
 import { TeamAccess } from './team-access';
+import { VendorReportService } from './vendor-report.service';
 import { TEAM_KEY } from './team-perms';
 import type {
   ImportDto,
@@ -62,6 +63,7 @@ export class VendorTeamService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly access: TeamAccess,
+    private readonly reports: VendorReportService,
   ) {}
 
   /* ───────── 읽기 ───────── */
@@ -612,13 +614,15 @@ export class VendorTeamService {
       data: { linkOpens: { increment: 1 }, linkLastAt: new Date() },
     });
 
+    // 공정표에서 이 팀을 두 번째 이후로 붙인 공정도 (첫 팀만 ScheduleTask.vendorId 에 들어간다)
+    const tagged = await this.reports.taskIdsOf(v.id);
     const today = kstToday();
     const from = new Date(Date.parse(`${today}T00:00:00Z`) - 30 * DAY_MS);
     const to = new Date(Date.parse(`${today}T00:00:00Z`) + 120 * DAY_MS);
     const [tasks, mode, companyRow] = await Promise.all([
       this.prisma.scheduleTask.findMany({
         where: {
-          vendorId: v.id,
+          OR: [{ vendorId: v.id }, { id: { in: tagged } }],
           endDate: { gte: from },
           startDate: { lte: to },
           project: { deletedAt: null, status: { not: 'HALTED' } },
@@ -665,13 +669,34 @@ export class VendorTeamService {
         })
       : [];
     const mm = new Map(managers.map((m) => [m.id, m]));
+    const ids = tasks.map((t) => t.id);
+    const [extras, reports] = await Promise.all([
+      this.prisma.boardTaskExtra.findMany({
+        where: { taskId: { in: ids } },
+        select: {
+          taskId: true,
+          vendorIds: true,
+          startTime: true,
+          confirmed: true,
+          tentative: true,
+        },
+      }),
+      this.reports.forView(v.id, ids),
+    ]);
+    const ex = new Map(extras.map((x) => [x.taskId, x]));
+    // 공정표에서 이 팀을 뺀 공정(첫 팀 칸에만 남은 것)은 보이지 않게
+    const mine = tasks.filter((t) => {
+      const x = ex.get(t.id);
+      return x?.vendorIds.length ? x.vendorIds.includes(v.id) : true;
+    });
     const extra = (e.trades.length ? e.trades : [v.trade]).filter(Boolean);
 
     return {
       vendor: { name: v.name, trades: extra },
       company: { name: companyName, phone: companyPhone },
       today,
-      tasks: tasks.map((t) => {
+      tasks: mine.map((t) => {
+        const x = ex.get(t.id);
         const c = projectColor(t.project);
         const m =
           mode === 'MANAGER' && t.project.managerId
@@ -688,11 +713,11 @@ export class VendorTeamService {
           name: t.name,
           startDate: iso(t.startDate),
           endDate: iso(t.endDate),
-          // 시작 시각 · 확정 · 미정은 공정표(board)에 아직 칸이 없다
-          startTime: null,
+          startTime: x?.startTime ?? null,
           done: t.done,
-          confirmed: false,
-          tentative: false,
+          confirmed: x?.confirmed ?? false,
+          tentative: x?.tentative ?? false,
+          reports: reports.get(t.id) ?? [],
           memo: t.memo,
           callName: m && mPhone ? m.name : companyName,
           callPhone: (m && mPhone) || companyPhone || null,

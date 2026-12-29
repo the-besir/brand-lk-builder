@@ -189,3 +189,15 @@ export class ImportDto {
   @Type(() => ImportRowDto)
   rows!: ImportRowDto[];
 }
+
+/** 협력팀 보고 (일정 모아보기 링크, 로그인 없음) */
+export class VendorReportDto {
+  @IsString() @Length(1, 30) by!: string;
+  @IsOptional() @IsString() @Length(0, 1000) text?: string;
+  @IsOptional() @IsBoolean() done?: boolean;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  photoIds?: string[];
+}

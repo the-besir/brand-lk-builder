@@ -415,6 +415,27 @@
 .lk-vv-task .acts a { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 16px; border-radius: 12px; background: var(--white); font: 500 14px/22px var(--tb-font); white-space: nowrap; }
 .lk-vv-task .acts a:hover { background: var(--cool-200); }
 .lk-vv-task .acts a svg { color: var(--tb-text-3); }
+.lk-vv-rep { display: flex; flex-direction: column; gap: 8px; }
+.lk-vv-rep .list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lk-vv-rep .list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--white); font: var(--tb-body-xs); }
+.lk-vv-rep .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--tb-text-3); }
+.lk-vv-rep .txt { white-space: pre-wrap; color: var(--tb-text); }
+.lk-vv-rep .ok { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--white); font: 500 14px/22px var(--tb-font); color: var(--tb-text); }
+.lk-vv-rep .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.lk-vv-rep .acts button { flex: 1; min-height: 48px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--cool-900); color: var(--white); font: 500 14px/22px var(--tb-font); white-space: nowrap; cursor: pointer; }
+.lk-vv-rep .acts button + button { background: var(--white); color: var(--tb-text); }
+.lk-vv-rep .form { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--white); }
+.lk-vv-rep .form label { display: flex; flex-direction: column; gap: 4px; font: var(--tb-body-xs); color: var(--tb-text-2); }
+.lk-vv-rep .form input, .lk-vv-rep .form textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--cool-200); border-radius: 10px; font: 400 16px/24px var(--tb-font); color: var(--tb-text); background: var(--white); }
+.lk-vv-rep .photos { display: flex; flex-wrap: wrap; gap: 6px; }
+.lk-vv-rep .ph { position: relative; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; }
+.lk-vv-rep .ph img { width: 100%; height: 100%; object-fit: cover; }
+.lk-vv-rep .ph button { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border: 0; border-radius: 99px; background: rgba(0, 0, 0, 0.6); color: var(--white); }
+.lk-vv-rep .add { width: 72px; height: 72px; border: 1px dashed var(--cool-300, #c5cad1); border-radius: 12px; background: transparent; font: var(--tb-body-xs); color: var(--tb-text-2); }
+.lk-vv-rep .hint { margin: 0; font: var(--tb-caption); color: var(--tb-text-3); }
+.lk-vv-rep .row { display: flex; gap: 8px; }
+.lk-vv-rep .row button { flex: 1; min-height: 48px; border: 0; border-radius: 12px; background: var(--tb-block); font: 500 14px/22px var(--tb-font); color: var(--tb-text); }
+.lk-vv-rep .row .go { flex: 2; background: var(--cool-900); color: var(--white); font-weight: 600; }
 .lk-vv-none { padding: 48px 16px; border-radius: 20px; background: var(--tb-block); font: var(--tb-body-xs); color: var(--tb-text-3); text-align: center; }
 .lk-vv-foot { padding: 8px 4px; font: var(--tb-caption); color: var(--tb-text-3); text-align: center; }
 

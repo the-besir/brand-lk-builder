@@ -423,7 +423,7 @@ export function TaskSide({
             )}
             {others.length === 0 ? (
               <div className="lk-ts-near">
-                <p className="none">{near ? '이 날짜에 다른 현장에서 하는 공정은 없어요' : '다른 현장 공정을 보는 중…'}</p>
+                <p className="none">{near ? '이 날짜에 다른 현장에서 하는 공정은 없어요' : '다른 현장 공정을 보는 중'}</p>
               </div>
             ) : (
               <div className="lk-ts-near">
@@ -492,6 +492,8 @@ export function TaskSide({
           </section>
         )}
 
+        {!edit && <VendorReports taskId={t.id} />}
+
         {!edit && (
           <section>
             <div className="st">
@@ -518,5 +520,69 @@ export function TaskSide({
       {tag && <TagDialog meta={meta} task={t} onClose={() => setTag(false)} onSave={(vendorIds, userIds) => void save(all({ vendorIds, userIds }), '업체와 담당을 바꿨어요.')} />}
       {del && <Confirm title="이 일정을 지울까요?" body={`${project.name} · ${t.name} (${spanText(from, to)})을 지워요. 되돌릴 수 없어요.`} yes="지우기" danger onYes={remove} onClose={() => setDel(false)} />}
     </>
+  );
+}
+
+interface VReport {
+  id: string;
+  vendor: string;
+  by: string;
+  text: string | null;
+  done: boolean;
+  photos: { id: string; url: string | null }[];
+  unread: boolean;
+  at: string;
+}
+
+/** 협력팀이 일정 모아보기 링크에서 보낸 작업 완료 · 사진 · 메모 (열면 읽음). 사진은 현장 사진에 고객 숨김으로 들어가 있다 */
+export function VendorReports({ taskId }: { taskId: string }) {
+  const [rs, setRs] = useState<VReport[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setRs(null);
+    api<VReport[]>(`team/vendor-reports/${taskId}`)
+      .then((r) => live && setRs(r))
+      .catch(() => live && setRs([]));
+    return () => {
+      live = false;
+    };
+  }, [taskId]);
+  if (!rs?.length) return null;
+  const at = (v: string) => {
+    const d = new Date(new Date(v).getTime() + 9 * 3600_000);
+    return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  };
+  return (
+    <section>
+      <div className="st">
+        <h3>협력팀 보고 {rs.length}개</h3>
+      </div>
+      {rs.map((r) => (
+        <div key={r.id} className="log">
+          <p className="row wrap" style={{ gap: 6 }}>
+            <b>{r.vendor}</b>
+            <span className="sm mut">
+              {r.by} · {at(r.at)}
+            </span>
+            {r.done && <span className="tag grn">작업 완료</span>}
+            {r.unread && <span className="tag acc">새 보고</span>}
+          </p>
+          {r.text && <p className="sm" style={{ whiteSpace: 'pre-wrap' }}>{r.text}</p>}
+          {r.photos.length > 0 && (
+            <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
+              {r.photos.map((ph) =>
+                ph.url ? (
+                  <a key={ph.id} href={ph.url} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={ph.url} alt="협력팀 사진" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
+                  </a>
+                ) : null,
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+      <p className="sm mut">사진은 현장 사진에 들어가 있고 고객 페이지에는 숨겨져 있어요. 손님에게 보이려면 현장 사진에서 숨김을 풀어 주세요.</p>
+    </section>
   );
 }

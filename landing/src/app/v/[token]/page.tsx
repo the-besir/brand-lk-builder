@@ -3,6 +3,7 @@ import { read } from '@/api';
 
 import '../../client.css';
 import { Icon } from '@the-besir/ui';
+import { ReportBox, type Report } from './report';
 import '@the-besir/ui/styles/lk-team.css';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 /**
  * 협력팀 일정 모아보기 (로그인 없음). 팀 관리 > 협력팀의 '일정 모아보기 링크'로 들어온다.
  * 그 팀이 태그된 일정만 보인다 — 금액 · 고객 연락처 · 출입번호는 서버가 아예 주지 않는다.
- * 일정이 바뀌면 같은 주소에 바로 반영된다.
+ * 일정이 바뀌면 같은 주소에 바로 반영된다. 공정마다 작업 완료 · 사진 · 메모를 보낼 수 있다(가입 없이 이름만).
  */
 
 interface Task {
@@ -35,6 +36,8 @@ interface Task {
   memo: string | null;
   callName: string | null;
   callPhone: string | null;
+  /** 이 팀이 보낸 보고 (최근 5개) */
+  reports?: Report[];
 }
 interface View {
   vendor: { name: string; trades: string[] };
@@ -83,7 +86,7 @@ export default async function VendorViewPage({ params }: { params: Promise<{ tok
         <div>
           <h1>{d.vendor.name} 일정</h1>
           <p>
-            {d.company.name}에서 맡기신 일정만 모았어요. 일정이 바뀌면 이 주소에 바로 반영돼요.
+            {d.company.name}에서 맡기신 일정만 모았어요. 일정이 바뀌면 이 주소에 바로 반영돼요. 작업을 마치면 일정마다 &lsquo;작업 완료 보고&rsquo;로 알려 주세요.
           </p>
         </div>
         <dl className="lk-vv-sum">
@@ -106,7 +109,7 @@ export default async function VendorViewPage({ params }: { params: Promise<{ tok
         <h2>
           오늘 <span>{day(today)}</span>
         </h2>
-        {now.length ? now.map((t) => <TaskCard key={t.id} t={t} today={today} />) : <div className="lk-vv-none">오늘 잡힌 일정은 없어요.</div>}
+        {now.length ? now.map((t) => <TaskCard key={t.id} t={t} today={today} token={token} />) : <div className="lk-vv-none">오늘 잡힌 일정은 없어요.</div>}
       </section>
 
       <section className="lk-vv-sec">
@@ -123,7 +126,7 @@ export default async function VendorViewPage({ params }: { params: Promise<{ tok
             {next
               .filter((t) => t.startDate === dt)
               .map((t) => (
-                <TaskCard key={t.id} t={t} today={today} />
+                <TaskCard key={t.id} t={t} today={today} token={token} />
               ))}
           </div>
         ))}
@@ -135,7 +138,7 @@ export default async function VendorViewPage({ params }: { params: Promise<{ tok
             지난 7일 <span>{past.length}건</span>
           </h2>
           {past.map((t) => (
-            <TaskCard key={t.id} t={t} today={today} />
+            <TaskCard key={t.id} t={t} today={today} token={token} />
           ))}
         </section>
       )}
@@ -148,7 +151,7 @@ export default async function VendorViewPage({ params }: { params: Promise<{ tok
   );
 }
 
-function TaskCard({ t, today }: { t: Task; today: string }) {
+function TaskCard({ t, today, token }: { t: Task; today: string; token: string }) {
   const range = t.startDate === t.endDate ? day(t.startDate) : `${day(t.startDate)} ~ ${day(t.endDate)}`;
   const left = Math.round((Date.parse(t.endDate) - Date.parse(today)) / 86_400_000);
   return (
@@ -186,6 +189,7 @@ function TaskCard({ t, today }: { t: Task; today: string }) {
           )}
         </div>
       )}
+      <ReportBox token={token} taskId={t.id} done={t.done} reports={t.reports ?? []} />
     </article>
   );
 }

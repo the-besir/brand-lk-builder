@@ -93,3 +93,25 @@ model VendorPerson {
 
   @@index([vendorId, sort])
 }
+
+/// 협력팀 보고: 일정 모아보기 링크(로그인 없음)에서 협력팀이 보낸 작업 완료 · 사진 · 메모.
+/// 사진은 현장 사진(SitePhoto, 고객 페이지엔 숨김)으로 들어가고 photoIds 에 그 SitePhoto id 를 남긴다
+model VendorReport {
+  id        String    @id @default(uuid(7))
+  vendorId  String
+  projectId String
+  taskId    String
+  /// 링크를 연 사람이 적은 이름 (가입 없음)
+  by        String
+  text      String?
+  /// 이 보고로 공정을 끝남으로 바꿨는지
+  done      Boolean   @default(false)
+  photoIds  String[]  @default([])
+  /// 콘솔에서 누군가 본 때
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([vendorId, createdAt])
+}

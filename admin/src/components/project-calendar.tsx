@@ -1,5 +1,6 @@
 'use client';
 import { TaskAlarm } from './lk-task-alarm';
+import { VendorReports } from './task-side';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '@the-besir/web/client';
 import { Icon, toast, Card } from '@the-besir/ui';
@@ -512,6 +513,7 @@ export function ProjectCalendar({
                 고객에게 숨기기
               </label>
             </fieldset>
+            {draft.id && <VendorReports taskId={draft.id} />}
             <div className="lk-bar">
               {write && draft.id && (
                 <button

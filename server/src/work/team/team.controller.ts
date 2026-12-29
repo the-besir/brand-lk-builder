@@ -32,8 +32,12 @@ import {
   TeamPatchDto,
   VendorPeopleDto,
   VendorSaveDto,
+  VendorReportDto,
 } from './team.dto';
+import { UploadDto } from '../../files/files.dto';
+import { mustAccess } from '../board/board-lib';
 import { TeamService } from './team.service';
+import { VendorReportService } from './vendor-report.service';
 import { VendorTeamService } from './vendor-team.service';
 
 /**
@@ -46,6 +50,7 @@ export class TeamController {
   constructor(
     private readonly team: TeamService,
     private readonly invites: InviteService,
+    private readonly reports: VendorReportService,
     private readonly vendors: VendorTeamService,
   ) {}
 
@@ -299,5 +304,30 @@ export class TeamController {
   @Public()
   vendorView(@Param('token') token: string) {
     return this.vendors.view(token);
+  }
+
+  /** 협력팀이 보고에 붙일 사진 올릴 자리 (사진만) */
+  @Post('vendor-view/:token/upload')
+  @Public()
+  vendorUpload(@Param('token') token: string, @Body() d: UploadDto) {
+    return this.reports.upload(token, d);
+  }
+
+  /** 협력팀 보고: 작업 완료 · 사진 · 메모 (현장 담당에게 알림) */
+  @Post('vendor-view/:token/tasks/:taskId/report')
+  @Public()
+  vendorReport(
+    @Param('token') token: string,
+    @Param('taskId') taskId: string,
+    @Body() d: VendorReportDto,
+  ) {
+    return this.reports.report(token, taskId, d);
+  }
+
+  /** 콘솔 공정 상세: 협력팀 보고 (열면 읽음) */
+  @Get('vendor-reports/:taskId')
+  vendorReports(@CurrentUser() u: AuthUser, @Param('taskId') taskId: string) {
+    mustAccess(u, ['sched', 'proj'], 'READ');
+    return this.reports.forTask(taskId);
   }
 }

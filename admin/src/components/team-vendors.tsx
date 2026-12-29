@@ -120,7 +120,7 @@ export function TeamVendors({ kind }: { kind: VendorKind }) {
         <div className="lk-tm-band">
           <Icon name="info" size={18} />
           <span>
-            <b>시공팀 연결</b> · 협력팀이 직접 가입해 일정을 주고받는 기능은 준비 중이에요. 지금은 일정 모아보기 링크로 일정을 전해 주세요.
+            <b>시공팀 연결</b> · 협력팀마다 &lsquo;일정 모아보기 링크&rsquo;를 켜서 보내 주세요. 협력팀은 가입 없이 그 링크로 맡은 일정을 보고, 일정마다 작업 완료 · 사진 · 메모를 보내요. 보고는 현장 담당 알림과 현장 일정의 공정 상세로 와요.
           </span>
         </div>
       )}
