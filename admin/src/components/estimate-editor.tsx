@@ -30,6 +30,7 @@ import { useCompanyTrades } from './company-trades';
 import { AskName, EstimateToFinish, quoteName, useQuotes } from './projx-deal-kit';
 import { CompareQuotes, ConfirmQuote, GuideDrawer, PastQuotes, QuoteState, diffText, quoteXlsx } from './projx-quote';
 import { MoneyInput } from './spend-lib';
+import { EstimatePlan, useEstimatePlan } from './estimate-plan';
 
 /**
  * 손님 상담 창 '견적서' 탭: 버전 목록 + 공간별 견적 편집.
@@ -338,6 +339,9 @@ export function EstimateEditor({
   const [extra, setExtraState] = useState<EstimateExtra>({});
   /** 묶어 보기: 공간별(기본) · 공정별 */
   const [by, setBy] = useState<'space' | 'trade'>('space');
+  /** 평면도로 보기 (3D 시안이 있을 때): 고른 방(공간)만 아래에 보인다 */
+  const [plan, setPlan] = useState(false);
+  const [pickSpace, setPickSpace] = useState<string | null>(null);
   const [past, setPast] = useState(false);
   /** 내가 여는 동안 다른 사람이 저장했으면 그 사람 이름 */
   const [stale, setStale] = useState<string | null>(null);
@@ -420,6 +424,14 @@ export function EstimateEditor({
     for (const x of extraSpaces) if (!s.includes(x)) s.push(x);
     return s;
   }, [rows, extraSpaces, by, company]);
+
+  const fp = useEstimatePlan(est?.lead.id, id, est?.no);
+  const planOn = plan && by === 'space' && !!fp.design;
+  const spaceSums = useMemo<[string, number][]>(
+    () => (planOn ? spaces.map((s) => [s, [...rows, ...feeRows].filter((r) => r.space === s).reduce((a, r) => a + lineAmount(r), 0)]) : []),
+    [planOn, spaces, rows, feeRows],
+  );
+  const shown = planOn && pickSpace ? spaces.filter((s) => s === pickSpace) : spaces;
 
   const edit = (k: number, p: Partial<Row>) => {
     setRows((rs) => rs.map((r) => (r._k === k ? { ...r, ...p } : r)));
@@ -658,6 +670,11 @@ export function EstimateEditor({
           </button>
         )}
         <span className="grow" />
+        {fp.list.length > 0 && (
+          <button className={`btn sm${planOn ? ' acc' : ''}`} aria-pressed={planOn} onClick={() => (by === 'space' && plan ? setPlan(false) : (setPlan(true), setBy('space')), setPickSpace(null))}>
+            평면도로 보기
+          </button>
+        )}
         <div className="seg">
           <button className={by === 'space' ? 'on' : ''} aria-pressed={by === 'space'} onClick={() => setBy('space')}>
             공간별
@@ -667,8 +684,11 @@ export function EstimateEditor({
           </button>
         </div>
       </div>
+      {planOn && fp.design && <EstimatePlan design={fp.design} list={fp.list} onDesign={fp.pick} sums={spaceSums} pick={pickSpace} onPick={setPickSpace} />}
       {spaces.length === 0 && <Empty>아래에서 공간을 추가하고 항목을 넣어 주세요.</Empty>}
-      {spaces.map((space, si) => {
+      {planOn && pickSpace && shown.length === 0 && <Empty>{pickSpace}에는 아직 견적 줄이 없어요.</Empty>}
+      {shown.map((space) => {
+        const si = spaces.indexOf(space);
         const rs = rows.filter((r) => r[by] === space);
         const sub = rs.reduce((a, r) => a + lineAmount(r), 0);
         return (

@@ -126,6 +126,11 @@ export default function DashboardPage() {
             오늘 현장
           </Link>
         )}
+        {me && (me.access.lead ?? 'NONE') !== 'NONE' && (
+          <Link href="/lead" className="btn">
+            쇼룸 상담
+          </Link>
+        )}
         <QuickMenu />
       </div>
       {!nothing && <HomeSummary text={homeBrief(d, now)} />}
