@@ -35,8 +35,6 @@ const WHERE: Record<InquiryChannelKey, string> = {
   etc: '전단 · 현수막 QR 등 그 밖',
 };
 const KEYS = Object.keys(INQUIRY_CHANNELS) as InquiryChannelKey[];
-const linkOf = (k: InquiryChannelKey) => `${PORTAL_URL}/inquiry?ch=${k}`;
-const EMBED = `<iframe src="${PORTAL_URL}/inquiry?ch=home&embed=1" style="width:100%;max-width:560px;height:960px;border:0" title="상담 문의"></iframe>`;
 
 async function copy(text: string, what: string) {
   try {
@@ -54,6 +52,11 @@ async function copy(text: string, what: string) {
  */
 export default function ChannelsPage() {
   const [r, setR] = useState<Recent | null>(null);
+  // PORTAL_URL 은 서버 렌더에선 '/lk', 브라우저에선 전체 주소라 처음엔 '/lk' 로 그리고 뜬 뒤 바꾼다 (하이드레이션 불일치 방지)
+  const [base, setBase] = useState('/lk');
+  useEffect(() => setBase(PORTAL_URL), []);
+  const linkOf = (k: InquiryChannelKey) => `${base}/inquiry?ch=${k}`;
+  const EMBED = `<iframe src="${base}/inquiry?ch=home&embed=1" style="width:100%;max-width:560px;height:960px;border:0" title="상담 문의"></iframe>`;
   useEffect(() => {
     api<Recent>('inquiry/recent')
       .then(setR)
