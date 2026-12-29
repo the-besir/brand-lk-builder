@@ -52,9 +52,8 @@ async function copy(text: string, what: string) {
  */
 export default function ChannelsPage() {
   const [r, setR] = useState<Recent | null>(null);
-  // PORTAL_URL 은 서버 렌더에선 '/lk', 브라우저에선 전체 주소라 처음엔 '/lk' 로 그리고 뜬 뒤 바꾼다 (하이드레이션 불일치 방지)
-  const [base, setBase] = useState('/lk');
-  useEffect(() => setBase(PORTAL_URL), []);
+  // 문의 폼은 고객 사이트(landing)의 /inquiry
+  const base = PORTAL_URL;
   const linkOf = (k: InquiryChannelKey) => `${base}/inquiry?ch=${k}`;
   const EMBED = `<iframe src="${base}/inquiry?ch=home&embed=1" style="width:100%;max-width:560px;height:960px;border:0" title="상담 문의"></iframe>`;
   useEffect(() => {
