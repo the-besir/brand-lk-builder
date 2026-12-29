@@ -343,6 +343,7 @@ export class EstimatesService {
   /**
    * 견적 번호 LK-YYMM-NNN (한국 시간 기준 달마다 001부터). 같은 문의의 버전끼리 번호를 나눠 쓰므로
    * 번호에 유일 제약이 없다: 번호 매기기를 잠금(pg_advisory_xact_lock)으로 한 줄로 세운다.
+   * 마지막으로 준 번호는 Setting 'estimate.seq.YYMM' 에 남겨 지운 견적 번호를 다시 쓰지 않는다.
    * next() 는 새 문의 첫 견적일 때만 부른다. 같은 문의에 동시에 만들어 차수가 겹치면 다시 한다
    */
   private async withNumber<T>(
@@ -355,12 +356,28 @@ export class EstimatesService {
         return await this.prisma.$transaction(async (tx) => {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('estimate.no'))`;
           const next = async () => {
-            const last = await tx.estimate.findFirst({
-              where: { no: { startsWith: prefix } },
-              orderBy: { no: 'desc' },
-              select: { no: true },
+            // 이 달에 마지막으로 준 번호(지운 견적 번호 포함)와 남은 견적 중 가장 큰 번호 다음.
+            // 지운 견적 번호를 다른 손님에게 다시 주지 않는다
+            const key = `estimate.seq.${ym}`;
+            const [last, seq] = await Promise.all([
+              tx.estimate.findFirst({
+                where: { no: { startsWith: prefix } },
+                orderBy: { no: 'desc' },
+                select: { no: true },
+              }),
+              tx.setting.findUnique({ where: { key } }),
+            ]);
+            const used = Number((seq?.value as { n?: unknown } | null)?.n);
+            const n =
+              Math.max(
+                last ? Number(last.no.slice(prefix.length)) || 0 : 0,
+                Number.isFinite(used) ? used : 0,
+              ) + 1;
+            await tx.setting.upsert({
+              where: { key },
+              create: { key, value: { n } },
+              update: { value: { n } },
             });
-            const n = last ? Number(last.no.slice(prefix.length)) + 1 : 1;
             return `${prefix}${String(n).padStart(3, '0')}`;
           };
           return fn(tx, next);
