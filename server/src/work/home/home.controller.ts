@@ -31,8 +31,10 @@ import {
   HomeMaterialsDto,
   HomeNoticeDto,
   HomeTaskAlarmDto,
+  HomeSummaryDto,
   HomeWarehouseDto,
 } from './home.dto';
+import { HomeSummaryService } from './home-summary.service';
 import {
   HomeAssetService,
   LOGO_MAX,
@@ -74,6 +76,7 @@ export class HomeController {
     private readonly notices: HomeNoticeService,
     private readonly assets: HomeAssetService,
     private readonly warehouseRead: HomeWarehouseReadService,
+    private readonly summary: HomeSummaryService,
   ) {}
 
   /* ── 오늘 · 활동 현황 ── */
@@ -82,6 +85,21 @@ export class HomeController {
   @Menu('dash', 'READ')
   today() {
     return this.home.today();
+  }
+
+  /** 홈 AI 요약: 오늘 것 ({ summary: null } 이면 없음) */
+  @Get('summary')
+  @Menu('dash', 'READ')
+  getSummary(@CurrentUser() u: AuthUser) {
+    // null 은 빈 응답이 되므로 감싸서 준다
+    return this.summary.get(u).then((summary) => ({ summary }));
+  }
+
+  /** 홈 AI 요약 만들기 · 다시 요약 */
+  @Post('summary')
+  @Menu('dash', 'READ')
+  makeSummary(@CurrentUser() u: AuthUser, @Body() d: HomeSummaryDto) {
+    return this.summary.make(u, d.text);
   }
 
   @Get('pulse')

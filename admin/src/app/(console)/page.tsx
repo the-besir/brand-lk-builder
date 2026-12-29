@@ -2,9 +2,10 @@
 
 import { HOME_CHANGED, QuickDialog, QuickMenu } from '@/components/lk-quick';
 import { Work } from '@/components/lk-work';
+import { HomeSummary } from '@/components/home-summary';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { AS_STATUS, LEAD_LOG_KIND, LEAD_STATUS, LEAD_STATUS_KEYS, PROJECT_STATUS, type AsStatusKey, type LeadLogKindKey, type LeadStatusKey, type MilestoneStateKey, type ProjectStatusKey } from '@the-besir/shared';
+import { AS_STATUS, LEAD_LOG_KIND, LEAD_STATUS, LEAD_STATUS_KEYS, MILESTONE_STATE, PROJECT_STATUS, type AsStatusKey, type LeadLogKindKey, type LeadStatusKey, type MilestoneStateKey, type ProjectStatusKey } from '@the-besir/shared';
 import { Card, Empty, Icon, Kpi, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { AS_TONE, MILESTONE_TONE, PROJECT_TONE, elapsed, full, md, mdt, won } from '@/components/interior';
@@ -127,6 +128,7 @@ export default function DashboardPage() {
         )}
         <QuickMenu />
       </div>
+      {!nothing && <HomeSummary text={homeBrief(d, now)} />}
       <Work>
         {d.as && (
           <Card>
@@ -402,4 +404,44 @@ function Bar({ pct, label, warn }: { pct: number; label: string; warn?: boolean 
       </span>
     </div>
   );
+}
+
+/** 홈 AI 요약에 넘길 오늘 홈 문장. 화면에 보이는 것(권한 안의 묶음)만 적는다 */
+function homeBrief(d: Dash, now: Today | null): string {
+  const out: string[] = [`오늘 ${d.today} (이번 주 ${d.weekEnd}까지)`];
+  if (now) out.push(`오늘 일정 ${now.tasks}건 · 진행 현장 ${now.sites}곳${now.temp != null ? ` · ${now.region} ${now.sky ?? ''} ${now.temp}도` : ''}`);
+  const p = d.projects;
+  if (p) {
+    out.push(`\n[진행 현장 ${p.list.length}곳]`);
+    for (const x of p.list.slice(0, 20))
+      out.push(`- ${x.name} (${PROJECT_STATUS[x.status]}) 공정 ${x.tasksDone}/${x.tasksTotal}${x.endDate ? ` · 준공 예정 ${x.endDate}` : ''}${x.finishWaiting ? ` · 마감재 확정 기다림 ${x.finishWaiting}` : ''}`);
+    if (p.late.length) {
+      out.push(`\n[늦은 공정 ${p.late.length}건]`);
+      for (const t of p.late.slice(0, 15)) out.push(`- ${t.projectName} ${t.trade} ${t.name} (끝날 날 ${t.endDate}${t.vendor ? ` · ${t.vendor}` : ''})`);
+    }
+    if (p.week.length) {
+      out.push(`\n[이번 주 공정 ${p.week.length}건]`);
+      for (const t of p.week.slice(0, 20)) out.push(`- ${t.startDate}~${t.endDate} ${t.projectName} ${t.trade} ${t.name}${t.vendor ? ` (${t.vendor})` : ''}`);
+    }
+  }
+  if (d.leads) {
+    const l = d.leads;
+    out.push(`\n[문의 · 상담] 이번 달 문의 ${l.thisMonth}건 · ${LEAD_STATUS_KEYS.filter((k) => l.pipeline[k]).map((k) => `${LEAD_STATUS[k]} ${l.pipeline[k]}`).join(' · ')}`);
+    for (const a of l.appointments.slice(0, 15)) out.push(`- 약속 ${a.scheduledAt.slice(0, 16).replace('T', ' ')} ${a.lead.name}${a.lead.siteName ? `(${a.lead.siteName})` : ''} ${LEAD_LOG_KIND[a.kind]} ${a.content}`);
+  }
+  if (d.money) {
+    const m = d.money;
+    out.push(`\n[수금] 이번 달 받은 돈 ${won(m.monthPaid)} · 받을 돈 ${won(m.outstanding)} · 기한 지난 돈 ${won(m.overdue)}`);
+    for (const x of m.dues.slice(0, 15)) out.push(`- ${x.projectName} ${x.label} ${won(x.left)} 기한 ${x.dueDate} (${MILESTONE_STATE[x.state]})`);
+  }
+  if (d.expenses?.length) {
+    out.push(`\n[처리할 발주 요청 ${d.expenses.length}건]`);
+    for (const e of d.expenses.slice(0, 15)) out.push(`- ${e.project.name} ${e.trade} ${e.item}${e.amount != null ? ` ${won(e.amount)}` : ''}${e.needBy ? ` · 필요일 ${e.needBy}` : ''}`);
+  }
+  if (d.approvals) out.push(`\n[승인함] 승인 기다림 ${d.approvals}건`);
+  if (d.as?.length) {
+    out.push(`\n[처리할 A/S ${d.as.length}건]`);
+    for (const a of d.as.slice(0, 15)) out.push(`- ${a.project.name} ${a.title} (${AS_STATUS[a.status]}${a.visitAt ? ` · 방문 ${a.visitAt.slice(0, 16).replace('T', ' ')}` : ''})`);
+  }
+  return out.join('\n').slice(0, 11000);
 }

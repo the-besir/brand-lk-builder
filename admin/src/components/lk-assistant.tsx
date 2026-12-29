@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Icon, toast } from '@the-besir/ui';
 import { api, ApiError, useMe } from '@the-besir/web/client';
 import { uploadAssistantImage } from './interior';
+import { SpeakButton } from './tts';
 
 /** 서버 server/src/work/assistant 응답 모양 */
 interface Msg {
@@ -326,6 +327,7 @@ function AssistantPanel({ onClose }: { onClose: () => void }) {
                   <div className="bubble">
                     <Rich text={m.text} />
                   </div>
+                  {m.role === 'assistant' && m.text.trim() && <SpeakButton id={`ai:${m.id}`} text={m.text} className="lk-ai-speak" />}
                   {m.action && <ActionCard m={m} busy={acting === m.id} decide={decide} />}
                 </div>
               ))

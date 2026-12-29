@@ -326,3 +326,20 @@ body:has(.modal.show) .lk-ai-fab { visibility: hidden; }
 .lk-ai-act .est li { overflow-wrap: anywhere; }
 .lk-ai-act .est .sum { font: var(--tb-label); color: var(--tb-text-2); }
 .lk-ai-act .est .sum b { color: var(--tb-text); }
+
+/* AI 비서 대답 읽어 주기 (대답 아래 작은 버튼) */
+.lk-ai-speak { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 0; border-radius: 999px; background: transparent; color: var(--tb-dim); font: var(--tb-body-xs); cursor: pointer; }
+.lk-ai-speak:hover, .lk-ai-speak[aria-pressed='true'] { background: var(--tb-block); color: var(--tb-text); }
+
+/* 홈 AI 요약 카드: [핵심] [주의] [할 일] 배지 + 본문 */
+.lk-sum { display: flex; flex-direction: column; gap: 10px; }
+.lk-sum-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lk-sum-h h3 { margin: 0; font: var(--tb-title-s); }
+.lk-sum-h .at { color: var(--tb-dim); font: var(--tb-body-xs); }
+.lk-sum-list { margin: 0; padding: 0; list-style: none; }
+.lk-sum-list li { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--tb-line); font: var(--tb-body-s); }
+.lk-sum-list li:first-child { border-top: 0; padding-top: 0; }
+.lk-sum-tag { flex: 0 0 auto; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--tb-block); }
+.lk-sum-tag.k { background: var(--tb-info-bg); color: var(--tb-info-text); }
+.lk-sum-tag.w { background: var(--tb-warning-bg); color: var(--tb-warning-text); }
+.lk-sum-tag.t { background: var(--tb-success-bg); color: var(--tb-success-text); }

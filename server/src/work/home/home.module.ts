@@ -7,6 +7,7 @@ import { HomeController } from './home.controller';
 import { HomeWarehouseReadService } from './home-warehouse-read.service';
 import { HomeNoticeService } from './home-notice.service';
 import { HomeService } from './home.service';
+import { HomeSummaryService } from './home-summary.service';
 
 /**
  * 홈 묶음 (api/v1/home): 오늘 요약 · 활동 현황 · 홈 구성 · 홈 메모 · 공지 · 피드백 ·
@@ -21,6 +22,7 @@ import { HomeService } from './home.service';
     HomeNoticeService,
     HomeAssetService,
     HomeWarehouseReadService,
+    HomeSummaryService,
     WorkLib,
   ],
   exports: [HomeService, HomeAssetService],

@@ -118,3 +118,8 @@ export class HomeWarehouseDto {
   @Type(() => HomeOrderItemDto)
   items!: HomeOrderItemDto[];
 }
+
+/** 홈 AI 요약: 화면이 만든 오늘 홈 문장 */
+export class HomeSummaryDto {
+  @IsString() @Length(10, 12000) text!: string;
+}
