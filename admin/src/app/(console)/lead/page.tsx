@@ -36,7 +36,14 @@ function Leads() {
   const canWrite = me?.access.lead === 'WRITE';
   const router = useRouter();
   const params = useSearchParams();
-  const openId = params.get('open');
+  // 옆 패널은 화면 안 상태로 바로 여닫고, 주소(?open=)는 따라 적기만 한다. 다른 화면 링크로 들어오면 주소를 따른다
+  const urlOpen = params.get('open');
+  const [openId, setOpenId] = useState(urlOpen);
+  useEffect(() => setOpenId(urlOpen), [urlOpen]);
+  const markOpen = (id: string | null) => {
+    setOpenId(id);
+    window.history.replaceState(null, '', id ? `/lead?open=${id}` : '/lead');
+  };
   const [view, setView] = useState<'board' | 'list' | 'sales'>(params.get('view') === 'sales' ? 'sales' : 'board');
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Lead[] | null>(null);
@@ -57,7 +64,7 @@ function Leads() {
   const open = (id: string, tab?: LeadTabKey, est?: string) => {
     setAdding(false);
     if (tab) openConsult(id, { tab, est });
-    router.replace(`/lead?open=${id}`, { scroll: false });
+    markOpen(id);
   };
   // 예전 주소(/lead?open=&tab=)로 오면 상담 창 주소로 보낸다
   const oldTab = (['info', 'log', 'ask', 'sched', 'est', 'contract', 'page', '3d', 'chat'] as const).find((t) => t === params.get('tab'));
@@ -67,7 +74,10 @@ function Leads() {
   const status = rows?.find((r) => r.id === openId)?.status;
   // 단계별은 같은 단계 안에서, 목록은 보이는 순서대로 넘긴다
   const ids = (rows ?? []).filter((r) => view === 'list' || r.status === status).map((r) => r.id);
-  const close = useCallback(() => router.replace('/lead', { scroll: false }), [router]);
+  const close = useCallback(() => {
+    setOpenId(null);
+    window.history.replaceState(null, '', '/lead');
+  }, []);
 
   const changed = useCallback(() => {
     reload();
