@@ -561,8 +561,10 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
     fileIds: items.flatMap((m) => (!m.photoId && m.fileId && m.kind === 'image' ? [m.fileId] : [])),
   });
 
-  async function write() {
+  /** AI 초안: 사진(+메모)을 보고 제목 · 캡션 · 해시태그 3안. 위에서 눌러도 5번 캡션 칸으로 내려가서 보여 준다 */
+  async function write(scroll = false) {
     if (uploading) return toast('사진을 올리는 중이에요. 다 올라가면 눌러 주세요.');
+    if (scroll) document.getElementById('post-text')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setWriting(true);
     try {
       const L = await api<Draft[]>('sns/captions', {
@@ -577,31 +579,6 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
       setWriting(false);
     }
   }
-  /** AI 초안 (안성깍두기처럼): 넣은 사진을 보고 무엇에 대한 글인지 · 캡션 · 해시태그를 한 번에 채운다. 적어 둔 메모는 방향으로 같이 넘긴다 */
-  const [drafting, setDrafting] = useState(false);
-  async function draftOne() {
-    if (uploading) return toast('사진을 올리는 중이에요. 다 올라가면 눌러 주세요.');
-    if (!items.length && !memo.trim()) return toast('사진을 넣거나 무엇에 대한 글인지 적어 주세요.');
-    if (caption.trim() && !window.confirm('지금 쓴 캡션을 AI 초안으로 바꿀까요?')) return;
-    setDrafting(true);
-    try {
-      const [d] = await api<Draft[]>('sns/captions', {
-        method: 'POST',
-        body: { memo: memo.trim(), projectId: projectId || undefined, ...aiMedia(), channels, one: true },
-      });
-      if (!d) return toast('초안을 만들지 못했어요. 다시 눌러 주세요.');
-      if (!memo.trim() && d.title) setMemo(d.title);
-      setDrafts(null);
-      setCaption(d.caption);
-      setTags(d.hashtags);
-      toast('AI 초안을 채웠어요. 고쳐서 올려 주세요.');
-    } catch (e) {
-      err(e);
-    } finally {
-      setDrafting(false);
-    }
-  }
-
   function choose(L: Draft[], i: number) {
     if (caption.trim() && drafts === null && !window.confirm('지금 쓴 캡션을 AI 글로 바꿀까요?')) return;
     setPick(i);
@@ -658,7 +635,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                     <Thumb m={m} />
                     {m.uploading && (
                       <div className="xs" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.55)', color: '#fff' }}>
-                        올리는 중…
+                        올리는 중
                       </div>
                     )}
                     {k === 0 && <span style={{ position: 'absolute', left: 4, bottom: 4, fontSize: 10, padding: '0 5px', borderRadius: 4, background: 'rgba(0,0,0,.6)', color: '#fff' }}>대표</span>}
@@ -700,19 +677,21 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                   }
                 />
               )}
+              {items.length > 0 && !drafts && !writing && (
+                <div style={{ marginTop: 10, padding: 12, borderRadius: 12, background: 'rgba(181,101,29,.08)', textAlign: 'center' }}>
+                  <button className="btn acc" style={{ width: '100%' }} onClick={() => void write(true)} disabled={uploading}>
+                    ✨ AI 초안 쓰기
+                  </button>
+                  <div className="xs mut" style={{ marginTop: 6 }}>사진을 보고 제목 · 캡션 · 해시태그를 3가지로 써요. 2번에 메모를 적으면 더 정확해요</div>
+                </div>
+              )}
               <div className="xs mut" style={{ marginTop: 6 }}>
                 사진은 올리기 전에 줄이고, 영상 · 큰 사진은 서버가 한 번 더 압축해요. 인스타에는 비율(4:5 ~ 1.91:1)을 맞춘 JPEG 로 올라가요.
               </div>
             </Step>
 
             <Step n={2} title="무엇에 대한 글인가요?" done={memo.trim().length > 0}>
-              <div className="row" style={{ gap: 8 }}>
-                <input value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={500} placeholder="예: 삼봉 34평 전체 리모델링 완료, 주방 · 욕실 위주" style={{ flex: 1 }} />
-                <button className="btn sm acc" style={{ flex: 'none' }} onClick={() => void draftOne()} disabled={drafting || writing || (!items.length && !memo.trim())} title="넣은 사진을 AI 가 보고 캡션 · 해시태그 초안을 채워요. 적어 둔 내용은 방향으로 따라요.">
-                  {drafting ? 'AI 가 쓰고 있어요' : '✨ AI 초안'}
-                </button>
-              </div>
-              <div className="xs mut" style={{ marginTop: 6 }}>사진만 넣고 AI 초안을 누르면 사진을 보고 글을 채워요. 적어 두면 그 방향으로 써요.</div>
+              <input value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={500} placeholder="예: 삼봉 34평 전체 리모델링 완료, 주방 · 욕실 위주" style={{ width: '100%' }} />
               <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
                 {IDEAS.map((x) => (
                   <button key={x} className={`btn sm ${memo === x ? 'acc' : 'ghost'}`} onClick={() => setMemo(x)}>
@@ -722,7 +701,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
               </div>
             </Step>
 
-            <Step n={3} title="어디에 · 어떻게 올릴까요?" done={channels.length > 0}>
+            <Step n={3} title="어디에 올릴까요?" done={(accounts.ig && ok('ig')) || (accounts.th && ok('th'))}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {(Object.keys(SNS_ACCOUNTS) as SnsAccount[]).map((k) => (
                   <Pick
@@ -738,7 +717,15 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                   />
                 ))}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 8 }}>
+              {(!ok('ig') || !ok('th')) && (
+                <Link href="/conn" className="xs" style={{ display: 'inline-block', marginTop: 6 }}>
+                  {!ok('ig') ? '인스타그램' : '스레드'} 연결하기 →
+                </Link>
+              )}
+            </Step>
+
+            <Step n={4} title="어떻게 올릴까요?" done={channels.length > 0}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                 {SNS_CHANNEL_KEYS.map((c) => {
                   const acc = SNS_CHANNEL_ACCOUNT[c];
                   const can = ok(acc) && accounts[acc];
@@ -756,21 +743,17 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
               </div>
               {channels.includes('story') && <div className="xs mut" style={{ marginTop: 6 }}>스토리는 첫 번째 사진 · 영상 하나만, 글 없이 올라가요.</div>}
               {channels.includes('reel') && !hasVideo && <div className="xs red" style={{ marginTop: 6 }}>릴스는 영상이 있어야 해요.</div>}
-              {(!ok('ig') || !ok('th')) && (
-                <Link href="/conn" className="xs" style={{ display: 'inline-block', marginTop: 6 }}>
-                  {!ok('ig') ? '인스타그램' : '스레드'} 연결하기 →
-                </Link>
-              )}
             </Step>
 
-            <Step n={4} title="캡션" done={!needCaption || caption.trim().length > 0}>
+            <Step n={5} title="캡션" done={!needCaption || caption.trim().length > 0}>
+              <div id="post-text" style={{ scrollMarginTop: 16 }} aria-hidden />
               {writing ? (
                 <div className="sm mut" style={{ padding: '18px 0', textAlign: 'center' }}>
                   AI 가 사진을 보고 캡션을 쓰고 있어요. 보통 20~40초 걸려요
                 </div>
               ) : (
-                <button className="btn sm acc" onClick={() => void write()} disabled={drafting || (!memo.trim() && !items.length)}>
-                  ✨ AI 로 캡션 {drafts ? '다시 ' : ''}3개 만들기
+                <button className="btn sm acc" onClick={() => void write()} disabled={!memo.trim() && !items.length}>
+                  ✨ {drafts ? 'AI 로 다시 쓰기' : 'AI 초안 쓰기'}
                 </button>
               )}
               {drafts && !writing && (
@@ -821,7 +804,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
               </div>
             </Step>
 
-            <Step n={5} title="언제 올릴까요?">
+            <Step n={6} title="언제 올릴까요?">
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <Pick on={whenMode === 'now'} onClick={() => setWhenMode('now')} title="지금 바로" sub="1분 안에 올라가요" />
                 <Pick on={whenMode === 'later'} onClick={() => setWhenMode('later')} title="예약" sub="정한 시각에 올라가요" />
@@ -837,7 +820,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                 임시 저장
               </button>
               <button className="btn acc" disabled={saving || uploading} onClick={() => void save(false)}>
-                {uploading ? '사진 올리는 중…' : saving ? '저장 중…' : whenMode === 'later' ? '예약하기' : '지금 올리기'}
+                {uploading ? '사진 올리는 중' : saving ? '저장하는 중' : whenMode === 'later' ? '예약하기' : '지금 올리기'}
               </button>
             </div>
           </div>
