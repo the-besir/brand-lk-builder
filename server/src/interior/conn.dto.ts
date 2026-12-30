@@ -18,6 +18,42 @@ export class LitlySheetDto {
   url!: string;
 }
 
+/** 리틀리 칸 맞추기: 자리마다 시트 칸 이름. '' 는 없음, 빠진 자리는 자동 */
+export class LitlyMapDto {
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  time?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  phone?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  name?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  address?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  area?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  budget?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  timing?: string;
+  @IsOptional()
+  @IsString()
+  @Length(0, 60)
+  message?: string;
+}
+
 export class UpdateAccountDto {
   @IsOptional()
   @ValidateIf((_, v) => v !== null)

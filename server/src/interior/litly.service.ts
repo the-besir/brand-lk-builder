@@ -12,6 +12,21 @@ const EVERY_MS = 3 * 60_000;
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 const ENV_KEY = 'GOOGLE_SERVICE_ACCOUNT_JSON';
 
+/** 칸 이름 (문의 · 상담에 넣는 자리) */
+export const LITLY_FIELDS = [
+  'time',
+  'phone',
+  'name',
+  'address',
+  'area',
+  'budget',
+  'timing',
+  'message',
+] as const;
+export type LitlyField = (typeof LITLY_FIELDS)[number];
+/** 연결 화면 '칸 맞추기'에서 고친 것. 값은 시트 머리줄의 칸 이름, '' 는 '없음' (자동으로 찾지 않는다) */
+export type LitlyMap = Partial<Record<LitlyField, string>>;
+
 /** 연결 화면에 저장해 두는 리틀리 시트 (ExternalAccount(litly).oauth). 비밀 값은 없다 */
 export interface LitlySheet {
   sheetId: string;
@@ -24,6 +39,10 @@ export interface LitlySheet {
   tab?: string;
   /** 마지막으로 읽은 줄 수 (머리줄 빼고) */
   rows?: number;
+  /** 마지막으로 읽은 머리줄 (칸 맞추기에서 고를 거리) */
+  head?: string[];
+  /** 칸 맞추기에서 직접 고친 것 */
+  map?: LitlyMap;
 }
 
 interface ServiceAccount {
@@ -43,54 +62,76 @@ export function parseSheetUrl(
   return { sheetId: id, gid: g ? Number(g[1]) : null };
 }
 
-/** 머리줄 이름으로 칸을 찾는다. 리틀리 폼 질문 이름은 업체가 정하므로 흔한 말로 넓게 */
-const FIELD: Record<
-  | 'time'
-  | 'name'
-  | 'phone'
-  | 'address'
-  | 'area'
-  | 'budget'
-  | 'timing'
-  | 'message',
-  RegExp
-> = {
-  time: /(일시|시간|날짜|제출|접수|신청일|등록일|작성일|timestamp|date|time)/i,
-  name: /(이름|성함|성명|고객명|^name$)/i,
-  phone: /(연락처|전화|휴대|핸드폰|폰|번호|phone|mobile|tel)/i,
-  address: /(주소|현장|지역|아파트|단지|위치|address)/i,
-  area: /(평수|평형|면적|평\b|size)/i,
-  budget: /(예산|금액|비용|budget)/i,
-  timing: /(시기|일정|희망일|공사일|입주|착공|언제)/i,
-  message: /(내용|문의|요청|메모|메시지|상세|기타|message|comment)/i,
+/**
+ * 머리줄 이름으로 칸을 찾는 규칙. 앞 규칙이 먼저다(내용은 '내용'이 들어간 칸을 '문의'만 있는 칸보다 먼저).
+ * 리틀리 문의 목록은 '번호, 이름, 분류, 이메일, 휴대폰번호, 날짜/시간, 문의제목, 상태' 라서
+ * 그냥 '번호' · 'No' 칸은 연락처가 아니고, '제목'이 든 칸은 내용이 아니다(메모 줄로 남긴다)
+ */
+const RULES: Record<LitlyField, RegExp[]> = {
+  time: [
+    /(일시|날짜|제출|접수|신청일|등록일|작성일|timestamp|date)/i,
+    /(시간|time)/i,
+  ],
+  phone: [/(연락처|휴대|핸드폰|전화|phone|mobile|tel)/i, /(폰|.+번호)/i],
+  name: [/(이름|성함|성명|고객명|신청자|작성자|보낸\s*사람|^name$)/i],
+  address: [/(주소|현장|지역|아파트|단지|위치|address)/i],
+  area: [/(평수|평형|면적|size)/i],
+  budget: [/(예산|금액|비용|budget)/i],
+  timing: [/(시기|일정|희망일|공사일|입주|착공|언제)/i],
+  message: [/(내용|메시지|상세|message)/i, /(문의|요청|메모|기타|comment)/i],
 };
-const ORDER = [
-  'time',
-  'phone',
-  'name',
-  'address',
-  'area',
-  'budget',
-  'timing',
-  'message',
-] as const;
+/** 이 칸 이름은 그 자리로 보지 않는다 */
+const NOT: Partial<Record<LitlyField, RegExp>> = {
+  phone:
+    /^\s*(번호|no\.?|#|순번|일련\s*번호)\s*$|(주문|문의|신청|접수)\s*번호/i,
+  message: /(제목|title|subject|분류|상태)/i,
+  time: /(희망|공사|입주|착공)/,
+  name: /(아파트|단지|업체|상품)/,
+};
 
-export function mapHeader(head: string[]) {
-  const at: Partial<Record<keyof typeof FIELD, number>> = {};
-  for (const f of ORDER) {
-    const i = head.findIndex(
-      (h, idx) => FIELD[f].test(h.trim()) && !Object.values(at).includes(idx),
-    );
-    if (i >= 0) at[f] = i;
+/** 머리줄에서 칸을 자동으로 찾고, 칸 맞추기에서 고친 것(map)이 있으면 그걸 쓴다 */
+export function mapHeader(head: string[], map?: LitlyMap) {
+  const at: Partial<Record<LitlyField, number>> = {};
+  const taken = new Set<number>();
+  for (const f of LITLY_FIELDS) {
+    const want = map?.[f];
+    if (want === undefined) continue;
+    const i = want ? head.findIndex((h) => h.trim() === want) : -1;
+    if (i >= 0 && !taken.has(i)) {
+      at[f] = i;
+      taken.add(i);
+    } else if (want === '') at[f] = -1;
   }
+  for (const f of LITLY_FIELDS) {
+    if (at[f] !== undefined) continue;
+    for (const re of RULES[f]) {
+      const i = head.findIndex(
+        (h, idx) =>
+          !taken.has(idx) && re.test(h.trim()) && !NOT[f]?.test(h.trim()),
+      );
+      if (i >= 0) {
+        at[f] = i;
+        taken.add(i);
+        break;
+      }
+    }
+  }
+  for (const f of LITLY_FIELDS) if (at[f] === -1) delete at[f];
   return at;
 }
 
-/** '2026-12-30 14:22' · '2026. 12. 30 오후 2:22:11' · '2026/12/30' → '2026-12-30' */
+/** '2026-12-30 14:22' · '2026. 12. 30 오후 2:22:11' · '26.12.30 11:26' · '2026년 12월 30일' → '2026-12-30' */
 export function sheetDay(v: string | undefined): string | null {
-  const m = /(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/.exec(v ?? '');
+  const m =
+    /(?:^|\D)(\d{4}|\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/.exec(
+      v ?? '',
+    );
   if (!m) return null;
-  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  const y = m[1].length === 2 ? `20${m[1]}` : m[1];
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || !y.startsWith('20')) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 /** '32평' · '32' · '84㎡' → 평 */
 export function sheetArea(v: string | undefined): number | null {
@@ -121,19 +162,42 @@ export function sheetBudget(v: string | undefined): number | null {
   return n >= 1 && n <= 1_000_000 ? n : null;
 }
 
-/** 시트 한 줄 → 바깥 문의. 같은 줄은 늘 같은 ref (제출 시각 · 연락처 · 이름 · 내용으로) */
-export function rowToInquiry(
-  head: string[],
-  row: string[],
-): ExternalInquiry | null {
-  const at = mapHeader(head);
-  const cell = (f: keyof typeof FIELD) => {
-    const i = at[f];
-    const v = i == null ? '' : (row[i] ?? '').trim();
-    return v || null;
+/**
+ * 칸이 따로 없는 문의(리틀리 문의 블록은 휴대폰번호 · 보낸 사람 · 제목 · 내용뿐)에서
+ * 글 속의 '32평' · '예산 5000만원' · '1억 2천' 을 찾아 평수 · 예산을 채운다. 못 찾으면 null (글은 메모에 그대로 남는다)
+ */
+export function fromText(text: string | null) {
+  const t = text ?? '';
+  const area = /(\d{1,3}(?:\.\d)?)\s*평/.exec(t);
+  const money =
+    /(\d[\d,.]*\s*억(?:\s*\d[\d,.]*\s*천)?(?:\s*만)?|\d[\d,.]*\s*천\s*만?|\d[\d,.]*\s*만)\s*원?/.exec(
+      t,
+    );
+  return {
+    areaPyeong: area ? sheetArea(`${area[1]}평`) : null,
+    budgetMan: money ? sheetBudget(money[1]) : null,
   };
-  if (!row.some((c) => (c ?? '').trim())) return null;
-  const used = new Set(Object.values(at));
+}
+
+/** 같은 줄이면 늘 같은 번호. 칸 맞추기를 바꿔도 달라지지 않게 칸 맞춤과 상관없이, 바뀔 수 있는 칸(상태 · 처리 · 답변)과 이름 없는 칸(직원이 옆에 적은 것)은 빼고 */
+const VOLATILE = /(상태|처리|답변|확인|읽음|status)/i;
+export function rowRef(head: string[], row: string[]) {
+  const cells = row
+    .map((c, i) => [(head[i] ?? '').trim(), (c ?? '').trim()] as const)
+    .filter(([h, v]) => h && v && !VOLATILE.test(h))
+    .map(([, v]) => v);
+  return createHash('sha256')
+    .update(cells.join('\u241f'))
+    .digest('hex')
+    .slice(0, 24);
+}
+/** 2026-12-30 처음 만든 번호 (제출 시각 · 연락처 · 이름 · 내용). 이미 넣은 줄을 다시 넣지 않게 함께 본다 */
+export function legacyRef(head: string[], row: string[]) {
+  const at = mapHeader(head);
+  const cell = (f: LitlyField) => {
+    const i = at[f];
+    return (i == null ? '' : (row[i] ?? '').trim()) || null;
+  };
   const key = [
     cell('time'),
     cell('phone'),
@@ -141,26 +205,44 @@ export function rowToInquiry(
     cell('message'),
   ].filter(Boolean);
   const basis = key.length >= 2 ? key : row.map((c) => (c ?? '').trim());
-  const ref = createHash('sha256')
+  return createHash('sha256')
     .update(basis.join('\u241f'))
     .digest('hex')
     .slice(0, 24);
+}
+
+/** 시트 한 줄 → 바깥 문의 */
+export function rowToInquiry(
+  head: string[],
+  row: string[],
+  map?: LitlyMap,
+): ExternalInquiry | null {
+  if (!row.some((c) => (c ?? '').trim())) return null;
+  const at = mapHeader(head, map);
+  const cell = (f: LitlyField) => {
+    const i = at[f];
+    const v = i == null ? '' : (row[i] ?? '').trim();
+    return v || null;
+  };
+  const used = new Set(Object.values(at));
   const extra = head
     .map((h, i) => [h.trim(), (row[i] ?? '').trim()] as const)
     .filter(([h, v], i) => v && !used.has(i) && h)
     .map(([h, v]) => `${h.slice(0, 40)}: ${v.slice(0, 300)}`);
   const time = cell('time');
+  const message = cell('message')?.slice(0, 2000) ?? null;
+  const guess = fromText(message);
   return {
-    ref,
+    ref: rowRef(head, row),
     day: sheetDay(time ?? undefined),
     name: cell('name')?.slice(0, 30) ?? null,
     phone: cell('phone')?.slice(0, 20) ?? null,
     address: cell('address')?.slice(0, 200) ?? null,
-    areaPyeong: sheetArea(cell('area') ?? undefined),
-    budgetMan: sheetBudget(cell('budget') ?? undefined),
+    areaPyeong: sheetArea(cell('area') ?? undefined) ?? guess.areaPyeong,
+    budgetMan: sheetBudget(cell('budget') ?? undefined) ?? guess.budgetMan,
     timing: cell('timing')?.slice(0, 60) ?? null,
     lines: [`리틀리 문의${time ? ` (${time.slice(0, 40)})` : ''}`, ...extra],
-    message: cell('message')?.slice(0, 2000) ?? null,
+    message,
     noPhone: '연락처를 시트에서 읽지 못했어요. 리틀리에서 확인해 주세요',
   };
 }
@@ -338,52 +420,75 @@ export class LitlyService {
     return o && typeof o.sheetId === 'string' ? (o as LitlySheet) : null;
   }
 
-  /** 읽고 새 줄을 문의로 넣은 뒤 상태를 남긴다 */
+  /** 읽고 새 줄을 문의로 넣은 뒤 상태를 남긴다. added 는 새로 만든 문의, merged 는 기존 문의에 붙인 것 */
   private async run(cfg: LitlySheet) {
     try {
       const s = await this.read(cfg);
-      const at = mapHeader(s.head);
+      const head = s.head.map((h) => h.trim().slice(0, 60)).slice(0, 60);
+      // 칸 맞추기에서 고를 수 있게 머리줄은 칸을 못 찾아도 남긴다
+      cfg = {
+        ...cfg,
+        title: s.title ?? undefined,
+        tab: s.tab,
+        rows: s.rows.length,
+        head,
+      };
+      await this.prisma.externalAccount.update({
+        where: { kind_scope: { kind: 'litly', scope: 'company' } },
+        data: { oauth: cfg as unknown as Prisma.InputJsonValue },
+      });
+      const at = mapHeader(s.head, cfg.map);
       if (at.phone == null && at.name == null)
         throw new SheetError(
           'login_failed',
-          `머리줄에서 이름 · 연락처 칸을 찾지 못했어요 (첫 줄: ${s.head.slice(0, 6).join(', ') || '비어 있음'})`,
+          `머리줄에서 이름 · 연락처 칸을 찾지 못했어요. '칸 맞추기'에서 골라 주세요 (첫 줄: ${s.head.slice(0, 6).join(', ') || '비어 있음'})`,
         );
       const oldest = new Date(Date.now() + 9 * HOUR - 30 * 24 * HOUR)
         .toISOString()
         .slice(0, 10);
       const items = s.rows
-        .map((r) => rowToInquiry(s.head, r))
+        .map((r) => {
+          const x = rowToInquiry(s.head, r, cfg.map);
+          return x && { x, old: legacyRef(s.head, r) };
+        })
         .filter(
-          (x): x is ExternalInquiry => !!x && (!x.day || x.day >= oldest),
+          (v): v is { x: ExternalInquiry; old: string } =>
+            !!v && (!v.x.day || v.x.day >= oldest),
         );
       const seen = new Set(
         (
           await this.prisma.leadEvent.findMany({
-            where: { kind: 'litly', from: { in: items.map((x) => x.ref) } },
+            where: {
+              kind: 'litly',
+              from: { in: items.flatMap((v) => [v.x.ref, v.old]) },
+            },
             select: { from: true },
           })
         ).map((e) => e.from),
       );
-      const fresh = items.filter((x) => !seen.has(x.ref));
-      const { added } = fresh.length
+      const fresh = items
+        .filter((v) => !seen.has(v.x.ref) && !seen.has(v.old))
+        .map((v) => v.x);
+      const { added, merged } = fresh.length
         ? await this.inquiry.fromLitly(fresh)
-        : { added: 0 };
+        : { added: 0, merged: 0 };
+      const made = added - merged;
+      const note = [
+        made && `새 문의 ${made}건을 넣었어요`,
+        merged && `기존 문의에 ${merged}건을 붙였어요`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
       await this.prisma.externalAccount.update({
         where: { kind_scope: { kind: 'litly', scope: 'company' } },
         data: {
           status: 'connected',
-          message: added ? `새 문의 ${added}건을 넣었어요` : null,
+          message: note || null,
           username: (s.title ?? '').slice(0, 60) || null,
           checkedAt: new Date(),
-          oauth: {
-            ...cfg,
-            title: s.title ?? undefined,
-            tab: s.tab,
-            rows: s.rows.length,
-          },
         },
       });
-      return { added };
+      return { added: made, merged };
     } catch (e) {
       const err = e as Error;
       const status = e instanceof SheetError ? e.status : undefined;
@@ -396,7 +501,7 @@ export class LitlyService {
         },
       });
       if (!status) this.logger.warn(`리틀리 시트 읽기 오류: ${err.message}`);
-      return { added: 0, error: err.message };
+      return { added: 0, merged: 0, error: err.message };
     }
   }
 
@@ -407,7 +512,13 @@ export class LitlyService {
       throw new BadRequestException(
         '구글 시트 주소를 넣어 주세요. (https://docs.google.com/spreadsheets/d/… 형태)',
       );
-    const cfg: LitlySheet = { ...p, url: url.trim().slice(0, 500) };
+    // 같은 시트를 다시 넣으면 칸 맞추기는 그대로 둔다
+    const was = this.cfgOf(await this.row());
+    const cfg: LitlySheet = {
+      ...p,
+      url: url.trim().slice(0, 500),
+      ...(was?.sheetId === p.sheetId && was.map && { map: was.map }),
+    };
     const data = {
       oauth: cfg as unknown as Prisma.InputJsonValue,
       status: 'checking',
@@ -479,11 +590,61 @@ export class LitlyService {
     return this.run(cfg);
   }
 
+  /**
+   * 칸 맞추기: 자리마다 시트 칸 이름(없음은 '')을 고른다. 고르지 않은 자리(키 없음)는 자동으로 찾는다.
+   * 이미 넣은 문의는 그대로 두고, 저장한 뒤 바로 한 번 읽어 새 줄부터 이 맞춤으로 넣는다
+   */
+  async setMap(u: AuthUser, raw: Record<string, unknown>) {
+    const cfg = this.cfgOf(await this.row());
+    if (!cfg)
+      throw new BadRequestException('먼저 리틀리 시트 주소를 넣어 주세요.');
+    const head = cfg.head ?? [];
+    const map: LitlyMap = {};
+    for (const f of LITLY_FIELDS) {
+      const v = raw[f];
+      if (v === undefined || v === null) continue;
+      if (typeof v !== 'string' || (v && !head.includes(v)))
+        throw new BadRequestException(
+          '시트에 없는 칸이에요. 새로 읽은 뒤 다시 골라 주세요.',
+        );
+      map[f] = v;
+    }
+    const picked = Object.values(map).filter(Boolean);
+    if (new Set(picked).size !== picked.length)
+      throw new BadRequestException('한 칸을 두 자리에 고를 수 없어요.');
+    const next = { ...cfg, map };
+    await this.prisma.externalAccount.update({
+      where: { kind_scope: { kind: 'litly', scope: 'company' } },
+      data: { oauth: next },
+    });
+    await this.audit.log({
+      actor: u,
+      action: 'conn.litly.map',
+      target: 'ExternalAccount',
+      targetId: 'litly',
+      diff: map,
+    });
+    return this.run(next);
+  }
+
   /** 연결 화면에 보일 것 */
   async status() {
     const r = await this.row();
     const cfg = this.cfgOf(r);
+    const head = cfg?.head ?? [];
+    const name = (at: Partial<Record<LitlyField, number>>, f: LitlyField) =>
+      at[f] != null ? (head[at[f]] ?? null) : null;
+    const auto = mapHeader(head);
+    const now = mapHeader(head, cfg?.map);
     return {
+      head,
+      /** 자리마다 자동으로 찾은 칸 · 지금 쓰는 칸 · 직접 고쳤는지 */
+      fields: LITLY_FIELDS.map((f) => ({
+        key: f,
+        auto: name(auto, f),
+        now: name(now, f),
+        fixed: cfg?.map?.[f] !== undefined,
+      })),
       keyReady: !!this.account(),
       envKey: ENV_KEY,
       serviceEmail: this.serviceEmail(),

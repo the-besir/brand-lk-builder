@@ -53,9 +53,30 @@ interface LitlyStatus {
   title: string | null;
   tab: string | null;
   rows: number | null;
+  /** 시트 머리줄 */
+  head: string[];
+  /** 자리마다 자동으로 찾은 칸 · 지금 쓰는 칸 · 직접 고쳤는지 */
+  fields: { key: LitlyField; auto: string | null; now: string | null; fixed: boolean }[];
 }
-/** 시트 주소를 넣거나 지금 가져오기 한 결과 */
-type WithResult = Overview & { result?: { added: number; error?: string } };
+type LitlyField = 'time' | 'phone' | 'name' | 'address' | 'area' | 'budget' | 'timing' | 'message';
+const LITLY_FIELD_LABEL: Record<LitlyField, string> = {
+  time: '제출 일시',
+  phone: '연락처',
+  name: '이름',
+  address: '주소 · 현장',
+  area: '평수',
+  budget: '예산',
+  timing: '희망 시기',
+  message: '문의 내용',
+};
+/** 시트 주소를 넣거나 지금 가져오기 한 결과. added 는 새 문의, merged 는 기존 문의에 붙인 것 */
+type WithResult = Overview & { result?: { added: number; merged?: number; error?: string } };
+const resultText = (r: WithResult['result'], none = '새 문의가 없어요.') =>
+  r?.error
+    ? r.error
+    : [r?.added ? `새 문의 ${r.added}건을 넣었어요.` : '', r?.merged ? `기존 문의에 ${r.merged}건을 붙였어요.` : '']
+        .filter(Boolean)
+        .join(' ') || none;
 
 const TONE: Record<AccountStatusKey, string> = {
   not_set: '',
@@ -394,18 +415,14 @@ function LitlyRow({
   onSheet: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const found = info.fields.filter((f) => f.now);
   const fetchNow = async () => {
     setBusy(true);
     try {
       const x = await api<WithResult>('conn/litly/fetch', { method: 'POST', body: {} });
       onChange(x);
-      toast(
-        x.result?.error
-          ? x.result.error
-          : x.result?.added
-            ? `새 문의 ${x.result.added}건을 넣었어요.`
-            : '새 문의가 없어요.',
-      );
+      toast(resultText(x.result));
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -450,7 +467,22 @@ function LitlyRow({
             리틀리가 문의를 적어 두는 구글 시트 주소를 넣으면 서버가 3분마다 새 문의를 가져와요
           </span>
         )}
+        {info.url && info.head.length > 0 && (
+          <div className="xs mut" style={{ marginTop: 2 }}>
+            칸: {found.length ? found.map((f) => `${LITLY_FIELD_LABEL[f.key]} ← ${f.now}`).join(' · ') : '찾은 칸이 없어요'}
+          </div>
+        )}
         {a.status === 'no_access' && info.serviceEmail && <ShareHint email={info.serviceEmail} />}
+        {mapOpen && (
+          <MapDialog
+            info={info}
+            onClose={() => setMapOpen(false)}
+            onSaved={(x) => {
+              onChange(x);
+              if (!x.result?.error) setMapOpen(false);
+            }}
+          />
+        )}
         {!info.keyReady && (
           <div className="xs red">
             서버 환경변수 {info.envKey} (구글 서비스 계정 키)가 있어야 시트를 읽을 수 있어요
@@ -461,6 +493,11 @@ function LitlyRow({
         {canWrite && (
           <button className={`btn sm ${info.url && a.status === 'connected' ? '' : 'acc'}`} onClick={onSheet}>
             {info.url ? '시트 바꾸기' : '연결'}
+          </button>
+        )}
+        {canWrite && info.url && info.head.length > 0 && (
+          <button className="btn sm" style={{ marginLeft: 6 }} onClick={() => setMapOpen(true)}>
+            칸 맞추기
           </button>
         )}
         {canWrite && info.url && (
@@ -524,9 +561,7 @@ function SheetDialog({
       const x = await api<WithResult>('conn/litly/sheet', { method: 'PUT', body: { url: url.trim() } });
       onSaved(x);
       toast(
-        x.result?.error
-          ? x.result.error
-          : `연결했어요.${x.result?.added ? ` 최근 30일 문의 ${x.result.added}건을 넣었어요.` : ''}`,
+        x.result?.error ? x.result.error : `연결했어요. ${resultText(x.result, '최근 30일 새 문의는 없어요.')}`,
       );
     } catch (e) {
       toast((e as Error).message);
@@ -655,6 +690,90 @@ function LoginDialog({
             onClick={() => void save()}
           >
             저장
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 칸 맞추기: 시트의 어느 칸을 문의의 어느 자리에 넣을지 고른다. '자동'은 서버가 칸 이름으로 찾은 것,
+ * '없음'은 그 자리를 비운다. 고르지 않은 칸은 메모에 '칸 이름: 값'으로 남는다. 이미 들어온 문의는 그대로다
+ */
+function MapDialog({
+  info,
+  onClose,
+  onSaved,
+}: {
+  info: LitlyStatus;
+  onClose: () => void;
+  onSaved: (o: WithResult) => void;
+}) {
+  const AUTO = '__auto__';
+  const [pick, setPick] = useState<Record<LitlyField, string>>(
+    () =>
+      Object.fromEntries(
+        info.fields.map((f) => [f.key, f.fixed ? (f.now ?? '') : AUTO]),
+      ) as Record<LitlyField, string>,
+  );
+  const [busy, setBusy] = useState(false);
+  const used = Object.entries(pick).filter(([, v]) => v && v !== AUTO);
+  const dup = used.length !== new Set(used.map(([, v]) => v)).size;
+  const save = async () => {
+    if (dup) {
+      toast('한 칸을 두 자리에 고를 수 없어요.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const body = Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== AUTO));
+      const x = await api<WithResult>('conn/litly/map', { method: 'PUT', body });
+      onSaved(x);
+      toast(x.result?.error ? x.result.error : `저장했어요. ${resultText(x.result)}`);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="modal show" onClick={onClose}>
+      <div className="box" onClick={(e) => e.stopPropagation()}>
+        <h3 style={{ marginTop: 0 }}>칸 맞추기</h3>
+        <p className="sm mut" style={{ marginTop: 0 }}>
+          시트의 어느 칸을 문의의 어느 자리에 넣을지 골라요. 고르지 않은 칸은 메모에 &lsquo;칸 이름: 값&rsquo;으로 남아요.
+          이미 들어온 문의는 바뀌지 않고, 저장한 뒤 새로 들어오는 문의부터 적용돼요.
+        </p>
+        <div className="col" style={{ gap: 8 }}>
+          {info.fields.map((f) => (
+            <label key={f.key} className="row sm" style={{ gap: 10 }}>
+              <span style={{ width: 84, flex: 'none' }}>{LITLY_FIELD_LABEL[f.key]}</span>
+              <select
+                className="grow"
+                value={pick[f.key]}
+                onChange={(e) => setPick((p) => ({ ...p, [f.key]: e.target.value }))}
+              >
+                <option value={AUTO}>자동{f.auto ? ` (${f.auto})` : ' (못 찾음)'}</option>
+                <option value="">없음</option>
+                {info.head
+                  .filter((h) => h)
+                  .map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        {dup && <p className="xs red">같은 칸을 두 자리에 골랐어요.</p>}
+        <div className="row" style={{ gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+          <button className="btn ghost" onClick={onClose}>
+            닫기
+          </button>
+          <button className="btn acc" disabled={busy || dup} onClick={() => void save()}>
+            {busy ? '저장 중' : '저장하고 읽어 보기'}
           </button>
         </div>
       </div>

@@ -85,7 +85,12 @@ import { SetSpendDto } from './marketing.dto';
 import { MarketingService } from './marketing.service';
 import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
-import { AccountLoginDto, LitlySheetDto, UpdateAccountDto } from './conn.dto';
+import {
+  AccountLoginDto,
+  LitlyMapDto,
+  LitlySheetDto,
+  UpdateAccountDto,
+} from './conn.dto';
 import { ConnService } from './conn.service';
 import { LitlyService } from './litly.service';
 import { OhouService } from './ohou.service';
@@ -1853,6 +1858,14 @@ export class ConnController {
   async litlyOff(@CurrentUser() u: AuthUser) {
     await this.litly.disconnect(u);
     return this.conn.overview();
+  }
+
+  /** 리틀리: 칸 맞추기 저장하고 바로 한 번 읽기 */
+  @Put('litly/map')
+  @Menu('conn', 'WRITE')
+  async litlyMap(@CurrentUser() u: AuthUser, @Body() d: LitlyMapDto) {
+    const r = await this.litly.setMap(u, { ...d });
+    return { ...(await this.conn.overview()), result: r };
   }
 
   /** 리틀리: 지금 가져오기 */

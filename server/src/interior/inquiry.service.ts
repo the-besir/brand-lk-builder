@@ -222,7 +222,8 @@ export class InquiryService {
         noPhone: '연락처는 오늘의집 파트너센터에서 확인해 주세요',
       });
     }
-    return this.intake('ohou', INQUIRY_CHANNELS.ohou, items);
+    const { added } = await this.intake('ohou', INQUIRY_CHANNELS.ohou, items);
+    return { added };
   }
 
   /** 리틀리 문의 (리틀리가 적어 두는 구글 시트를 서버가 읽어 온 줄, litly.service) */
@@ -346,7 +347,7 @@ export class InquiryService {
         },
       );
     }
-    return { added: made.length };
+    return { added: made.length, merged: made.filter((m) => m.merged).length };
   }
 
   /** 문의 폼 링크 화면: 최근 문의 폼 접수와 이번 달 채널별 수 */
