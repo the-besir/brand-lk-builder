@@ -103,3 +103,25 @@ export async function landRemember(
   if (!params.complexNo && no && /^\d{1,12}$/.test(no) && v.pyeongs.length)
     await put(landKey({ complexNo: no }), { ...v, complexes: [] });
 }
+
+/**
+ * 단지가 여럿일 때 수집기가 앞의 몇 단지 평형까지 같이 준 것(result.extra)을 단지 번호로 기억한다.
+ * 그러면 목록에서 그 단지를 고를 때 수집기를 다시 기다리지 않는다.
+ */
+export async function landRememberExtra(
+  prisma: PrismaService,
+  result: unknown,
+) {
+  const extra = (result as { extra?: unknown } | null)?.extra;
+  if (!Array.isArray(extra)) return 0;
+  let n = 0;
+  for (const x of extra.slice(0, 5)) {
+    const v = landView('DONE', null, x);
+    const no = (v.complex as { no?: unknown } | null)?.no;
+    if (typeof no !== 'string' || !/^\d{1,12}$/.test(no) || !v.pyeongs.length)
+      continue;
+    await landRemember(prisma, { complexNo: no }, { ...v, complexes: [] });
+    n++;
+  }
+  return n;
+}

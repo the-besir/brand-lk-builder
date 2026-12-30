@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   LAND_KIND,
   landRemember,
+  landRememberExtra,
   landView,
   type LandParams,
 } from './land-cache';
@@ -240,9 +241,11 @@ export class CollectorService {
         this.prisma,
         job.params as LandParams,
         landView('DONE', null, result),
-      ).catch((e: Error) =>
-        this.logger.warn(`부동산 결과 기억 오류: ${e.message}`),
-      );
+      )
+        .then(() => landRememberExtra(this.prisma, result))
+        .catch((e: Error) =>
+          this.logger.warn(`부동산 결과 기억 오류: ${e.message}`),
+        );
     await this.trackStreak(job.kind, true).catch(() => undefined);
     return { ok: true };
   }

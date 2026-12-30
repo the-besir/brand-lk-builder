@@ -131,10 +131,10 @@ export function DesignImport({ leadId, defaultQuery, status, onStarted }: { lead
         return;
       }
       const jobId = r.jobId!;
-      // 맥미니 수집기가 일을 가져가기까지 20초쯤 걸릴 수 있어 넉넉히 기다린다
+      // 수집기는 3초마다 일을 찾고, 화면을 열어 둔 채라 몇 초면 끝난다. 처음엔 1초마다 보고 그 뒤엔 천천히 (최대 3분쯤)
       const t0 = Date.now();
-      for (let i = 0; i < 75; i++) {
-        await wait(i < 5 ? 1500 : 2500);
+      for (let i = 0; i < 100; i++) {
+        await wait(i < 20 ? 1000 : 2000);
         const j = await api<LandJob>(`designs/land/${jobId}`);
         const waited = Date.now() - t0;
         // 지금 어느 단계인지 보여 준다
