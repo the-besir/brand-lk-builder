@@ -63,7 +63,7 @@ export default function AiUsagePage() {
 
   const load = useCallback(() => {
     setErr('');
-    api<Summary>(`v1/ai-usage?unit=${unit}`)
+    api<Summary>(`ai-usage?unit=${unit}`)
       .then(setS)
       .catch((e: Error) => setErr(e.message));
   }, [unit]);
@@ -269,7 +269,7 @@ function PriceCard({ s, onSaved }: { s: Summary; onSaved: () => void }) {
     }
     setBusy(true);
     try {
-      await api('v1/ai-usage/prices', { method: 'PUT', body });
+      await api('ai-usage/prices', { method: 'PUT', body });
       toast('단가를 저장했어요.');
       onSaved();
     } catch (e) {
