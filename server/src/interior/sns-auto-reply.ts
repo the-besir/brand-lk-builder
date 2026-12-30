@@ -1,19 +1,43 @@
 /** 인스타 · 스레드 댓글 자동 답글 규칙 (DB 없이, 테스트하기 쉽게) */
 
-/** 댓글이 달린 뒤 50 ~ 60분 사이 (댓글마다 다르게, 같은 댓글은 늘 같은 시각) */
-export const AUTO_REPLY_MIN = 50 * 60_000;
-export const AUTO_REPLY_SPAN = 10 * 60_000;
+/**
+ * 자동 답글 시각 (2026-12-30, 더비서 라이트 · 안성깍두기와 같게): 댓글을 1시간마다 가져오고,
+ * 가져온 뒤 10분이 지나면 10분마다 확인할 때 단다 → 댓글이 달리고 대략 1시간 ~ 1시간 20분 뒤.
+ * 화면(인스타 · 스레드 › 댓글)도 이 값을 그대로 보여 준다
+ */
+export const AUTO_REPLY_TIMING = {
+  /** 가져오기 간격 (분) */
+  collectMin: 60,
+  /** 가져온 뒤 이만큼 지나야 자동 답글 (분) */
+  replyAfterMin: 10,
+  /** 자동 답글 확인 간격 (분) */
+  checkEveryMin: 10,
+  /** 가져오고 이보다 오래 지나면 자동으로 달지 않는다 (시간) */
+  commentLateHours: 3,
+} as const;
+export const AUTO_REPLY_DELAY = AUTO_REPLY_TIMING.replyAfterMin * 60_000;
 /** 이보다 오래 지난 댓글은 자동으로 달지 않는다 (서버가 멈췄다 켜져도 몰아서 달지 않게) */
-export const AUTO_REPLY_LATE = 3 * 3600_000;
+export const AUTO_REPLY_LATE = AUTO_REPLY_TIMING.commentLateHours * 3600_000;
+const CHECK_MS = AUTO_REPLY_TIMING.checkEveryMin * 60_000;
 
 /** 기본 말투 (설정에서 바꾼다) */
 export const DEFAULT_TONE = '믿음직하고 따뜻하게, 과장 없이';
 
+/** 댓글 대상: 질문 뺀 모든 댓글 · 좋은 댓글만 */
+export type CommentTarget = 'all' | 'pos';
+export const commentTargetOf = (v: unknown): CommentTarget =>
+  v === 'pos' ? 'pos' : 'all';
+
 /** 자동 답글 설정 (Setting 'sns.reply'). 기본은 꺼짐 */
 export interface SnsReplySettings {
+  /** 인스타 · 스레드 중 하나라도 켜졌는지 (예전 전체 스위치, channels 에서 채운다) */
   autoReply: boolean;
-  /** 자동 답글을 켠 시각 (ISO). 이보다 먼저 달린 댓글은 자동으로 달지 않는다 */
+  /** 예전 전체 스위치를 켠 시각 (channels 가 없을 때 옮기는 데만 쓴다) */
   autoReplySince: string | null;
+  /** 채널마다 켠 시각 (ISO). 없는 채널은 꺼짐 (2026-12-30 채널마다) */
+  channels?: Partial<Record<'ig' | 'th', string>>;
+  /** 댓글 대상 */
+  commentTarget?: CommentTarget;
   tone: string;
 }
 export const REPLY_SETTINGS0: SnsReplySettings = {
@@ -22,39 +46,104 @@ export const REPLY_SETTINGS0: SnsReplySettings = {
   tone: DEFAULT_TONE,
 };
 
-/** 댓글 id 로 정한 자동 답글 시각 (ms) */
-export function autoReplyAt(id: string, writtenAt: Date) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  const off = Math.round((h / 0xffffffff) * AUTO_REPLY_SPAN);
-  return writtenAt.getTime() + AUTO_REPLY_MIN + off;
+/** 저장된 값 → 빠진 칸 채우기 (예전 전체 스위치가 켜져 있었으면 인스타 · 스레드 둘 다 그 시각부터) */
+export function replySettingsOf(
+  v: Partial<SnsReplySettings> | null | undefined,
+): SnsReplySettings {
+  const o = { ...REPLY_SETTINGS0, ...(v ?? {}) };
+  const since = o.autoReplySince ?? new Date(0).toISOString();
+  const channels = o.channels ?? (o.autoReply ? { ig: since, th: since } : {});
+  return {
+    ...o,
+    channels,
+    autoReply: Object.keys(channels).length > 0,
+    commentTarget: commentTargetOf(o.commentTarget),
+  };
 }
 
-/** 자동 답글 대상인지 (시각은 따지지 않음): 켜져 있고, 켠 뒤 달린 댓글이고, 아직 너무 늦지 않았다 */
+/** 가져온 시각 → 자동 답글 예정 시각 (ms): 가져오고 10분 뒤 이후 첫 10분 칸 */
+export function autoReplyAt(collectedAt: Date) {
+  const t = collectedAt.getTime() + AUTO_REPLY_DELAY;
+  return Math.ceil(t / CHECK_MS) * CHECK_MS;
+}
+
+/** 좋은 댓글인지 (표현 사전): 칭찬 · 감사 말이 있고 불만 말이 더 많지 않은 것 */
+const POS_WORDS = [
+  '예쁘',
+  '이쁘',
+  '멋지',
+  '멋있',
+  '깔끔',
+  '최고',
+  '추천',
+  '만족',
+  '감사',
+  '고맙',
+  '좋아',
+  '좋았',
+  '좋네',
+  '좋다',
+  '굿',
+  '대박',
+  '감동',
+  '훌륭',
+  '세련',
+  '고급',
+  '마음에 들',
+  '맘에 들',
+  '부럽',
+  '👍',
+  '❤',
+  '😍',
+  '🥰',
+];
+const NEG_WORDS = [
+  '별로',
+  '실망',
+  '최악',
+  '불친절',
+  '하자',
+  '누수',
+  '부실',
+  '엉망',
+  '아쉽',
+  '아쉬웠',
+  '불편',
+  '비싸',
+  '늦게',
+  '연락이 안',
+  '연락 안',
+];
+export function isPositive(text: string) {
+  const t = text.replace(/\s+/g, ' ');
+  const pos = POS_WORDS.filter((w) => t.includes(w)).length;
+  const neg = NEG_WORDS.filter((w) => t.includes(w)).length;
+  return pos > 0 && neg < pos;
+}
+
+/** 자동 답글 대상인지 (시각은 따지지 않음): 그 채널을 켰고, 켠 뒤 달렸고, 질문이 아니고, 대상에 들고, 가져오고 너무 늦지 않았다 */
 export function autoReplyEligible(
-  id: string,
-  writtenAt: Date,
-  s: Pick<SnsReplySettings, 'autoReply' | 'autoReplySince'>,
+  c: { channel: string; body: string; writtenAt: Date; createdAt: Date },
+  s: Pick<SnsReplySettings, 'channels' | 'commentTarget'>,
   now: number,
 ) {
-  if (!s.autoReply || !s.autoReplySince) return false;
-  if (writtenAt.getTime() < Date.parse(s.autoReplySince)) return false;
-  return now - autoReplyAt(id, writtenAt) <= AUTO_REPLY_LATE;
+  const since = s.channels?.[c.channel as 'ig' | 'th'];
+  if (!since || c.writtenAt.getTime() < Date.parse(since)) return false;
+  if (isQuestion(c.body)) return false;
+  if (commentTargetOf(s.commentTarget) === 'pos' && !isPositive(c.body))
+    return false;
+  return now - c.createdAt.getTime() - AUTO_REPLY_DELAY <= AUTO_REPLY_LATE;
 }
 
-/** 지금 자동으로 달 차례인지 */
+/** 지금 자동으로 달 차례인지: 대상이고 가져오고 10분이 지났다 */
 export function autoReplyDue(
-  id: string,
-  writtenAt: Date,
-  s: Pick<SnsReplySettings, 'autoReply' | 'autoReplySince'>,
+  c: { channel: string; body: string; writtenAt: Date; createdAt: Date },
+  s: Pick<SnsReplySettings, 'channels' | 'commentTarget'>,
   now: number,
 ) {
   return (
-    autoReplyEligible(id, writtenAt, s, now) &&
-    autoReplyAt(id, writtenAt) <= now
+    autoReplyEligible(c, s, now) &&
+    now - c.createdAt.getTime() >= AUTO_REPLY_DELAY
   );
 }
 

@@ -1,45 +1,100 @@
-import { autoReplyAt, autoReplyDue, isQuestion } from './sns-auto-reply';
+import {
+  autoReplyAt,
+  autoReplyDue,
+  isPositive,
+  isQuestion,
+  replySettingsOf,
+} from './sns-auto-reply';
 
 const w = new Date('2026-12-27T10:00:00Z');
-const on = { autoReply: true, autoReplySince: '2026-12-27T09:00:00Z' };
+const got = new Date('2026-12-27T10:03:00Z'); // 가져온 시각
+const min = 60_000;
+const c = (o: Partial<{ channel: string; body: string }> = {}) => ({
+  channel: 'ig',
+  body: '너무 예쁘네요',
+  writtenAt: w,
+  createdAt: got,
+  ...o,
+});
+const on = {
+  channels: { ig: '2026-12-27T09:00:00Z' },
+  commentTarget: 'all' as const,
+};
 
 describe('autoReplyAt', () => {
-  it('댓글이 달린 뒤 50 ~ 60분 사이, 같은 댓글은 늘 같은 시각', () => {
-    const offs = Array.from({ length: 200 }, (_, i) => {
-      const at = autoReplyAt(`c-${i}`, w);
-      expect(autoReplyAt(`c-${i}`, w)).toBe(at);
-      return (at - w.getTime()) / 60_000;
-    });
-    expect(Math.min(...offs)).toBeGreaterThanOrEqual(50);
-    expect(Math.max(...offs)).toBeLessThanOrEqual(60);
-    expect(offs.filter((m) => m < 55).length).toBeGreaterThan(60);
-    expect(offs.filter((m) => m >= 55).length).toBeGreaterThan(60);
+  it('가져오고 10분 뒤 이후 첫 10분 칸', () => {
+    expect(new Date(autoReplyAt(got)).toISOString()).toBe(
+      '2026-12-27T10:20:00.000Z',
+    );
   });
 });
 
 describe('autoReplyDue', () => {
-  const at = autoReplyAt('x', w);
   it('꺼져 있으면 안 단다 (기본값)', () => {
     expect(
-      autoReplyDue('x', w, { autoReply: false, autoReplySince: null }, at),
+      autoReplyDue(c(), replySettingsOf(null), got.getTime() + 20 * min),
     ).toBe(false);
   });
-  it('정한 시각 전에는 안 단다', () => {
-    expect(autoReplyDue('x', w, on, at - 1)).toBe(false);
-    expect(autoReplyDue('x', w, on, at)).toBe(true);
+  it('가져오고 10분 전에는 안 단다', () => {
+    expect(autoReplyDue(c(), on, got.getTime() + 9 * min)).toBe(false);
+    expect(autoReplyDue(c(), on, got.getTime() + 10 * min)).toBe(true);
   });
   it('3시간 넘게 늦으면 안 단다', () => {
-    expect(autoReplyDue('x', w, on, at + 3 * 3600_000 + 1)).toBe(false);
+    expect(
+      autoReplyDue(c(), on, got.getTime() + 10 * min + 3 * 3600_000 + 1),
+    ).toBe(false);
   });
-  it('켠 시각보다 먼저 달린 댓글은 안 단다', () => {
+  it('켜지 않은 채널 · 켠 시각보다 먼저 달린 댓글은 안 단다', () => {
+    expect(
+      autoReplyDue(c({ channel: 'th' }), on, got.getTime() + 10 * min),
+    ).toBe(false);
     expect(
       autoReplyDue(
-        'x',
-        w,
-        { autoReply: true, autoReplySince: '2026-12-27T10:30:00Z' },
-        at,
+        c(),
+        { channels: { ig: '2026-12-27T10:30:00Z' } },
+        got.getTime() + 10 * min,
       ),
     ).toBe(false);
+  });
+  it('좋은 댓글만이면 칭찬 댓글에만', () => {
+    const pos = { ...on, commentTarget: 'pos' as const };
+    expect(autoReplyDue(c(), pos, got.getTime() + 10 * min)).toBe(true);
+    expect(
+      autoReplyDue(c({ body: '잘 봤습니다' }), pos, got.getTime() + 10 * min),
+    ).toBe(false);
+    expect(
+      autoReplyDue(c({ body: '잘 봤습니다' }), on, got.getTime() + 10 * min),
+    ).toBe(true);
+  });
+});
+
+describe('replySettingsOf', () => {
+  it('예전 전체 스위치가 켜져 있었으면 인스타 · 스레드 둘 다', () => {
+    const s = replySettingsOf({
+      autoReply: true,
+      autoReplySince: '2026-12-01T00:00:00.000Z',
+    });
+    expect(s.channels).toEqual({
+      ig: '2026-12-01T00:00:00.000Z',
+      th: '2026-12-01T00:00:00.000Z',
+    });
+    expect(s.commentTarget).toBe('all');
+  });
+  it('채널 값이 있으면 그것이 우선', () => {
+    const s = replySettingsOf({
+      autoReply: true,
+      channels: { th: '2026-12-30T00:00:00.000Z' },
+    });
+    expect(s.channels).toEqual({ th: '2026-12-30T00:00:00.000Z' });
+    expect(s.autoReply).toBe(true);
+  });
+});
+
+describe('isPositive', () => {
+  it('칭찬은 좋은 댓글, 불만이 섞이면 아니다', () => {
+    expect(isPositive('거실 너무 예쁘네요 👍')).toBe(true);
+    expect(isPositive('예쁜데 누수가 있어서 실망')).toBe(false);
+    expect(isPositive('시공 기간 얼마나')).toBe(false);
   });
 });
 

@@ -108,6 +108,12 @@ export class SnsReplyDto {
 
 /** 댓글 답글 설정: 말투 · 자동 답글 (기본 꺼짐) */
 export class SnsReplySettingsDto {
+  /** 예전 전체 스위치: 인스타 · 스레드 둘 다 켜고 끈다 */
   @IsOptional() @IsBoolean() autoReply?: boolean;
   @IsOptional() @IsString() @MaxLength(200) tone?: string;
+  /** 채널마다 켜고 끄기 (on 과 같이) */
+  @IsOptional() @IsIn(['ig', 'th']) channel?: 'ig' | 'th';
+  @IsOptional() @IsBoolean() on?: boolean;
+  /** 댓글 대상: all(질문 뺀 모든 댓글) · pos(좋은 댓글만) */
+  @IsOptional() @IsIn(['all', 'pos']) commentTarget?: 'all' | 'pos';
 }

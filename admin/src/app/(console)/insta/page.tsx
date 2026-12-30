@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SNS_ACCOUNTS,
   SNS_CHANNELS,
@@ -73,8 +73,16 @@ interface Comment {
 }
 interface ReplySettings {
   autoReply: boolean;
+  /** 채널마다 켠 시각 (없는 채널은 꺼짐) */
+  channels?: Partial<Record<SnsAccount, string>>;
+  /** 댓글 대상: all(질문 뺀 모든 댓글) · pos(좋은 댓글만) */
+  commentTarget?: 'all' | 'pos';
   tone: string;
+  /** 가져오기 · 자동 답글 주기 (서버 sns-auto-reply.ts 와 같은 값) */
+  timing?: { collectMin: number; replyAfterMin: number; checkEveryMin: number; commentLateHours: number };
 }
+type ReplySettingsBody = Partial<Pick<ReplySettings, 'tone' | 'commentTarget'>> & { channel?: SnsAccount; on?: boolean };
+const TIMING0 = { collectMin: 60, replyAfterMin: 10, checkEveryMin: 10, commentLateHours: 3 };
 type CommentsRes = { ready: Ready; counts: { todo: number; ig: number; th: number }; settings?: ReplySettings; items: Comment[] };
 
 const TONE: Record<SnsStatusKey, string> = {
@@ -1047,10 +1055,12 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
   };
 
   const st = d?.settings;
-  const saveSettings = async (b: Partial<ReplySettings>) => {
+  const saveSettings = async (b: ReplySettingsBody) => {
     try {
       await api('sns/comments/settings', { method: 'PUT', body: b });
-      if (b.autoReply != null) toast(b.autoReply ? '이제부터 달리는 댓글에 50 ~ 60분 뒤 AI 답글을 자동으로 달아요.' : '자동 답글을 껐어요.');
+      if (b.channel && b.on != null)
+        toast(b.on ? `${SNS_ACCOUNTS[b.channel]}: 이제부터 달리는 댓글을 가져오고 10분 뒤에 AI 답글을 자동으로 달아요.` : `${SNS_ACCOUNTS[b.channel]} 자동 답글을 껐어요.`);
+      else if (b.commentTarget) toast('자동 답글 대상을 바꿨어요.');
       else toast('말투를 저장했어요.');
       setToneEdit(null);
       reload();
@@ -1105,17 +1115,34 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
             ))}
           </div>
           <span className="xs mut" style={{ alignSelf: 'center' }}>
-            10분마다 자동으로 모으고 AI 가 답글 초안을 써 둬요.
+            1시간마다 자동으로 모으고 AI 가 답글 초안을 써 둬요.
           </span>
         </div>
         {st && (
           <div className="row wrap" style={{ gap: 8, marginBottom: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, alignItems: 'center' }}>
-            <label className="row" style={{ gap: 6, alignItems: 'center', cursor: canWrite ? 'pointer' : 'default' }} title="켜 두면 새 댓글에 말투대로 AI 답글을 써서, 댓글이 달린 뒤 50 ~ 60분 사이(댓글마다 다르게)에 바로 달아요. 켠 뒤 달린 댓글만, 질문 댓글과 앱에서 이미 답한 댓글은 건너뛰어요(질문은 직접 답해 주세요).">
-              <input type="checkbox" checked={st.autoReply} disabled={!canWrite} onChange={(e) => void saveSettings({ autoReply: e.target.checked })} />
-              <b className="sm">댓글 자동 답글</b>
-              <span className={`tag ${st.autoReply ? 'grn' : ''}`}>{st.autoReply ? '켜짐' : '꺼짐'}</span>
-            </label>
-            <span className="xs mut">댓글 단 뒤 50 ~ 60분에 AI 답글을 바로 달아요</span>
+            <b className="sm">자동 답글</b>
+            {(Object.keys(SNS_ACCOUNTS) as SnsAccount[])
+              .filter((k) => d?.ready?.[k] !== null)
+              .map((k) => {
+                const on = !!st.channels?.[k];
+                return (
+                  <label key={k} className="row" style={{ gap: 6, alignItems: 'center', cursor: canWrite ? 'pointer' : 'default' }} title="켜 두면 켠 뒤에 달린 댓글에 말투대로 AI 답글을 써서 승인 없이 달아요. 질문 댓글과 앱에서 이미 답한 댓글은 건너뛰어요(질문은 직접 답해 주세요).">
+                    <input type="checkbox" checked={on} disabled={!canWrite} onChange={(e) => void saveSettings({ channel: k, on: e.target.checked })} />
+                    <span className="sm">{SNS_ACCOUNTS[k]}</span>
+                    <span className={`tag ${on ? 'grn' : ''}`}>{on ? '켜짐' : '꺼짐'}</span>
+                  </label>
+                );
+              })}
+            <select
+              aria-label="댓글은 어디에 달까요"
+              style={{ width: 'auto' }}
+              value={st.commentTarget ?? 'all'}
+              disabled={!canWrite}
+              onChange={(e) => void saveSettings({ commentTarget: e.target.value === 'pos' ? 'pos' : 'all' })}
+            >
+              <option value="all">질문 빼고 모든 댓글</option>
+              <option value="pos">좋은 댓글만</option>
+            </select>
             <span className="grow" />
             {toneEdit == null ? (
               <>
@@ -1139,6 +1166,7 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
                 </button>
               </>
             )}
+            <AutoTiming t={st.timing ?? TIMING0} />
           </div>
         )}
         {!d ? (
@@ -1182,6 +1210,27 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
         )}
       </Card>
     </>
+  );
+}
+
+/** 자동 답글 주기 표시 (더비서 라이트 · 안성깍두기와 같은 규칙) */
+function AutoTiming({ t }: { t: typeof TIMING0 }) {
+  const h = t.collectMin / 60;
+  const rows: [string, string][] = [
+    ['가져오기', `${h}시간마다 (인스타 · 스레드)`],
+    ['답글 달기', `가져오고 ${t.replyAfterMin}분 뒤, ${t.checkEveryMin}분마다 확인할 때`],
+    ['실제로 달리는 때', `댓글이 달리고 ${h}시간 ~ ${h}시간 ${t.replyAfterMin + t.checkEveryMin}분 뒤쯤`],
+    ['늦은 댓글', `가져오고 ${t.commentLateHours}시간 넘게 지난 댓글에는 달지 않아요`],
+  ];
+  return (
+    <dl className="xs" style={{ flexBasis: '100%', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', margin: '4px 0 0' }}>
+      {rows.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt className="mut">{k}</dt>
+          <dd style={{ margin: 0 }}>{v}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 

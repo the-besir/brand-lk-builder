@@ -49,14 +49,15 @@ import {
 import { MetaOauthService } from './meta-oauth.service';
 import { SnsMediaService } from './sns-media';
 import {
+  AUTO_REPLY_DELAY,
   AUTO_REPLY_LATE,
-  AUTO_REPLY_MIN,
-  AUTO_REPLY_SPAN,
+  AUTO_REPLY_TIMING,
   REPLY_SETTINGS0,
   autoReplyAt,
   autoReplyDue,
   autoReplyEligible,
-  isQuestion,
+  commentTargetOf,
+  replySettingsOf,
   type SnsReplySettings,
 } from './sns-auto-reply';
 import type {
@@ -106,10 +107,10 @@ const CAPTION_SCHEMA = {
 /** 회사 소개 (AI 글쓰기 지시에 넣는다) */
 const BRAND =
   '엘케이빌더: 전북 완주 · 전주의 아파트 · 주택 인테리어 리모델링 회사. 말투는 믿음직하고 따뜻하게, 과장 없이.';
-/** 새 댓글 모으기 주기 (자동 답글이 댓글 단 뒤 50 ~ 60분에 달리게 10분) */
-const COMMENT_SYNC_MS = 10 * 60_000;
-/** 자동 답글 확인 주기 */
-const AUTO_REPLY_MS = 5 * 60_000;
+/** 새 댓글 모으기 주기: 1시간 (자동 답글 주기와 같게, 2026-12-30) */
+const COMMENT_SYNC_MS = AUTO_REPLY_TIMING.collectMin * 60_000;
+/** 자동 답글 확인 주기: 10분 (가져오고 10분이 지난 댓글에 단다) */
+const AUTO_REPLY_MS = AUTO_REPLY_TIMING.checkEveryMin * 60_000;
 const REPLY_KEY = 'sns.reply';
 /** 한 번에 AI 답글 초안을 쓸 댓글 수 */
 const DRAFT_PER_RUN = 10;
@@ -213,7 +214,7 @@ export class SnsService
     clearInterval(this.timer);
   }
 
-  /** 1분마다: 예약 시각이 된 게시물 올리기, 10분마다: 댓글 모으기 · AI 초안, 5분마다: 자동 답글 */
+  /** 1분마다: 예약 시각이 된 게시물 올리기, 1시간마다: 댓글 모으기 · AI 초안, 10분마다: 자동 답글 */
   private async tick() {
     await this.publishDue().catch((e: Error) =>
       this.logger.warn(`예약 게시 오류: ${e.message}`),
@@ -259,25 +260,36 @@ export class SnsService
     const s = await this.prisma.setting.findUnique({
       where: { key: REPLY_KEY },
     });
-    return {
-      ...REPLY_SETTINGS0,
-      ...((s?.value as Partial<SnsReplySettings> | null) ?? {}),
-    };
+    return replySettingsOf(s?.value as Partial<SnsReplySettings> | null);
   }
 
   async saveReplySettings(
     u: AuthUser,
-    d: { autoReply?: boolean; tone?: string },
+    d: {
+      autoReply?: boolean;
+      tone?: string;
+      channel?: 'ig' | 'th';
+      on?: boolean;
+      commentTarget?: 'all' | 'pos';
+    },
   ) {
     const cur = await this.replySettings();
     const v: SnsReplySettings = { ...cur };
     if (d.tone !== undefined) v.tone = d.tone.trim() || REPLY_SETTINGS0.tone;
-    if (d.autoReply !== undefined) {
-      // 새로 켜면 그 뒤 달린 댓글부터 (밀린 댓글에 한꺼번에 달지 않게)
-      if (d.autoReply && !cur.autoReply)
-        v.autoReplySince = new Date().toISOString();
-      v.autoReply = d.autoReply;
-    }
+    // 채널마다 켜기: 새로 켜면 그 뒤 달린 댓글부터 (밀린 댓글에 한꺼번에 달지 않게). 예전 전체 스위치(autoReply)는 둘 다
+    const m = { ...(cur.channels ?? {}) };
+    const now = new Date().toISOString();
+    const set = (ch: 'ig' | 'th', on: boolean) => {
+      if (on) m[ch] ??= now;
+      else delete m[ch];
+    };
+    if (d.autoReply !== undefined)
+      (['ig', 'th'] as const).forEach((ch) => set(ch, d.autoReply!));
+    if (d.channel && d.on !== undefined) set(d.channel, d.on);
+    v.channels = m;
+    v.autoReply = Object.keys(m).length > 0;
+    if (d.commentTarget !== undefined)
+      v.commentTarget = commentTargetOf(d.commentTarget);
     const json = v as unknown as Prisma.InputJsonValue;
     await this.prisma.setting.upsert({
       where: { key: REPLY_KEY },
@@ -295,8 +307,9 @@ export class SnsService
   }
 
   /**
-   * 자동 답글: 켜 두면 새 댓글에 말투 설정대로 AI 답글을 써서 댓글 단 뒤 50 ~ 60분(댓글마다 다르게)에 바로 단다.
-   * 켠 뒤 달린 댓글만, 3시간 넘게 늦으면 안 달고, 앱에서 이미 답한 댓글은 그 답글로 '답글 등록' 처리한다
+   * 자동 답글: 켠 채널의 새 댓글에 말투 설정대로 AI 답글을 써서, 가져오고 10분이 지난 뒤 10분마다 확인할 때 바로 단다
+   * (댓글이 달리고 대략 1시간 ~ 1시간 20분 뒤). 켠 뒤 달린 댓글 · 대상(질문 뺀 모든 댓글 또는 좋은 댓글만)만,
+   * 가져오고 3시간 넘게 늦으면 안 달고, 앱에서 이미 답한 댓글은 그 답글로 '답글 등록' 처리한다
    */
   async autoReply() {
     const st = await this.replySettings();
@@ -308,20 +321,17 @@ export class SnsService
       const L = await this.prisma.snsComment.findMany({
         where: {
           replyStatus: 'none',
-          writtenAt: {
-            gte: new Date(
-              now - AUTO_REPLY_MIN - AUTO_REPLY_SPAN - AUTO_REPLY_LATE,
-            ),
-            lte: new Date(now - AUTO_REPLY_MIN),
+          channel: { in: Object.keys(st.channels ?? {}) },
+          createdAt: {
+            gte: new Date(now - AUTO_REPLY_DELAY - AUTO_REPLY_LATE),
+            lte: new Date(now - AUTO_REPLY_DELAY),
           },
         },
-        orderBy: { writtenAt: 'asc' },
-        take: 50,
+        orderBy: { createdAt: 'asc' },
+        take: 100,
       });
-      // 질문 댓글은 사람이 직접 답한다
-      const due = L.filter(
-        (c) => !isQuestion(c.body) && autoReplyDue(c.id, c.writtenAt, st, now),
-      ).slice(0, 10);
+      // 질문 댓글은 사람이 직접 답한다 (autoReplyDue 가 뺀다)
+      const due = L.filter((c) => autoReplyDue(c, st, now)).slice(0, 20);
       let posted = 0;
       let failed = 0;
       for (const c of due) {
@@ -330,7 +340,7 @@ export class SnsService
         } catch (e) {
           failed++;
           this.logger.warn(`자동 답글 ${c.id}: ${(e as Error).message}`);
-          // 연달아 실패하면(AI · Meta 장애) 이번 차례는 멈추고 5분 뒤 다시
+          // 연달아 실패하면(AI · Meta 장애) 이번 차례는 멈추고 10분 뒤 다시
           if (failed >= 2 && !posted) break;
         }
       }
@@ -1142,7 +1152,13 @@ export class SnsService
     return {
       ready: await this.ready(),
       counts: { todo: n('ig') + n('th'), ig: n('ig'), th: n('th') },
-      settings: { autoReply: st.autoReply, tone: st.tone },
+      settings: {
+        autoReply: st.autoReply,
+        channels: st.channels ?? {},
+        commentTarget: st.commentTarget ?? 'all',
+        tone: st.tone,
+        timing: AUTO_REPLY_TIMING,
+      },
       items: items.map((c) => this.commentView(c, st)),
     };
   }
@@ -1172,11 +1188,8 @@ export class SnsService
       },
       /** 자동 답글 예정 시각 (자동 답글 대상일 때만) */
       autoAt:
-        st &&
-        c.replyStatus === 'none' &&
-        !isQuestion(c.body) &&
-        autoReplyEligible(c.id, c.writtenAt, st, now)
-          ? new Date(autoReplyAt(c.id, c.writtenAt)).toISOString()
+        st && c.replyStatus === 'none' && autoReplyEligible(c, st, now)
+          ? new Date(autoReplyAt(c.createdAt)).toISOString()
           : null,
     };
   }
