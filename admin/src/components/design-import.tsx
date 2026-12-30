@@ -59,8 +59,8 @@ export function useDesignTasks(q: string, onDone: () => void) {
         for (const t of ts) {
           if (prev.current[t.id] === 'running' && t.status !== 'running') {
             finished = true;
-            if (t.status === 'failed') toast(`${t.kind === 'render' ? 'AI 렌더링' : '평면도 읽기'} 실패: ${t.error ?? ''}`);
-            else toast(t.kind === 'render' ? 'AI 렌더링이 끝났어요.' : '평면도로 새 시안을 만들었어요.');
+            if (t.status === 'failed') toast(`${t.kind === 'render' ? 'AI 실사화' : '평면도 읽기'} 실패: ${t.error ?? ''}`);
+            else toast(t.kind === 'render' ? 'AI 실사화가 끝났어요. 캡처 모음에 생겼어요.' : '평면도로 새 시안을 만들었어요.');
           }
           prev.current[t.id] = t.status;
         }

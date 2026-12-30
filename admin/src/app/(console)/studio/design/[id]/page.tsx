@@ -58,6 +58,7 @@ import { uploadDesignShot } from '@/components/interior';
 import { patternThumb } from '@/components/design-tex';
 import { furnitureThumb } from '@/components/design-furniture';
 import { consultUrl } from '@/components/consult-open';
+import { useDesignTasks, type DesignAiStatus } from '@/components/design-import';
 
 type Menu = 'furn' | 'build' | 'rooms' | 'qty' | 'shots' | 'help' | 'source';
 
@@ -179,6 +180,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [mats, setMats] = useState<DesignMat[]>([]);
   const [pick, setPick] = useState<DesignSurface | 'opening' | null>(null);
   const [toEst, setToEst] = useState(false);
+  /** AI 실사화 창을 연 캡처 */
+  const [renderShot, setRenderShot] = useState<string | null>(null);
   const view3d = useRef<Design3DHandle>(null);
 
   const load = useCallback(() => {
@@ -193,6 +196,26 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       .catch((e: Error) => toast(e.message));
   }, [id]);
   useEffect(load, [load]);
+  /** AI 실사화: 그림 모델이 있는지 · 오늘 남은 장수 */
+  const [ai, setAi] = useState<DesignAiStatus | null>(null);
+  const loadAi = useCallback(() => {
+    if (me?.access.studio !== 'WRITE') return;
+    api<DesignAiStatus>('designs/ai/status')
+      .then(setAi)
+      .catch(() => setAi(null));
+  }, [me?.access.studio]);
+  useEffect(loadAi, [loadAi]);
+  // AI 실사화가 끝나면 캡처만 다시 받는다 (편집 중인 평면은 그대로)
+  const reloadShots = useCallback(() => {
+    api<DesignView>(`designs/${id}`)
+      .then((r) => setV((x) => (x ? { ...x, shots: r.shots } : r)))
+      .catch(() => undefined);
+    loadAi();
+  }, [id, loadAi]);
+  const { tasks: aiTasks, reload: reloadTasks } = useDesignTasks(`designId=${id}`, reloadShots);
+  const renderTasks = aiTasks.filter((t) => t.kind === 'render');
+  /** 캡처마다 진행 중 · 최근 1시간 실패한 실사화 (서버는 원본 캡처를 input.shotId 에 둔다) */
+  const renderOf = (sid: string) => renderTasks.filter((t) => t.input?.shotId === sid);
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -745,6 +768,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         <>
           {head(`캡처 모음 ${v.shots.length}/${DESIGN_MAX_SHOTS}`, '찍어 둔 3D 장면이에요. 손님 견적 링크에 보여 줄 수 있어요.')}
           <div className="sm-body">
+            {canWrite && ai?.render.provider && (
+              <p className="sm-note">
+                AI 실사화: 오늘 {ai.render.left}장 남음
+                {renderTasks.some((t) => t.status === 'running') ? ` · 만드는 중 ${renderTasks.filter((t) => t.status === 'running').length}장 (1~2분 뒤 이 칸에 생겨요)` : ''}
+              </p>
+            )}
             {canWrite && mode !== '3d' && (
               <button type="button" className="pb wide pri" disabled={!data.rooms.length} onClick={() => (setMode('3d'), setMenu(null))}>
                 3D 화면으로 가서 찍기
@@ -767,7 +796,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     <figcaption>
                       <span>
                         {x.caption ?? '3D 화면'}
-                        {x.kind === 'render' ? ' · AI' : ''}
+                        {x.kind === 'render' && <span className="sm-ai">AI</span>}
                       </span>
                       {canWrite && (
                         <button type="button" className="pp-x" title="캡처 지우기" aria-label="캡처 지우기" onClick={() => delShot(x.id)}>
@@ -775,6 +804,25 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                         </button>
                       )}
                     </figcaption>
+                    {canWrite && x.kind !== 'render' && ai?.render.provider && (() => {
+                      const ts = renderOf(x.id);
+                      const going = ts.filter((t) => t.status === 'running').length;
+                      const failed = ts.find((t) => t.status === 'failed' && Date.now() - Date.parse(t.createdAt) < 3_600_000 && !ts.some((o) => o.status !== 'failed' && Date.parse(o.createdAt) > Date.parse(t.createdAt)));
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            className="pb wide"
+                            disabled={!x.url || ai.render.left <= 0 || going > 0}
+                            title={ai.render.left <= 0 ? '오늘 AI 실사화 횟수를 다 썼어요' : ''}
+                            onClick={() => setRenderShot(x.id)}
+                          >
+                            {going ? 'AI 실사화 만드는 중' : 'AI 실사화'}
+                          </button>
+                          {failed && <p className="sm-fail">AI 실사화 실패: {failed.error ?? '원인을 알 수 없어요'}</p>}
+                        </>
+                      );
+                    })()}
                   </figure>
                 ))}
               </div>
@@ -1342,6 +1390,21 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         />
       )}
       <style>{STUDIO_CSS}</style>
+      {renderShot &&
+        createPortal(
+          <RenderDialog
+            designId={id}
+            shot={v.shots.find((x) => x.id === renderShot) ?? null}
+            status={ai}
+            onClose={() => setRenderShot(null)}
+            onStarted={() => {
+              setRenderShot(null);
+              reloadTasks();
+              loadAi();
+            }}
+          />,
+          document.body,
+        )}
     </div>
   );
   return portal ? createPortal(tree, portal) : null;
@@ -1470,6 +1533,9 @@ const STUDIO_CSS = `
 .sm-shots figure { margin: 0; }
 .sm-shots img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; }
 .sm-shots figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font: var(--tb-label); }
+.sm-shots .sm-ai { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--tb-ctl-bg); font: 600 11px/18px var(--tb-font); vertical-align: 1px; }
+.sm-shots .pb { margin-top: 2px; }
+.sm-fail { margin: 6px 0 0; font: var(--tb-caption); color: var(--tb-danger-text, #c0362c); word-break: break-all; }
 .sm-share { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 16px; border-radius: 12px; background: var(--tb-block); cursor: pointer; }
 .sm-share input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; }
 .sm-share span { display: grid; }
@@ -2070,6 +2136,88 @@ function EstimateDialog({ designId, leadId, last, onClose }: { designId: string;
             </div>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** 3D 캡처 한 장 → AI 실사화 (그림 모델이 같은 구도로 실사처럼 다시 그림, 서버가 뒤에서 1~2분) */
+function RenderDialog({
+  designId,
+  shot,
+  status,
+  onClose,
+  onStarted,
+}: {
+  designId: string;
+  shot: DesignView['shots'][number] | null;
+  status: DesignAiStatus | null;
+  onClose: () => void;
+  onStarted: () => void;
+}) {
+  const [style, setStyle] = useState('natural');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const left = status?.render.left ?? 0;
+  const go = async () => {
+    if (!shot) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`designs/${designId}/render`, { body: { shotId: shot.id, style, note: note.trim() || undefined } });
+      toast('AI 실사화를 시작했어요. 1~2분 뒤 캡처 모음에 생겨요.');
+      onStarted();
+    } catch (e) {
+      setErr((e as Error).message);
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="modal show" style={{ zIndex: 150, paddingTop: 72 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="box col" style={{ gap: 12, width: 'min(560px, 96vw)', maxHeight: 'calc(100vh - 110px)', overflow: 'auto' }}>
+        <div className="row" style={{ gap: 8 }}>
+          <h2 style={{ margin: 0 }}>AI 실사화</h2>
+          <span className="grow" />
+          <button className="btn sm ghost" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+        <div className="xs mut">
+          3D 캡처의 구도 · 방 배치 · 마감 색을 그대로 두고 실사처럼 다시 그려요. 손님 견적 링크에는 &lsquo;AI 예시 이미지&rsquo;로 보여요.
+        </div>
+        {shot?.url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={shot.url} alt={shot.caption ?? '3D 캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12 }} />
+        )}
+        <div className="xs mut">
+          {shot?.caption ?? '3D 화면'} · 오늘 {left}장 남음
+        </div>
+        <div>
+          <div className="sm b" style={{ marginBottom: 6 }}>
+            분위기
+          </div>
+          <div className="seg" style={{ flexWrap: 'wrap' }}>
+            {(status?.styles ?? []).map((x) => (
+              <button key={x.key} type="button" className={style === x.key ? 'on' : ''} onClick={() => setStyle(x.key)}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="sm">
+          메모 (선택)
+          <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="예: 소파는 베이지 패브릭, 간접조명 넣기" />
+        </label>
+        {err && <div className="note xs">{err}</div>}
+        <div className="row" style={{ gap: 8 }}>
+          <span className="grow" />
+          <button className="btn acc" disabled={busy || !shot || left <= 0} onClick={() => void go()}>
+            {busy ? '보내는 중' : left <= 0 ? '오늘 횟수를 다 썼어요' : 'AI 실사화 시작'}
+          </button>
+        </div>
       </div>
     </div>
   );
