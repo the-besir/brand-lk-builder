@@ -136,11 +136,32 @@ export function pickJson<T>(text: string): T | null {
   }
 }
 
+/** 인스타는 게시물 하나에 해시태그를 5개까지만 받는다 */
+export const SNS_MAX_TAGS = 5;
 const cleanTags = (L: string[] = []) =>
-  [...new Set(L.map((h) => h.replace(/^#+/, '').trim()).filter(Boolean))].slice(
-    0,
-    30,
-  );
+  [
+    ...new Set(
+      L.map((h) => h.replace(/^#+/, '').replace(/\s+/g, '').trim()).filter(
+        Boolean,
+      ),
+    ),
+  ].slice(0, SNS_MAX_TAGS);
+/** 글 안 해시태그 개수 (띄어쓰기 뒤 # 만) */
+export const tagCount = (s: string) =>
+  (String(s ?? '').match(/(^|\s)#[^\s#]+/g) ?? []).length;
+/** 인스타(피드 · 릴스)에 붙을 해시태그가 5개를 넘으면 막는다 */
+export function checkTags(
+  channels: SnsChannel[],
+  caption: string,
+  hashtags: string[],
+) {
+  if (!channels.some((c) => c === 'ig' || c === 'reel')) return;
+  const n = tagCount(snsCaptionFor('ig', caption, hashtags));
+  if (n > SNS_MAX_TAGS)
+    throw new BadRequestException(
+      `해시태그가 ${n}개예요. 인스타는 ${SNS_MAX_TAGS}개까지만 받아요. 캡션 속 해시태그를 빼 주세요.`,
+    );
+}
 
 /**
  * 인스타 · 스레드 (메뉴 insta). 더비서 라이트 posts · sns 서비스를 회사 하나 기준으로 옮겼다.
@@ -562,6 +583,7 @@ export class SnsService
     const hashtags = cleanTags(d.hashtags);
     const rows = await this.mediaRows(d.media);
     this.checkChannels(channels, rows, d.caption);
+    checkTags(channels, d.caption, hashtags);
     const at = this.when(d.scheduledAt);
     const status = this.nextStatus(d.draft, at);
     const p = await this.prisma.snsPost.create({
@@ -609,6 +631,7 @@ export class SnsService
       : (p.channels as SnsChannel[]);
     const rows = d.media ? await this.mediaRows(d.media) : null;
     this.checkChannels(channels, rows ?? p.media, caption);
+    checkTags(channels, caption, hashtags);
     const at =
       d.scheduledAt === undefined ? p.scheduledAt : this.when(d.scheduledAt);
     const status = this.nextStatus(
@@ -1009,7 +1032,7 @@ export class SnsService
       thOnly
         ? '스레드용이라 캡션은 해시태그 포함 400자 안으로 짧게.'
         : '캡션은 3~8줄, 줄바꿈과 이모지는 적당히. 마지막 줄에 상담 · 실측 문의는 프로필 링크로 남겨 달라는 안내.',
-      '해시태그는 캡션에 넣지 말고 hashtags 에 # 없이 8~15개 (지역 · 평수 · 공종 · 아파트인테리어 등).',
+      '해시태그는 캡션에 넣지 말고 hashtags 에 # 없이 딱 5개 (인스타는 5개까지만 받는다. 지역 · 평수 · 공종 · 아파트인테리어 등).',
       'title 은 화면에서만 보는 짧은 이름 (예: 무엇을 올리는 게시물인지, 15자 이내).',
       images.length
         ? '답은 {"drafts":[{"title":"","caption":"","hashtags":["..."]}]} 모양.'

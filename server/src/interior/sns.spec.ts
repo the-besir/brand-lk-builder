@@ -1,6 +1,6 @@
 import { snsCaptionFor } from '@the-besir/shared';
 import { igImageArgs, videoCompressArgs } from './sns-media';
-import { aggregateStatus, pickJson } from './sns.service';
+import { aggregateStatus, checkTags, pickJson, tagCount } from './sns.service';
 
 describe('인스타 · 스레드', () => {
   it('채널별 본문: 해시태그를 붙이고 스토리는 비우고 스레드는 500자', () => {
@@ -37,5 +37,20 @@ describe('인스타 · 스레드', () => {
     );
     expect(igImageArgs('s', 'o.jpg').join(' ')).toContain('ih*1.91');
     expect(igImageArgs('s', 'o.jpg', false).join(' ')).not.toContain('crop');
+  });
+});
+
+describe('해시태그 5개 제한', () => {
+  it('캡션 속 해시태그까지 세서 인스타(피드 · 릴스)는 5개를 넘으면 막는다', () => {
+    expect(tagCount('좋아요 #a 번호#1')).toBe(1);
+    expect(() =>
+      checkTags(['ig'], '본문', ['a', 'b', 'c', 'd', 'e']),
+    ).not.toThrow();
+    expect(() =>
+      checkTags(['reel'], '본문 #f', ['a', 'b', 'c', 'd', 'e']),
+    ).toThrow(/5개까지/);
+    expect(() =>
+      checkTags(['th', 'story'], '#f #g', ['a', 'b', 'c', 'd', 'e']),
+    ).not.toThrow();
   });
 });

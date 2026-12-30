@@ -88,6 +88,9 @@ const TONE: Record<SnsStatusKey, string> = {
 const TTONE: Record<SnsTargetStatus, string> = { pending: 'yel', done: 'grn', failed: 'red', skipped: 'yel' };
 const RTONE: Record<SnsReplyStatus, string> = { none: '', posted: 'grn', failed: 'red', skipped: '' };
 const HINT: Record<SnsChannel, string> = { ig: '사진 · 4:5', reel: '동영상', story: '24시간', th: '글 + 사진' };
+/** 인스타는 게시물 하나에 해시태그를 5개까지만 받는다 */
+const MAX_TAGS = 5;
+const tagCount = (s: string) => (String(s).match(/(^|\s)#[^\s#]+/g) ?? []).length;
 const IDEAS = ['시공 완료', '공정 진행 중', '비포 · 애프터', '자재 · 마감 소개', '상담 · 실측 이벤트', '고객 후기'];
 
 const err = (e: unknown) => toast((e as Error).message);
@@ -497,7 +500,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
   const [pick, setPick] = useState(0);
   const [writing, setWriting] = useState(false);
   const [caption, setCaption] = useState(post?.caption ?? '');
-  const [tags, setTags] = useState<string[]>(post?.hashtags ?? []);
+  const [tags, setTags] = useState<string[]>((post?.hashtags ?? []).slice(0, MAX_TAGS));
   const [tagIn, setTagIn] = useState('');
   const [whenMode, setWhenMode] = useState<'now' | 'later'>(post?.scheduledAt ? 'later' : 'now');
   const [at, setAt] = useState(() => {
@@ -583,13 +586,18 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
     if (caption.trim() && drafts === null && !window.confirm('지금 쓴 캡션을 AI 글로 바꿀까요?')) return;
     setPick(i);
     setCaption(L[i].caption);
-    setTags(L[i].hashtags);
+    setTags(L[i].hashtags.slice(0, MAX_TAGS));
   }
+  /** 해시태그 넣기: 라벨로 하나씩, 인스타 제한에 맞춰 5개까지 */
   const addTag = () => {
-    const t = tagIn.replace(/^#+/, '').trim();
-    if (t && !tags.includes(t)) setTags([...tags, t].slice(0, 30));
+    const L = [...new Set(tagIn.split(/[\s,]+/).map((t) => t.replace(/^#+/, '').trim()).filter((t) => t && !tags.includes(t)))];
     setTagIn('');
+    if (!L.length) return;
+    const room = MAX_TAGS - tags.length;
+    if (L.length > room) toast(`해시태그는 ${MAX_TAGS}개까지예요. 인스타가 그 이상은 받지 않아요.`);
+    if (room > 0) setTags([...tags, ...L.slice(0, room)]);
   };
+  const tagsOver = channels.some((c) => c === 'ig' || c === 'reel') && tags.length + tagCount(caption) > MAX_TAGS;
 
   async function save(draft: boolean) {
     if (uploading) return toast('사진 · 영상을 올리는 중이에요. 잠깐만요.');
@@ -597,6 +605,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
     if (!channels.length) return toast('올릴 곳을 골라 주세요.');
     if (channels.includes('reel') && !hasVideo) return toast('릴스는 영상이 있어야 해요.');
     if (needCaption && !caption.trim()) return toast('캡션을 적어 주세요.');
+    if (tagsOver) return toast(`해시태그는 캡션 속 것까지 ${MAX_TAGS}개까지예요. 인스타가 그 이상은 받지 않아요.`);
     const scheduledAt = !draft && whenMode === 'later' ? new Date(at).toISOString() : null;
     if (scheduledAt && Date.parse(scheduledAt) < Date.now()) return toast('예약 시각이 지났어요.');
     setSaving(true);
@@ -777,23 +786,31 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
               <textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={7} maxLength={2200} style={{ marginTop: 10 }} placeholder={needCaption ? '캡션을 적거나 AI 로 만들어 보세요' : '스토리만 올리면 캡션은 없어도 돼요'} />
               <div className="row wrap" style={{ gap: 6, marginTop: 6, alignItems: 'center' }}>
                 {tags.map((t) => (
-                  <button key={t} className="btn sm ghost" style={{ color: 'var(--blu)' }} onClick={() => setTags((v) => v.filter((x) => x !== t))} title="빼기">
+                  <button key={t} className="btn sm ghost" style={{ color: 'var(--blu)' }} onClick={() => setTags((v) => v.filter((x) => x !== t))} aria-label={`#${t} 빼기`} title="빼기">
                     #{t} ×
                   </button>
                 ))}
-                <input
-                  value={tagIn}
-                  onChange={(e) => setTagIn(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ' || e.key === ',') {
-                      e.preventDefault();
-                      addTag();
-                    }
-                  }}
-                  onBlur={addTag}
-                  placeholder="+ 해시태그"
-                  style={{ width: 130 }}
-                />
+                {tags.length < MAX_TAGS && (
+                  <input
+                    value={tagIn}
+                    onChange={(e) => setTagIn(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === 'Enter' || e.key === ' ' || e.key === ',') {
+                        e.preventDefault();
+                        addTag();
+                      } else if (e.key === 'Backspace' && !tagIn && tags.length) setTags(tags.slice(0, -1));
+                    }}
+                    onBlur={addTag}
+                    placeholder="+ 해시태그"
+                    aria-label="해시태그 넣기"
+                    style={{ width: 130 }}
+                  />
+                )}
+                <span className={`xs ${tagsOver ? 'red' : 'mut'}`}>
+                  해시태그 {tags.length}/{MAX_TAGS}
+                  {tagsOver ? ` · 캡션 속 해시태그까지 ${tags.length + tagCount(caption)}개예요. 인스타는 ${MAX_TAGS}개까지라 빼 주세요` : tags.length >= MAX_TAGS ? ' · 인스타는 5개까지만 받아요' : ''}
+                </span>
               </div>
               <div className="xs" style={{ marginTop: 6 }}>
                 <span className={fullLen > limit ? 'red' : 'mut'}>
