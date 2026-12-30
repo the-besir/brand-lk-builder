@@ -125,6 +125,7 @@ import {
   SnsCaptionsDto,
   SnsReplyDto,
   SnsReplySettingsDto,
+  SnsTagsDto,
   UpdateSnsPostDto,
 } from './sns.dto';
 import { SnsService } from './sns.service';
@@ -1999,6 +2000,19 @@ export class SnsController {
     @Query('channel') channel?: string,
   ) {
     return this.sns.comments({ status, channel });
+  }
+
+  /** 게시물 해시태그: 작성 창에서 넣고 빼면 바로 저장, 새 게시물에 그대로 (5개까지) */
+  @Get('tags')
+  @Menu('insta', 'READ')
+  postTags() {
+    return this.sns.postTags();
+  }
+
+  @Put('tags')
+  @Menu('insta', 'WRITE')
+  savePostTags(@CurrentUser() u: AuthUser, @Body() d: SnsTagsDto) {
+    return this.sns.savePostTags(u, d.tags);
   }
 
   /** 댓글 답글 설정 (말투 · 자동 답글). 자동 답글은 기본 꺼짐 */

@@ -73,6 +73,15 @@ export class UpdateSnsPostDto {
   @IsOptional() draft?: boolean;
 }
 
+/** 게시물 해시태그 (인스타는 5개까지). 작성 창에서 넣고 빼면 바로 저장 */
+export class SnsTagsDto {
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  tags!: string[];
+}
+
 /** AI 캡션 3안 */
 export class SnsCaptionsDto {
   @IsString() @MaxLength(500) memo!: string;

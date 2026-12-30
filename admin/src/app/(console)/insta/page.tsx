@@ -632,8 +632,29 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
     if (caption.trim() && drafts === null && !window.confirm('지금 쓴 캡션을 AI 글로 바꿀까요?')) return;
     setPick(i);
     setCaption(L[i].caption);
-    setTags(L[i].hashtags.slice(0, MAX_TAGS));
+    // 저장해 둔 해시태그가 있으면 그것을 쓰고, 없을 때만 AI 가 고른 것
+    setTags(savedTags.current.length ? savedTags.current : L[i].hashtags.slice(0, MAX_TAGS));
   }
+  /** 저장해 둔 해시태그. 넣고 빼고 순서를 바꾸면 바로 저장하고, 새 게시물 · AI 초안에도 그대로 쓴다 */
+  const savedTags = useRef<string[]>([]);
+  useEffect(() => {
+    api<string[]>('sns/tags')
+      .then((L) => {
+        savedTags.current = L.slice(0, MAX_TAGS);
+        // 새 게시물이고 아직 손대지 않았으면 저장해 둔 것으로
+        if (!post && L.length) setTags((cur) => (cur.length ? cur : savedTags.current));
+      })
+      .catch(() => undefined);
+  }, [post]);
+  const tagTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changeTags = (v: string[]) => {
+    setTags(v);
+    savedTags.current = v;
+    if (tagTimer.current) clearTimeout(tagTimer.current);
+    tagTimer.current = setTimeout(() => {
+      api('sns/tags', { method: 'PUT', body: { tags: v } }).catch((e) => toast(`해시태그를 저장하지 못했어요. ${(e as Error).message}`));
+    }, 400);
+  };
   /** 해시태그 넣기: 라벨로 하나씩, 인스타 제한에 맞춰 5개까지 */
   const addTag = () => {
     const L = [...new Set(tagIn.split(/[\s,]+/).map((t) => t.replace(/^#+/, '').trim()).filter((t) => t && !tags.includes(t)))];
@@ -641,7 +662,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
     if (!L.length) return;
     const room = MAX_TAGS - tags.length;
     if (L.length > room) toast(`해시태그는 ${MAX_TAGS}개까지예요. 인스타가 그 이상은 받지 않아요.`);
-    if (room > 0) setTags([...tags, ...L.slice(0, room)]);
+    if (room > 0) changeTags([...tags, ...L.slice(0, room)]);
   };
   const tagsOver = channels.some((c) => c === 'ig' || c === 'reel') && tags.length + tagCount(caption) > MAX_TAGS;
 
@@ -853,11 +874,11 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                   넣기
                 </button>
               </div>
-              {tags.length > 0 && <TagList tags={tags} setTags={setTags} />}
+              {tags.length > 0 && <TagList tags={tags} setTags={changeTags} />}
               <div className={`xs ${tagsOver ? 'red' : 'mut'}`} style={{ marginTop: 6 }}>
                 {tagsOver
                   ? `캡션 속 해시태그까지 ${tags.length + tagCount(caption)}개예요. 인스타는 ${MAX_TAGS}개까지라 빼 주세요.`
-                  : `${tags.length >= MAX_TAGS ? `인스타는 해시태그를 ${MAX_TAGS}개까지만 받아요. ` : ''}${tags.length > 1 ? '끌어서 순서를 바꿀 수 있어요.' : ''}`}
+                  : `${tags.length >= MAX_TAGS ? `인스타는 해시태그를 ${MAX_TAGS}개까지만 받아요. ` : ''}${tags.length > 1 ? '끌어서 순서를 바꿀 수 있어요. ' : ''}넣고 빼면 바로 저장돼서 다음 게시물에도 그대로 들어가요.`}
               </div>
               <div className="xs" style={{ marginTop: 6 }}>
                 <span className={fullLen > limit ? 'red' : 'mut'}>

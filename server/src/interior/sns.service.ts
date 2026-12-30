@@ -138,6 +138,8 @@ export function pickJson<T>(text: string): T | null {
 
 /** 인스타는 게시물 하나에 해시태그를 5개까지만 받는다 */
 export const SNS_MAX_TAGS = 5;
+/** 저장해 둔 게시물 해시태그 (Setting 키) */
+const TAGS_KEY = 'sns.post-tags';
 const cleanTags = (L: string[] = []) =>
   [
     ...new Set(
@@ -230,6 +232,25 @@ export class SnsService
         this.logger.warn(`자동 답글 오류: ${e.message}`),
       );
     }
+  }
+
+  // ───────── 게시물 해시태그 (작성 창에서 넣고 빼면 바로 저장, 새 게시물에 그대로)
+
+  async postTags(): Promise<string[]> {
+    const s = await this.prisma.setting.findUnique({
+      where: { key: TAGS_KEY },
+    });
+    return Array.isArray(s?.value) ? cleanTags(s.value as string[]) : [];
+  }
+
+  async savePostTags(u: AuthUser, tags: string[]) {
+    const v = cleanTags(tags);
+    await this.prisma.setting.upsert({
+      where: { key: TAGS_KEY },
+      create: { key: TAGS_KEY, value: v, updatedBy: u.id },
+      update: { value: v, updatedBy: u.id },
+    });
+    return v;
   }
 
   // ───────── 답글 설정 (말투 · 자동 답글)
