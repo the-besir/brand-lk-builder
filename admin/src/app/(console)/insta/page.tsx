@@ -21,6 +21,7 @@ import {
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { mdt, uploadSnsMedia } from '@/components/interior';
+import { useChipSort } from '@/components/use-chip-sort';
 
 type Ready = Record<SnsAccount, string | null>;
 interface MediaView {
@@ -485,6 +486,51 @@ function Pick({ on, disabled, onClick, title, sub }: { on: boolean; disabled?: b
   );
 }
 
+/** 넣은 해시태그: 끌어서(또는 ← · →) 순서를 바꾸고 ×로 빼기 */
+function TagList({ tags, setTags }: { tags: string[]; setTags: (v: string[]) => void }) {
+  const { bind, dragging } = useChipSort(tags, setTags);
+  return (
+    <ul aria-label="넣은 해시태그" className="row wrap" style={{ gap: 6, marginTop: 8, padding: 0, listStyle: 'none' }}>
+      {tags.map((t, i) => (
+        <li
+          key={t}
+          tabIndex={0}
+          aria-label={`#${t}, ${i + 1}번째. 끌거나 좌우 화살표로 옮겨요`}
+          {...bind(i)}
+          className="sm"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            height: 30,
+            padding: '0 4px 0 10px',
+            borderRadius: 99,
+            color: 'var(--blu)',
+            background: dragging === i ? 'var(--bg, #fff)' : 'rgba(0,0,0,.05)',
+            boxShadow: dragging === i ? '0 4px 14px rgba(0,0,0,.18)' : 'none',
+            cursor: dragging === i ? 'grabbing' : 'grab',
+            touchAction: 'none',
+            userSelect: 'none',
+          }}
+        >
+          <span aria-hidden className="mut" style={{ fontSize: 11, letterSpacing: -2 }}>
+            ⋮⋮
+          </span>
+          #{t}
+          <button
+            data-chip-x
+            onClick={() => setTags(tags.filter((x) => x !== t))}
+            aria-label={`#${t} 빼기`}
+            style={{ width: 22, height: 22, padding: 0, border: 0, borderRadius: 99, background: 'transparent', color: 'inherit', cursor: 'pointer' }}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready: Ready; onClose: () => void; onSaved: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>(() => post?.media.map((m) => ({ key: m.id, fileId: m.photoId ? undefined : m.fileId, photoId: m.photoId ?? undefined, kind: m.kind, url: m.url })) ?? []);
@@ -784,33 +830,34 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                 </div>
               )}
               <textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={7} maxLength={2200} style={{ marginTop: 10 }} placeholder={needCaption ? '캡션을 적거나 AI 로 만들어 보세요' : '스토리만 올리면 캡션은 없어도 돼요'} />
-              <div className="row wrap" style={{ gap: 6, marginTop: 6, alignItems: 'center' }}>
-                {tags.map((t) => (
-                  <button key={t} className="btn sm ghost" style={{ color: 'var(--blu)' }} onClick={() => setTags((v) => v.filter((x) => x !== t))} aria-label={`#${t} 빼기`} title="빼기">
-                    #{t} ×
-                  </button>
-                ))}
-                {tags.length < MAX_TAGS && (
-                  <input
-                    value={tagIn}
-                    onChange={(e) => setTagIn(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return;
-                      if (e.key === 'Enter' || e.key === ' ' || e.key === ',') {
-                        e.preventDefault();
-                        addTag();
-                      } else if (e.key === 'Backspace' && !tagIn && tags.length) setTags(tags.slice(0, -1));
-                    }}
-                    onBlur={addTag}
-                    placeholder="+ 해시태그"
-                    aria-label="해시태그 넣기"
-                    style={{ width: 130 }}
-                  />
-                )}
-                <span className={`xs ${tagsOver ? 'red' : 'mut'}`}>
-                  해시태그 {tags.length}/{MAX_TAGS}
-                  {tagsOver ? ` · 캡션 속 해시태그까지 ${tags.length + tagCount(caption)}개예요. 인스타는 ${MAX_TAGS}개까지라 빼 주세요` : tags.length >= MAX_TAGS ? ' · 인스타는 5개까지만 받아요' : ''}
-                </span>
+              <div className="sm" style={{ fontWeight: 700, marginTop: 12 }}>
+                해시태그 {tags.length}/{MAX_TAGS}
+              </div>
+              <div className="row" style={{ gap: 6, marginTop: 6 }}>
+                <input
+                  value={tagIn}
+                  disabled={tags.length >= MAX_TAGS}
+                  onChange={(e) => setTagIn(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      addTag();
+                    }
+                  }}
+                  placeholder={tags.length >= MAX_TAGS ? `${MAX_TAGS}개를 다 넣었어요` : '해시태그를 적고 엔터 · 예: 완주인테리어'}
+                  aria-label="해시태그 넣기"
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <button className="btn sm" style={{ flex: 'none' }} disabled={tags.length >= MAX_TAGS || !tagIn.trim()} onClick={addTag}>
+                  넣기
+                </button>
+              </div>
+              {tags.length > 0 && <TagList tags={tags} setTags={setTags} />}
+              <div className={`xs ${tagsOver ? 'red' : 'mut'}`} style={{ marginTop: 6 }}>
+                {tagsOver
+                  ? `캡션 속 해시태그까지 ${tags.length + tagCount(caption)}개예요. 인스타는 ${MAX_TAGS}개까지라 빼 주세요.`
+                  : `${tags.length >= MAX_TAGS ? `인스타는 해시태그를 ${MAX_TAGS}개까지만 받아요. ` : ''}${tags.length > 1 ? '끌어서 순서를 바꿀 수 있어요.' : ''}`}
               </div>
               <div className="xs" style={{ marginTop: 6 }}>
                 <span className={fullLen > limit ? 'red' : 'mut'}>
