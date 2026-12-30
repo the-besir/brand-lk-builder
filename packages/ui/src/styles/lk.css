@@ -132,6 +132,8 @@ a.card:hover, button.card:hover { background: var(--cool-25); border-color: var(
 :where(.lk-bar) > :where(label):has(> input[type='checkbox']) { display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; }
 /* 칸이 많은 표: 칸 안쪽 여백을 줄여 글자가 덜 꺾이게 한다 */
 .main table.lk-tight :is(th, td) { padding-inline: 8px; }
+/* 줄이 적은 설정 표: 위아래 여백을 줄여 한눈에 (연결 화면) */
+.main table.lk-dense :is(th, td) { padding-block: 8px; }
 /* 표 칸에서 칩 바로 아래 줄로 오는 설명 */
 :where(td) > .tag + div { margin-top: 4px; }
 .tag .d { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

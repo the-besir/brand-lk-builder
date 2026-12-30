@@ -255,7 +255,7 @@ function AccountsCard({
   };
   return (
     <Card title="연결">
-      <table className="lk-mtable">
+      <table className="lk-mtable lk-dense">
         <tbody>
           {(['ig', 'th'] as const).map((ch) => {
             const m = meta[ch];
@@ -284,19 +284,17 @@ function AccountsCard({
                       </span>
                     </>
                   ) : m.via === 'env' ? (
-                    <span className="mut">
-                      서버 환경변수 토큰으로 올리는 중 (로그인으로 연결하면 그걸
-                      먼저 써요)
+                    <span className="mut" title="로그인으로 연결하면 그 토큰을 먼저 써요">
+                      서버 토큰으로 올리는 중
                     </span>
                   ) : m.configured ? (
                     <span className="mut">연결하면 자동 게시가 켜져요</span>
                   ) : (
-                    <span className="mut">
-                      서버 환경변수{' '}
-                      {ch === 'ig'
-                        ? 'META_IG_APP_ID · META_IG_APP_SECRET (· META_IG_CONFIG_ID)'
-                        : 'META_TH_APP_ID · META_TH_APP_SECRET'}
-                      가 있어야 연결할 수 있어요
+                    <span
+                      className="mut"
+                      title={`서버 환경변수 ${ch === 'ig' ? 'META_IG_APP_ID · META_IG_APP_SECRET (· META_IG_CONFIG_ID)' : 'META_TH_APP_ID · META_TH_APP_SECRET'}`}
+                    >
+                      서버 환경변수를 넣어야 연결할 수 있어요
                     </span>
                   )}
                   {m.error && <div className="xs red">{m.error}</div>}
@@ -341,10 +339,10 @@ function AccountsCard({
                     {ohou.username}
                     <span className="mut">
                       {ohou.status === 'checking'
-                        ? ' · 맥미니가 로그인해 보는 중이에요'
+                        ? ' · 맥미니가 로그인해 보는 중'
                         : ohou.status === 'login_failed'
                           ? ''
-                          : ' · 상담 신청 3분마다 가져옴 (08~22시)'}
+                          : ' · 3분마다 가져옴 (08~22시)'}
                       {ohou.status !== 'checking' &&
                         ohou.checkedAt &&
                         ` · 확인 ${mdt(ohou.checkedAt)}`}
@@ -352,14 +350,13 @@ function AccountsCard({
                     {ohou.status === 'login_failed' && (
                       <div className="xs red">
                         {ohou.message ?? '로그인하지 못했어요'} · 아이디 ·
-                        비밀번호를 확인하고 다시 연결해 주세요
+                        비밀번호를 확인해 주세요
                       </div>
                     )}
                   </>
                 ) : (
                   <span className="mut">
-                    아이디 · 비밀번호를 넣으면 맥미니가 로그인해서 상담 신청을
-                    가져와요
+                    아이디 · 비밀번호로 연결하면 상담 신청을 가져와요
                   </span>
                 )}
                 {collector && <div className="xs red">{collector}</div>}
@@ -454,8 +451,13 @@ function LitlyRow({
               {info.tab ? ` · ${info.tab}` : ''}
             </a>
             <span className="mut">
-              {a.status === 'connected' && ' · 문의 3분마다 가져옴'}
+              {a.status === 'connected' && ' · 3분마다 가져옴'}
               {a.checkedAt && ` · 확인 ${mdt(a.checkedAt)}`}
+              {info.head.length > 0 && (
+                <span title={found.length ? found.map((f) => `${LITLY_FIELD_LABEL[f.key]} ← ${f.now}`).join('\n') : undefined}>
+                  {found.length ? ` · 칸 ${found.length}개 맞춤` : ' · 찾은 칸 없음'}
+                </span>
+              )}
             </span>
             {a.status === 'connected' && a.message && <div className="xs mut">{a.message}</div>}
             {a.status !== 'connected' && a.status !== 'checking' && a.message && (
@@ -463,14 +465,7 @@ function LitlyRow({
             )}
           </>
         ) : (
-          <span className="mut">
-            리틀리가 문의를 적어 두는 구글 시트 주소를 넣으면 서버가 3분마다 새 문의를 가져와요
-          </span>
-        )}
-        {info.url && info.head.length > 0 && (
-          <div className="xs mut" style={{ marginTop: 2 }}>
-            칸: {found.length ? found.map((f) => `${LITLY_FIELD_LABEL[f.key]} ← ${f.now}`).join(' · ') : '찾은 칸이 없어요'}
-          </div>
+          <span className="mut">구글 시트 주소를 넣으면 3분마다 새 문의를 가져와요</span>
         )}
         {a.status === 'no_access' && info.serviceEmail && <ShareHint email={info.serviceEmail} />}
         {mapOpen && (
@@ -484,8 +479,8 @@ function LitlyRow({
           />
         )}
         {!info.keyReady && (
-          <div className="xs red">
-            서버 환경변수 {info.envKey} (구글 서비스 계정 키)가 있어야 시트를 읽을 수 있어요
+          <div className="xs red" title={`서버 환경변수 ${info.envKey} (구글 서비스 계정 키)`}>
+            서버 환경변수(구글 서비스 계정 키)를 넣어야 시트를 읽을 수 있어요
           </div>
         )}
       </td>
