@@ -23,6 +23,7 @@ import { WeekReportService } from './week-report.service';
 import { SurveyService } from './survey.service';
 import { ThrottleService } from '../auth/throttle.service';
 import { InquiryService } from './inquiry.service';
+import { LitlyService } from './litly.service';
 import { MarketingService } from './marketing.service';
 import { SalesService } from './sales.service';
 import { VendorReviewService } from './vendor-review.service';
@@ -167,6 +168,7 @@ import { LandPrefetchService } from './land-prefetch.service';
     VendorReviewService,
     PunchService,
     InquiryService,
+    LitlyService,
     ConnService,
     OhouService,
     MetaOauthService,

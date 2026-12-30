@@ -26,6 +26,7 @@ interface Recent {
 /** 링크마다 어디에 붙이는지 */
 const WHERE: Record<InquiryChannelKey, string> = {
   home: '홈페이지 상담 버튼 · 메뉴',
+  litly: '리틀리 링크 버튼 (리틀리 자체 폼 대신 쓸 때)',
   insta: '인스타그램 프로필 링크 · 하이라이트',
   threads: '스레드 프로필 링크',
   kakao: '카카오 채널 메뉴 · 자동 응답',

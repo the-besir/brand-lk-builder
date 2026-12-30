@@ -21,6 +21,30 @@ const PER_PHONE_DAY = 3;
 const GLOBAL_HOUR = 60;
 /** 이 기간 안에 같은 번호로 진행 중인 문의가 있으면 새로 만들지 않고 그 문의에 붙인다 */
 const MERGE_DAYS = 60;
+/** 바깥(오늘의집 · 리틀리)에서 가져온 문의 한 건. 못 읽은 칸은 null */
+export interface ExternalInquiry {
+  /** 바깥 번호. 같은 것은 한 번만 넣는다 */
+  ref: string;
+  /** 신청한 날 YYYY-MM-DD (한국 날짜) */
+  day: string | null;
+  name: string | null;
+  phone: string | null;
+  address: string | null;
+  areaPyeong: number | null;
+  budgetMan: number | null;
+  timing: string | null;
+  /** 메모 맨 위에 적을 줄 */
+  lines: string[];
+  message: string | null;
+  /** 연락처가 없을 때 메모에 남길 말 */
+  noPhone: string;
+}
+/** '오늘의집으로' · '리틀리로': 받침이 있으면(ㄹ 받침 빼고) '으로' */
+const withRo = (w: string) => {
+  const c = w.charCodeAt(w.length - 1) - 0xac00;
+  const jong = c >= 0 && c < 11172 ? c % 28 : 0;
+  return `${w}${jong && jong !== 8 ? '으로' : '로'}`;
+};
 const kstToday = () =>
   new Date(Date.now() + 9 * HOUR).toISOString().slice(0, 10);
 
@@ -170,10 +194,7 @@ export class InquiryService {
 
   /**
    * 오늘의집 시공 파트너센터 상담 신청 (맥미니 수집기 ohou.inquiries 결과).
-   * - 오늘의집 신청 번호로 한 번만 넣는다 (LeadEvent kind 'ohou', from = 신청 번호)
-   * - 같은 번호로 60일 안에 계약 전 문의가 있으면 그 문의의 상담 기록에 붙인다 (문의 폼과 같다)
-   * - 처음 연결했을 때 지난 신청이 한꺼번에 들어와 알림이 쏟아지지 않게, 30일 넘은 신청은 넣지 않고 알림은 한 번에 모아서
-   * 번호를 가린 신청(수락 전)은 번호 없이 넣는다.
+   * 번호를 가린 신청(수락 전)은 번호 없이 넣는다. 넣는 규칙은 intake 와 같다.
    */
   async fromOhou(result: Record<string, unknown>) {
     const raw = Array.isArray(result.inquiries) ? result.inquiries : [];
@@ -183,37 +204,68 @@ export class InquiryService {
       typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max
         ? Math.round(v)
         : null;
-    const source = INQUIRY_CHANNELS.ohou;
-    const now = Date.now();
-    const oldest = new Date(now - 30 * 24 * HOUR).toISOString().slice(0, 10);
-    const made: { id: string; name: string; merged: boolean }[] = [];
+    const items: ExternalInquiry[] = [];
     for (const r of raw.slice(0, 100) as Record<string, unknown>[]) {
       const ref = str(r?.id, 64);
       if (!ref) continue;
+      items.push({
+        ref,
+        day: str(r.requestedAt, 10),
+        name: str(r.name, 30),
+        phone: str(r.phone, 20),
+        address: str(r.address, 200),
+        areaPyeong: int(r.areaPyeong, 1, 2000),
+        budgetMan: int(r.budgetMan, 1, 1_000_000),
+        timing: str(r.timing, 60),
+        lines: [`오늘의집 상담 신청 #${ref}`],
+        message: str(r.message, 2000),
+        noPhone: '연락처는 오늘의집 파트너센터에서 확인해 주세요',
+      });
+    }
+    return this.intake('ohou', INQUIRY_CHANNELS.ohou, items);
+  }
+
+  /** 리틀리 문의 (리틀리가 적어 두는 구글 시트를 서버가 읽어 온 줄, litly.service) */
+  fromLitly(items: ExternalInquiry[]) {
+    return this.intake('litly', INQUIRY_CHANNELS.litly, items);
+  }
+
+  /**
+   * 바깥에서 가져온 문의를 문의 · 상담으로.
+   * - 바깥 번호(ref)로 한 번만 넣는다 (LeadEvent kind = 채널 코드, from = ref)
+   * - 같은 번호로 60일 안에 계약 전 문의가 있으면 그 문의의 상담 기록에 붙인다 (문의 폼과 같다)
+   * - 처음 연결했을 때 지난 문의가 한꺼번에 들어와 알림이 쏟아지지 않게, 30일 넘은 것은 넣지 않고 알림은 한 번에 모아서
+   */
+  private async intake(
+    kind: 'ohou' | 'litly',
+    source: string,
+    items: ExternalInquiry[],
+  ) {
+    const now = Date.now();
+    const oldest = new Date(now - 30 * 24 * HOUR).toISOString().slice(0, 10);
+    const made: { id: string; name: string; merged: boolean }[] = [];
+    for (const r of items.slice(0, 100)) {
+      const ref = r.ref.slice(0, 64);
       const done = await this.prisma.leadEvent.findFirst({
-        where: { kind: 'ohou', from: ref },
+        where: { kind, from: ref },
         select: { id: true },
       });
       if (done) continue;
-      const asked = str(r.requestedAt, 10);
       const day =
-        asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : kstToday();
+        r.day && /^\d{4}-\d{2}-\d{2}$/.test(r.day) ? r.day : kstToday();
       if (day < oldest) continue;
-      const name = str(r.name, 30) ?? '오늘의집 고객';
-      const p = normalizePhone(str(r.phone, 20) ?? '');
+      const name = r.name ?? `${source} 고객`;
+      const p = normalizePhone(r.phone ?? '');
       const phone = /^0\d{8,11}$/.test(p) ? p : null;
       const hash = phone ? phoneHash(phone) : null;
-      const areaPyeong = int(r.areaPyeong, 1, 2000);
-      const budgetMan = int(r.budgetMan, 1, 1_000_000);
-      const timing = str(r.timing, 60);
-      const message = str(r.message, 2000);
-      const address = str(r.address, 200) ?? '';
+      const { areaPyeong, budgetMan, timing, message } = r;
+      const address = r.address ?? '';
       const summary = [
-        `오늘의집 상담 신청 #${ref}`,
+        ...r.lines,
         areaPyeong && `평수: ${areaPyeong}평`,
         budgetMan && `생각하는 예산: ${budgetMan.toLocaleString('ko-KR')}만원`,
         timing && `희망 시기: ${timing}`,
-        !phone && '연락처는 오늘의집 파트너센터에서 확인해 주세요',
+        !phone && r.noPhone,
         message,
       ]
         .filter(Boolean)
@@ -235,11 +287,11 @@ export class InquiryService {
             data: {
               leadId: existing.id,
               kind: 'MESSAGE',
-              content: `오늘의집으로 다시 문의${name !== existing.name ? ` (이름 ${name})` : ''}\n${summary}`,
+              content: `${withRo(source)} 다시 문의${name !== existing.name ? ` (이름 ${name})` : ''}\n${summary}`,
             },
           }),
           this.prisma.leadEvent.create({
-            data: { leadId: existing.id, kind: 'ohou', from: ref, to: source },
+            data: { leadId: existing.id, kind, from: ref, to: source },
           }),
         ]);
         made.push({ id: existing.id, name, merged: true });
@@ -257,8 +309,8 @@ export class InquiryService {
           receivedAt: new Date(`${day}T00:00:00Z`),
           memo: summary,
           desiredTiming: timing,
-          externalRef: { ohou: { id: ref } },
-          events: { create: { kind: 'ohou', from: ref, to: source } },
+          externalRef: { [kind]: { id: ref } },
+          events: { create: { kind, from: ref, to: source } },
         },
       });
       made.push({ id: l.id, name, merged: false });
@@ -280,12 +332,12 @@ export class InquiryService {
       await this.notifications.notifyUsers(
         staff.map((u) => u.id),
         {
-          kind: 'lead.ohou',
+          kind: `lead.${kind}`,
           title: one
             ? one.merged
-              ? `${one.name}님이 오늘의집으로 다시 문의했어요`
-              : `새 문의: ${one.name}님 (오늘의집)`
-            : `오늘의집 상담 신청 ${made.length}건이 들어왔어요`,
+              ? `${one.name}님이 ${withRo(source)} 다시 문의했어요`
+              : `새 문의: ${one.name}님 (${source})`
+            : `${kind === 'ohou' ? '오늘의집 상담 신청' : `${source} 문의`} ${made.length}건이 들어왔어요`,
           body: made
             .map((m) => m.name)
             .join(', ')
@@ -302,7 +354,7 @@ export class InquiryService {
     const monthStart = new Date(`${kstToday().slice(0, 7)}-01T00:00:00+09:00`);
     const [events, month] = await Promise.all([
       this.prisma.leadEvent.findMany({
-        where: { kind: { in: ['web', 'ohou'] } },
+        where: { kind: { in: ['web', 'ohou', 'litly'] } },
         orderBy: { at: 'desc' },
         take: 30,
         select: {
@@ -314,7 +366,10 @@ export class InquiryService {
       }),
       this.prisma.leadEvent.groupBy({
         by: ['to'],
-        where: { kind: { in: ['web', 'ohou'] }, at: { gte: monthStart } },
+        where: {
+          kind: { in: ['web', 'ohou', 'litly'] },
+          at: { gte: monthStart },
+        },
         _count: { _all: true },
       }),
     ]);

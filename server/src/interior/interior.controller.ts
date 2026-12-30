@@ -85,8 +85,9 @@ import { SetSpendDto } from './marketing.dto';
 import { MarketingService } from './marketing.service';
 import { PublicInquiryDto } from './inquiry.dto';
 import { InquiryService } from './inquiry.service';
-import { AccountLoginDto, UpdateAccountDto } from './conn.dto';
+import { AccountLoginDto, LitlySheetDto, UpdateAccountDto } from './conn.dto';
 import { ConnService } from './conn.service';
+import { LitlyService } from './litly.service';
 import { OhouService } from './ohou.service';
 import { MetaOauthService } from './meta-oauth.service';
 import { CompanyService } from './company.service';
@@ -1801,7 +1802,10 @@ export class CompanyController {
 /** 연결 (메뉴 conn): 서버 설정 · 외부 계정 상태 */
 @Controller('api/v1/conn')
 export class ConnController {
-  constructor(private readonly conn: ConnService) {}
+  constructor(
+    private readonly conn: ConnService,
+    private readonly litly: LitlyService,
+  ) {}
 
   @Get()
   @Menu('conn', 'READ')
@@ -1833,6 +1837,29 @@ export class ConnController {
   @Menu('conn', 'WRITE')
   clearLogin(@CurrentUser() u: AuthUser, @Param('kind') kind: string) {
     return this.conn.clearLogin(u, kind);
+  }
+
+  /** 리틀리: 문의가 적히는 구글 시트 주소를 넣고 바로 한 번 읽어 본다 */
+  @Put('litly/sheet')
+  @Menu('conn', 'WRITE')
+  async litlySheet(@CurrentUser() u: AuthUser, @Body() d: LitlySheetDto) {
+    const r = await this.litly.connect(u, d.url);
+    return { ...(await this.conn.overview()), result: r };
+  }
+
+  @Delete('litly/sheet')
+  @Menu('conn', 'WRITE')
+  async litlyOff(@CurrentUser() u: AuthUser) {
+    await this.litly.disconnect(u);
+    return this.conn.overview();
+  }
+
+  /** 리틀리: 지금 가져오기 */
+  @Post('litly/fetch')
+  @Menu('conn', 'WRITE')
+  async litlyNow() {
+    const r = await this.litly.now();
+    return { ...(await this.conn.overview()), result: r };
   }
 }
 

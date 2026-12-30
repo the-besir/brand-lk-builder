@@ -11,6 +11,13 @@ export class AccountLoginDto {
   password!: string;
 }
 
+/** 리틀리 문의가 적히는 구글 시트 주소 */
+export class LitlySheetDto {
+  @IsString()
+  @Length(10, 500)
+  url!: string;
+}
+
 export class UpdateAccountDto {
   @IsOptional()
   @ValidateIf((_, v) => v !== null)

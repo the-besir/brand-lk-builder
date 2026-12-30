@@ -9,6 +9,7 @@ import { encryptField } from '../common/crypto';
 import type { AuthUser } from '../auth/auth.types';
 import { StorageService } from '../files/storage.service';
 import { CollectorService } from './collector.service';
+import { LitlyService } from './litly.service';
 import { MetaOauthService } from './meta-oauth.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AccountLoginDto, UpdateAccountDto } from './conn.dto';
@@ -41,12 +42,13 @@ export class ConnService {
     private readonly audit: AuditService,
     private readonly meta: MetaOauthService,
     private readonly collector: CollectorService,
+    private readonly litly: LitlyService,
   ) {}
 
   async overview() {
     const since = new Date(Date.now() - DAY);
     const t0 = Date.now();
-    const [dbOk, storage, rows, failed24h, queued, agent, meta] =
+    const [dbOk, storage, rows, failed24h, queued, agent, meta, litly] =
       await Promise.all([
         this.prisma.$queryRaw`SELECT 1`.then(
           () => true,
@@ -62,6 +64,7 @@ export class ConnService {
           where: { key: { in: ['agent.lastSeen', 'agent.info'] } },
         }),
         this.meta.status(),
+        this.litly.status(),
       ]);
     const dbMs = Date.now() - t0;
     const seen = agent.find((x) => x.key === 'agent.lastSeen')?.value;
@@ -102,6 +105,7 @@ export class ConnService {
       agent: info,
       collector: !!process.env.COLLECTOR_TOKEN,
       meta,
+      litly,
       accounts: EXTERNAL_ACCOUNTS.map((a) => {
         const r = byKind.get(a.kind);
         if (a.kind === 'meta') {

@@ -42,14 +42,27 @@ interface Overview {
     profiles?: string[];
   } | null;
   collector: boolean;
+  litly: LitlyStatus;
   accounts: Account[];
 }
+interface LitlyStatus {
+  keyReady: boolean;
+  envKey: string;
+  serviceEmail: string | null;
+  url: string | null;
+  title: string | null;
+  tab: string | null;
+  rows: number | null;
+}
+/** 시트 주소를 넣거나 지금 가져오기 한 결과 */
+type WithResult = Overview & { result?: { added: number; error?: string } };
 
 const TONE: Record<AccountStatusKey, string> = {
   not_set: '',
   checking: 'yel',
   connected: 'grn',
   login_failed: 'red',
+  no_access: 'red',
   expired: 'yel',
   revoked: 'red',
 };
@@ -65,6 +78,7 @@ export default function ConnPage() {
   const canWrite = me?.access.conn === 'WRITE';
   const [o, setO] = useState<Overview | null>(null);
   const [login, setLogin] = useState(false);
+  const [sheet, setSheet] = useState(false);
 
   const reload = useCallback(() => {
     api<Overview>('conn')
@@ -119,7 +133,21 @@ export default function ConnPage() {
                 : null
         }
         onLogin={() => setLogin(true)}
+        litly={o.accounts.find((a) => a.kind === 'litly') ?? null}
+        litlyInfo={o.litly}
+        onSheet={() => setSheet(true)}
       />
+
+      {sheet && (
+        <SheetDialog
+          info={o.litly}
+          onClose={() => setSheet(false)}
+          onSaved={(x) => {
+            setO(x);
+            if (!x.result?.error) setSheet(false);
+          }}
+        />
+      )}
 
       {login && (
         <LoginDialog
@@ -143,6 +171,9 @@ function AccountsCard({
   ohou,
   collector,
   onLogin,
+  litly,
+  litlyInfo,
+  onSheet,
 }: {
   meta: Record<MetaCh, MetaStatus>;
   canWrite: boolean;
@@ -150,6 +181,9 @@ function AccountsCard({
   ohou: Account | null;
   collector: string | null;
   onLogin: () => void;
+  litly: Account | null;
+  litlyInfo: LitlyStatus;
+  onSheet: () => void;
 }) {
   const [busy, setBusy] = useState<MetaCh | null>(null);
   const connect = async (ch: MetaCh) => {
@@ -330,9 +364,221 @@ function AccountsCard({
               </td>
             </tr>
           )}
+          {litly && (
+            <LitlyRow
+              a={litly}
+              info={litlyInfo}
+              canWrite={canWrite}
+              onChange={onChange}
+              onSheet={onSheet}
+            />
+          )}
         </tbody>
       </table>
     </Card>
+  );
+}
+
+/** 리틀리: 문의가 적히는 구글 시트를 서버가 3분마다 읽는다. 막히면 공유할 이메일을 보여 준다 */
+function LitlyRow({
+  a,
+  info,
+  canWrite,
+  onChange,
+  onSheet,
+}: {
+  a: Account;
+  info: LitlyStatus;
+  canWrite: boolean;
+  onChange: (o: Overview) => void;
+  onSheet: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const fetchNow = async () => {
+    setBusy(true);
+    try {
+      const x = await api<WithResult>('conn/litly/fetch', { method: 'POST', body: {} });
+      onChange(x);
+      toast(
+        x.result?.error
+          ? x.result.error
+          : x.result?.added
+            ? `새 문의 ${x.result.added}건을 넣었어요.`
+            : '새 문의가 없어요.',
+      );
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const off = async () => {
+    if (!confirm('리틀리 시트 연결을 끊을까요? 이미 들어온 문의는 그대로 두고, 새 문의 가져오기만 멈춰요.')) return;
+    try {
+      onChange(await api<Overview>('conn/litly/sheet', { method: 'DELETE' }));
+      toast('연결을 끊었어요.');
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  return (
+    <tr>
+      <td style={{ width: 28 }}>
+        <span className={`tag ${TONE[a.status] ?? ''}`}>{ACCOUNT_STATUS[a.status] ?? a.status}</span>
+      </td>
+      <td className="b" style={{ whiteSpace: 'nowrap' }}>
+        리틀리
+      </td>
+      <td className="sm lk-m-full">
+        {info.url ? (
+          <>
+            <a href={info.url} target="_blank" rel="noreferrer">
+              {info.title ?? '구글 시트'}
+              {info.tab ? ` · ${info.tab}` : ''}
+            </a>
+            <span className="mut">
+              {a.status === 'connected' && ' · 문의 3분마다 가져옴'}
+              {a.checkedAt && ` · 확인 ${mdt(a.checkedAt)}`}
+            </span>
+            {a.status === 'connected' && a.message && <div className="xs mut">{a.message}</div>}
+            {a.status !== 'connected' && a.status !== 'checking' && a.message && (
+              <div className="xs red">{a.message}</div>
+            )}
+          </>
+        ) : (
+          <span className="mut">
+            리틀리가 문의를 적어 두는 구글 시트 주소를 넣으면 서버가 3분마다 새 문의를 가져와요
+          </span>
+        )}
+        {a.status === 'no_access' && info.serviceEmail && <ShareHint email={info.serviceEmail} />}
+        {!info.keyReady && (
+          <div className="xs red">
+            서버 환경변수 {info.envKey} (구글 서비스 계정 키)가 있어야 시트를 읽을 수 있어요
+          </div>
+        )}
+      </td>
+      <td className="lk-m-end" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+        {canWrite && (
+          <button className={`btn sm ${info.url && a.status === 'connected' ? '' : 'acc'}`} onClick={onSheet}>
+            {info.url ? '시트 바꾸기' : '연결'}
+          </button>
+        )}
+        {canWrite && info.url && (
+          <button className="btn sm" style={{ marginLeft: 6 }} disabled={busy} onClick={() => void fetchNow()}>
+            지금 가져오기
+          </button>
+        )}
+        {canWrite && info.url && (
+          <button className="btn sm ghost" style={{ marginLeft: 6 }} onClick={() => void off()}>
+            끊기
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** 시트 권한을 열어 달라는 안내: 이 이메일을 뷰어로 공유 */
+function ShareHint({ email }: { email: string }) {
+  return (
+    <div className="xs" style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: 'var(--tb-warning-bg)' }}>
+      시트 권한을 열어 주세요. 구글 시트 오른쪽 위 <b>공유</b>에서 아래 이메일을 <b>뷰어</b>로 추가하면 돼요.
+      <div className="row" style={{ gap: 6, marginTop: 4 }}>
+        <code style={{ wordBreak: 'break-all' }}>{email}</code>
+        <button
+          type="button"
+          className="btn xs ghost"
+          onClick={() =>
+            void navigator.clipboard.writeText(email).then(
+              () => toast('이메일을 복사했어요.'),
+              () => toast('복사하지 못했어요. 직접 골라 복사해 주세요.'),
+            )
+          }
+        >
+          복사
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 리틀리 시트 주소 넣기. 구글 시트에는 비밀번호가 없어서, 권한은 공유로 연다 */
+function SheetDialog({
+  info,
+  onClose,
+  onSaved,
+}: {
+  info: LitlyStatus;
+  onClose: () => void;
+  onSaved: (o: WithResult) => void;
+}) {
+  const [url, setUrl] = useState(info.url ?? '');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!url.trim()) {
+      toast('시트 주소를 넣어 주세요.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const x = await api<WithResult>('conn/litly/sheet', { method: 'PUT', body: { url: url.trim() } });
+      onSaved(x);
+      toast(
+        x.result?.error
+          ? x.result.error
+          : `연결했어요.${x.result?.added ? ` 최근 30일 문의 ${x.result.added}건을 넣었어요.` : ''}`,
+      );
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="modal show" onClick={onClose}>
+      <div className="box" onClick={(e) => e.stopPropagation()}>
+        <h3 style={{ marginTop: 0 }}>리틀리 연결</h3>
+        <ol className="sm" style={{ margin: '0 0 12px', paddingLeft: 18, lineHeight: 1.7 }}>
+          <li>리틀리 관리자에서 구글 시트 연동을 켜요 (리틀리 프로 플랜)</li>
+          <li>
+            리틀리가 만든 구글 시트를 열고 <b>공유</b>에서 아래 이메일을 <b>뷰어</b>로 추가해요
+          </li>
+          <li>그 시트 주소를 복사해서 아래에 붙여 넣어요</li>
+        </ol>
+        {info.serviceEmail ? (
+          <ShareHint email={info.serviceEmail} />
+        ) : (
+          <p className="xs red">
+            서버 환경변수 {info.envKey} 가 아직 없어서 공유할 이메일을 보여 드릴 수 없어요. 먼저 서버에 구글 서비스
+            계정 키를 넣어 주세요.
+          </p>
+        )}
+        <p className="xs mut">
+          구글 시트에는 비밀번호가 없어요. 비밀번호 대신 위 이메일에 공유해서 읽을 권한을 열어 주세요. 최근 30일
+          문의만 가져오고, 같은 줄은 한 번만 넣어요.
+        </p>
+        <label className="sm" style={{ display: 'block', marginTop: 10 }}>
+          구글 시트 주소
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void save()}
+            placeholder="https://docs.google.com/spreadsheets/d/…"
+            maxLength={500}
+            autoComplete="off"
+            autoFocus
+          />
+        </label>
+        <div className="row" style={{ gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+          <button className="btn ghost" onClick={onClose}>
+            닫기
+          </button>
+          <button className="btn acc" disabled={busy} onClick={() => void save()}>
+            {busy ? '읽어 보는 중' : '저장하고 읽어 보기'}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -20,6 +20,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CollectorService } from './collector.service';
+import { LitlyService } from './litly.service';
 import { LandPrefetchService } from './land-prefetch.service';
 import { CareService } from './care.service';
 import { PayablesService } from './payables.service';
@@ -91,6 +92,7 @@ export class RoutinesService
     private readonly months: MonthReportService,
     private readonly meta: MetaOauthService,
     private readonly landPrefetch: LandPrefetchService,
+    private readonly litly: LitlyService,
   ) {}
 
   onApplicationBootstrap() {
@@ -111,6 +113,11 @@ export class RoutinesService
       .ohouTick(now)
       .catch((e: Error) =>
         this.logger.warn(`오늘의집 상담 신청 맡기기 오류: ${e.message}`),
+      );
+    await this.litly
+      .tick(now)
+      .catch((e: Error) =>
+        this.logger.warn(`리틀리 시트 읽기 오류: ${e.message}`),
       );
     await this.landPrefetch
       .tick(now)
