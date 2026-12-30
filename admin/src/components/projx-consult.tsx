@@ -182,7 +182,7 @@ export function ConsultTab({ p, canWrite, staff, sub, onChanged }: { p: PxDetail
       .catch((e: Error) => toast(e.message));
   }, [p.id]);
   useEffect(reload, [reload]);
-  if (!d) return <Empty>불러오는 중…</Empty>;
+  if (!d) return <Empty>불러오는 중</Empty>;
   return sub === 'quote' ? (
     <QuoteConsult p={p} canWrite={canWrite} quote={d.quote} onSaved={(q) => setD({ ...d, quote: q })} />
   ) : (
@@ -836,7 +836,7 @@ export function ProjectPick({ onPick, foot, first }: { onPick: (p: Px) => void; 
       </label>
       <div className="lk-cs-plist" data-guard-skip>
         {!rows ? (
-          <p className="sm mut">불러오는 중…</p>
+          <p className="sm mut">불러오는 중</p>
         ) : shown.length === 0 ? (
           <p className="sm mut">찾는 현장이 없어요.</p>
         ) : (
@@ -1047,7 +1047,7 @@ export function ConsultLogDialog({ projectId, onClose, onSaved }: { projectId?: 
           }}
         />
       ) : projectId ? (
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중</p>
       ) : making ? (
         <NewSite onMade={setP} onBack={() => setMaking(false)} />
       ) : (

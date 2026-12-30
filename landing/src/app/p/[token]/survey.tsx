@@ -78,7 +78,7 @@ export function SurveyForm({ token, trades }: { token: string; trades: string[] 
         <textarea rows={2} maxLength={1000} value={improve} onChange={(e) => setImprove(e.target.value)} placeholder="불편한 곳이 있으면 편하게 적어 주세요. 담당자가 바로 연락드려요" style={area} />
       </label>
       <button className="btn acc" disabled={busy} onClick={send} style={{ minHeight: 48, fontSize: 16, fontWeight: 600 }}>
-        {busy ? '보내는 중…' : '보내기'}
+        {busy ? '보내는 중' : '보내기'}
       </button>
     </div>
   );
@@ -100,7 +100,7 @@ export function ReviewButton({ token, reviewed }: { token: string; reviewed: boo
         })
       }
     >
-      {busy ? '여는 중…' : reviewed ? '네이버 리뷰 다시 보기' : '네이버 리뷰 남기기'}
+      {busy ? '여는 중' : reviewed ? '네이버 리뷰 다시 보기' : '네이버 리뷰 남기기'}
     </button>
   );
 }

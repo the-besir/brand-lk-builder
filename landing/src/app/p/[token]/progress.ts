@@ -6,7 +6,7 @@ import type { ShareData } from './data';
  *   (수플렉스는 넣지만, 착공 전에 '진행 29%' · 잔금일까지 'D-44' 처럼 보여 2026-12-28 에 빼기로 함).
  *   공정이 하나도 없으면 공사 기간(착공 ~ 준공 예정).
  * - 진행 %: 기간 첫날부터 오늘까지 지난 날 ÷ 기간 전체 날. 준공 뒤(완료 · A/S)는 100%.
- * - D-day: 기간 마지막 날(마감)까지 남은 날.
+ * - D-day: 준공 예정일(현장 준공일)까지 남은 날. 준공일이 없으면 기간 마지막 날(마감)까지.
  * - 오늘 문구: 오늘에 걸친 공정과 그 공정의 며칠째인지.
  */
 export interface Progress {
@@ -39,10 +39,12 @@ export function progressOf(d: ShareData, today: string): Progress | null {
 }
 
 /** 오른쪽 위 배지. 마감이 지났으면 없음 */
-export function ddayLabel(d: ShareData, p: Progress | null) {
+export function ddayLabel(d: ShareData, p: Progress | null, today: string) {
   if (finished(d.project.status)) return '준공 완료';
-  if (!p || p.dday < 0) return null;
-  return p.dday === 0 ? '준공 D-DAY' : `준공까지 D-${p.dday}`;
+  const end = d.project.endDate?.slice(0, 10);
+  const left = end ? gap(today, end) : p?.dday;
+  if (left == null || left < 0) return null;
+  return left === 0 ? '준공 D-DAY' : `준공까지 D-${left}`;
 }
 
 /** "최민우 고객님, 오늘은 도배 1일차입니다" */

@@ -297,7 +297,7 @@ export function LaborDialog({ p, canWrite, onClose }: { p: { id: string; name: s
         </header>
 
         {!d ? (
-          <p className="sm mut">불러오는 중…</p>
+          <p className="sm mut">불러오는 중</p>
         ) : (
           <div className="lk-st-crew">
             {mine.map((r) => (

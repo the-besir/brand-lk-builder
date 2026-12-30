@@ -31,7 +31,7 @@ export default function ChangePrint({ params }: { params: Promise<{ id: string; 
   }, [p, o]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !l || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !l || !co) return <div style={{ padding: 40 }}>불러오는 중</div>;
   if (!o) return <div style={{ padding: 40 }}>변경 공사를 찾지 못했어요.</div>;
 
   const kst = (v: string) => new Date(v).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });

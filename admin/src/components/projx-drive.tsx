@@ -192,7 +192,7 @@ export function DriveTab({ p, canWrite, onTab }: { p: PxDetail; canWrite: boolea
     if (ok) toast(versionOf ? '새 버전을 올렸어요.' : `${ok}개 올렸어요.`);
   };
 
-  if (!d) return <Empty>불러오는 중…</Empty>;
+  if (!d) return <Empty>불러오는 중</Empty>;
   const editing = edit ? (d.docs.find((x) => x.id === edit) ?? null) : null;
   const searching = !!q.trim();
   const subs = folder ? [...new Set([...folder.subs, ...d.docs.filter((x) => x.folder === folder.name && x.sub).map((x) => x.sub!)])] : [];

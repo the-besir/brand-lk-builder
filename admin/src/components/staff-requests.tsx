@@ -79,7 +79,7 @@ export function StaffRequests({ compact = false }: { compact?: boolean }) {
         {error} · 다시 시도
       </button>
     );
-  if (!data) return compact ? null : <p>승인 요청을 불러오는 중…</p>;
+  if (!data) return compact ? null : <p>승인 요청을 불러오는 중</p>;
   const pending = data.rows.filter((r) => r.status === 'PENDING');
   if (compact)
     return pending.length ? (

@@ -14,6 +14,7 @@ import type { AuthUser } from '../../auth/auth.types';
 import {
   decryptField,
   encryptField,
+  maskPhone,
   normalizePhone,
   randomToken,
   sha256,
@@ -517,6 +518,10 @@ export class VendorTeamService {
       opens: e?.linkOpens ?? 0,
       lastAt: e?.linkLastAt ?? null,
       hasPhone: !!r.phoneEnc || r.people.some((p) => !!p.phoneEnc),
+      /** 보낼 번호 (가린 것). 보내기 전에 화면에 보여 준다 */
+      to: maskPhone(
+        decryptField(r.phoneEnc ?? r.people.find((p) => !!p.phoneEnc)?.phoneEnc),
+      ),
     };
   }
 

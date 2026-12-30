@@ -275,7 +275,7 @@ export function SpendForm({
       let out: SpendRow[];
       if (mode === 'one') {
         if (!amount) return toast('금액을 넣어 주세요.');
-        setBusy('저장 중…');
+        setBusy('저장 중');
         const up: { fileId: string; kind: string }[] = [];
         for (const x of files) {
           setBusy(`첨부 올리는 중 ${up.length + 1}/${files.length}`);
@@ -299,7 +299,7 @@ export function SpendForm({
         if (mode === 'rows' && list.some((r) => !r.projectId)) return toast('현장을 고르지 않은 줄이 있어요.');
         const sum = mode === 'rows' ? rowsSum : roundsSum;
         if (totalN && totalN !== sum && !confirm(`명세서 총액 ${W(totalN)}과 아래 합계 ${W(sum)}이 달라요. 그대로 등록할까요?`)) return;
-        setBusy('저장 중…');
+        setBusy('저장 중');
         out = await api<SpendRow[]>('spend/bulk', {
           body: {
             common: { ...common(), amount: undefined },
@@ -749,7 +749,7 @@ export function SpendForm({
         <input ref={attachIn} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => (setFiles((x) => [...x, ...pickFiles(e.target.files)]), (e.target.value = ''))} />
         {files.map((x, i) => (
           <span key={i} className="chip lk-sp-filechip">
-            {x.name.length > 16 ? `${x.name.slice(0, 14)}…` : x.name}
+            {x.name.length > 16 ? `${x.name.slice(0, 15)}` : x.name}
             <button type="button" aria-label="첨부 빼기" onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}>
               <Icon name="x" size={12} />
             </button>
@@ -1093,7 +1093,7 @@ function AttendPick({ projectId, today, onClose, onUse }: { projectId: string; t
         <DateInput aria-label="종료일" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
       {!rows ? (
-        <p className="empty">불러오는 중…</p>
+        <p className="empty">불러오는 중</p>
       ) : rows.length === 0 ? (
         <p className="empty">이 기간에 이 현장으로 기록된 출역이 없어요. 급여 관리에서 출역을 적으면 여기로 가져올 수 있어요.</p>
       ) : (

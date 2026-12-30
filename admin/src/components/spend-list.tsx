@@ -385,7 +385,7 @@ export function SpendPanel({ boot, onBoot, fixedProjectId, onChanged }: { boot: 
 
       {/* 목록 */}
       {!data ? (
-        <p className="empty">불러오는 중…</p>
+        <p className="empty">불러오는 중</p>
       ) : rows.length === 0 ? (
         <Empty>조건에 맞는 지출이 없어요. {q || pay || filterCount || only || period.mode !== 'all' ? '기간이나 필터를 바꿔 보세요.' : '지출 추가를 눌러 첫 지출을 적어 보세요. 영수증을 올리면 읽어서 채워 줘요.'}</Empty>
       ) : (

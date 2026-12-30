@@ -78,7 +78,7 @@ export default function BundlePrint({ params }: { params: Promise<{ id: string }
     };
   }, [docs]);
 
-  if (!docs) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!docs) return <div style={{ padding: 40 }}>불러오는 중</div>;
   if (docs.length === 0) return <div style={{ padding: 40 }}>묶을 문서가 없어요. 현장의 편의기능 &gt; 현장 문서 묶어 PDF 에서 다시 골라 주세요.</div>;
   const ready = done >= docs.length;
 
@@ -88,7 +88,7 @@ export default function BundlePrint({ params }: { params: Promise<{ id: string }
       <style>{`.bundle .doc{display:block}@media print{.bundle .doc{break-after:page}.bundle .doc:last-child{break-after:auto}}`}</style>
       <div className="no-print bar">
         <span>
-          {ready ? `문서 ${docs.length - failed.length}개를 이어 붙였어요.` : `문서를 불러오는 중… ${done}/${docs.length}`}
+          {ready ? `문서 ${docs.length - failed.length}개를 이어 붙였어요.` : `문서를 불러오는 중 ${done}/${docs.length}`}
           {failed.length > 0 && ` (${failed.length}개는 열지 못해 뺐어요)`}
         </span>
         <button disabled={!ready || failed.length === docs.length} onClick={() => window.print()}>

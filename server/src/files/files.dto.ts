@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 
 export const IMAGE_MIME = [
   'image/jpeg',
@@ -30,6 +30,26 @@ export class DocUploadDto {
   @IsString() @Length(1, 200) name!: string;
   @IsIn(DOC_MIME, {
     message: 'jpg · png · webp · heic 사진이나 PDF 만 올릴 수 있어요.',
+  })
+  mime!: string;
+  @IsInt()
+  @Min(1)
+  @Max(MAX_UPLOAD, { message: '파일 하나는 50MB까지 올릴 수 있어요.' })
+  size!: number;
+  @IsOptional() @IsInt() width?: number;
+  @IsOptional() @IsInt() height?: number;
+}
+
+/**
+ * 현장 드라이브: 도면 · 한글 · 엑셀 · 문서 · 압축 파일 등 대부분 받는다.
+ * 브라우저에서 바로 열리면 위험한 웹 문서(html · svg · js)만 막는다
+ */
+export class DriveUploadDto {
+  @IsString() @Length(1, 200) name!: string;
+  @IsString()
+  @MaxLength(120)
+  @Matches(/^(?!text\/html|application\/xhtml|image\/svg|text\/javascript|application\/(x-)?javascript)[\w.+-]+\/[\w.+-]+$/i, {
+    message: '이 형식의 파일은 올릴 수 없어요 (html · svg · js).',
   })
   mime!: string;
   @IsInt()

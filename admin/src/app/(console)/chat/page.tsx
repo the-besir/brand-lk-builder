@@ -367,7 +367,7 @@ function StartProjectDialog({ onClose, onOpen }: { onClose: () => void; onOpen: 
         <p className="lk-chat-tip">아직 대화가 없는 현장이에요. 고르면 그 현장의 채팅방이 바로 열려요.</p>
         <input data-guard-skip autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="현장 이름으로 찾기" aria-label="현장 이름으로 찾기" />
         <div className="lk-chat-people">
-          {!list && <p className="lk-chat-find-none">불러오는 중이에요…</p>}
+          {!list && <p className="lk-chat-find-none">불러오는 중이에요</p>}
           {list && !list.length && <p className="lk-chat-find-none">대화를 시작할 현장이 없어요. 모든 현장의 채팅방이 이미 목록에 있거나, 볼 수 있는 현장이 없어요.</p>}
           {list && list.length > 0 && !shown.length && <p className="lk-chat-find-none">그런 이름의 현장이 없어요.</p>}
           {shown.map((p) => (
@@ -428,7 +428,7 @@ function NewRoomDialog({ myId, onClose, onMade }: { myId: string | null; onClose
         </label>
         <input id="lk-chat-newq" data-guard-skip value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름으로 찾기" />
         <div className="lk-chat-people">
-          {!staff && <p className="lk-chat-find-none">불러오는 중이에요…</p>}
+          {!staff && <p className="lk-chat-find-none">불러오는 중이에요</p>}
           {staff && !others.length && <p className="lk-chat-find-none">부를 수 있는 직원이 아직 없어요.</p>}
           {others.length > 0 && !shown.length && <p className="lk-chat-find-none">그런 이름이 없어요.</p>}
           {shown.map((s) => (

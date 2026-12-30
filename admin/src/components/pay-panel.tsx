@@ -248,7 +248,7 @@ export function PayPanel({
         }
       >
         {!b ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : !cur ? (
           <>
             <h2>{name}</h2>

@@ -788,7 +788,7 @@ function Standard({ pid, now, onChanged, onClose }: { pid: string; now: string[]
           </button>
         </div>
         {!list ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : tab === 'load' ? (
           list.length ? (
             <div className="lk-dl-picks">

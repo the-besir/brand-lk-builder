@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { DEAL_ESTIMATE_STATES, FEE_SPACE, type DealEstimateState, type OrderCopyConfig } from '@the-besir/shared';
 import { Empty, Icon, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 import { full, md } from './interior';
 import { Modal } from './projx-kit';
 
@@ -240,7 +240,7 @@ export function TextPreview({ title, text, lead, head, onClose }: { title: strin
           className="btn acc"
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(v);
+              await writeClipboard(v);
               toast('복사했어요. 카카오톡이나 문자에 붙여 넣으세요.');
             } catch {
               toast('복사하지 못했어요. 브라우저 권한을 확인해 주세요.');

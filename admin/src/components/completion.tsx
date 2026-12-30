@@ -228,7 +228,13 @@ function CompletionModal({
                 <button
                   className="btn sm acc"
                   disabled={busy || !s.shareOn || !on}
-                  onClick={() => run('request', body, c?.status === 'REQUESTED' ? '바뀐 내용으로 다시 요청했어요.' : '고객 페이지에 준공 확인을 올렸어요.')}
+                  onClick={() => {
+                    // 착공 전(견적 · 상담 · 계약)이거나 준공일이 아직 안 왔으면 한 번 더 묻는다
+                    const early = ['QUOTING', 'ON_HOLD', 'HALTED', 'CONTRACTED'].includes(s.projectStatus);
+                    const future = on > kstToday();
+                    if ((early || future) && !confirm(`${early ? '아직 착공 전인 현장이에요.' : `준공일(${ymd(on)})이 아직 오지 않았어요.`} 그래도 손님께 준공 확인을 요청할까요?`)) return;
+                    void run('request', body, c?.status === 'REQUESTED' ? '바뀐 내용으로 다시 요청했어요.' : '고객 페이지에 준공 확인을 올렸어요.');
+                  }}
                 >
                   {c?.status === 'REQUESTED' ? '이 내용으로 다시 요청' : '손님 확인 요청'}
                 </button>

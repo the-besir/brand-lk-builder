@@ -51,7 +51,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="logo" src={'/logo.png'} alt="엘케이빌더" />
         {!inv && !gone ? (
-          <p className="lead">초대장을 확인하고 있어요…</p>
+          <p className="lead">초대장을 확인하고 있어요</p>
         ) : closed ? (
           <>
             <h1>{inv?.state === 'ACCEPTED' ? '이미 쓴 초대장이에요' : inv?.state === 'EXPIRED' ? '기한이 지난 초대장이에요' : '초대장을 열 수 없어요'}</h1>
@@ -92,7 +92,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
                   </p>
                 )}
                 <button className="btn acc" disabled={busy}>
-                  {busy ? '합류하는 중…' : '합류하기'}
+                  {busy ? '합류하는 중' : '합류하기'}
                 </button>
               </form>
             </>

@@ -36,6 +36,13 @@ const include = {
       endDate: true,
       completedOn: true,
       address: true,
+      // 준공 확인을 요청해 둔 준공일 (고객 페이지 하자 보증과 같은 날로 맞춘다)
+      completions: {
+        where: { status: 'REQUESTED' },
+        orderBy: { requestedAt: 'desc' },
+        take: 1,
+        select: { completedOn: true },
+      },
     },
   },
   vendor: { select: { id: true, name: true } },
@@ -48,7 +55,7 @@ type Row = Prisma.AsTicketGetPayload<{ include: typeof include }>;
 
 /**
  * A/S (메뉴 as). 접수 → 방문 예정(방문 일시) → 처리 완료 / 취소.
- * - 보증: 준공일(준공 확인한 날, 없으면 현장 종료일)부터 1년, 설비 · 욕실(방수) 2년. 접수일이 보증 안인지 같이 준다
+ * - 보증: 준공일(준공 확인한 날, 확인 요청 중이면 요청한 준공일, 없으면 현장 종료일)부터 1년, 설비 · 욕실(방수) 2년. 접수일이 보증 안인지 같이 준다
  * - 처리 비용은 원가 열람 권한(canSeeCost)이 있을 때만 보이고 바뀐다. 연락처는 암호화
  * - 손님은 고객 페이지에서 사진과 함께 접수할 수 있다(접수 경로 '고객 페이지', by 없음)
  */
@@ -62,7 +69,11 @@ export class AsService {
 
   private warranty(r: Row) {
     const end = warrantyEnd(
-      iso(r.project.completedOn ?? r.project.endDate),
+      iso(
+        r.project.completedOn ??
+          r.project.completions[0]?.completedOn ??
+          r.project.endDate,
+      ),
       r.trade,
     );
     const on = iso(r.createdAt)!;
@@ -122,6 +133,22 @@ export class AsService {
       (d.photos ?? []).map((p) => p.fileId),
       u.id,
     );
+    // 알린 사람을 안 적었으면 현장 고객(없으면 문의 손님)으로 채운다
+    let reporterName = d.reporterName?.trim() || null;
+    let reporterPhone = d.reporterPhone?.trim() || null;
+    if (!reporterName && !reporterPhone) {
+      const p = await this.prisma.project.findUnique({
+        where: { id: d.projectId },
+        select: {
+          customerName: true,
+          customerPhone: true,
+          lead: { select: { name: true, phoneEnc: true } },
+        },
+      });
+      reporterName = p?.customerName || p?.lead?.name || null;
+      reporterPhone =
+        decryptField(p?.customerPhone) || decryptField(p?.lead?.phoneEnc) || null;
+    }
     const t = await this.withNumber((tx, no) =>
       tx.asTicket.create({
         data: {
@@ -131,9 +158,9 @@ export class AsService {
           title: d.title.trim(),
           content: d.content?.trim() ?? '',
           source: d.source ?? '전화',
-          reporterName: d.reporterName?.trim() || null,
-          reporterPhoneEnc: d.reporterPhone
-            ? encryptField(normalizePhone(d.reporterPhone))
+          reporterName: reporterName?.slice(0, 30) ?? null,
+          reporterPhoneEnc: reporterPhone
+            ? encryptField(normalizePhone(reporterPhone))
             : null,
           status: d.visitAt ? 'SCHEDULED' : 'RECEIVED',
           visitAt: d.visitAt ? new Date(d.visitAt) : null,

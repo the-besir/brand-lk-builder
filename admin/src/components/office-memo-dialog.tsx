@@ -99,7 +99,7 @@ export function OfficeMemoDialog({ base: given, folders: givenFolders, mode = 's
     if (!ready) return toast('메모 내용을 적어 주세요.');
     if (kind === 'site' && !projectId) return toast('어느 현장 메모인지 골라 주세요.');
     try {
-      setBusy('저장 중…');
+      setBusy('저장 중');
       const body = {
         tag,
         title: title.trim() || null,
@@ -147,7 +147,7 @@ export function OfficeMemoDialog({ base: given, folders: givenFolders, mode = 's
               <div className="l">현장</div>
               <div className="c">
                 <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="현장">
-                  <option value="">{base ? '현장을 골라 주세요' : '불러오는 중이에요…'}</option>
+                  <option value="">{base ? '현장을 골라 주세요' : '불러오는 중이에요'}</option>
                   {base?.projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {projectLabel(p)}

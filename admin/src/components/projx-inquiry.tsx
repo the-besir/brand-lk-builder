@@ -62,7 +62,7 @@ export function InquiryTab() {
         </button>
       </div>
       {!r ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : r.recent.length === 0 ? (
         <Empty>아직 들어온 문의가 없어요. 주소를 홈페이지나 블로그에 걸어 두면 여기로 모여요.</Empty>
       ) : (
@@ -97,7 +97,7 @@ function StatsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="문의 통계" onClose={onClose}>
       {!s ? (
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중</p>
       ) : (
         <>
           <h3 className="lk-sec">달마다 받은 문의</h3>
@@ -159,7 +159,7 @@ export function FormDialog({ onClose }: { onClose: () => void }) {
       }
     >
       {!v ? (
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중</p>
       ) : (
         <div className="fg">
           <label className="lk-px-check">

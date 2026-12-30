@@ -50,7 +50,7 @@ export function BillingTab({ projectId, projectName = '', canWrite, onChanged }:
     }
   };
 
-  if (!b) return <Empty>불러오는 중…</Empty>;
+  if (!b) return <Empty>불러오는 중</Empty>;
   const t = b.totals;
   const rate = t.contract ? Math.round((t.paid / t.contract) * 100) : 0;
 

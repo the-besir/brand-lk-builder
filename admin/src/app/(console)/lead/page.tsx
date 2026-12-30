@@ -154,7 +154,7 @@ function Leads() {
         <SalesPanel ver={ver} onOpen={(id) => open(id)} />
       ) : !rows ? (
         <Card>
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         </Card>
       ) : view === 'board' ? (
         <Board rows={rows} canWrite={canWrite} openId={openId} onOpen={(id) => open(id)} onMove={move} />

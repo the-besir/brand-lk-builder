@@ -101,7 +101,7 @@ export function SalesPanel({ onOpen, ver = 0 }: { onOpen: (id: string) => void; 
   if (!d)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const t = d.total;

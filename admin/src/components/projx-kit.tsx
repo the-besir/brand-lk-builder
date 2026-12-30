@@ -13,7 +13,7 @@ import {
   type ProjxTabConfig,
 } from '@the-besir/shared';
 import { Icon, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 import { useCompanyTrades } from './company-trades';
 import { dayDiff, today, uploadPhoto } from './interior';
 
@@ -147,7 +147,7 @@ export const hit = (text: string | null | undefined, q: string) => {
 
 export async function copyText(text: string, msg = '복사했어요.') {
   try {
-    await navigator.clipboard.writeText(text);
+    await writeClipboard(text);
     toast(msg);
   } catch {
     toast('복사하지 못했어요. 브라우저 권한을 확인해 주세요.');

@@ -235,7 +235,7 @@ export function ContractSection({ token, c, customerName }: { token: string; c: 
           <SignPad onChange={setSig} />
           {err && <div style={{ color: 'var(--red)', fontSize: 14 }}>{err}</div>}
           <button type="button" className="btn acc" disabled={pending} onClick={submit} style={{ minHeight: 48, fontSize: 15, fontWeight: 600 }}>
-            {pending ? '서명하는 중…' : '서명하고 계약하기'}
+            {pending ? '서명하는 중' : '서명하고 계약하기'}
           </button>
           <div className="mut" style={{ fontSize: 12 }}>서명하면 서명 시각과 접속 기록이 계약서와 함께 보관돼요.</div>
         </div>

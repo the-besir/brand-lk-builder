@@ -28,7 +28,7 @@ export default function CompletionPrint({ params }: { params: Promise<{ id: stri
   }, [p]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !st) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !st) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   const c = st.current;
   const s = c?.snapshot ?? st.live;

@@ -89,7 +89,7 @@ export function TeamVendors({ kind }: { kind: VendorKind }) {
   }, [all, chip, q, showOff, sort, scores]);
 
   if (fail) return <Empty>{fail}</Empty>;
-  if (!res) return <Empty>불러오는 중…</Empty>;
+  if (!res) return <Empty>불러오는 중</Empty>;
   const canSeeCost = res.canSeeCost;
 
   const patch = async (v: TeamVendor, body: Record<string, unknown>, ok?: string) => {
@@ -806,6 +806,8 @@ interface LinkRes {
   opens: number;
   lastAt: string | null;
   hasPhone: boolean;
+  /** 보낼 번호 (가린 것) */
+  to?: string | null;
 }
 
 function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVendor; canWrite: boolean; phoneMode: LinkPhoneMode; onPhoneMode: (m: LinkPhoneMode) => void; onClose: () => void }) {
@@ -844,7 +846,7 @@ function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVe
   return (
     <Modal title="일정 모아보기 링크" sub={`${v.name} · 로그인 없이 이 팀이 태그된 일정만 보여요.`} onClose={onClose}>
       {!l ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : (
         <div className="col" style={{ gap: 16 }}>
           <div className="lk-tm-onoff">
@@ -881,7 +883,7 @@ function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVe
           </dl>
           {canWrite && (
             <div className="row wrap">
-              <button className="btn" data-guard-skip disabled={!l.on || !l.hasPhone || !can('client.alimtalk')} onClick={() => void send()} title={!can('client.alimtalk') ? '알림톡 발송 권한이 있어야 보낼 수 있어요' : l.hasPhone ? undefined : '전화번호를 먼저 넣어 주세요'}>
+              <button className="btn" data-guard-skip disabled={!l.on || !l.hasPhone || !can('client.alimtalk')} onClick={() => confirm(`${l.to ?? '등록된 번호'} 로 일정 링크를 보낼까요?`) && void send()} title={!can('client.alimtalk') ? '알림톡 발송 권한이 있어야 보낼 수 있어요' : l.hasPhone ? undefined : '전화번호를 먼저 넣어 주세요'}>
                 <Icon name="send" size={16} />
                 협력팀에게 일정 링크 보내기
               </button>
@@ -890,6 +892,7 @@ function LinkModal({ v, canWrite, phoneMode, onPhoneMode, onClose }: { v: TeamVe
               </button>
             </div>
           )}
+          {l.hasPhone && l.to && canWrite && <p className="sm mut">받는 번호 {l.to}</p>}
           {!l.hasPhone && canWrite && <p className="sm mut">전화번호가 없어 보낼 수 없어요. [수정]에서 전화를 넣거나 주소를 복사해 전해 주세요.</p>}
           {sent && (
             <div className="note">

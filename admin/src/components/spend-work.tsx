@@ -22,7 +22,7 @@ export function SpendWork(props: { mode: string; projectId?: string }) {
 function SpendInner({ mode, projectId }: { mode: string; projectId?: string }) {
   const { boot, setBoot } = useBoot();
   const { me } = useMe();
-  if (!boot) return <Card>지출 정보를 불러오는 중이에요…</Card>;
+  if (!boot) return <Card>지출 정보를 불러오는 중이에요</Card>;
   if (mode === 'spend') return <SpendPanel boot={boot} onBoot={setBoot} fixedProjectId={projectId} />;
   // 정산은 '정산 탭 보기' 권한으로, 수입 · 손익은 원가 열람으로 연다
   if (mode === 'settle' ? me?.perms?.['settle.tab'] === false : !boot.canSeeCost) return <Card>{mode === 'settle' ? '정산 탭을 볼 권한이 없어요.' : '원가 열람 권한이 필요해요.'}</Card>;
@@ -93,7 +93,7 @@ function ReportView({ mode, projectId, today, write }: { mode: string; projectId
         {!projectId && <input type="search" className="lk-sp-q" aria-label="찾기" placeholder={mode === 'ledger' ? '내역 · 거래처 찾기' : '현장 · 담당자 찾기'} value={q} onChange={(e) => setQ(e.target.value)} />}
       </div>
       {!d ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오는 중이에요</p>
       ) : 'cards' in d ? (
         <LedgerReport
           data={d}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Card, Empty, toast } from '@the-besir/ui';
 import {Logos} from './lk-logos';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useMe, writeClipboard } from '@the-besir/web/client';
 import { PORTAL_URL, mdt, type ShareStatus } from './interior';
 import { MessageButton } from './message';
 import { ShareStudio } from './share-studio';
@@ -36,7 +36,7 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
   if (!s) {
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   }
@@ -45,7 +45,7 @@ export function ShareTab({ projectId, canWrite }: { projectId: string; canWrite:
   const copy = async () => {
     if (!url) return;
     try {
-      await navigator.clipboard.writeText(url);
+      await writeClipboard(url);
       toast('링크를 복사했어요. 문자 · 카톡으로 손님에게 보내 주세요.');
     } catch {
       toast('복사하지 못했어요. 링크를 길게 눌러 복사해 주세요.');

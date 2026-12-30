@@ -235,7 +235,7 @@ export function AsTab({ p, canWrite }: { p: PxDetail; canWrite: boolean; onChang
       </div>
 
       {!rows ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : shown.length === 0 ? (
         <Empty>{rows.length ? '이 상태의 접수가 없어요.' : '아직 A/S 접수가 없어요. 고객 연락을 받으면 접수로 남겨 보세요.'}</Empty>
       ) : (
@@ -322,7 +322,7 @@ export function AsBoard() {
         )}
       </div>
       {!rows ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : groups.length === 0 ? (
         <Empty>{rows.length ? '조건에 맞는 접수가 없어요.' : '아직 A/S 접수가 없어요. 준공한 현장의 고객 연락을 받으면 여기서 바로 접수해요.'}</Empty>
       ) : (
@@ -416,7 +416,7 @@ function TicketDialog({ project, ticket, extra, canWrite, showLink, onBack, onCl
     if (!symptom) return toast('증상을 적어 주세요.');
     if (f.status === 'SCHEDULED' && !f.visitDate) return toast('방문 예정으로 두려면 방문 예정일을 넣어 주세요.');
     if (badTime && f.visitDate) return toast('방문 시간을 읽지 못했어요. 1013, 2시반처럼 적어 주세요.');
-    setBusy('저장하는 중…');
+    setBusy('저장하는 중');
     try {
       const title = symptom.split('\n')[0].slice(0, 100);
       const time = /^\d{1,2}:\d{2}$/.test(f.visitTime) ? f.visitTime.padStart(5, '0') : '09:00';
@@ -568,7 +568,7 @@ function TicketDialog({ project, ticket, extra, canWrite, showLink, onBack, onCl
         </div>
         <div>
           <label htmlFor="asx-space">공간</label>
-          <input id="asx-space" value={f.space} disabled={ro} onChange={(e) => set('space', e.target.value)} placeholder="욕실 · 주방 · 거실 …" maxLength={40} />
+          <input id="asx-space" value={f.space} disabled={ro} onChange={(e) => set('space', e.target.value)} placeholder="욕실 · 주방 · 거실 등" maxLength={40} />
         </div>
         <div>
           <label htmlFor="asx-trade">공정</label>
@@ -820,7 +820,7 @@ export function AsReceiveDialog({ projectId, onClose, onSaved }: { projectId?: s
       ) : !acc.write && acc.me ? (
         <p className="sm mut">A/S 를 접수하려면 &lsquo;A/S&rsquo; 메뉴의 쓰기 권한이 있어야 해요.</p>
       ) : projectId ? (
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중</p>
       ) : quick ? (
         <div className="fg fg2">
           <p className="sm mut" style={{ gridColumn: '1 / -1' }}>

@@ -384,7 +384,7 @@ export function TeamsModal({ d, setD, onClose }: { d: Overview; setD: SetD; onCl
       <h3 className="lk-tm-h3">현장 배정</h3>
       <input value={q} data-guard-skip onChange={(e) => setQ(e.target.value)} placeholder="현장 이름으로 찾기" aria-label="현장 찾기" />
       {!projs ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : shown.length === 0 ? (
         <div className="lk-tm-none">{projs.length ? '조건에 맞는 현장이 없어요.' : '아직 현장이 없어요.'}</div>
       ) : (

@@ -55,7 +55,7 @@ export function ReceiveDialog({ e, onClose, onDone }: { e: Expense; onClose: () 
         setBusy(`사진 올리는 중 ${files.length + 1}/${photos.length}`);
         files.push({ fileId: await uploadDoc(f), kind: f.type === 'application/pdf' ? '거래명세서' : '입고 사진' });
       }
-      setBusy('저장 중…');
+      setBusy('저장 중');
       const r = await api<{ issue: boolean }>(`expenses/${e.id}/receive`, {
         method: 'POST',
         body: { lines: rows.map((x) => ({ ref: x.ref, qty: Number(x.qty), state: x.state, note: x.note.trim() || undefined })), note: note.trim() || undefined, files },

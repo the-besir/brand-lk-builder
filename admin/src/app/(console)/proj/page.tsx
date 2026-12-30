@@ -177,7 +177,7 @@ export default function ProjectsPage() {
 
           {!shown ? (
             <Card>
-              <Empty>불러오는 중…</Empty>
+              <Empty>불러오는 중</Empty>
             </Card>
           ) : shown.length === 0 ? (
             <Card>

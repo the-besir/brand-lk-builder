@@ -77,7 +77,7 @@ export function IncomeReport({ today, write }: { today: string; write: boolean }
       setBusy(false);
     }
   };
-  if (!data) return <p className="empty">불러오는 중이에요…</p>;
+  if (!data) return <p className="empty">불러오는 중이에요</p>;
   const s = q.trim().toLowerCase();
   const rows = data.rows.filter((r) => inPick(r, pick) && (!src || (src === 'other') === (r.src === 'other')) && (!s || [r.title, r.label, r.type, r.state, r.memo, r.method, r.evidence].join(' ').toLowerCase().includes(s)));
   const toggleRound = (r: Row) => {

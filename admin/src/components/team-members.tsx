@@ -57,7 +57,7 @@ export function TeamMembers() {
   }, [d]);
 
   if (fail) return <Empty>{fail}</Empty>;
-  if (!d) return <Empty>불러오는 중…</Empty>;
+  if (!d) return <Empty>불러오는 중</Empty>;
 
   const { me, org } = d;
   const canInvite = !!me.perms['team.invite'];

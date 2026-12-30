@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { JobColor, TeamPermMap } from '@the-besir/shared';
 import { Icon, toast, type IconName } from '@the-besir/ui';
+import { writeClipboard } from '@the-besir/web/client';
 
 /* ───────── 서버 응답 모양 (server/src/work/team.*) ───────── */
 
@@ -122,7 +123,7 @@ export const errMsg = (e: unknown) => (e as Error).message;
 
 export async function copyText(text: string, done = '복사했어요.') {
   try {
-    await navigator.clipboard.writeText(text);
+    await writeClipboard(text);
     toast(done);
   } catch {
     toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요.');

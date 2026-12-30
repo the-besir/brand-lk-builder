@@ -34,6 +34,7 @@ import {
   type OfEvent,
   type OfPay,
   type OfTodo,
+  type OfVisit,
 } from './office-lib';
 
 interface ViewSet {
@@ -53,7 +54,7 @@ interface OfOut {
   amount: number;
   project: string;
 }
-type Item = { kind: 'out'; o: OfOut } | { kind: 'event'; e: OfEvent } | { kind: 'pay'; p: OfPay } | { kind: 'todo'; t: OfCalendar['todos'][number] };
+type Item = { kind: 'visit'; v: OfVisit } | { kind: 'out'; o: OfOut } | { kind: 'event'; e: OfEvent } | { kind: 'pay'; p: OfPay } | { kind: 'todo'; t: OfCalendar['todos'][number] };
 
 /** 수금 카드 상태 글과 색 */
 const payTone = (p: OfPay) => (p.state === 'PAID' ? 'paid' : p.state === 'OVERDUE' ? 'late' : p.state === 'PARTIAL' ? 'part' : 'due');
@@ -151,7 +152,8 @@ export function OfficeCalendar({ base, view, onChanged }: { base: OfBase; view: 
     }
     if (!tags.length && (payOnly || !people.length)) for (const p of data.pays) push(p.dueDate, { kind: 'pay', p });
     if (!tags.length && !payOnly && !people.length) for (const o of outs) push(o.due, { kind: 'out', o });
-    const rank = { pay: 0, event: 1, todo: 2, out: 3 };
+    if (!tags.length && !payOnly && !people.length) for (const v of data.visits ?? []) push(v.date, { kind: 'visit', v });
+    const rank = { pay: 0, visit: 1, event: 1, todo: 2, out: 3 };
     for (const a of m.values()) a.sort((x, y) => rank[x.kind] - rank[y.kind] || (x.kind === 'event' && y.kind === 'event' ? (x.e.time ?? '').localeCompare(y.e.time ?? '') : 0));
     return m;
   }, [data, outs, payOnly, people, tags, range]);
@@ -188,6 +190,18 @@ export function OfficeCalendar({ base, view, onChanged }: { base: OfBase; view: 
   };
 
   const card = (it: Item, d: string) => {
+    if (it.kind === 'visit')
+      return (
+        <Link key={`v${it.v.id}`} href={it.v.href} className={`lk-of-card out ${it.v.done ? 'done' : ''}`} title={`${it.v.title} · ${it.v.kind === 'lead' ? '문의 · 상담' : 'A/S'}에서 잡은 약속이에요. 고치려면 눌러서 그 화면으로 가요`} onClick={(ev) => ev.stopPropagation()}>
+          <span className="t">
+            <em>{it.v.kind === 'lead' ? '상담' : 'A/S'}</em>
+            <span className="tx">
+              {it.v.time ? `${it.v.time} ` : ''}
+              {it.v.title}
+            </span>
+          </span>
+        </Link>
+      );
     if (it.kind === 'out')
       return (
         <Link key={`o${it.o.id}`} href="/exp?tab=pay" className="lk-of-card out" title={`${it.o.title} ${won(it.o.amount)} 지급 예정이에요`} onClick={(ev) => ev.stopPropagation()}>
@@ -500,7 +514,7 @@ export function OfficeCalendar({ base, view, onChanged }: { base: OfBase; view: 
           );
         })}
       </div>
-      {data && !data.events.length && !data.pays.length && !data.todos.length && !outs.length && <p className="lk-of-hint">이 기간에는 일정이 없어요. 날짜 칸을 눌러 추가해 보세요.</p>}
+      {data && !data.events.length && !data.pays.length && !data.todos.length && !outs.length && !data.visits?.length && <p className="lk-of-hint">이 기간에는 일정이 없어요. 날짜 칸을 눌러 추가해 보세요.</p>}
 
       <button type="button" className="lk-of-fab no-print" aria-label="일정 · 할 일 추가" onClick={() => setAdd({ date: today })}>
         <Icon name="plus" size={24} />
@@ -590,6 +604,20 @@ function DayPanel({
         <div className="ls">
           {!items.length && <p className="empty">이 날 일정 · 할 일이 없어요.</p>}
           {items.map((it) => {
+            if (it.kind === 'visit')
+              return (
+                <Link key={`v${it.v.id}`} href={it.v.href} className="it out">
+                  <span className="dot" />
+                  <span className="b">
+                    <b>
+                      {it.v.time ? `${it.v.time} ` : ''}
+                      {it.v.title}
+                    </b>
+                    <span className="xs">{[it.v.kind === 'lead' ? '문의 · 상담 약속' : 'A/S 방문', it.v.done ? '끝남' : null].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <Icon name="chevR" size={16} />
+                </Link>
+              );
             if (it.kind === 'out')
               return (
                 <Link key={`o${it.o.id}`} href="/exp?tab=pay" className="it out">

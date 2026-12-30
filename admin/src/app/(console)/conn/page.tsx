@@ -7,7 +7,7 @@ import {
   type ExternalAccountKind,
 } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useMe, writeClipboard } from '@the-besir/web/client';
 import { mdt } from '@/components/interior';
 
 interface Account {
@@ -131,7 +131,7 @@ export default function ConnPage() {
   if (!o)
     return (
       <Card title="연결">
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const offline =
@@ -521,7 +521,7 @@ function ShareHint({ email }: { email: string }) {
           type="button"
           className="btn xs ghost"
           onClick={() =>
-            void navigator.clipboard.writeText(email).then(
+            void writeClipboard(email).then(
               () => toast('이메일을 복사했어요.'),
               () => toast('복사하지 못했어요. 직접 골라 복사해 주세요.'),
             )
@@ -593,7 +593,7 @@ function SheetDialog({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void save()}
-            placeholder="https://docs.google.com/spreadsheets/d/…"
+            placeholder="https://docs.google.com/spreadsheets/d/시트주소"
             maxLength={500}
             autoComplete="off"
             autoFocus

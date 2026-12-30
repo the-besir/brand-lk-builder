@@ -604,7 +604,7 @@ export function ColorSettings({ meta, onClose, onTrades }: { meta: BoardMeta; on
               </button>
             </div>
             <div className="lk-bd-rows">
-              {!data && <p className="sm mut">불러오는 중…</p>}
+              {!data && <p className="sm mut">불러오는 중</p>}
               {projects.map((p) => (
                 <Row
                   key={p.id}
@@ -911,7 +911,7 @@ export function CopyDialog({ meta, onClose, projectId, states }: { meta: BoardMe
         </div>
       )}
       {!data ? (
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중</p>
       ) : (
         <div className="lk-bd-mini" data-guard-skip>
           <div className="hd">

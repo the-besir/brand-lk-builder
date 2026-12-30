@@ -29,7 +29,7 @@ export default function SpendPrint() {
   }, []);
 
   if (none) return <div style={{ padding: 40 }}>인쇄할 내용을 찾지 못했어요. 지출 관리에서 다시 인쇄를 눌러 주세요.</div>;
-  if (!doc) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!doc) return <div style={{ padding: 40 }}>불러오는 중</div>;
   return (
     <div className="spp">
       <style>{CSS}</style>

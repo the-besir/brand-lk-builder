@@ -48,7 +48,7 @@ const NO_FILTER: BoardFilter = { managers: [], trades: [], vendors: [] };
  */
 export default function SchedPage() {
   const meta = useBoardMeta();
-  if (!meta) return <Empty>불러오는 중…</Empty>;
+  if (!meta) return <Empty>불러오는 중</Empty>;
   return <Board meta={meta} />;
 }
 
@@ -334,7 +334,7 @@ function Board({ meta }: { meta: BoardMeta }) {
       )}
 
       {!view ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : tab === 'timeline' ? (
         <BoardTimeline meta={meta} projects={view.projects} tasks={view.tasks} onPrint={() => print('gantt')} onOpen={show} openId={open?.t.id} />
       ) : tab === 'list' ? (

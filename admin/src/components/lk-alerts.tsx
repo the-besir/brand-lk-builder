@@ -223,7 +223,7 @@ export function AlertsPage() {
       )}
 
       {!rows ? (
-        <p className="empty">{failed ? '알림을 가져오지 못했어요. 잠시 뒤 다시 열어 주세요.' : '불러오는 중…'}</p>
+        <p className="empty">{failed ? '알림을 가져오지 못했어요. 잠시 뒤 다시 열어 주세요.' : '불러오는 중'}</p>
       ) : (
         <>
           {!list.length && <p className="empty">{only || kind ? '조건에 맞는 알림이 없어요.' : '아직 온 알림이 없어요.'}</p>}

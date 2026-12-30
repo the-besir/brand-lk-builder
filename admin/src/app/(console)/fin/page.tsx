@@ -137,7 +137,7 @@ function FinOverview() {
   if (!o)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const t = o.totals;

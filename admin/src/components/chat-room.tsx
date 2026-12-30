@@ -144,7 +144,7 @@ export function ProjectChat({ projectId }: { projectId: string }) {
     };
   }, [projectId]);
   if (error) return <div className="lk-chat-room embedded lk-chat-blank">{error}</div>;
-  if (!roomId) return <div className="lk-chat-room embedded lk-chat-blank">채팅방을 여는 중이에요…</div>;
+  if (!roomId) return <div className="lk-chat-room embedded lk-chat-blank">채팅방을 여는 중이에요</div>;
   return <ChatRoom roomId={roomId} embedded />;
 }
 
@@ -701,7 +701,7 @@ export function ChatRoom({
         <p>{fail}</p>
       </div>
     );
-  if (!room) return <div className={`lk-chat-room lk-chat-blank ${embedded ? 'embedded' : ''}`}>대화를 불러오는 중이에요…</div>;
+  if (!room) return <div className={`lk-chat-room lk-chat-blank ${embedded ? 'embedded' : ''}`}>대화를 불러오는 중이에요</div>;
 
   const general = room.kind === 'GENERAL';
   const sub = `${kindLabel(room.kind)} · 참여 ${room.memberCount}명 · 대화 ${room.count}개`;
@@ -1464,7 +1464,7 @@ function PeopleDialog({ room, onClose, onLeave, onSaved }: { room: ChatRoomInfo;
         <h2>대화 참여자</h2>
         <input data-guard-skip value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름으로 찾기" aria-label="이름으로 찾기" />
         <div className="lk-chat-people">
-          {!list && <p className="lk-chat-find-none">불러오는 중이에요…</p>}
+          {!list && <p className="lk-chat-find-none">불러오는 중이에요</p>}
           {list && !shown.length && <p className="lk-chat-find-none">그런 이름이 없어요.</p>}
           {shown.map((c) => {
             const locked = !can || c.me || !c.canView;
@@ -1593,7 +1593,7 @@ function PhotosDialog({
             <Icon name="x" size={20} />
           </button>
         </div>
-        {!photos && <p className="lk-chat-find-none">불러오는 중이에요…</p>}
+        {!photos && <p className="lk-chat-find-none">불러오는 중이에요</p>}
         {photos && !ok.length && <p className="lk-chat-find-none">이 대화에 올린 사진이 없어요.</p>}
         {ok.length > 0 && (
           <div className="lk-chat-gallery">

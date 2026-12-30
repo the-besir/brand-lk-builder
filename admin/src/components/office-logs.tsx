@@ -215,7 +215,7 @@ export function OfficeLogs({ base }: { base: OfBase }) {
       </div>
 
       {!logs ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오는 중이에요</p>
       ) : !groups.length ? (
         <p className="empty">{logs.length ? '조건에 맞는 일지가 없어요.' : '아직 현장일지가 없어요. 현장 화면의 현장일지 탭에서 적어 주세요.'}</p>
       ) : (

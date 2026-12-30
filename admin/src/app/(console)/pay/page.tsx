@@ -112,7 +112,7 @@ export default function PayPage() {
       </div>
       {!workers ? (
         <Card>
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         </Card>
       ) : tab === 'days' ? (
         <DaysTab month={month} workers={workers.filter((w) => w.active && w.kind === 'DAILY')} canWrite={canWrite} />
@@ -201,7 +201,7 @@ function DaysTab({ month, workers, canWrite }: { month: string; workers: Worker[
       )}
       <Card>
         {!days ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : workers.length === 0 ? (
           <Empty>일당 인력이 없어요. &lsquo;인력&rsquo; 탭에서 현장 인력을 먼저 넣어 주세요.</Empty>
         ) : (
@@ -312,7 +312,7 @@ function StubsTab({ month, canWrite }: { month: string; canWrite: boolean }) {
   if (!d) {
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   }

@@ -74,7 +74,7 @@ export function Directory() {
     return [...m].sort(([a], [b]) => at(a) - at(b) || b.localeCompare(a));
   }, [list]);
 
-  if (!rows) return <Empty>불러오는 중…</Empty>;
+  if (!rows) return <Empty>불러오는 중</Empty>;
   const nFilter = Number(!!f.manager) + Number(!!f.year) + Number(f.by !== FILTER0.by || f.desc !== FILTER0.desc);
   const change = async (r: Px, state: ProjectStateKey) => {
     try {
@@ -370,7 +370,7 @@ function TrashDialog({ onClose, onRestored }: { onClose: () => void; onRestored:
         }
       >
         <p className="sm mut">지운 프로젝트는 30일 동안 여기에 있어요. 그 뒤에는 자료까지 저절로 지워져요.</p>
-        {!rows && <p className="sm mut">불러오는 중…</p>}
+        {!rows && <p className="sm mut">불러오는 중</p>}
         {rows?.length === 0 && <Empty>지운 프로젝트가 없어요.</Empty>}
         <div className="lk-px-trash">
           {rows?.map((r) => (

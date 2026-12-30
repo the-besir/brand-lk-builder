@@ -213,7 +213,7 @@ function DrivePicDialog({ p, value, onClose, onPick }: { p: Ref; value: DrivePic
       }
     >
       <p className="sm mut">이미 일지에 붙어 있는 사진은 빼고 보여 줘요. 사진은 한 장 그대로 양쪽에서 보여요.</p>
-      {!rows && <p className="sm mut">불러오는 중…</p>}
+      {!rows && <p className="sm mut">불러오는 중</p>}
       {rows?.length === 0 && <p className="sm mut">가져올 사진이 드라이브에 없어요.</p>}
       <div className="lk-st-grid wide" data-guard-skip>
         {rows?.map((x) => {
@@ -355,7 +355,7 @@ export function SiteLogTab({ p, canWrite }: { p: PxDetail; canWrite: boolean }) 
   if (!d)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
 
@@ -598,7 +598,7 @@ export function PhotoTab({ p, canWrite }: { p: PxDetail; canWrite: boolean }) {
   if (!rows)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   return (
@@ -800,7 +800,7 @@ export function ProjectPick({ value, onPick }: { value: string; onPick: (p: Px) 
             {recent.map((r) => line(r, `r${r.id}`))}
           </>
         )}
-        {!rows && <p className="sm mut">불러오는 중…</p>}
+        {!rows && <p className="sm mut">불러오는 중</p>}
         {rows && shown.length === 0 && <p className="sm mut">찾는 현장이 없어요.</p>}
         {PROJX_STATE_ORDER.map((st) => {
           const list = shown.filter((r) => r.state === st);

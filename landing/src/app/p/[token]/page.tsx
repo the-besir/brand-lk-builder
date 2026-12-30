@@ -353,7 +353,7 @@ function Bar({ pct }: { pct: number }) {
 function Header({ d, today }: { d: ShareData; today: string }) {
   const p = d.project;
   const prog = progressOf(d, today);
-  const badge = ddayLabel(d, prog);
+  const badge = ddayLabel(d, prog, today);
   const dot = (v: string) => v.slice(0, 10).replaceAll('-', '.');
   return (
     <div className="cl-hero">

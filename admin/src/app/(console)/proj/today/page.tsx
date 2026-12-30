@@ -123,7 +123,7 @@ export default function TodayPage() {
   if (!data)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const busy = data.projects.filter((p) => p.todo > 0 || p.tasks.length || p.punch.length || (p.receipts?.length ?? 0));
@@ -424,7 +424,7 @@ function LogDialog({ p, today, onClose, onDone }: { p: TCard; today: string; onC
             닫기
           </button>
           <button className="btn acc" disabled={busy || ph.busy} onClick={save}>
-            {busy ? '저장 중…' : '저장'}
+            {busy ? '저장 중' : '저장'}
           </button>
         </div>
       </div>

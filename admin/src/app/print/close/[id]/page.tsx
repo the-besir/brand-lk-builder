@@ -23,7 +23,7 @@ export default function ClosePrint({ params }: { params: Promise<{ id: string }>
   }, [st]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!st) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!st) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   const a = st.active;
   const s = a?.snapshot ?? st.live;

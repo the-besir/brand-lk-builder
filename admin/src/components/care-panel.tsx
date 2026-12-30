@@ -60,7 +60,7 @@ export function CarePanel() {
     }
   };
 
-  if (!l) return <Empty>불러오는 중…</Empty>;
+  if (!l) return <Empty>불러오는 중</Empty>;
   const overdue = l.due.filter((x) => x.overdue).length;
 
   const row = (x: CareItem) => (

@@ -133,7 +133,7 @@ export function OrderPlan({ projectId, canSeeCost, onClose, onMade }: { projectI
           </button>
         </div>
         {!plan ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : !plan.estimate && !plan.total.lines ? (
           <Empty>계약한 견적이 없어요. 현장 개요에서 계약 견적이 이어져 있어야 발주를 만들 수 있어요.</Empty>
         ) : (
@@ -272,7 +272,7 @@ export function OrderPlan({ projectId, canSeeCost, onClose, onMade }: { projectI
                 닫기
               </button>
               <button className="btn acc" disabled={busy || !chosen.length} onClick={make}>
-                {busy ? '만드는 중…' : '발주 요청 만들기'}
+                {busy ? '만드는 중' : '발주 요청 만들기'}
               </button>
             </div>
           </>

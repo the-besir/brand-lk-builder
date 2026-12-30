@@ -138,7 +138,7 @@ export default function BoardPrint() {
   }, [opt]);
 
   if (err && !data) return <div className="lk-bp-wait">{err}</div>;
-  if (!meta || !opt || !fix || !view) return <div className="lk-bp-wait">불러오는 중…</div>;
+  if (!meta || !opt || !fix || !view) return <div className="lk-bp-wait">불러오는 중</div>;
 
   const set = (p: Partial<Opt>) => setOpt({ ...opt, ...p });
   /** 범위 바꾸기: 거꾸로면 다른 쪽도 맞추고, 길면 12달까지만 */
@@ -249,7 +249,7 @@ export default function BoardPrint() {
         <div className="out" ref={menuRef}>
           <button className="btn acc" disabled={busy} aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>
             <Icon name="printer" size={18} />
-            {busy ? '만드는 중…' : '인쇄 / PDF'}
+            {busy ? '만드는 중' : '인쇄 / PDF'}
             <Icon name="chevD" size={16} />
           </button>
           {menu && (

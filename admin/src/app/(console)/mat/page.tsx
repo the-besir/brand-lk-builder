@@ -111,7 +111,7 @@ function MaterialsLibrary() {
 
       {!rows ? (
         <Card>
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         </Card>
       ) : shown.length === 0 ? (
         <Card>
@@ -248,7 +248,7 @@ function MaterialDialog({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={photo.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
-                <span className="xs mut">{busy ? '올리는 중…' : '+ 사진'}</span>
+                <span className="xs mut">{busy ? '올리는 중' : '+ 사진'}</span>
               )}
             </div>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />

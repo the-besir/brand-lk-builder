@@ -45,7 +45,10 @@ export class FilesService {
     folder = 'site',
   ) {
     const ym = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7);
-    const key = `${folder}/${ym}/${randomBytes(12).toString('hex')}.${EXT[d.mime] ?? 'bin'}`;
+    // 사진 · PDF 는 형식으로, 그 밖(한글 · 엑셀 · 도면 등)은 파일 이름의 확장자로
+    const named = /\.([a-z0-9]{1,8})$/i.exec(d.name)?.[1]?.toLowerCase();
+    const ext = EXT[d.mime] ?? (named && !/^(html?|xht|xhtml|svgz?|js|mjs)$/.test(named) ? named : 'bin');
+    const key = `${folder}/${ym}/${randomBytes(12).toString('hex')}.${ext}`;
     const uploadUrl = await this.storage.signUpload(key);
     const f = await this.prisma.fileObject.create({
       data: {

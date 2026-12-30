@@ -63,7 +63,7 @@ export function AutoPhotos({ p, onManage }: { p: PxDetail; onManage?: () => void
         </button>
       </div>
       <p className="sm mut">현장일지 · 메모 · A/S · 채팅에 올린 사진이 저절로 모여요. 여기서는 지울 수 없고, 올린 자리에서 고쳐요.</p>
-      {!rows && <p className="sm mut">불러오는 중…</p>}
+      {!rows && <p className="sm mut">불러오는 중</p>}
       {rows?.length === 0 && (
         <div className="lk-dv-drop">
           <Icon name="image" size={28} />

@@ -28,7 +28,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   }, [e]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!e || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!e || !co) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   // 손님 문서라 원가는 계산에 넣지 않는다
   const t = estimateTotals(e.items.map((i) => ({ qty: i.qty, price: i.price })), e.discountPct, estimateExtra(e.externalRef));

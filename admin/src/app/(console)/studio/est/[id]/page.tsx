@@ -109,7 +109,7 @@ function Page() {
       ) : gone ? (
         <Empty>{gone}</Empty>
       ) : !me || !who ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : (
         <>
           <header>

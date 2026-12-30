@@ -6,6 +6,12 @@ import { Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
 import { addMonths, todayIso } from './office-lib';
 
+/** 끝 글자 받침에 따라 을 · 를 */
+const eulReul = (w: string) => {
+  const c = w.trim().charCodeAt(w.trim().length - 1) - 0xac00;
+  return c >= 0 && c < 11172 && c % 28 ? '을' : '를';
+};
+
 interface Row {
   id: string;
   kind: string;
@@ -68,7 +74,7 @@ export function OfficeMsgs() {
     try {
       await api(`office/msgs/kinds/${k.kind}`, { method: 'PUT', body: { on: !k.on } });
       setData((d) => d && { ...d, kinds: d.kinds.map((x) => (x.kind === k.kind ? { ...x, on: !k.on } : x)) });
-      toast(`${k.label}을(를) ${k.on ? '껐어요. 이 종류는 보낼 수 없어요.' : '켰어요.'}`);
+      toast(`${k.label}${eulReul(k.label)} ${k.on ? '껐어요. 이 종류는 보낼 수 없어요.' : '켰어요.'}`);
     } catch (e) {
       toast((e as Error).message);
     }

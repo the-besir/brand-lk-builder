@@ -195,7 +195,7 @@ function PostsTab({ canWrite }: { canWrite: boolean }) {
   if (!d)
     return (
       <Card title="게시물">
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const count = (f: typeof filter) =>
@@ -1087,7 +1087,7 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
         right={
           canWrite && (
             <button className="btn sm" disabled={syncing} onClick={() => void sync()}>
-              {syncing ? '가져오는 중…' : '댓글 가져오기'}
+              {syncing ? '가져오는 중' : '댓글 가져오기'}
             </button>
           )
         }
@@ -1170,7 +1170,7 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
           </div>
         )}
         {!d ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : items.length === 0 ? (
           <Empty>{status === 'todo' ? '밀린 댓글이 없어요 🎉' : '댓글이 없어요.'}</Empty>
         ) : (
@@ -1300,7 +1300,7 @@ function ReplyPanel({ c, canWrite, onSaved, onNext }: { c: Comment; canWrite: bo
               <span className="grow" />
               {canWrite && (
                 <button className="btn sm ghost" disabled={!!busy} onClick={() => void act('draft')}>
-                  {busy === 'draft' ? 'AI 가 쓰는 중…' : c.draft ? '✨ AI 다시 쓰기' : '✨ AI 초안'}
+                  {busy === 'draft' ? 'AI 가 쓰는 중' : c.draft ? '✨ AI 다시 쓰기' : '✨ AI 초안'}
                 </button>
               )}
             </div>
@@ -1320,7 +1320,7 @@ function ReplyPanel({ c, canWrite, onSaved, onNext }: { c: Comment; canWrite: bo
               )}
               <span className="grow" />
               <button className="btn sm acc" disabled={!!busy || !text.trim()} onClick={() => void act('reply')}>
-                {busy === 'reply' ? '다는 중…' : `${SNS_ACCOUNTS[c.channel]}에 답글 달기`}
+                {busy === 'reply' ? '다는 중' : `${SNS_ACCOUNTS[c.channel]}에 답글 달기`}
               </button>
             </div>
           )}

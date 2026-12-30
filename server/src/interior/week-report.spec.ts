@@ -109,4 +109,18 @@ describe('주간 공사 보고', () => {
       weekReportText(end, { company: 'a', customer: null, project: 'b' }),
     ).toContain('남은 공정 없이');
   });
+
+  it('이번 주 보고: 오늘 뒤에 시작하는 공정은 진행 중이 아니라 다음 할 일', () => {
+    // 12/28(월) 주, 오늘이 12/28 이고 도배가 12/28 에 시작하면 진행 중
+    const w = buildWeek('2026-12-28', tasks, 0, 0, '2026-12-28');
+    expect(w.doing.map((t) => t.name)).toEqual(['도배']);
+    // 오늘이 화요일(12/29)이고 수요일에 시작하는 공정이 있으면 다음 할 일로
+    const later = [
+      ...tasks,
+      { trade: '바닥', name: '바닥', startDate: '2026-12-30', endDate: '2027-01-01', done: false },
+    ];
+    const w2 = buildWeek('2026-12-28', later, 0, 0, '2026-12-29');
+    expect(w2.doing.map((t) => t.name)).toEqual(['도배']);
+    expect(w2.next).toContainEqual({ trade: '바닥', name: '바닥', start: '2026-12-30', end: '2027-01-01' });
+  });
 });

@@ -57,7 +57,7 @@ export function PricePanel({ canWrite, canSeeCost }: { canWrite: boolean; canSee
   if (!rows)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const trades = [...new Set(rows.map((r) => r.trade))].sort((a, b) => order(a) - order(b));
@@ -321,7 +321,7 @@ export function TemplatePanel({ canWrite, canSeeCost }: { canWrite: boolean; can
   if (!ts)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   return (
@@ -598,7 +598,7 @@ function FromEstimate({ onClose, onDone }: { onClose: () => void; onDone: () => 
         <h2 style={{ margin: 0 }}>견적으로 템플릿 만들기</h2>
         <div className="sm">잘 나온 견적의 줄을 그대로 템플릿으로 만들어요. 단가표에 없는 항목은 그 견적 단가 · 원가로 단가표에 같이 넣어요. 단위가 &lsquo;평&rsquo;인 줄은 평형 비례로 바꿔요.</div>
         {!list ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : (
           <div className="fg">
             <div>

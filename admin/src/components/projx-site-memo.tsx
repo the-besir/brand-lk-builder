@@ -134,7 +134,7 @@ function MemoFields({
               {[...new Set([...folders, ...(folder ? [folder] : [])])].map((x) => (
                 <option key={x}>{x}</option>
               ))}
-              <option value="+">새 폴더 만들기…</option>
+              <option value="+">새 폴더 만들기</option>
             </select>
           )}
         </div>
@@ -294,7 +294,7 @@ export function MemoTab({ p, canWrite, onChanged }: { p: PxDetail; canWrite: boo
 
       {!rows ? (
         <Card>
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         </Card>
       ) : shown.length === 0 ? (
         <div className="lk-st-none">

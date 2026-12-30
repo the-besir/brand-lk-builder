@@ -73,7 +73,7 @@ export default function BookPrint({ params }: { params: Promise<{ id: string }> 
   }, [p]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !co) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   const sorted = [...tasks].sort((a, b) => a.startDate.localeCompare(b.startDate));
   const logs = [...(site?.logs ?? [])].sort((a, b) => a.date.localeCompare(b.date));

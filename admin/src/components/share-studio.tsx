@@ -670,7 +670,7 @@ export function PicksDialog({ projectId, kind, canWrite, onClose }: { projectId:
       </div>
       {rows && <p className="sm mut">{rows.filter((r) => r.on).length} / {rows.length}개가 보여요. 누르면 바로 바뀌어요.</p>}
       <div className="lk-sh-picks" data-guard-skip>
-        {!rows && <p className="sm mut">불러오는 중…</p>}
+        {!rows && <p className="sm mut">불러오는 중</p>}
         {rows && !shown.length && <p className="sm mut">{rows.length ? '찾는 것이 없어요.' : '아직 고를 것이 없어요.'}</p>}
         {shown.map((r) => (
           <div key={r.id}>

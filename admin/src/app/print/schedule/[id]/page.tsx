@@ -36,7 +36,7 @@ export default function SchedulePrint({ params }: { params: Promise<{ id: string
     const days = [d?.project.startDate, d?.project.endDate, ...tasks.flatMap((t) => [t.startDate, t.endDate])].filter((x): x is string => !!x).sort();
     return [days[0] ?? '', days[days.length - 1] ?? ''];
   }, [d, tasks]);
-  if (!d || !meta) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!d || !meta) return <div style={{ padding: 40 }}>불러오는 중</div>;
   const p = d.project;
   const weeks: string[] = [];
   if (from) for (let w = weekOf(from, ws); w <= to && weeks.length < 60; w = addDay(w, 7)) weeks.push(w);

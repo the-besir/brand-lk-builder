@@ -136,7 +136,7 @@ export function VatPanel({ canWrite }: { canWrite: boolean }) {
   if (!v)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const t = v.totals;

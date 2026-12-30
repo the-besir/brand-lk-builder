@@ -24,7 +24,7 @@ export default function NoticePrint({ params }: { params: Promise<{ id: string }
     document.title = '공사 안내문';
   }, [id]);
 
-  if (f === undefined) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (f === undefined) return <div style={{ padding: 40 }}>불러오는 중</div>;
   if (!f) return <div style={{ padding: 40 }}>안내문 내용이 없어요. 현장 일정의 인쇄 &gt; 입주민 안내문에서 다시 만들어 주세요.</div>;
 
   return (

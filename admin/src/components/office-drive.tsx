@@ -15,6 +15,8 @@ interface DProject {
   state: ProjectStateKey;
   year: number;
   docs: number;
+  /** 현장 문서함 휴지통에 있는 자료 수 */
+  trash?: number;
 }
 interface Doc {
   id: string;
@@ -94,6 +96,9 @@ export function OfficeDrive() {
   const folders = co.data?.folders ?? [];
   const live = (co.data?.assets ?? []).filter((a) => !a.deleted);
   const gone = (co.data?.assets ?? []).filter((a) => a.deleted);
+  /** 현장 문서함 휴지통 (현장마다 따로 있어 여기서는 개수와 가는 길만) */
+  const binned = (data?.projects ?? []).filter((p) => (p.trash ?? 0) > 0);
+  const binnedN = binned.reduce((n, p) => n + (p.trash ?? 0), 0);
   const inCompany = loc.startsWith('c:');
   const folderId = inCompany ? loc.slice(2) : '';
   const folder = folders.find((f) => f.id === folderId);
@@ -382,7 +387,7 @@ export function OfficeDrive() {
           <>
             <label className={`btn sm acc ${co.busy ? 'off' : ''}`}>
               <Icon name="upload" size={16} />
-              {co.busy ? '올리는 중…' : '이 폴더에 올리기'}
+              {co.busy ? '올리는 중' : '이 폴더에 올리기'}
               <input
                 type="file"
                 hidden
@@ -427,7 +432,7 @@ export function OfficeDrive() {
               {picked.length === rows.length ? '전체 해제' : '전체 선택'}
             </button>
             <button type="button" className="btn sm acc" disabled={!picked.length || saving} onClick={() => void saveRows(rows.filter((r) => picked.includes(r.key)), '드라이브 자료.zip')}>
-              {saving ? '모으는 중…' : `${picked.length}개 저장`}
+              {saving ? '모으는 중' : `${picked.length}개 저장`}
             </button>
           </>
         )}
@@ -447,7 +452,7 @@ export function OfficeDrive() {
       </div>
 
       {!ready ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오는 중이에요</p>
       ) : (
         <div className="two">
           <aside className="tree" aria-label="폴더">
@@ -499,11 +504,24 @@ export function OfficeDrive() {
             <button type="button" className={`bin ${bin ? 'on' : ''}`} onClick={() => go('trash')}>
               <Icon name="trash" size={16} />
               <span className="grow">휴지통</span>
-              <span className="n">{gone.length}</span>
+              <span className="n">{gone.length + binnedN}</span>
             </button>
           </aside>
 
           <div className={`files ${mode}`}>
+            {bin && !term && binned.length > 0 && (
+              <div className="note" style={{ gridColumn: '1 / -1' }}>
+                현장 문서함에서 지운 자료는 그 현장의 휴지통에 있어요.{' '}
+                {binned.map((p, i) => (
+                  <span key={p.id}>
+                    {i > 0 && ' · '}
+                    <Link href={`/proj/${p.id}?tab=drive`}>
+                      {p.alias || p.name} {p.trash}개
+                    </Link>
+                  </span>
+                ))}
+              </div>
+            )}
             {subs.map((f) => (
               <div key={f.id} className={`f dir ${over === f.id ? 'over' : ''}`} onContextMenu={(e) => openMenu(e, { folder: f })} {...dropOn(f.id)}>
                 <button type="button" className="hit" onClick={() => go(`c:${f.id}`)}>
@@ -607,7 +625,7 @@ export function OfficeDrive() {
             })}
             {!rows.length && !subs.length && (
               <div className="empty">
-                <p>{term ? '찾는 자료가 없어요.' : bin ? '휴지통이 비어 있어요.' : inCompany ? '아직 비어 있어요. [이 폴더에 올리기]로 첫 자료를 올려 보세요.' : '아직 올린 자료가 없어요. 현장의 문서함에서 도면 · 계약서 · 허가 서류를 올려 주세요.'}</p>
+                <p>{term ? '찾는 자료가 없어요.' : bin ? (binned.length ? '회사 폴더 휴지통은 비어 있어요.' : '휴지통이 비어 있어요.') : inCompany ? '아직 비어 있어요. [이 폴더에 올리기]로 첫 자료를 올려 보세요.' : '아직 올린 자료가 없어요. 현장의 문서함에서 도면 · 계약서 · 허가 서류를 올려 주세요.'}</p>
               </div>
             )}
           </div>

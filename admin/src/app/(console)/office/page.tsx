@@ -78,7 +78,7 @@ export default function OfficePage() {
       </nav>
       <div className="lk-of-main">
         {!base ? (
-          <p className="empty">{error ?? '불러오는 중이에요…'}</p>
+          <p className="empty">{error ?? '불러오는 중이에요'}</p>
         ) : shown === 'month' || shown === 'week' ? (
           <OfficeCalendar base={base} view={shown} onChanged={reload} />
         ) : shown === 'todo' ? (

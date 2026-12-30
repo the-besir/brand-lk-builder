@@ -435,7 +435,7 @@ function StoreDialog({
   if (!tpls) {
     return (
       <BoardModal title="체크리스트 창고" onClose={onClose} wide>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </BoardModal>
     );
   }
@@ -763,7 +763,7 @@ export function ProjectChecklist({ projectId }: { projectId: string }) {
   if (!d || !meta) {
     return (
       <section className="lk-cl">
-        <Empty>체크리스트를 불러오는 중…</Empty>
+        <Empty>체크리스트를 불러오는 중</Empty>
       </section>
     );
   }
@@ -1233,7 +1233,7 @@ export function ChecklistAddDialog({ projectId, onClose, onSaved }: { projectId?
             <>
               <input id="lk-cl-pq" data-guard-skip value={q} onChange={(e) => setQ(e.target.value)} placeholder="현장 이름 · 초성으로 찾기" />
               <div className="lk-bd-picks">
-                {!projects && <p className="sm mut">불러오는 중…</p>}
+                {!projects && <p className="sm mut">불러오는 중</p>}
                 {projects && shown.length === 0 && <p className="sm mut">찾는 현장이 없어요.</p>}
                 {shown.map((p) => (
                   <button key={p.id} type="button" onClick={() => setPid(p.id)}>

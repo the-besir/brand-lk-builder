@@ -17,7 +17,7 @@ import {
   type ProjectStatusKey,
 } from '@the-besir/shared';
 import { Icon, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 
 /** 현장 일정 모아 보기 · 현장 일정 달력 · 체크리스트가 같이 쓰는 타입 · 도우미 · 작은 부품 */
 
@@ -594,7 +594,7 @@ export function TradePicker({
 /** 글을 복사판에 넣는다 */
 export async function copyText(text: string, ok = '복사했어요.') {
   try {
-    await navigator.clipboard.writeText(text);
+    await writeClipboard(text);
     toast(ok);
   } catch {
     const ta = document.createElement('textarea');

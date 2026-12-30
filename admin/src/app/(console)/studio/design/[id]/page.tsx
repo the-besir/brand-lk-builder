@@ -50,7 +50,7 @@ import {
   type DesignSurface,
 } from '@the-besir/shared';
 import { Card, Empty, Icon, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useMe, writeClipboard } from '@the-besir/web/client';
 import { Design3D, type Design3DHandle } from '@/components/design-3d';
 import { DesignPlan, longestEdgeMid } from '@/components/design-plan';
 import { viewPose } from '@/components/design-view';
@@ -250,7 +250,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const redo = () => step(future, past);
   const save = useCallback(async () => {
     if (!data) return false;
-    setBusy('저장 중…');
+    setBusy('저장 중');
     try {
       const r = await api<DesignView>(`designs/${id}`, { method: 'PUT', body: { name: name.trim() || v?.name, data } });
       setV(r);
@@ -496,7 +496,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const capture = async () => {
     if (v.shots.length >= DESIGN_MAX_SHOTS) return toast(`캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지워 주세요.`);
     if (!view3d.current) return;
-    setBusy('찍는 중…');
+    setBusy('찍는 중');
     const keep = sel;
     try {
       // 고른 가구 · 문창 표시(색 · 치수)가 찍히지 않게 잠깐 풀고 찍는다
@@ -554,7 +554,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       .map((x) => x.join('\t'))
       .join('\n');
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboard(text);
       toast('표를 복사했어요. 엑셀에 붙여 넣으세요.');
     } catch {
       toast('복사하지 못했어요.');
@@ -1014,7 +1014,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                   {canWrite && (
                     <button type="button" className="btn sm studio-shot" disabled={!!busy} title="지금 보이는 3D 화면을 찍어 '캡처 모음'에 넣어요" onClick={capture}>
                       <Ic n="cam" />
-                      {busy === '찍는 중…' ? busy : '캡처'}
+                      {busy === '찍는 중' ? busy : '캡처'}
                     </button>
                   )}
                 </div>
@@ -1912,7 +1912,7 @@ function FinishPicker({
                 <input placeholder="이름 · 브랜드 찾기" value={q} onChange={(e) => setQ(e.target.value)} aria-label="이름 · 브랜드 찾기" />
               </div>
               {!all ? (
-                <p className="sm-empty">불러오는 중…</p>
+                <p className="sm-empty">불러오는 중</p>
               ) : list.length === 0 ? (
                 <p className="sm-empty">
                   {word ? '찾는 제품이 없어요.' : '아직 제품이 없어요.'} <Link href="/mat">마감재 라이브러리</Link>에 사진과 단가를 넣으면 여기서 고를 수 있어요.

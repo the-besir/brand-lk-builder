@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
-import { api, useCan, useMe } from '@the-besir/web/client';
+import { api, useCan, useMe, writeClipboard } from '@the-besir/web/client';
 import Link from 'next/link';
 import { Icon, toast } from '@the-besir/ui';
 import { COPY_SITE_ITEMS, PROJX_COPY_DEFAULT, vatSplit } from '@the-besir/shared';
@@ -24,7 +24,7 @@ function ScheduleCopy({ id, close }: { id: string; close: () => void }) {
     <CopyDialog meta={meta} projectId={id} onClose={close} />
   ) : (
     <Modal title="일정 복사" onClose={close}>
-      일정을 불러오는 중…
+      일정을 불러오는 중
     </Modal>
   );
 }
@@ -399,7 +399,7 @@ export function ProjectActions({
                 className="btn acc"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(text);
+                    await writeClipboard(text);
                     toast('복사했어요.');
                     close();
                   } catch {

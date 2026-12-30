@@ -128,7 +128,7 @@ export function PunchTab({ projectId, canWrite }: { projectId: string; canWrite:
     return [...m.entries()];
   }, [d]);
 
-  if (!d) return <Empty>불러오는 중…</Empty>;
+  if (!d) return <Empty>불러오는 중</Empty>;
   const s = d.summary;
   const t = today();
 

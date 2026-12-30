@@ -89,3 +89,29 @@ export async function logout() {
   await api('session/logout', { method: 'POST' }).catch(() => undefined);
   window.location.href = '/login';
 }
+
+/**
+ * 클립보드에 넣기. 브라우저 권한 창이 대답 없이 붙잡고 있으면(자동화 창 · 초점 없는 탭) 1.5초 뒤
+ * 숨긴 입력칸 + execCommand('copy') 로 다시 한다. 둘 다 안 되면 오류를 던진다
+ */
+export async function writeClipboard(text: string): Promise<void> {
+  const fallback = () => {
+    const t = document.createElement('textarea');
+    t.value = text;
+    t.setAttribute('readonly', '');
+    t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    if (!ok) throw new Error('복사하지 못했어요.');
+  };
+  if (!navigator.clipboard?.writeText) return fallback();
+  const timeout = new Promise<'slow'>((ok) => setTimeout(() => ok('slow'), 1500));
+  try {
+    const r = await Promise.race([navigator.clipboard.writeText(text).then(() => 'done' as const), timeout]);
+    if (r === 'slow') fallback();
+  } catch {
+    fallback();
+  }
+}

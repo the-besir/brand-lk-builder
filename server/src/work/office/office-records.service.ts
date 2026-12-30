@@ -441,6 +441,13 @@ export class OfficeRecordsService {
     const count = new Map<string, number>();
     for (const d of docs)
       count.set(d.projectId, (count.get(d.projectId) ?? 0) + 1);
+    // 현장 문서함 휴지통에 있는 자료 수 (드라이브 휴지통에서 현장별로 안내)
+    const binned = await this.prisma.driveDoc.groupBy({
+      by: ['projectId'],
+      where: { deletedAt: { not: null }, projectId: { in: ps.map((p) => p.id) } },
+      _count: { _all: true },
+    });
+    const trash = new Map(binned.map((b) => [b.projectId, b._count._all]));
     return {
       projects: ps.map((p) => ({
         id: p.id,
@@ -450,6 +457,7 @@ export class OfficeRecordsService {
         state: projectState(p.status),
         year: (p.startDate ?? p.contractDate ?? p.createdAt).getUTCFullYear(),
         docs: count.get(p.id) ?? 0,
+        trash: trash.get(p.id) ?? 0,
       })),
       docs: docs.map((d) => ({
         id: d.id,

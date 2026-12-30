@@ -72,7 +72,7 @@ export function InspectTab({ projectId, canWrite }: { projectId: string; canWrit
   if (!d)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const s = d.summary;
@@ -210,7 +210,7 @@ export function InspectionDialog({
     if (!files?.length) return;
     try {
       for (const f of Array.from(files).slice(0, 10)) {
-        setBusy('사진 올리는 중…');
+        setBusy('사진 올리는 중');
         const id = await uploadPhoto(f);
         setAdded((xs) => [...xs, { fileId: id, itemKey: forKey.current, preview: URL.createObjectURL(f) }]);
       }
@@ -230,7 +230,10 @@ export function InspectionDialog({
     if (!items) return;
     if (items.some((i) => !i.label.trim())) return toast('항목 이름을 적어 주세요.');
     if (finish && items.some((i) => !i.result)) return toast(`결과를 안 고른 항목이 ${items.filter((i) => !i.result).length}개 있어요.`);
-    setBusy('저장 중…');
+    // 공정이 아직 시작 전이면 한 번 더 묻는다 (막지는 않는다)
+    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    if (finish && row && row.task.startDate.slice(0, 10) > today && !confirm(`${row.task.name} 공정은 ${md(row.task.startDate)}에 시작해요. 아직 시작 전인데 점검을 끝낼까요?`)) return;
+    setBusy('저장 중');
     try {
       const r = await api<InspData>(`projects/${projectId}/inspections/${taskId}`, {
         method: 'PUT',
@@ -305,7 +308,7 @@ export function InspectionDialog({
       <div className="box col" style={{ gap: 10, maxWidth: 640 }}>
         <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => pick(e.target.files)} />
         {!row || !items ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : (
           <>
             <div className="row" style={{ gap: 8 }}>

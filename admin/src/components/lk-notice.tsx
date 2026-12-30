@@ -162,7 +162,7 @@ export function NoticeManager({ onClose }: { onClose: () => void }) {
     >
       <p className="sm mut">보이는 공지 가운데 가장 최근 것이 모든 화면 맨 위에 나와요. 닫은 사람에게는 다시 나오지 않아요.</p>
       {!rows ? (
-        <p className="empty">불러오는 중…</p>
+        <p className="empty">불러오는 중</p>
       ) : !rows.length ? (
         <p className="empty">아직 올린 공지가 없어요.</p>
       ) : (

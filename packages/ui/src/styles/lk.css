@@ -276,7 +276,7 @@ dl.kv dd { margin: 0; }
   .tophdr { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px 0 16px; background: var(--white); }
   .tophdr .blogo { width: auto; height: 24px; }
   .tophdr b { font: 600 15px/24px var(--tb-font); white-space: nowrap; }
-  .main { padding: 8px 16px 112px; }
+  .main { padding: 8px 16px calc(216px + env(safe-area-inset-bottom)); } /* 맨 아래 내용이 둥근 버튼(빠른 추가 · AI 비서) 위로 올라오게 */
   .top { margin-bottom: 20px; }
   .top h1 { font: var(--tb-title-xl); }
   .top .sub { display: none; }

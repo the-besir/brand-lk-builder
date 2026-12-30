@@ -133,7 +133,7 @@ export function LeadWindow({
     >
       <div className="box wide" style={{ maxWidth: 980 }}>
         {!lead ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : (
           <>
             <div className="row wrap" style={{ gap: 10, marginBottom: 6 }}>
@@ -467,7 +467,7 @@ export function InfoTab({
             value={f.address}
             onChange={set('address')}
             disabled={!canWrite}
-            placeholder="전주시 완산구 … OO아파트 101동 1001호"
+            placeholder="예: 전주시 완산구 OO아파트 101동 1001호"
           />
         </div>
         <div>
@@ -540,7 +540,7 @@ export function InfoTab({
             value={f.preferredStyle}
             onChange={set('preferredStyle')}
             disabled={!canWrite}
-            placeholder="모던 화이트, 내추럴 우드 …"
+            placeholder="모던 화이트, 내추럴 우드 등"
           />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
@@ -654,7 +654,7 @@ export function LogComposer({
         placeholder={
           needDate
             ? '예: 현장 실측 방문 (관리사무소 주차 등록 필요)'
-            : '상담 내용, 손님 요청, 다음에 할 일 …'
+            : '상담 내용, 손님 요청, 다음에 할 일'
         }
       />
       <div className="row">
@@ -866,10 +866,15 @@ function ContractTab({
     if (e) setF((x) => ({ ...x, contractAmount: full(e.totals.total) }));
   };
 
+  // 이미 현장이 있으면 폼을 접어 둔다 (그대로 두면 한 번 더 눌러 현장이 두 개 생긴다)
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
   const convert = async () => {
     const amount = num(f.contractAmount);
     if (!f.name.trim()) return toast('현장 이름을 넣어 주세요.');
     if (amount == null) return toast('계약 금액을 넣어 주세요.');
+    if (busy) return;
+    setBusy(true);
     try {
       await api(`leads/${lead.id}/convert`, {
         body: {
@@ -884,9 +889,12 @@ function ContractTab({
         },
       });
       toast('현장을 만들었어요. 현장 관리에서 볼 수 있어요.', 3200);
+      setMore(false);
       onConverted();
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -911,7 +919,14 @@ function ContractTab({
           해요.
         </Empty>
       )}
-      {canConvert && (
+      {canConvert && lead.projects.length > 0 && !more && (
+        <div className="row">
+          <button className="btn sm ghost" onClick={() => setMore(true)}>
+            + 현장 하나 더 만들기
+          </button>
+        </div>
+      )}
+      {canConvert && (lead.projects.length === 0 || more) && (
         <div className="note col" style={{ gap: 10 }}>
           <div className="b">
             {lead.projects.length ? '현장 하나 더 만들기' : '계약 전환'}
@@ -991,7 +1006,12 @@ function ContractTab({
           </div>
           <div className="row">
             <span className="grow" />
-            <button className="btn acc" onClick={convert}>
+            {more && (
+              <button className="btn ghost" onClick={() => setMore(false)}>
+                접기
+              </button>
+            )}
+            <button className="btn acc" disabled={busy} onClick={convert}>
               계약 전환 · 현장 만들기
             </button>
           </div>

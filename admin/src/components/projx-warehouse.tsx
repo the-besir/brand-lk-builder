@@ -216,7 +216,7 @@ export function Warehouse({ trade, onPick, onClose }: { trade: string; onPick: (
           </div>
         )}
         {!packs ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : !shown.length ? (
           <Empty>{q ? '찾는 품목이 없어요.' : tab === 'past' ? '품목을 적은 지난 발주가 없어요.' : '아직 창고가 비어 있어요. 발주 품목 메뉴에서 ‘창고에 저장’으로 모아 두세요.'}</Empty>
         ) : (

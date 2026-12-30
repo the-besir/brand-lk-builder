@@ -56,7 +56,7 @@ export function SiteTab({ projectId, canWrite }: { projectId: string; canWrite: 
     }
   };
 
-  if (!data) return <Empty>불러오는 중…</Empty>;
+  if (!data) return <Empty>불러오는 중</Empty>;
 
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -185,7 +185,7 @@ function LogComposer({ projectId, storage, onSaved }: { projectId: string; stora
   const save = async () => {
     if (!f.content.trim()) return toast('오늘 한 일을 적어 주세요.');
     try {
-      setBusy('저장 중…');
+      setBusy('저장 중');
       const photos = await picker.uploadAll((n) => setBusy(`사진 올리는 중 ${n}/${picker.picked.length}`));
       onSaved(
         await api<SiteData>(`projects/${projectId}/site/logs`, {
@@ -215,7 +215,7 @@ function LogComposer({ projectId, storage, onSaved }: { projectId: string; stora
         </div>
         <input value={f.workers} onChange={(e) => setF({ ...f, workers: e.target.value })} placeholder="투입 인원 · 업체 (예: 목공 3, 전기 1)" style={{ flex: 1, minWidth: 200 }} />
       </div>
-      <textarea rows={3} value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} placeholder="오늘 한 일, 특이 사항, 내일 할 일 …" />
+      <textarea rows={3} value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} placeholder="오늘 한 일, 특이 사항, 내일 할 일" />
       <PickedStrip picker={picker} />
       <div className="row">
         <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => (picker.add(e.target.files), (e.target.value = ''))} />
@@ -265,7 +265,7 @@ function Gallery({
 
   const upload = async () => {
     try {
-      setBusy('올리는 중…');
+      setBusy('올리는 중');
       const photos = await picker.uploadAll((n) => setBusy(`사진 올리는 중 ${n}/${picker.picked.length}`));
       onSaved(await api<SiteData>(`projects/${projectId}/site/photos`, { body: { photos, takenAt: today() } }));
       picker.clear();

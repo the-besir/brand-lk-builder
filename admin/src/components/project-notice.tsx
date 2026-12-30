@@ -226,7 +226,7 @@ export function NoticeDialog({ projectId, onClose }: { projectId: string; onClos
   if (!meta || !data || !f)
     return (
       <BoardModal title="입주민 안내문" onClose={onClose}>
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중</p>
       </BoardModal>
     );
   const form: NoticeForm = { ...f, days };

@@ -93,7 +93,7 @@ export default function MarketingPage() {
   if (!o)
     return (
       <Card title="마케팅 대시보드">
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const t = o.total;

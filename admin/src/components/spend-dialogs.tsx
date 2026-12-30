@@ -980,7 +980,7 @@ export function RecurringDlg({ boot, onClose, onChanged }: { boot: Boot; onClose
     <Dlg wide title="반복 지출" sub="월세 · 통신비 · 구독료처럼 정해진 날마다 나가는 돈이에요. 날이 되면 회사 경비 · 결제 대기로 자동 등록돼요." onClose={onClose}>
       <div className="lk-sp-rows">
         {!list ? (
-          <p className="empty">불러오는 중…</p>
+          <p className="empty">불러오는 중</p>
         ) : list.length === 0 ? (
           <p className="sm mut">아직 등록한 반복 지출이 없어요. 아래에서 첫 항목을 만들어 보세요.</p>
         ) : (
@@ -1408,7 +1408,7 @@ export function ExcelDlg({ boot, onClose, onDone }: { boot: Boot; onClose: () =>
       const head = sheet[0] ?? [];
       const col = (label: string) => head.findIndex((h) => h.replace(/\s/g, '') === label.replace(/\s/g, ''));
       const idx = Object.fromEntries(SPEND_SHEET_COLS.map((c) => [c, col(c)])) as Record<(typeof SPEND_SHEET_COLS)[number], number>;
-      if (idx['날짜'] < 0 || idx['금액'] < 0 || idx['내역'] < 0) throw new Error('양식의 첫 줄(날짜 · 내역 · 금액 …)을 찾지 못했어요. 양식을 받아서 채워 주세요.');
+      if (idx['날짜'] < 0 || idx['금액'] < 0 || idx['내역'] < 0) throw new Error('양식의 첫 줄(날짜 · 내역 · 금액)을 찾지 못했어요. 양식을 받아서 채워 주세요.');
       const out: ImportRow[] = [];
       sheet.slice(1).forEach((r, i) => {
         const g = (c: (typeof SPEND_SHEET_COLS)[number]) => (idx[c] >= 0 ? (r[idx[c]] ?? '').trim() : '');
@@ -1562,7 +1562,7 @@ export function ExcelDlg({ boot, onClose, onDone }: { boot: Boot; onClose: () =>
             </span>
             <button type="button" className="btn on" disabled={busy} onClick={() => fileIn.current?.click()}>
               <Icon name="upload" size={16} />
-              {busy ? '읽는 중…' : '파일 고르기'}
+              {busy ? '읽는 중' : '파일 고르기'}
             </button>
             <input ref={fileIn} type="file" accept=".xlsx,.csv" hidden onChange={(e) => (e.target.files?.[0] && void parse(e.target.files[0]), (e.target.value = ''))} />
           </div>
@@ -1704,7 +1704,7 @@ export function ExportDlg({ boot, fixedProjectId, scope: first, period: p0, onCl
       onClose={onClose}
       foot={
         <>
-          <span className="sm grow">{sum ? `${sum.total}건 · ${W(sum.sum)}` : '세는 중이에요…'}</span>
+          <span className="sm grow">{sum ? `${sum.total}건 · ${W(sum.sum)}` : '세는 중이에요'}</span>
           <button className="btn acc" disabled={busy || !sum?.total} onClick={run}>
             <Icon name="download" size={16} />
             엑셀 받기
@@ -1818,7 +1818,7 @@ export function PrintPickDlg({ title, picked, fetchAll, fetchBase, today, onClos
       onClose={onClose}
       foot={
         <>
-          <span className="sm grow">{rows ? `${list.length}건 · ${W(list.reduce((a, r) => a + (r.signed ?? 0), 0))}` : '불러오는 중…'}</span>
+          <span className="sm grow">{rows ? `${list.length}건 · ${W(list.reduce((a, r) => a + (r.signed ?? 0), 0))}` : '불러오는 중'}</span>
           <button className="btn ghost" onClick={onClose}>
             취소
           </button>
@@ -1935,7 +1935,7 @@ export function PricesDlg({ canWrite, onClose }: { canWrite: boolean; onClose: (
         <input value={q} aria-label="자재 찾기" placeholder="자재 이름으로 찾기" onChange={(e) => setQ(e.target.value)} />
       </label>
       {!data ? (
-        <p className="empty">불러오는 중…</p>
+        <p className="empty">불러오는 중</p>
       ) : items.length === 0 ? (
         <p className="empty">{q ? '찾는 자재가 없어요.' : '아직 품목이 적힌 지출이 없어요. 영수증을 올리거나 상세 내역에 품목을 적으면 여기에 쌓여요.'}</p>
       ) : (

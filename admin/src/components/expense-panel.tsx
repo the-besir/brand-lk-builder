@@ -118,7 +118,7 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
     }
   };
 
-  if (!rows) return <Empty>불러오는 중…</Empty>;
+  if (!rows) return <Empty>불러오는 중</Empty>;
 
   const sum = (list: Expense[]) => list.reduce((a, r) => a + (r.amount ?? 0), 0);
   const counts = Object.fromEntries(EXPENSE_STATUS_KEYS.map((k) => [k, rows.filter((r) => r.status === k).length])) as Record<ExpenseStatusKey, number>;
@@ -260,7 +260,7 @@ export function ExpensePanel({ projectId }: { projectId?: string }) {
                         <div className="xs">
                           <span className="mut">
                             {e.lines.length}줄 · {e.lines.slice(0, 3).map((l) => l.name).join(', ')}
-                            {e.lines.length > 3 ? ' …' : ''}
+                            {e.lines.length > 3 ? ' 외' : ''}
                           </span>{' '}
                           <a href={`/print/order/${e.id}`} target="_blank" rel="noreferrer" className="acc">
                             발주서
@@ -450,7 +450,7 @@ function ExpenseForm({
     const amount = num(f.amount);
     if (!amountHidden && amount == null) return toast('금액을 넣어 주세요. 모르면 0 으로 두고 나중에 고쳐요.');
     try {
-      setBusy('저장 중…');
+      setBusy('저장 중');
       const up: { fileId: string; kind: string }[] = [];
       for (const x of files) {
         setBusy(`첨부 올리는 중 ${up.length + 1}/${files.length}`);
@@ -660,7 +660,7 @@ function Files({ e, canWrite, onChanged }: { e: Expense; canWrite: boolean; onCh
         <>
           <input ref={input} type="file" accept="image/*,application/pdf" multiple hidden onChange={(ev) => (add(ev.target.files), (ev.target.value = ''))} />
           <button className="btn sm ghost xs" style={{ padding: '0 4px', alignSelf: 'flex-start' }} disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? '올리는 중…' : '+ 첨부'}
+            {busy ? '올리는 중' : '+ 첨부'}
           </button>
         </>
       )}

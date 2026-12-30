@@ -72,7 +72,7 @@ export function OfficeAddDialog(props: OfficeAddDialogProps) {
         <Body {...props} base={base} />
       ) : (
         <div className="box">
-          <div className="empty">{own.error ?? '불러오는 중이에요…'}</div>
+          <div className="empty">{own.error ?? '불러오는 중이에요'}</div>
         </div>
       )}
     </div>
@@ -97,7 +97,8 @@ function Body({ base, mode = 'event', date, event, todo: plain, check, leave, fr
   const [d2, setD2] = useState<string | null>(event?.endDate ?? null);
   const [timeText, setTimeText] = useState<string | null>(event?.time ?? null);
   const [alarm, setAlarm] = useState(event?.alarm ?? '');
-  const [people, setPeople] = useState<string[]>(event ? event.assigneeIds : todo ? todo.assigneeIds : assigneeId === null ? [] : [assigneeId ?? base.me.id]);
+  const [people, setPeople] = useState<string[]>(event ? event.assigneeIds : todo ? todo.assigneeIds : assigneeId === null ? [] : [assigneeId ?? base.me.id].filter((id) => base.members.some((m) => m.id === id)));
+  // 더비서 관리자처럼 팀원 목록에 없는 사람은 기본 담당으로 넣지 않는다 (넣으면 '떠난 사람'으로 보이고 저장이 막힌다)
   const [allStaff, setAllStaff] = useState(event?.allStaff ?? false);
   const [tag, setTag] = useState<string | null>(event?.tag ?? todo?.tag ?? null);
   const [part, setPart] = useState<string>(() => {
@@ -133,7 +134,7 @@ function Body({ base, mode = 'event', date, event, todo: plain, check, leave, fr
   const dueT = dueTime == null ? null : parseTimeText(dueTime);
   /** 현장과 시간이 있어야 고객에게 안내할 수 있다 */
   const canNotify = !!projectId && !!time && leaveDays == null;
-  const firstName = () => base.members.find((m) => m.id === people[0])?.name ?? meName;
+  const firstName = () => base.members.find((m) => m.id === people[0])?.name ?? (base.members.some((m) => m.id === base.me.id) ? meName : '');
 
   /** 태그가 제목을 채운다. 직접 적은 제목은 건드리지 않는다 */
   const fill = (next: string) => {
@@ -150,23 +151,23 @@ function Body({ base, mode = 'event', date, event, todo: plain, check, leave, fr
     if (t === '연차') {
       setTag('연차');
       setTimeText(null);
-      fill(`${firstName()} 연차`);
+      fill(`${firstName()} 연차`.trim());
     } else if (t === '반차') {
       const p = LEAVE_PARTS.find((x) => x.key === part) ?? LEAVE_PARTS[0];
       setTag(p.tag);
       setTimeText(null);
-      fill(`${firstName()} ${p.label}`);
+      fill(`${firstName()} ${p.label}`.trim());
     } else if (t === '출장') {
       setTag('출장');
       setTimeText(null);
-      fill(`${firstName()} 출장`);
+      fill(`${firstName()} 출장`.trim());
     } else setTag(t);
   };
   const pickPart = (k: string) => {
     const p = LEAVE_PARTS.find((x) => x.key === k)!;
     setPart(k);
     setTag(p.tag);
-    fill(`${firstName()} ${p.label}`);
+    fill(`${firstName()} ${p.label}`.trim());
   };
   useEffect(() => {
     if (leave && !event) pickTag('연차');

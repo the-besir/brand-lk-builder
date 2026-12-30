@@ -199,7 +199,7 @@ export function GuideDrawer({ pid, trade, onClose }: { pid: string; trade: strin
         </button>
       </header>
       {!g ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : !trades.length ? (
         <Empty>아직 메모가 없어요. 상담 탭의 견적상담이나 정산 탭의 공정 메모에 적으면 여기에 모여요.</Empty>
       ) : (
@@ -308,7 +308,7 @@ export function PastQuotes({ pid, current, onApply, onClose }: { pid: string; cu
         <>
           <input type="search" data-guard-skip value={q} onChange={(e) => setQ(e.target.value)} placeholder="공사명 · 견적 번호 · 고객" aria-label="지난 견적 찾기" />
           {!list ? (
-            <Empty>불러오는 중…</Empty>
+            <Empty>불러오는 중</Empty>
           ) : !list.length ? (
             <Empty>찾는 견적이 없어요.</Empty>
           ) : (

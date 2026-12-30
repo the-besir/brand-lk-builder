@@ -128,7 +128,7 @@ export function ProjectCalendar({
         다시 시도
       </button>
     );
-  if (!data || !meta) return <Card>일정을 불러오는 중…</Card>;
+  if (!data || !meta) return <Card>일정을 불러오는 중</Card>;
   const { project, tasks } = data;
   const prefs = { ...meta.prefs, align: true };
   /** 그 날이 보이게 창을 옮기고 그 자리로 굴린다 */

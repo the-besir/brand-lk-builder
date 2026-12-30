@@ -19,7 +19,7 @@ export function ConfirmButton({ token, id, name }: { token: string; id: string; 
         });
       }}
     >
-      {busy ? '확정 중…' : '이걸로 확정'}
+      {busy ? '확정 중' : '이걸로 확정'}
     </button>
   );
 }

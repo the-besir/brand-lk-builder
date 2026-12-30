@@ -88,9 +88,22 @@ export interface OfCheck extends OfTodo {
   /** 마감이 따라가는 공정 이름 */
   dueTask: string | null;
 }
+/** 다른 메뉴에서 잡은 약속 (읽기 전용): 문의 상담 약속 · A/S 방문 */
+export interface OfVisit {
+  kind: 'lead' | 'as';
+  id: string;
+  title: string;
+  date: string;
+  time: string | null;
+  done: boolean;
+  /** 고치러 가는 곳 */
+  href: string;
+}
 export interface OfCalendar {
   events: OfEvent[];
   pays: OfPay[];
+  /** 서버가 예전 버전이면 없을 수 있다 */
+  visits?: OfVisit[];
   /** 중요 표시한 할 일. 현장 체크리스트 항목은 projectId 가 있다 */
   todos: (OfTodo & Partial<Pick<OfCheck, 'projectId' | 'trade' | 'dueTask'>>)[];
 }

@@ -177,7 +177,7 @@ export function OfficeMemos({ base }: { base: OfBase }) {
       )}
 
       {!data ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오는 중이에요</p>
       ) : !memos.length ? (
         <div className="empty">
           <p>{q.trim() ? '찾는 메모가 없어요.' : folder === DESK ? `${MEMO_NO_FOLDER}에 놓인 메모가 없어요. 폴더에 안 담긴 메모가 여기에 보여요.` : '아직 메모가 없어요.'}</p>

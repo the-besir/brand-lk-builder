@@ -9,7 +9,7 @@ import {
   type LeadStatusKey,
 } from '@the-besir/shared';
 import { Card, Empty, toast } from '@the-besir/ui';
-import { api, useMe } from '@the-besir/web/client';
+import { api, useMe, writeClipboard } from '@the-besir/web/client';
 import { PORTAL_URL, mdt } from '@/components/interior';
 import { FormDialog } from '@/components/projx-inquiry';
 
@@ -37,7 +37,7 @@ const KEYS = Object.keys(INQUIRY_CHANNELS) as InquiryChannelKey[];
 
 async function copy(text: string, what: string) {
   try {
-    await navigator.clipboard.writeText(text);
+    await writeClipboard(text);
     toast(`${what} 복사했어요.`);
   } catch {
     window.prompt('복사해서 쓰세요', text);
@@ -136,7 +136,7 @@ export default function ChannelsPage() {
       <div className="grid g2">
         <Card title="최근 문의 폼 접수">
           {!r ? (
-            <Empty>불러오는 중…</Empty>
+            <Empty>불러오는 중</Empty>
           ) : r.recent.length === 0 ? (
             <Empty>아직 문의 폼으로 들어온 문의가 없어요.</Empty>
           ) : (

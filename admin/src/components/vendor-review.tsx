@@ -302,7 +302,7 @@ export function VendorHistory({ id, name, score, onClose }: { id: string; name: 
           </div>
         )}
         {!rows ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : rows.length === 0 ? (
           <Empty>아직 평가가 없어요. 현장 공정표에서 공정이 끝나면 평가할 수 있어요.</Empty>
         ) : (

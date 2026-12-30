@@ -431,7 +431,7 @@ export function AsSide({
           <div className={`now ${just === 'SCHEDULED' ? 'ok' : ''}`} role={just ? 'status' : undefined}>
             <b>
               <Icon name={just ? 'check' : 'cal'} size={16} />
-              {mdt(t.visitAt)} 방문{just ? '으로 잡았어요' : ''}
+              {`${mdt(t.visitAt)} 방문${just ? '으로 잡았어요' : ''}`}
             </b>
             <p>{crewText || '업체와 담당을 아직 정하지 않았어요.'}</p>
             {canWrite && !mode && (

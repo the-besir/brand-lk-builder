@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { CurrentUser, Menu } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.types';
-import { DocUploadDto, SnsUploadDto, UploadDto, UploadFailedDto } from './files.dto';
+import { DocUploadDto, DriveUploadDto, SnsUploadDto, UploadDto, UploadFailedDto } from './files.dto';
 import { FilesService } from './files.service';
 
 /** 파일 올리기: 현장 사진(현장 관리 권한) · 지출 첨부(발주 · 지출 권한) · 마감재 사진(마감재 권한) */
@@ -34,10 +34,10 @@ export class FilesController {
     return this.files.upload(actor, d, 'expense');
   }
 
-  /** 현장 문서함 (도면 · 허가 · 계약 원본 등, 사진 · PDF) */
+  /** 현장 드라이브 (사진 · PDF · 도면 · 한글 · 엑셀 등) */
   @Post('upload/doc')
   @Menu('proj', 'WRITE')
-  uploadDocFile(@CurrentUser() actor: AuthUser, @Body() d: DocUploadDto) {
+  uploadDocFile(@CurrentUser() actor: AuthUser, @Body() d: DriveUploadDto) {
     return this.files.upload(actor, d, 'doc');
   }
 

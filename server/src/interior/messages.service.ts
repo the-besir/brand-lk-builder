@@ -261,7 +261,7 @@ export class MessagesService implements OnModuleInit {
         phone: decryptField(e.lead.phoneEnc),
         text: [
           `${head} ${e.lead.name}님, 안녕하세요.`,
-          `요청하신 ${e.title} 견적서를 보내드립니다.`,
+          `요청하신 ${e.title.replace(/\s*견적서?$/, '')} 견적서를 보내드립니다.`,
           url,
           `견적 유효 기간: ${valid}까지`,
           '궁금한 점은 이 번호로 편하게 연락 주세요.',
@@ -388,6 +388,14 @@ export class MessagesService implements OnModuleInit {
       const tasks = await this.upcomingTasks(ref);
       if (!tasks.length)
         throw new BadRequestException('앞으로 2주 안에 이 업체 공정이 없어요.');
+      // 협력팀 일정 링크를 켜 둔 업체면 링크도 같이 (landing /v/:token)
+      const ex = await this.prisma.vendorExtra.findUnique({
+        where: { vendorId: ref },
+        select: { linkOn: true, linkTokenEnc: true },
+      });
+      const portal = process.env.PORTAL_URL?.replace(/\/$/, '');
+      const token = ex?.linkOn ? decryptField(ex.linkTokenEnc) : null;
+      const link = portal && token ? `${portal}/v/${token}` : null;
       const lines = tasks.map((t) => {
         const s = md(t.startDate);
         const e = md(t.endDate);
@@ -403,10 +411,16 @@ export class MessagesService implements OnModuleInit {
           '',
           ...lines,
           '',
+          ...(link ? [`전체 일정: ${link}`, ''] : []),
           '일정이 어려우시면 미리 연락 부탁드립니다.',
         ].join('\n'),
         tpl: MSG_TEMPLATE[kind],
-        vars: { ...base, 업체명: v.name, 공정목록: lines.join('\n') },
+        vars: {
+          ...base,
+          업체명: v.name,
+          공정목록: lines.join('\n'),
+          ...(link ? { 링크: link } : {}),
+        },
       };
     }
     if (kind === 'punch.vendor') {

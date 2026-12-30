@@ -41,7 +41,7 @@ export default function ReceiptPrint({ params }: { params: Promise<{ id: string 
   const auto = `${on.replaceAll('-', '')}-${id.slice(-4).toUpperCase()}`;
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !m || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !m || !co) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   const rows = m.paid.filter((x) => !off.includes(x.id));
   const later = m.due.filter((x) => due.includes(x.id));

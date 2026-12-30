@@ -79,7 +79,7 @@ export function SurveyPanel() {
     }
   };
 
-  if (!d) return <Empty>불러오는 중…</Empty>;
+  if (!d) return <Empty>불러오는 중</Empty>;
   const s = d.stats;
   const low = d.rows.filter((r) => r.followNeeded);
   const rest = d.rows.filter((r) => !r.followNeeded);

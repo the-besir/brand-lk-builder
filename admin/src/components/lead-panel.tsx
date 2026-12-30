@@ -163,7 +163,7 @@ export function LeadPanel({
       onClose={onClose}
     >
       {!lead ? (
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       ) : (
         <>
           <div>

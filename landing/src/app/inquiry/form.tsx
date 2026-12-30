@@ -292,7 +292,7 @@ export function InquiryForm({
         disabled={busy}
         style={{ minHeight: 48, fontSize: 16, fontWeight: 600 }}
       >
-        {busy ? '보내는 중…' : '상담 문의 남기기'}
+        {busy ? '보내는 중' : '상담 문의 남기기'}
       </button>
     </form>
   );

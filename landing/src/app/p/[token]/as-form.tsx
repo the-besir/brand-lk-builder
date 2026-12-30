@@ -171,7 +171,7 @@ export function AsForm({ token, customerName }: { token: string; customerName: s
           취소
         </button>
         <button className="btn acc" onClick={submit} disabled={busy || uploading} style={{ flex: 2, minHeight: 48, fontWeight: 600 }}>
-          {busy ? '접수 중…' : '접수하기'}
+          {busy ? '접수 중' : '접수하기'}
         </button>
       </div>
     </div>

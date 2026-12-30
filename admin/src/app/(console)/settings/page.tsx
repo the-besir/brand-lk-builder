@@ -111,7 +111,7 @@ function Users({ selfId, selfIsOperator }: { selfId: string; selfIsOperator: boo
           />
         )}
         {!rows ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : (
           <table className="lk-mtable">
             <thead>
@@ -328,7 +328,7 @@ const COMPANY_FIELDS: { k: TextKey; label: string; ph?: string; wide?: boolean; 
   { k: 'bank', label: '입금 은행', ph: '전북은행' },
   { k: 'account', label: '계좌번호', ph: '000-00-000000', mode: 'numeric' },
   { k: 'holder', label: '예금주', ph: '(주)엘케이빌더' },
-  { k: 'reviewUrl', label: '네이버 리뷰 쓰기 주소 (만족도 4점 이상 손님께 안내)', ph: 'https://m.place.naver.com/place/…/review/visitor', wide: true },
+  { k: 'reviewUrl', label: '네이버 리뷰 쓰기 주소 (만족도 4점 이상 손님께 안내)', ph: 'https://m.place.naver.com/place/가게번호/review/visitor', wide: true },
 ];
 
 /** 견적서 · 마감재 확인서 인쇄와 고객 페이지 결제 일정에 나가는 회사 정보. 대표 · 관리자만 고친다 */

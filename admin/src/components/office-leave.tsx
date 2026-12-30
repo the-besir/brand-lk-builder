@@ -130,7 +130,7 @@ export function OfficeLeave({ base, onChanged }: { base: OfBase; onChanged: () =
       </div>
 
       {!data ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오는 중이에요</p>
       ) : (
         <>
           <div className="lk-of-ltop">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon, toast, type IconName } from '@the-besir/ui';
+import { writeClipboard } from '@the-besir/web/client';
 
 /** 사진을 파일로 공유한다. 파일 공유가 안 되는 브라우저에서는 주소를 복사한다 (주소는 7일 동안 열린다) */
 export async function sharePhotos(list: { url: string; name: string }[], title: string) {
@@ -19,7 +20,7 @@ export async function sharePhotos(list: { url: string; name: string }[], title: 
     if ((e as Error).name === 'AbortError') return;
   }
   try {
-    await navigator.clipboard.writeText(list.map((p) => new URL(p.url, window.location.href).href).join('\n'));
+    await writeClipboard(list.map((p) => new URL(p.url, window.location.href).href).join('\n'));
     toast(`이 브라우저는 사진 공유를 못 해서 주소 ${list.length}개를 복사했어요.`);
   } catch {
     toast('공유하지 못했어요. 묶어서 저장한 뒤 보내 주세요.');
@@ -233,7 +234,7 @@ export function PhotoMarkup({ url, name, onClose }: { url: string; name: string;
         {err ? (
           <p className="none">사진을 불러오지 못해 그릴 수 없어요.</p>
         ) : !img ? (
-          <p className="none">사진을 불러오는 중이에요…</p>
+          <p className="none">사진을 불러오는 중이에요</p>
         ) : (
           <canvas ref={ref} width={Math.round(img.naturalWidth * scale)} height={Math.round(img.naturalHeight * scale)} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setNow(null)} />
         )}

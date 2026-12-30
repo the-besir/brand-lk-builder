@@ -64,6 +64,8 @@ export function buildWeek(
   // 그 주에 끝난 공정: 완료 표시했거나, 끝나는 날이 이미 지났을 때 (오늘 끝나는 건 아직 진행 중)
   const isDone = (t: { endDate: string; done: boolean }) =>
     ed(t) >= from && ed(t) <= to && (t.done || ed(t) < today);
+  // 이번 주 보고면 오늘까지만 '진행 중'. 이번 주 안이라도 아직 시작 안 한 공정은 '다음 할 일'로
+  const cut = from <= today && today < to ? today : to;
   return {
     from,
     to,
@@ -71,13 +73,17 @@ export function buildWeek(
     prevProgress: scheduleProgress(prev, prevEnd),
     done: tasks.filter(isDone).map(pick),
     doing: tasks
-      .filter((t) => !t.done && !isDone(t) && sd(t) <= to && ed(t) >= from)
+      .filter((t) => !t.done && !isDone(t) && sd(t) <= cut && ed(t) >= from)
       .map(pick),
     next: tasks
-      .filter((t) => !t.done && sd(t) <= nTo && ed(t) >= nFrom)
+      .filter(
+        (t) =>
+          !t.done &&
+          ((sd(t) <= nTo && ed(t) >= nFrom) || (sd(t) > cut && sd(t) <= to)),
+      )
       .map((t) => ({
         ...pick(t),
-        start: sd(t) < nFrom ? nFrom : sd(t),
+        start: sd(t) > cut || sd(t) >= nFrom ? sd(t) : nFrom,
         end: ed(t),
       })),
     later: (() => {

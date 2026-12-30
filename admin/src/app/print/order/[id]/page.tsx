@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from 'react';
 import { toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 import { full, tel } from '@/components/interior';
 import { orderText } from '@/components/order-plan';
 
@@ -43,13 +43,13 @@ export default function OrderPrint({ params }: { params: Promise<{ id: string }>
   }, [id]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!s || !company) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!s || !company) return <div style={{ padding: 40 }}>불러오는 중</div>;
   const dot = (v: string) => `${v.slice(0, 4)}. ${Number(v.slice(5, 7))}. ${Number(v.slice(8, 10))}.`;
   const hasPrice = s.lines.some((l) => (l.cost ?? 0) > 0);
   const showPrice = price && hasPrice;
   const supply = s.lines.reduce((a, l) => a + Math.round(l.qty * (l.cost ?? 0)), 0);
   const copy = async () => {
-    await navigator.clipboard.writeText(orderText({ ...s, company: company.name }));
+    await writeClipboard(orderText({ ...s, company: company.name }));
     toast('문자 문구를 복사했어요. 업체 문자에 붙여 넣으세요.');
   };
 

@@ -42,7 +42,7 @@ export default function VendorPayPrint({ params }: { params: Promise<{ id: strin
   }, [v, d]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!d || !company) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!d || !company) return <div style={{ padding: 40 }}>불러오는 중</div>;
   if (!v) return <div style={{ padding: 40 }}>이 달에 이 업체에 지급한 것이 없어요.</div>;
   const [y, m] = d.month.split('-');
   const dot = (s: string) => `${Number(s.slice(5, 7))}.${Number(s.slice(8, 10))}`;

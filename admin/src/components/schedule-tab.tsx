@@ -66,7 +66,7 @@ export function ScheduleTab({
     return { from, to, days: dayDiff(from, to) + 1 };
   }, [tasks]);
 
-  if (!tasks) return <Empty>불러오는 중…</Empty>;
+  if (!tasks) return <Empty>불러오는 중</Empty>;
 
   const auto = (replace: boolean) => {
     if (replace && !confirm('지금 공정표를 지우고 다시 만들까요? 고친 날짜 · 완료 표시가 사라져요.')) return;

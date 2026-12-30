@@ -92,7 +92,7 @@ export function AsPanel({ projectId }: { projectId?: string }) {
 
       <Card>
         {!rows ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : shown.length === 0 ? (
           <Empty>{rows.length ? '조건에 맞는 A/S 가 없어요.' : '접수된 A/S 가 없어요. 손님은 고객 페이지에서 사진과 함께 직접 접수할 수도 있어요.'}</Empty>
         ) : (

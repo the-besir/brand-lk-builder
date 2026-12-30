@@ -66,7 +66,7 @@ export function DocsTab({ projectId, canWrite }: { projectId: string; canWrite: 
     }
   };
 
-  if (!d) return <Empty>불러오는 중…</Empty>;
+  if (!d) return <Empty>불러오는 중</Empty>;
   const kinds = [...new Set(d.docs.map((x) => x.kind))];
   const list = filter ? d.docs.filter((x) => x.kind === filter) : d.docs;
 
@@ -285,7 +285,7 @@ function UploadForm({ projectId, onDone }: { projectId: string; onDone: (d: Docs
           고객 페이지에 보이기
         </label>
         <button className="btn acc" disabled={busy || !file} onClick={submit}>
-          {busy ? '올리는 중…' : '올리기'}
+          {busy ? '올리는 중' : '올리기'}
         </button>
       </div>
       <div className="xs mut">PDF · 사진(jpg · png · webp · heic), 50MB까지. 도면 글씨가 뭉개지지 않게 원본 그대로 올려요.</div>

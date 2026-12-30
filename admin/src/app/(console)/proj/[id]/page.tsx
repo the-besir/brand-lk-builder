@@ -312,7 +312,7 @@ function Settings({
             }
           }}
         >
-          {busy ? '저장 중…' : '변경사항 저장'}
+          {busy ? '저장 중' : '변경사항 저장'}
         </button>
       </footer>
     </dialog>
@@ -416,7 +416,7 @@ export default function ProjectPage({
             </Link>
           </Empty>
         ) : (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         )}
       </Card>
     );
@@ -544,7 +544,7 @@ export default function ProjectPage({
                 다시 불러오기
               </button>
             ) : (
-              '불러오는 중…'
+              '불러오는 중'
             )}
           </Card>
         ) : tab === 'site' ? (
@@ -838,7 +838,7 @@ function InfoTab({
             value={f.memo}
             onChange={set('memo')}
             disabled={!canWrite}
-            placeholder="비밀번호 · 주차 · 관리사무소 연락처 · 공사 시간 제한 …"
+            placeholder="비밀번호 · 주차 · 관리사무소 연락처 · 공사 시간 제한 등"
           />
         </div>
       </div>

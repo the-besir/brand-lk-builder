@@ -21,7 +21,7 @@ export default function MonthPrint({ params }: { params: Promise<{ month: string
   }, [st]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!st) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!st) return <div style={{ padding: 40 }}>불러오는 중</div>;
   const c = st.close;
   const r = c?.snapshot ?? st.live;
   const b = r.balances;

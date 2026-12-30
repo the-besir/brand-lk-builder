@@ -147,7 +147,7 @@ export function TemplatePicker({
         </div>
 
         {!cat ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : mode === 'tpl' ? (
           cat.templates.length === 0 ? (
             <Empty>템플릿이 없어요. 마감재 라이브러리 → &lsquo;견적 템플릿&rsquo;에서 만들거나, 계약한 견적으로 바로 만들 수 있어요.</Empty>

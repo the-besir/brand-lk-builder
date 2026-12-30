@@ -442,7 +442,7 @@ function MonthInDlg({ ym, onClose }: { ym: string; onClose: () => void }) {
   return (
     <Dlg title={`${monthLabel(ym)} 입금`} sub={rows ? `${rows.length}건 · ${W(rows.reduce((a, r) => a + r.amount, 0))}` : undefined} onClose={onClose}>
       {!rows ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오는 중이에요</p>
       ) : !rows.length ? (
         <p className="empty">이 달에 받은 돈이 없어요.</p>
       ) : (

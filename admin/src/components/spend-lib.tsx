@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PAY_TYPES, SPEND_KIND_LABEL, SPEND_VAT_SHORT, projectColor, projectState, type ExpenseStatusKey, type ProjectStatusKey, type SpendVatKey } from '@the-besir/shared';
 import { Icon, toast, type IconName } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 import { full, num } from './interior';
 import { DateInput } from './date-field';
 
@@ -566,7 +566,7 @@ export function Meter({ pct, label }: { pct: number | null; label?: string }) {
 
 export async function copyText(text: string, msg = '복사했어요.') {
   try {
-    await navigator.clipboard.writeText(text);
+    await writeClipboard(text);
     toast(msg);
   } catch {
     toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요.');

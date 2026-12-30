@@ -500,7 +500,7 @@ export function TaskSide({
               <h3>이 현장 전체 공정 {site ? `${segs.length}개` : ''}</h3>
             </div>
             {!site ? (
-              <p className="sm mut">불러오는 중…</p>
+              <p className="sm mut">불러오는 중</p>
             ) : (
               <div className="lk-ts-list" ref={list}>
                 {segs.map((s) => (

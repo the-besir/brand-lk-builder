@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EXPENSE_STATUS, PAYMENT_METHODS, type ExpenseStatusKey } from '@the-besir/shared';
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 import { full, md, today, won } from './interior';
 import { DateInput } from '@/components/date-field';
 
@@ -115,7 +115,7 @@ export function PayablesPanel({ canWrite }: { canWrite: boolean }) {
     }
     const text = [...by.values()].map((x) => `${x.name}\t${x.bank ?? '계좌 없음'}\t${x.sum}`).join('\n');
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboard(text);
       toast(`이체 목록 ${by.size}줄을 복사했어요. (업체 · 계좌 · 금액)`);
     } catch {
       toast('복사하지 못했어요.');
@@ -125,7 +125,7 @@ export function PayablesPanel({ canWrite }: { canWrite: boolean }) {
   if (!p)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const t = p.totals;
@@ -173,7 +173,7 @@ export function PayablesPanel({ canWrite }: { canWrite: boolean }) {
                       {g.bankAccount}{' '}
                       <button
                         className="btn sm ghost"
-                        onClick={() => navigator.clipboard.writeText(g.bankAccount!).then(() => toast('계좌를 복사했어요.'), () => toast('복사하지 못했어요.'))}
+                        onClick={() => writeClipboard(g.bankAccount!).then(() => toast('계좌를 복사했어요.'), () => toast('복사하지 못했어요.'))}
                       >
                         복사
                       </button>
@@ -352,7 +352,7 @@ function MonthSettle() {
           {m && <span className="sm">합계 <b>{full(m.total)}원</b></span>}
         </div>
         {!m ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : m.vendors.length === 0 ? (
           <Empty>이 달에 지급 완료한 것이 없어요.</Empty>
         ) : (

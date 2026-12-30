@@ -44,7 +44,7 @@ export default function FinishPrint({ params }: { params: Promise<{ id: string }
   }, [p, spec]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !rows || !co) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !rows || !co) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   const list = rows.filter((r) => all || r.status !== 'CANDIDATE');
   const keyOf = (r: Finish) => (by === 'trade' ? trades[r.id]?.trade || '공정 미지정' : r.space);

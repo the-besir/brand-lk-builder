@@ -28,7 +28,7 @@ export default function ContractPrint({ params }: { params: Promise<{ id: string
   }, [p]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!p || !st) return <div style={{ padding: 40 }}>불러오는 중…</div>;
+  if (!p || !st) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   // 서명 요청 · 서명된 건이 있으면 그때 굳힌 내용, 없으면 지금 내용
   const c = st.current;

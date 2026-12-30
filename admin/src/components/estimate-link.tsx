@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 import { MessageButton } from './message';
 
 interface LinkState {
@@ -46,7 +46,7 @@ function EstimateLinkModal({ estimateId, canWrite, dirty, onClose }: { estimateI
   };
   const copy = async () => {
     if (!s?.url) return;
-    await navigator.clipboard.writeText(s.url);
+    await writeClipboard(s.url);
     toast('링크를 복사했어요.');
   };
 

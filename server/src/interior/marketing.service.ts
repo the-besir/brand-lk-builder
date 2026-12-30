@@ -34,7 +34,7 @@ export interface MarketingRow {
  * - 기간 안에 들어온 문의를 채널(Lead.source)별로 묶어, 그 문의들이 어디까지 갔는지 본다(코호트).
  *   단계는 지금 상태와 상태 변경 이력 중 가장 멀리 간 곳. 보류된 문의도 그 전에 견적까지 갔으면 견적으로 센다.
  *   계약은 현장으로 넘어갔거나 '계약' 상태까지 간 문의, 계약액은 그 문의에서 나온 현장들의 계약 금액 합.
- * - 지금 쓰지 않는 채널(RETIRED_LEAD_SOURCES)로 적힌 문의 · 광고비는 '기타'로 묶는다.
+ * - 지금 쓰지 않는 채널(RETIRED_LEAD_SOURCES)로 적힌 문의는 '기타'로 묶고, 그 채널 광고비는 합계에서 뺀다.
  * - 광고비는 달 · 채널마다 직접 넣는다. 문의당 = 광고비 ÷ 문의, 계약당 = 광고비 ÷ 계약, 배수 = 계약액 ÷ 광고비.
  */
 @Injectable()
@@ -131,6 +131,9 @@ export class MarketingService {
       }
     }
     for (const s of spends) {
+      // 지금 안 쓰는 채널의 예전 광고비는 합계 · 문의당 비용에 넣지 않는다 (광고비 칸에서 0 으로 지우라고 안내)
+      if ((RETIRED_LEAD_SOURCES as readonly string[]).includes(s.channel))
+        continue;
       rowOf(s.channel).spend += s.amount;
       const m = byMonth.get(s.month);
       if (m) m.spend += s.amount;

@@ -45,7 +45,7 @@ export function Week({ rev }: { rev: number }) {
     return (
       <Card>
         <h3 className="lk-sec">이번 주 일정</h3>
-        <p className="empty">불러오는 중…</p>
+        <p className="empty">불러오는 중</p>
       </Card>
     );
   return (
@@ -79,7 +79,7 @@ export function Week({ rev }: { rev: number }) {
               오늘
             </button>
           )}
-          {busy && <span className="sm mut">불러오는 중…</span>}
+          {busy && <span className="sm mut">불러오는 중</span>}
           <span className="grow" />
           {expanded && (
             <button className="btn" onClick={() => open('view')}>

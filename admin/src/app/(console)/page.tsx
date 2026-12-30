@@ -90,7 +90,7 @@ export default function DashboardPage() {
   if (!d) {
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   }
@@ -133,7 +133,8 @@ export default function DashboardPage() {
         )}
         <QuickMenu />
       </div>
-      {!nothing && <HomeSummary text={homeBrief(d, now)} />}
+      {/* 홈(dash) 권한이 없는 직원은 요약을 만들 수 없어 카드를 숨긴다 */}
+      {!nothing && me && (me.access.dash ?? 'NONE') !== 'NONE' && <HomeSummary text={homeBrief(d, now)} />}
       <Work>
         {d.as && (
           <Card>

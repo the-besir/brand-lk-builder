@@ -133,7 +133,7 @@ export function QrDialog({ p, canWrite, onClose, onLabor }: { p: { id: string; n
   return (
     <Modal title="출퇴근 QR" onClose={onClose}>
       {!d ? (
-        <p className="sm mut">불러오는 중…</p>
+        <p className="sm mut">불러오는 중</p>
       ) : (
         <div className="lk-qr" data-guard-skip>
           <div className="ln">

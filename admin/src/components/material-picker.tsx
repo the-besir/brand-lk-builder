@@ -93,7 +93,7 @@ export function MaterialPicker({
         </div>
         <div style={{ overflowY: 'auto', flex: 1, minHeight: 200 }}>
           {!list ? (
-            <Empty>불러오는 중…</Empty>
+            <Empty>불러오는 중</Empty>
           ) : shown.length === 0 ? (
             <Empty>{list.length ? '찾는 품목이 없어요.' : '라이브러리에 품목이 없어요. 마감재 라이브러리 메뉴에서 먼저 넣어 주세요.'}</Empty>
           ) : (

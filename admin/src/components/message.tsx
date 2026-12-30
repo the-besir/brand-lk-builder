@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MSG_KINDS, MSG_MAX_BYTES, MSG_SMS_BYTES, MSG_STATUS, msgBytes, type MsgKind, type MsgStatusKey } from '@the-besir/shared';
 import { toast } from '@the-besir/ui';
-import { api } from '@the-besir/web/client';
+import { api, writeClipboard } from '@the-besir/web/client';
 
 interface MsgRow {
   id: string;
@@ -141,7 +141,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
     }
   };
   const copy = async () => {
-    await navigator.clipboard.writeText(ata ? (d?.smsText ?? text) : text);
+    await writeClipboard(ata ? (d?.smsText ?? text) : text);
     toast(ata ? '문자로 보낼 내용(주소 포함)을 복사했어요.' : '문자 내용을 복사했어요.');
   };
 

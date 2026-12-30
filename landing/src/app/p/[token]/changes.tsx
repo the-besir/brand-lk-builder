@@ -112,7 +112,7 @@ function ChangeCard({ token, o, needsPhone, customerName }: { token: string; o: 
           <SignPad onChange={setSig} />
           {err && <div style={{ color: 'var(--red)', fontSize: 14 }}>{err}</div>}
           <button type="button" className="btn acc" disabled={pending} onClick={submit} style={{ minHeight: 48, fontSize: 15, fontWeight: 600 }}>
-            {pending ? '동의하는 중…' : '동의하고 서명하기'}
+            {pending ? '동의하는 중' : '동의하고 서명하기'}
           </button>
           <div className="mut" style={{ fontSize: 12 }}>궁금한 점은 서명 전에 담당자에게 물어봐 주세요. 서명 시각과 접속 기록이 함께 보관돼요.</div>
         </div>

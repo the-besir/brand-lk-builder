@@ -113,7 +113,7 @@ export function EstimateTab({
     }
   };
 
-  if (!list || (projectId && !deal)) return <Empty>불러오는 중…</Empty>;
+  if (!list || (projectId && !deal)) return <Empty>불러오는 중</Empty>;
   const quotes = deal?.quotes ?? [];
   const cur = quotes.find((q) => q.id === sel);
   const prev = cur && quotes.find((q) => q.version < cur.version);
@@ -568,7 +568,7 @@ export function EstimateEditor({
     }
   };
 
-  if (!est) return <Empty>불러오는 중…</Empty>;
+  if (!est) return <Empty>불러오는 중</Empty>;
 
   const xlsx = () => quoteXlsx(`견적 ${est.no} ${head.title}`.replace(/[\\/:*?"<>|]/g, ' '), [...rows.filter((x) => x.name.trim()), ...feeRows], totals);
   const view = (

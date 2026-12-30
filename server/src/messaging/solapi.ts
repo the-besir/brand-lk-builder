@@ -2,9 +2,13 @@ import { createHmac, randomBytes } from 'node:crypto';
 
 /**
  * 솔라피 (문자 · 카카오 알림톡). 키는 서버 환경변수에만 둔다.
- * SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER(솔라피에 등록한 발신번호).
- * SOLAPI_URL 은 시험용으로 바꿀 때만.
+ * SOLAPI_API_KEY · SOLAPI_API_SECRET · 발신번호(솔라피에 등록한 번호, SOLAPI_FROM 또는 SOLAPI_SENDER).
+ * SOLAPI_PFID(카카오 채널 ID)가 있으면 그 채널 템플릿만 쓴다. SOLAPI_URL 은 시험용으로 바꿀 때만.
  */
+/** 발신번호. 서버 환경변수 이름은 SOLAPI_FROM, 예전 이름 SOLAPI_SENDER 도 읽는다 */
+const from = () =>
+  (process.env.SOLAPI_FROM || process.env.SOLAPI_SENDER || '').trim();
+
 const BASE = () =>
   (process.env.SOLAPI_URL || 'https://api.solapi.com').replace(/\/$/, '');
 
@@ -12,7 +16,7 @@ export const solapiReady = () =>
   !!(
     process.env.SOLAPI_API_KEY &&
     process.env.SOLAPI_API_SECRET &&
-    process.env.SOLAPI_SENDER
+    from()
   );
 
 /** 솔라피에 등록해 카카오 검수를 통과한 알림톡 템플릿 */
@@ -43,7 +47,7 @@ function auth() {
   return `HMAC-SHA256 apiKey=${process.env.SOLAPI_API_KEY}, date=${date}, salt=${salt}, signature=${signature}`;
 }
 
-const sender = () => process.env.SOLAPI_SENDER!.replace(/[^0-9]/g, '');
+const sender = () => from().replace(/[^0-9]/g, '');
 
 async function post(message: Record<string, unknown>) {
   const res = await fetch(`${BASE()}/messages/v4/send`, {
@@ -131,6 +135,8 @@ export async function approvedTemplates(): Promise<AlimtalkTemplate[]> {
       );
     for (const t of j.templateList ?? []) {
       const pfId = t.channelId ?? t.pfId;
+      const only = process.env.SOLAPI_PFID?.trim();
+      if (only && pfId !== only) continue;
       if (
         t.status === 'APPROVED' &&
         t.templateId &&

@@ -107,7 +107,7 @@ export default function StudioPage() {
 
       <Card>
         {!shown ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : shown.length === 0 ? (
           <Empty>
             {rows?.length ? '조건에 맞는 견적이 없어요.' : '아직 견적이 없어요. 문의 · 상담에서 손님을 열고 견적서 탭에서 새 견적을 만들어 주세요.'}
@@ -168,7 +168,7 @@ export default function StudioPage() {
       </Card>
       {canDesign && <Card title="최근 3D 시안">
         {!designs ? (
-          <Empty>불러오는 중…</Empty>
+          <Empty>불러오는 중</Empty>
         ) : designs.length === 0 ? (
           <Empty>아직 3D 시안이 없어요. 문의 · 상담에서 손님을 열고 &lsquo;3D 렌더링&rsquo; 탭에서 새 시안을 만들어요.</Empty>
         ) : (

@@ -73,7 +73,7 @@ export function SpendListDlg({ title, query, filter, write, onClose }: { title: 
         <Stat label="미지급" value={W(sum(wait))} tone={wait.length ? 'red' : undefined} />
       </div>
       {!rows ? (
-        <p className="empty">불러오는 중이에요…</p>
+        <p className="empty">불러오는 중이에요</p>
       ) : !list.length ? (
         <p className="empty">해당하는 지출이 없어요.</p>
       ) : (

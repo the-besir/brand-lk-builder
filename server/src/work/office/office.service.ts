@@ -120,7 +120,7 @@ export class OfficeService {
     if (day(to).getTime() - day(from).getTime() > 400 * DAY_MS)
       throw new BadRequestException('한 번에 400일까지 볼 수 있어요.');
     const exec = await this.people.exec(u);
-    const [events, todos, pays] = await Promise.all([
+    const [events, todos, pays, visits] = await Promise.all([
       this.expand(u, from, to),
       this.prisma.officeTodo.findMany({
         where: {
@@ -131,8 +131,83 @@ export class OfficeService {
         orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
       }),
       this.canSeePays(u) ? this.pays(from, to) : [],
+      this.visits(u, from, to),
     ]);
-    return { events, pays, todos: todos.map((t) => this.todoView(t)) };
+    return {
+      events,
+      pays,
+      visits,
+      todos: todos.map((t) => this.todoView(t)),
+    };
+  }
+
+  /**
+   * 다른 메뉴에서 잡은 약속 (읽기 전용): 문의 상담 약속(LeadLog.scheduledAt) · A/S 방문(AsTicket.visitAt).
+   * 그 메뉴를 볼 수 있는 사람에게만. 고치는 건 원래 화면에서
+   */
+  private async visits(u: AuthUser, from: string, to: string) {
+    const can = (k: string) =>
+      isBoss(u) || (!!u.access[k] && u.access[k] !== 'NONE');
+    const range = { gte: day(from), lt: new Date(day(to).getTime() + DAY_MS) };
+    const [logs, as] = await Promise.all([
+      can('lead')
+        ? this.prisma.leadLog.findMany({
+            where: { scheduledAt: range },
+            select: {
+              id: true,
+              content: true,
+              scheduledAt: true,
+              done: true,
+              lead: { select: { id: true, name: true } },
+            },
+            orderBy: { scheduledAt: 'asc' },
+            take: 300,
+          })
+        : [],
+      can('as')
+        ? this.prisma.asTicket.findMany({
+            where: {
+              visitAt: range,
+              status: { not: 'CANCELED' },
+              project: { deletedAt: null },
+            },
+            select: {
+              id: true,
+              no: true,
+              title: true,
+              visitAt: true,
+              status: true,
+              project: { select: { id: true, name: true } },
+            },
+            orderBy: { visitAt: 'asc' },
+            take: 300,
+          })
+        : [],
+    ]);
+    // KST 날짜 · 시각 (자정이면 시각 없음)
+    const kst = (d: Date) => {
+      const k = new Date(d.getTime() + 9 * 3600_000).toISOString();
+      const t = k.slice(11, 16);
+      return { date: k.slice(0, 10), time: t === '00:00' ? null : t };
+    };
+    return [
+      ...logs.map((l) => ({
+        kind: 'lead' as const,
+        id: l.id,
+        title: `${l.lead.name} · ${l.content.split('\n')[0].slice(0, 40)}`,
+        ...kst(l.scheduledAt!),
+        done: l.done,
+        href: `/lead?open=${l.lead.id}`,
+      })),
+      ...as.map((t) => ({
+        kind: 'as' as const,
+        id: t.id,
+        title: `A/S 방문 · ${t.project.name} · ${t.title}`,
+        ...kst(t.visitAt!),
+        done: t.status === 'DONE',
+        href: `/proj/${t.project.id}?tab=as`,
+      })),
+    ];
   }
 
   /** 수금 예정은 수금 · 손익 메뉴를 볼 수 있는 사람만 */

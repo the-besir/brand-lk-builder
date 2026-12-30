@@ -101,7 +101,7 @@ export function MonthPanel({ canWrite }: { canWrite: boolean }) {
   if (!st)
     return (
       <Card>
-        <Empty>불러오는 중…</Empty>
+        <Empty>불러오는 중</Empty>
       </Card>
     );
   const r = st.close && showSnap ? st.close.snapshot : st.live;

@@ -58,7 +58,7 @@ export function WeekTab({ projectId, canWrite }: { projectId: string; canWrite: 
     }
   };
 
-  if (!list) return <Empty>불러오는 중…</Empty>;
+  if (!list) return <Empty>불러오는 중</Empty>;
   const cur = list.find((x) => x.id === sel) ?? null;
 
   return (
