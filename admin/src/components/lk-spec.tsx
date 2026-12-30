@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Expense } from './interior';
 import { Fold } from './projx-deal-kit';
 import { copyText } from './projx-kit';
+import { DateInput } from './date-field';
 
 /** 전체 발주 · 지출 메뉴: 조회한 내역을 거래처에 보낼 글로 */
 export function OrderPreview({ rows }: { rows: Expense[] }) {
@@ -62,8 +63,7 @@ export function OrderPreview({ rows }: { rows: Expense[] }) {
             ),
           )}
         </select>
-        <input
-          type="date"
+        <DateInput
           aria-label="도착 희망일"
           value={date}
           onChange={(e) => when(e.target.value)}

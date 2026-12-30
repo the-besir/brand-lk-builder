@@ -173,7 +173,7 @@ select { padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg x
 textarea { min-height: 88px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--tb-text-3); }
 input:not([type='checkbox']):not([type='radio']):hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { background-color: var(--cool-200); }
-input:not([type='checkbox']):not([type='radio']):focus, select:focus, textarea:focus { border-color: var(--tb-text) !important; background-color: var(--white) !important; }
+input:not([type='checkbox']):not([type='radio']):focus, select:focus, textarea:focus { outline: none; border-color: var(--tb-text) !important; background-color: var(--white) !important; }
 input:disabled, select:disabled, textarea:disabled { color: var(--tb-text-2); }
 input[type='checkbox'], input[type='radio'] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--tb-accent); }
 /* 체크박스: 브라우저 기본 대신 Tabler check · minus 로 그린다. 바탕색을 바꾸려면 --ck 만 바꾼다 */
@@ -251,7 +251,7 @@ body:has(.modal.show:not(.lk-win)) { overflow: hidden; }
 @keyframes lk-spin { to { transform: rotate(360deg); } }
 
 /* ===== 안내 ===== */
-#toast { position: fixed; bottom: 32px; left: 50%; z-index: 200; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: var(--tb-r-m); background: var(--cool-900); box-shadow: var(--tb-shadow-pop); font: var(--tb-body-xs); color: var(--white); opacity: 0; pointer-events: none; transform: translate(-50%, 8px); transition: opacity 0.16s, transform 0.16s; }
+#toast { position: fixed; bottom: 32px; left: 50%; z-index: 200; width: max-content; max-width: calc(100vw - 32px); word-break: keep-all; padding: 12px 20px; border-radius: var(--tb-r-m); background: var(--cool-900); box-shadow: var(--tb-shadow-pop); font: var(--tb-body-xs); color: var(--white); opacity: 0; pointer-events: none; transform: translate(-50%, 8px); transition: opacity 0.16s, transform 0.16s; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 .bnav2 { display: none; }
 

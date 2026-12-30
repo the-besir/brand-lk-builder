@@ -10,8 +10,10 @@ import { FeedbackDialog } from './lk-pulse';
 
 export const menuHref = (k: AdminMenuKey) => (k === 'dash' ? '/' : `/${k}`);
 /** 권한이 없는 메뉴와, 원가 열람 권한이 없으면 원가 메뉴를 숨긴다. 서버도 같은 규칙으로 막는다 */
-export const canSeeMenu = (me: Me | null, k: AdminMenuKey) =>
+export const canSeeOne = (me: Me | null, k: AdminMenuKey) =>
   !!me && (me.access[k] ?? 'NONE') !== 'NONE' && (!isCostMenu(k) || me.user.canSeeCost);
+/** 마케팅 설정(conn)은 연결이나 인스타 권한 중 하나만 있어도 보인다. 안에서 볼 수 있는 칸만 나온다 */
+export const canSeeMenu = (me: Me | null, k: AdminMenuKey) => canSeeOne(me, k) || (k === 'conn' && canSeeOne(me, 'insta'));
 
 export function MenuGrid({ onGo }: { onGo?: () => void }) {
   const { me } = useMe();

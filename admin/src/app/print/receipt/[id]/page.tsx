@@ -5,6 +5,7 @@ import { api } from '@the-besir/web/client';
 import { full } from '@/components/interior';
 import type { PxDetail } from '@/components/projx-kit';
 import { PRINT_CSS, kDay, type Company } from '@/components/projx-print';
+import { DateInput } from '@/components/date-field';
 
 interface Money {
   paid: { id: string; date: string; label: string; amount: number; method: string | null }[];
@@ -75,7 +76,7 @@ export default function ReceiptPrint({ params }: { params: Promise<{ id: string 
         </label>
         <label>
           발행일
-          <input type="date" value={on} onChange={(e) => e.target.value && setOn(e.target.value)} style={{ width: 144, height: 32 }} />
+          <DateInput clearable={false} aria-label="발행일" value={on} onChange={(e) => setOn(e.target.value)} style={{ width: 168 }} />
         </label>
         <label>
           <input type="checkbox" checked={vat} onChange={(e) => setVat(e.target.checked)} />

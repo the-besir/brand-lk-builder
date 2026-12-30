@@ -7,6 +7,7 @@ import { api } from '@the-besir/web/client';
 import { useManagers } from './interior';
 import { Lightbox, PhotoAdd, Thumb, type Picked } from './projx-kit';
 import { Switch } from './share-studio';
+import { DateInput } from './date-field';
 
 /**
  * 요청 체크: 손님과 주고받은 카톡 · 문자 캡처를 올리면 AI 가 대화를 읽어 손님 질문 · 요청을 뽑는다.
@@ -202,7 +203,7 @@ function Capture({ projectId, onSaved }: { projectId: string; onSaved: (r: Ask[]
                 <input value={d.question} onChange={(e) => set(i, { question: e.target.value })} aria-label="요청 내용" placeholder="요청 내용 (고객 페이지에도 보여요)" />
                 <div className="row" style={{ gap: 8 }}>
                   <input value={d.who} onChange={(e) => set(i, { who: e.target.value })} placeholder="물어본 사람" aria-label="물어본 사람" style={{ maxWidth: 160 }} />
-                  <input type="date" value={d.askedOn ?? ''} onChange={(e) => set(i, { askedOn: e.target.value || null })} aria-label="요청한 날" style={{ maxWidth: 170 }} />
+                  <DateInput value={d.askedOn ?? ''} onChange={(e) => set(i, { askedOn: e.target.value || null })} aria-label="요청한 날" style={{ width: 180 }} />
                 </div>
                 <textarea value={d.reply ?? ''} onChange={(e) => set(i, { reply: e.target.value || null })} placeholder="처리 내용 · 답변 (고객 페이지에도 보여요)" rows={2} aria-label="처리 내용" />
                 {d.quote && <p className="sm mut" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>원문: {d.quote}</p>}

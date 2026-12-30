@@ -361,6 +361,11 @@ html[data-mood='krea'] .tb .tb-panel .tb-btn-text {
   font: var(--tb-label);
   color: var(--tb-text-2);
 }
+/* 오른쪽 여백 4 는 화살표가 붙는 버튼용. 글자만 있으면 좌우를 같게 (hover 면이 치우쳐 보이지 않게) */
+html[data-mood='krea'] .tb .tb-btn-text:not(:has(svg)),
+html[data-mood='krea'] .tb .tb-panel .tb-btn-text:not(:has(svg)) {
+  padding-right: 8px;
+}
 html[data-mood='krea'] .tb .tb-btn-text:hover {
   background: var(--tb-ctl-bg);
   color: var(--tb-text);
@@ -429,12 +434,6 @@ html[data-mood='krea'] .tb .tb-panel .tb-form input,
 html[data-mood='krea'] .tb .tb-panel .tb-form select,
 html[data-mood='krea'] .tb .tb-panel .tb-field {
   background: var(--white);
-}
-html[data-mood='krea'] .tb .tb-form input:focus,
-html[data-mood='krea'] .tb .tb-form select:focus,
-html[data-mood='krea'] .tb .tb-field:focus {
-  outline: 0;
-  box-shadow: 0 0 0 2px var(--tb-line-strong);
 }
 
 /* ---------- 표: 머리 줄만 옅은 면, 줄 사이 선은 읽기용으로 남긴다 ---------- */
@@ -557,9 +556,6 @@ html[data-mood='krea'] .tb .tb-panel .tb-sel-btn,
 html[data-mood='krea'] .tb .tb-panel .tb-in {
   background: var(--white);
 }
-html[data-mood='krea'] .tb .tb-in:focus-visible {
-  box-shadow: 0 0 0 2px var(--tb-line-strong);
-}
 /* 떠 있는 목록은 펼침 메뉴 규칙: 선 없이 그림자 하나 · 모서리 12 */
 html[data-mood='krea'] .tb-pop {
   border: 0;
@@ -574,6 +570,8 @@ html[data-mood='krea'] .tb-pop {
  * 덩어리 위 고르기 · 입력 · 전환 길은 면보다 진한 회색 cool 200. 버튼은 검정 (2026-12-23) */
 html[data-mood='krea'] {
   --tb-block-hi: var(--cool-100);
+  /* 누른 입력칸: 흰 바탕 + 얇은 검정 선 하나 (2026-12-31) */
+  --tb-field-focus: inset 0 0 0 1px var(--tb-text);
   --tb-block-lo: var(--cool-25);
   --tb-onblock-bg: var(--cool-200);
   --tb-onblock-hover: var(--cool-300);
@@ -713,11 +711,15 @@ html[data-mood='krea'] .tb .tb-panel textarea.tb-field {
   background: var(--tb-onblock-bg) !important;
 }
 html[data-mood='krea'] .tb input.tb-in:focus,
+html[data-mood='krea'] .tb select.tb-in:focus,
 html[data-mood='krea'] .tb textarea.tb-in:focus,
 html[data-mood='krea'] .tb .tb-form input:focus,
 html[data-mood='krea'] .tb .tb-form select:focus,
 html[data-mood='krea'] .tb .tb-form textarea:focus,
-html[data-mood='krea'] .tb .tb-field:focus {
+html[data-mood='krea'] .tb input.tb-field:focus,
+html[data-mood='krea'] .tb select.tb-field:focus,
+html[data-mood='krea'] .tb textarea.tb-field:focus {
   outline: 0;
-  box-shadow: 0 0 0 2px var(--tb-line-strong) !important;
+  background-color: var(--white) !important;
+  box-shadow: var(--tb-field-focus) !important;
 }

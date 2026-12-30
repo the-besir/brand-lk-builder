@@ -6,6 +6,7 @@ import { Icon } from '@the-besir/ui';
 import { tel } from './interior';
 import { swVars } from './board-calendar';
 import { BoardModal, addDay, kDate, md, tradeSwatch, type BOffice, type BTask, type BoardMeta } from './board-lib';
+import { DateInput } from './date-field';
 
 /**
  * 휴대폰: 날짜를 누르면 아래에서 올라오는 그날 창.
@@ -126,8 +127,8 @@ export function DaySheet({
                   setDates('');
                 }}
               >
-                <input type="date" name="from" aria-label="시작일" defaultValue={t.startDate} required />
-                <input type="date" name="to" aria-label="종료일" defaultValue={t.endDate} required />
+                <DateInput clearable={false} name="from" aria-label="시작일" defaultValue={t.startDate} />
+                <DateInput clearable={false} name="to" aria-label="종료일" defaultValue={t.endDate} />
                 <button className="btn on" disabled={busy}>
                   바꾸기
                 </button>

@@ -348,5 +348,17 @@
 }
 
 /* 입력칸 초점: 칸 안쪽 대신 둘러싼 면에 표시한다 */
-.lk-chat-input textarea:focus-visible, .lk-chat-search input:focus-visible { outline: none; }
-.lk-chat-input:focus-within, .lk-chat-search:focus-within { box-shadow: inset 0 0 0 2px var(--tb-text); }
+/* 누르면 상자 전체가 흰 바탕 + 얇은 선. 안쪽 칸은 늘 투명하게 (lk.css 의 input:focus 흰 바탕을 덮는다) */
+.lk-chat-input.lk-chat-input.lk-chat-input textarea:focus, .lk-chat-search.lk-chat-search.lk-chat-search input:focus { outline: none; background: none !important; }
+.lk-chat-input:has(textarea:focus), .lk-chat-search:has(input:focus) { background: var(--white); box-shadow: inset 0 0 0 1px var(--tb-text); }
+.lk-chat-search:has(input:focus) .btn { background: var(--tb-ctl-bg); }
+
+/* 채팅방에서는 떠 있는 'AI 비서 · 피드백'이 보내기 버튼과 메시지를 가려서, 제목 오른쪽 빈자리로 옮긴다 (휴대폰은 그대로) */
+@media (min-width: 861px) {
+  body:has(.lk-chat) :is(.lk-ai-fab, .lk-fb) { position: absolute; top: 32px; bottom: auto; box-shadow: none; }
+  body:has(.lk-chat) :is(.lk-ai-fab, .lk-fb) { background: var(--tb-ctl-bg); color: var(--tb-text); }
+  body:has(.lk-chat) :is(.lk-ai-fab, .lk-fb):hover { background: var(--tb-ctl-bg-hover); }
+  body:has(.lk-chat) .lk-ai-fab { right: 48px; }
+  body:has(.lk-chat) .lk-ai-fab svg { color: var(--tb-accent); }
+  body:has(.lk-chat) .lk-fb { right: 158px; }
+}

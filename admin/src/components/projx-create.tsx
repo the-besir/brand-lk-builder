@@ -6,6 +6,7 @@ import { Icon, toast } from '@the-besir/ui';
 import { api, useCan } from '@the-besir/web/client';
 import { SwatchPick } from './board-dialogs';
 import { Confirm, Modal, StaffPicker, usePxConfig, type Px } from './projx-kit';
+import { DateInput } from './date-field';
 
 /** 새 프로젝트 · 프로젝트 편집 창. 이름만 있어도 만들 수 있고, 드물게 쓰는 칸은 아래에 접어 둔다 */
 
@@ -147,11 +148,11 @@ export function Create({ close, row, changed }: { close: () => void; row?: Px; c
           </div>
           <div>
             <label htmlFor="px-start">착공일</label>
-            <input id="px-start" name="startDate" type="date" disabled={open} defaultValue={row?.startDate ?? ''} />
+            <DateInput id="px-start" aria-label="착공일" name="startDate" disabled={open} defaultValue={row?.startDate ?? ''} />
           </div>
           <div>
             <label htmlFor="px-end">준공 예정일</label>
-            <input id="px-end" name="endDate" type="date" disabled={open} defaultValue={row?.endDate ?? ''} />
+            <DateInput id="px-end" aria-label="준공 예정일" name="endDate" disabled={open} defaultValue={row?.endDate ?? ''} />
           </div>
           <div className="all">
             <label className="lk-px-check">
@@ -163,7 +164,7 @@ export function Create({ close, row, changed }: { close: () => void; row?: Px; c
           {row && state === 'COMPLETED' && (
             <div className="all">
               <label htmlFor="px-done">준공일</label>
-              <input id="px-done" name="completedOn" type="date" defaultValue={row.completedOn ?? ''} />
+              <DateInput id="px-done" aria-label="준공일" name="completedOn" defaultValue={row.completedOn ?? ''} />
               <small>A/S 보증 기간을 이날부터 세요.</small>
             </div>
           )}
@@ -216,7 +217,7 @@ export function Create({ close, row, changed }: { close: () => void; row?: Px; c
               </div>
               <div>
                 <label htmlFor="px-contract">계약일</label>
-                <input id="px-contract" name="contractDate" type="date" defaultValue={row?.contractDate ?? ''} />
+                <DateInput id="px-contract" aria-label="계약일" name="contractDate" defaultValue={row?.contractDate ?? ''} />
               </div>
               <div>
                 <label htmlFor="px-as">A/S 기간 (개월)</label>

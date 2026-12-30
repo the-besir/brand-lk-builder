@@ -9,6 +9,9 @@ import {
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe, writeClipboard } from '@the-besir/web/client';
 import { mdt } from '@/components/interior';
+import { BrandMark, ChannelMark } from '@/components/channel-mark';
+import { canSeeOne } from '@/components/lk-more';
+import { MktSettings } from '@/components/mkt-settings';
 
 interface Account {
   kind: ExternalAccountKind;
@@ -97,6 +100,9 @@ const TONE: Record<AccountStatusKey, string> = {
 export default function ConnPage() {
   const { me } = useMe();
   const canWrite = me?.access.conn === 'WRITE';
+  // 연결은 '연결' 권한, 답글 · 해시태그는 '인스타' 권한. 원래 나뉘어 있던 그대로 지킨다
+  const seeConn = canSeeOne(me, 'conn');
+  const seeInsta = canSeeOne(me, 'insta');
   const [o, setO] = useState<Overview | null>(null);
   const [login, setLogin] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -106,7 +112,9 @@ export default function ConnPage() {
       .then(setO)
       .catch((e: Error) => toast(e.message));
   }, []);
-  useEffect(reload, [reload]);
+  useEffect(() => {
+    if (seeConn) reload();
+  }, [reload, seeConn]);
 
   // Meta 로그인에서 돌아왔을 때 (?meta_ok=ig · ?meta_error=…&ch=th)
   useEffect(() => {
@@ -128,6 +136,14 @@ export default function ConnPage() {
     window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
+  if (me && !seeConn && seeInsta)
+    return (
+      <div className="lk-mset">
+        <div className="lk-mset-b">
+          <MktSettings />
+        </div>
+      </div>
+    );
   if (!o)
     return (
       <Card title="연결">
@@ -138,7 +154,9 @@ export default function ConnPage() {
     !!o.agentSeenAt && Date.now() - Date.parse(o.agentSeenAt) > 3_600_000;
 
   return (
-    <div className="col" style={{ gap: 14 }}>
+    <div className="lk-mset">
+      <div className="lk-mset-b">
+      <section id="acct">
       <AccountsCard
         meta={o.meta}
         canWrite={canWrite}
@@ -158,6 +176,9 @@ export default function ConnPage() {
         litlyInfo={o.litly}
         onSheet={() => setSheet(true)}
       />
+      </section>
+      {seeInsta && <MktSettings />}
+      </div>
 
       {sheet && (
         <SheetDialog
@@ -254,7 +275,8 @@ function AccountsCard({
     }
   };
   return (
-    <Card title="연결">
+    <Card title="계정 연결">
+      <p className="lk-mset-p">여기서 연결한 곳에 게시물을 올리고, 댓글과 상담 신청을 가져와요.</p>
       <table className="lk-mtable lk-dense">
         <tbody>
           {(['ig', 'th'] as const).map((ch) => {
@@ -262,15 +284,18 @@ function AccountsCard({
             const left = m.expiresAt ? daysLeft(m.expiresAt) : null;
             return (
               <tr key={ch}>
+                <td className="b">
+                <span className="lk-conn-nm">
+                  <ChannelMark ch={ch} size={24} />
+                  {META_LABEL[ch]}
+                </span>
+              </td>
                 <td style={{ width: 28 }}>
                   <span
                     className={`tag ${m.error ? 'red' : m.via ? 'grn' : ''}`}
                   >
                     {m.error ? '다시 연결' : m.via ? '연결됨' : '연결 전'}
                   </span>
-                </td>
-                <td className="b" style={{ whiteSpace: 'nowrap' }}>
-                  {META_LABEL[ch]}
                 </td>
                 <td className="sm lk-m-full">
                   {m.via === 'oauth' ? (
@@ -325,13 +350,16 @@ function AccountsCard({
           })}
           {ohou && (
             <tr>
+              <td className="b">
+                <span className="lk-conn-nm">
+                  <BrandMark name="ohou" size={24} />
+                  오늘의집
+                </span>
+              </td>
               <td style={{ width: 28 }}>
                 <span className={`tag ${TONE[ohou.status]}`}>
                   {ACCOUNT_STATUS[ohou.status] ?? ohou.status}
                 </span>
-              </td>
-              <td className="b" style={{ whiteSpace: 'nowrap' }}>
-                오늘의집
               </td>
               <td className="sm lk-m-full">
                 {ohou.hasLogin ? (
@@ -437,11 +465,14 @@ function LitlyRow({
   };
   return (
     <tr>
+      <td className="b">
+                <span className="lk-conn-nm">
+                  <BrandMark name="litly" size={24} />
+                  리틀리
+                </span>
+              </td>
       <td style={{ width: 28 }}>
         <span className={`tag ${TONE[a.status] ?? ''}`}>{ACCOUNT_STATUS[a.status] ?? a.status}</span>
-      </td>
-      <td className="b" style={{ whiteSpace: 'nowrap' }}>
-        리틀리
       </td>
       <td className="sm lk-m-full">
         {info.url ? (
@@ -511,13 +542,9 @@ function LitlyRow({
 }
 
 /** 시트 권한을 열어 달라는 안내: 이 이메일을 뷰어로 공유 */
-function ShareHint({ email }: { email: string }) {
+function CopyEmail({ email }: { email: string }) {
   return (
-    <div className="xs" style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: 'var(--tb-warning-bg)' }}>
-      시트 권한을 열어 주세요. 구글 시트 오른쪽 위 <b>공유</b>에서 아래 이메일을 <b>뷰어</b>로 추가하면 돼요.
-      <div className="row" style={{ gap: 6, marginTop: 4 }}>
-        <code style={{ wordBreak: 'break-all' }}>{email}</code>
-        <button
+    <button
           type="button"
           className="btn xs ghost"
           onClick={() =>
@@ -529,6 +556,15 @@ function ShareHint({ email }: { email: string }) {
         >
           복사
         </button>
+  );
+}
+function ShareHint({ email }: { email: string }) {
+  return (
+    <div className="xs" style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: 'var(--tb-warning-bg)' }}>
+      시트 권한을 열어 주세요. 구글 시트 오른쪽 위 <b>공유</b>에서 아래 이메일을 <b>뷰어</b>로 추가하면 돼요.
+      <div className="row" style={{ gap: 6, marginTop: 4 }}>
+        <code style={{ wordBreak: 'break-all' }}>{email}</code>
+        <CopyEmail email={email} />
       </div>
     </div>
   );
@@ -566,28 +602,26 @@ function SheetDialog({
   };
   return (
     <div className="modal show" onClick={onClose}>
-      <div className="box" onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>리틀리 연결</h3>
-        <ol className="sm" style={{ margin: '0 0 12px', paddingLeft: 18, lineHeight: 1.7 }}>
-          <li>리틀리 관리자에서 구글 시트 연동을 켜요 (리틀리 프로 플랜)</li>
+      <div className="box lk-conn-dlg mid" onClick={(e) => e.stopPropagation()}>
+        <h3>리틀리 연결</h3>
+        <ol>
+          <li>리틀리 관리자에서 구글 시트 연동을 켜요 (프로 플랜)</li>
           <li>
-            리틀리가 만든 구글 시트를 열고 <b>공유</b>에서 아래 이메일을 <b>뷰어</b>로 추가해요
+            만들어진 시트의 <b>공유</b>에서 아래 이메일을 <b>뷰어</b>로 추가해요
           </li>
-          <li>그 시트 주소를 복사해서 아래에 붙여 넣어요</li>
+          <li>시트 주소를 아래에 붙여 넣어요. 최근 30일 문의부터 가져와요</li>
         </ol>
         {info.serviceEmail ? (
-          <ShareHint email={info.serviceEmail} />
+          <div className="mail">
+            <code>{info.serviceEmail}</code>
+            <CopyEmail email={info.serviceEmail} />
+          </div>
         ) : (
           <p className="xs red">
-            서버 환경변수 {info.envKey} 가 아직 없어서 공유할 이메일을 보여 드릴 수 없어요. 먼저 서버에 구글 서비스
-            계정 키를 넣어 주세요.
+            공유할 이메일이 아직 없어요. 서버 환경변수 {info.envKey}에 구글 서비스 계정 키를 먼저 넣어 주세요.
           </p>
         )}
-        <p className="xs mut">
-          구글 시트에는 비밀번호가 없어요. 비밀번호 대신 위 이메일에 공유해서 읽을 권한을 열어 주세요. 최근 30일
-          문의만 가져오고, 같은 줄은 한 번만 넣어요.
-        </p>
-        <label className="sm" style={{ display: 'block', marginTop: 10 }}>
+        <label className="f">
           구글 시트 주소
           <input
             value={url}
@@ -599,7 +633,7 @@ function SheetDialog({
             autoFocus
           />
         </label>
-        <div className="row" style={{ gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+        <div className="row end">
           <button className="btn ghost" onClick={onClose}>
             닫기
           </button>
@@ -645,13 +679,14 @@ function LoginDialog({
   };
   return (
     <div className="modal show" onClick={onClose}>
-      <div className="box" onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>오늘의집 연결</h3>
-        <p className="sm mut" style={{ marginTop: 0 }}>
-          오늘의집 시공 파트너센터 아이디 · 비밀번호예요. 암호화해서 저장하고,
-          로그인이 풀리면 맥미니가 이걸로 다시 로그인해요.
+      <div className="box lk-conn-dlg" onClick={(e) => e.stopPropagation()}>
+        <h3>오늘의집 연결</h3>
+        <p className="d">
+          시공 파트너센터 계정을 넣어 주세요.
+          <br />
+          암호화해 저장하고, 자동 로그인에 써요.
         </p>
-        <label className="sm">
+        <label className="f">
           아이디
           <input
             value={username}
@@ -661,7 +696,7 @@ function LoginDialog({
             autoFocus
           />
         </label>
-        <label className="sm" style={{ display: 'block', marginTop: 10 }}>
+        <label className="f">
           비밀번호
           <input
             type="password"
@@ -672,10 +707,7 @@ function LoginDialog({
             autoComplete="new-password"
           />
         </label>
-        <div
-          className="row"
-          style={{ gap: 8, marginTop: 14, justifyContent: 'flex-end' }}
-        >
+        <div className="row end">
           <button className="btn ghost" onClick={onClose}>
             닫기
           </button>
@@ -734,9 +766,9 @@ function MapDialog({
   };
   return (
     <div className="modal show" onClick={onClose}>
-      <div className="box" onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>칸 맞추기</h3>
-        <p className="sm mut" style={{ marginTop: 0 }}>
+      <div className="box lk-conn-dlg mid" onClick={(e) => e.stopPropagation()}>
+        <h3>칸 맞추기</h3>
+        <p className="d">
           시트의 어느 칸을 문의의 어느 자리에 넣을지 골라요. 고르지 않은 칸은 메모에 &lsquo;칸 이름: 값&rsquo;으로 남아요.
           이미 들어온 문의는 바뀌지 않고, 저장한 뒤 새로 들어오는 문의부터 적용돼요.
         </p>
@@ -763,7 +795,7 @@ function MapDialog({
           ))}
         </div>
         {dup && <p className="xs red">같은 칸을 두 자리에 골랐어요.</p>}
-        <div className="row" style={{ gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+        <div className="row end">
           <button className="btn ghost" onClick={onClose}>
             닫기
           </button>

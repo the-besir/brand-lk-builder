@@ -6,7 +6,7 @@ import { EXPENSE_STATUS, PAYMENT_METHODS, type ExpenseStatusKey } from '@the-bes
 import { Card, Empty, Kpi, toast } from '@the-besir/ui';
 import { api, writeClipboard } from '@the-besir/web/client';
 import { full, md, today, won } from './interior';
-import { DateInput } from '@/components/date-field';
+import { DateInput, MonthInput } from '@/components/date-field';
 
 type PayState = 'OVERDUE' | 'TODAY' | 'WEEK' | 'MONTH' | 'LATER';
 interface Item {
@@ -348,7 +348,7 @@ function MonthSettle() {
     <Card title="월별 업체 정산 (지급 완료 기준)">
       <div className="col" style={{ gap: 10 }}>
         <div className="row" style={{ gap: 8 }}>
-          <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ width: 170 }} />
+          <MonthInput aria-label="정산할 달" value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: 170 }} />
           {m && <span className="sm">합계 <b>{full(m.total)}원</b></span>}
         </div>
         {!m ? (

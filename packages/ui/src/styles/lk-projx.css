@@ -484,9 +484,7 @@ label.lk-px-check { display: inline-flex !important; align-items: center; gap: 8
 .lk-pc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lk-pc-bar .mv { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .lk-pc-bar .mv > .btn { padding: 0 12px; }
-.lk-pc-bar .mv label { position: relative; font: 600 14px/20px var(--tb-font); font-variant-numeric: tabular-nums; cursor: pointer; }
-.lk-pc-bar .mv label input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0 !important; padding: 0 !important; opacity: 0; cursor: pointer; }
-.lk-pc-bar .mv label:focus-within { outline: 2px solid var(--tb-focus); outline-offset: 2px; }
+.lk-pc-bar .mv .lk-df .tb-df { width: auto; height: var(--tb-btn-h-m); font: 600 14px/20px var(--tb-font); font-variant-numeric: tabular-nums; }
 .lk-cal-in { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 4px; border-radius: 10px; background: var(--white); box-shadow: var(--tb-shadow-panel); }
 .lk-cal-in input { min-height: 28px !important; padding: 2px 6px !important; border-radius: 8px !important; font-size: 13px !important; }
 .lk-cal-in span { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -508,7 +506,7 @@ label.lk-px-check { display: inline-flex !important; align-items: center; gap: 8
 .lk-day-card .ops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .lk-day-card .ops .btn, .lk-day-card .btn { min-height: 44px; padding: 0 12px; }
 .lk-day-card .dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 0; }
-.lk-day-card .dates input { background-color: var(--white) !important; }
+html[data-mood='krea'] .lk-day-card .dates button.tb-df { background: var(--white) !important; }
 .lk-day-card .dates .btn { grid-column: 1 / -1; }
 .lk-day-card .who { display: flex; flex-direction: column; gap: 8px; }
 .lk-day-card .who > div { display: flex; align-items: center; gap: 8px; font: 500 14px/22px var(--tb-font); }
@@ -529,6 +527,7 @@ label.lk-px-check { display: inline-flex !important; align-items: center; gap: 8
 .lk-ntd h4 { margin: 0; font: 600 16px/24px var(--tb-font); }
 .lk-ntd section p { margin: 0; }
 .lk-ntd section :is(input:not([type='checkbox']), textarea), .lk-ntd section .btn, .lk-ntd section .chip:not(.on) { background-color: var(--white) !important; }
+html[data-mood='krea'] .lk-ntd section button.tb-df { background: var(--white) !important; }
 .lk-ntd section .seg { align-self: flex-start; background: var(--cool-200); }
 .lk-ntd .brush { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lk-ntd .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -601,7 +600,8 @@ label.lk-px-check { display: inline-flex !important; align-items: center; gap: 8
   .lk-pc-bar .lbl { display: none; }
   .lk-pc-bar > .btn, .lk-pc-bar .btn { min-height: 44px; min-width: 44px; }
   .lk-pc-bar .mv { width: 100%; }
-  .lk-pc-bar .mv label { flex: 1; }
+  .lk-pc-bar .mv .lk-df { flex: 1; }
+  .lk-pc-bar .mv .lk-df .tb-df { width: 100%; min-height: 44px; justify-content: center; }
   .lk-pc-bar > .grow { display: none; }
   .lk-pc-bar > .btn.acc { margin-left: auto; }
   .lk-pc-bar .keys { display: none; }

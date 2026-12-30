@@ -195,6 +195,9 @@ html[data-mood='krea'] .tb .tb-df[aria-expanded='true'] {
 .tb-dp .tb-dp-d.is-sun {
   color: var(--tb-danger-text);
 }
+.tb-dp .tb-dp-d.is-next {
+  color: var(--tb-text-2);
+}
 .tb-dp .tb-dp-d:hover:not(:disabled):not(.is-sel) {
   background: var(--tb-ctl-bg);
 }
@@ -303,7 +306,7 @@ html[data-mood='krea'] .tb button.tb-df[aria-expanded='true'] {
 }
 html[data-mood='krea'] .tb button.tb-df:focus-visible {
   outline: 0;
-  box-shadow: 0 0 0 2px var(--tb-line-strong) !important;
+  box-shadow: var(--tb-field-focus) !important;
 }
 
 /* 시간 고르기: select 하나 + 오른쪽 화살표 아이콘 (입력칸과 같은 면) */
@@ -334,7 +337,55 @@ html[data-mood='krea'] .tb .tb-tf > select.tb-in {
 html[data-mood='krea'] .tb .tb-panel .tb-tf > select.tb-in {
   background: var(--tb-onblock-bg) !important;
 }
+html[data-mood='krea'] .tb .tb-tf > select.tb-in:focus {
+  background: var(--white) !important;
+  box-shadow: var(--tb-field-focus) !important;
+}
 .tb .tb-dtf > .tb-dtf-t {
   flex: 0 0 128px;
   width: 128px;
+}
+
+/* 달 고르기: 날짜 판과 같은 판에 열두 달 */
+.tb-dp-mg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding-top: 4px;
+}
+.tb-dp .tb-dp-mo {
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: 400 14px/20px var(--tb-font);
+  color: var(--tb-text);
+  cursor: pointer;
+}
+.tb-dp .tb-dp-mo:hover:not(.is-sel) {
+  background: var(--tb-ctl-bg);
+}
+.tb-dp .tb-dp-mo.is-today {
+  font-weight: 600;
+  color: var(--tb-accent);
+}
+.tb-dp .tb-dp-mo.is-sel {
+  background: var(--tb-text);
+  font-weight: 600;
+  color: var(--white);
+}
+.tb-dp .tb-dp-mo:focus-visible {
+  outline: 2px solid var(--tb-text);
+  outline-offset: 2px;
+}
+
+/* 폼 안에 넣는 껍데기 (DateInput 등) */
+.lk-df {
+  display: block;
+  min-width: 0;
+}
+.tb.lk-df > .tb-tf {
+  display: flex;
+  width: 100%;
 }

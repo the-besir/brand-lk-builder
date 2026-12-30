@@ -4,6 +4,7 @@ html[data-mood],html[data-mood] body{background:#eff3f8!important;color:#111!imp
 .ct{font-size:13px;line-height:1.6;color:#111}
 .ct .bar{position:sticky;top:0;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;padding:10px;background:#fff;color:#505966;font-size:13px;z-index:2}
 .ct .bar button{background:#2f5d2a;color:#fff;border:0;border-radius:12px;min-height:40px;padding:0 16px;font-weight:600;cursor:pointer}
+.ct .bar button.tb-df{color:var(--tb-text)}
 .ct .bar button:disabled{opacity:.4;cursor:default}
 .ct .bar label{display:inline-flex;align-items:center;gap:6px;min-height:32px}
 .ct .page{background:#fff;width:210mm;max-width:100%;min-height:297mm;margin:16px auto;padding:16mm 16mm;box-shadow:0 1px 3px rgba(16,24,40,.08);box-sizing:border-box}

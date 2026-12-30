@@ -31,6 +31,7 @@ import {
   type BoardOverview,
 } from './board-lib';
 import { ProjectChecklist } from './board-checklist';
+import { DateInput, TimeInput } from './date-field';
 export function ProjectCalendar({
   id,
   write,
@@ -198,19 +199,14 @@ export function ProjectCalendar({
         <button className="btn" aria-label="한 주 앞으로" onClick={() => go(shift - 1)}>
           <Icon name="chevL" size={16} />
         </button>
-        <label className="btn" title="날짜로 이동">
-          <Icon name="sched" size={16} />
-          <span>
-            {mdw(from).split(' ')[0]} ~ {mdw(to).split(' ')[0]}
-          </span>
-          <input
-            type="date"
-            data-guard-skip
-            aria-label="날짜로 이동"
-            onClick={(e) => e.currentTarget.showPicker?.()}
-            onChange={(e) => e.target.value && jump(e.target.value)}
-          />
-        </label>
+        {/* 누르면 우리 달력이 뜨고, 고른 날이 든 주로 옮긴다 */}
+        <DateInput
+          title="날짜로 이동"
+          clearable={false}
+          value={from}
+          text={`${mdw(from).split(' ')[0]} ~ ${mdw(to).split(' ')[0]}`}
+          onChange={(e) => jump(e.target.value)}
+        />
         <button className="btn" aria-label="한 주 뒤로" onClick={() => go(shift + 1)}>
           <Icon name="chevR" size={16} />
         </button>
@@ -450,19 +446,19 @@ export function ProjectCalendar({
               <div className="lk-pair">
                 <label>
                   시작일
-                  <input
+                  <DateInput
                     name="startDate"
-                    type="date"
-                    required
+                    aria-label="시작일"
+                    clearable={false}
                     defaultValue={draft.startDate}
                   />
                 </label>
                 <label>
                   종료일
-                  <input
+                  <DateInput
                     name="endDate"
-                    type="date"
-                    required
+                    aria-label="종료일"
+                    clearable={false}
                     defaultValue={draft.endDate}
                   />
                 </label>
@@ -470,9 +466,10 @@ export function ProjectCalendar({
               <div className="lk-pair">
                 <label>
                   시작 시간
-                  <input
+                  <TimeInput
                     name="startTime"
-                    type="time"
+                    aria-label="시작 시간"
+                    clearable
                     defaultValue={draft.startTime || ''}
                   />
                 </label>

@@ -7,7 +7,7 @@ import { api } from '@the-besir/web/client';
 import { swVars } from './board-calendar';
 import { TagDialog } from './board-dialogs';
 import { addDay, barKind, barSwatch, dayDiff, md, mdw, toSegs, type BProject, type BTask, type BoardMeta, type BoardOverview } from './board-lib';
-import { DateInput } from './date-field';
+import { DateInput, TimeInput } from './date-field';
 import { tel } from './interior';
 import { TaskAlarm } from './lk-task-alarm';
 import { MessageButton } from './message';
@@ -348,7 +348,7 @@ export function TaskSide({
             <div className="pair">
               <div>
                 <label htmlFor="ts-time">시작 시간</label>
-                <input id="ts-time" type="time" {...field('startTime')} />
+                <TimeInput id="ts-time" aria-label="시작 시간" clearable {...field('startTime')} />
               </div>
               <div>
                 <label htmlFor="ts-state">상태</label>

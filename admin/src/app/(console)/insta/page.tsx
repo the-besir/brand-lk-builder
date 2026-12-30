@@ -1,6 +1,9 @@
 'use client';
 
+import '@/components/mkt-settings.css';
 import Link from 'next/link';
+import { ChannelMark } from '@/components/channel-mark';
+import { usePhone } from '@/components/office-lib';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SNS_ACCOUNTS,
@@ -21,7 +24,9 @@ import {
 import { Card, Empty, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
 import { mdt, uploadSnsMedia } from '@/components/interior';
+import { PostPreview, PreviewDialog, type PvAccount, type PvAction, type PvMedia } from '@/components/post-preview';
 import { useChipSort } from '@/components/use-chip-sort';
+import { DateTimeInput } from '@/components/date-field';
 
 type Ready = Record<SnsAccount, string | null>;
 interface MediaView {
@@ -81,8 +86,6 @@ interface ReplySettings {
   /** 가져오기 · 자동 답글 주기 (서버 sns-auto-reply.ts 와 같은 값) */
   timing?: { collectMin: number; replyAfterMin: number; checkEveryMin: number; commentLateHours: number };
 }
-type ReplySettingsBody = Partial<Pick<ReplySettings, 'tone' | 'commentTarget'>> & { channel?: SnsAccount; on?: boolean };
-const TIMING0 = { collectMin: 60, replyAfterMin: 10, checkEveryMin: 10, commentLateHours: 3 };
 type CommentsRes = { ready: Ready; counts: { todo: number; ig: number; th: number }; settings?: ReplySettings; items: Comment[] };
 
 const TONE: Record<SnsStatusKey, string> = {
@@ -116,6 +119,19 @@ function Thumb({ m, controls }: { m: { kind: 'image' | 'video'; url: string | nu
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={m.url} alt="" style={thumbStyle} />;
 }
+
+/** 미리보기에 넘길 모양. 채널별 글은 서버와 같은 함수로 만든다. 스토리는 첫 번째 하나만, 릴스는 첫 영상만 올라간다 */
+function previewOf(handle: string, channels: SnsChannel[], caption: string, tags: string[], media: { kind: 'image' | 'video'; url: string | null }[]): PvAccount[] {
+  const all: PvMedia[] = media.map((m) => ({ url: m.url, type: m.kind }));
+  const of = (c: SnsChannel) => (c === 'story' ? all.slice(0, 1) : c === 'reel' ? all.filter((m) => m.type === 'video').slice(0, 1) : all);
+  handle = handle.replace(/^@/, '');
+  return [{ id: 'lk', name: handle, handle, posts: channels.map((ch) => ({ ch, text: snsCaptionFor(ch, caption, tags), media: of(ch) })) }];
+}
+/** 아직 올라가지 않은 게시물만 고친다 (서버도 같은 규칙) */
+const canEdit = (p: Post) => p.status === 'draft' || p.status === 'scheduled';
+
+/** 지금 (기기 시각, 'YYYY-MM-DDTHH:mm') */
+const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 function when(p: Post) {
   if (p.status === 'scheduled' && p.scheduledAt) return `${mdt(p.scheduledAt)} 예약`;
@@ -153,22 +169,39 @@ export default function InstaPage() {
   );
 }
 
+/** 게시물이 올라갈 계정. 카드 제목 옆에 작게 두고, 누르면 연결 화면으로 간다. 안 된 곳이 있을 때만 눈에 띄게 알린다 */
 function Accounts({ ready }: { ready: Ready }) {
-  const missing = (Object.keys(SNS_ACCOUNTS) as SnsAccount[]).filter((k) => ready[k] === null);
+  const all = Object.keys(SNS_ACCOUNTS) as SnsAccount[];
+  const on = all.filter((k) => ready[k] !== null);
+  const off = all.filter((k) => ready[k] === null);
+  const id = (k: SnsAccount) => (ready[k] ? `@${ready[k]!.replace(/^@/, '')}` : SNS_ACCOUNTS[k]);
+  // 두 곳의 아이디가 같으면 한 번만 적는다
+  const names = [...new Set(on.map(id))];
   return (
-    <div className="note">
-      {(Object.keys(SNS_ACCOUNTS) as SnsAccount[]).map((k) => (
-        <span key={k} style={{ marginRight: 14 }}>
-          {SNS_ACCOUNTS[k]}{' '}
-          <span className={`tag ${ready[k] !== null ? 'grn' : ''}`}>{ready[k] !== null ? ready[k] || '연결됨' : '연결 안 됨'}</span>
-        </span>
-      ))}
-      {missing.length > 0 && (
-        <Link href="/conn" style={{ marginLeft: 4 }}>
-          {missing.map((k) => SNS_ACCOUNTS[k]).join(' · ')} 연결하기 →
+    <span className="lk-ig-acc">
+      {on.length > 0 && (
+        <Link href="/conn" title="연결된 계정 보기" aria-label={`연결된 계정: ${on.map((k) => `${SNS_ACCOUNTS[k]} ${id(k)}`).join(', ')}`}>
+          {names.map((n) => (
+            <span key={n}>
+              {on
+                .filter((k) => id(k) === n)
+                .map((k) => (
+                  <ChannelMark key={k} ch={k} size={16} />
+                ))}
+              {n}
+            </span>
+          ))}
         </Link>
       )}
-    </div>
+      {off.length > 0 && (
+        <Link className="off" href="/conn">
+          {off.map((k) => (
+            <ChannelMark key={k} ch={k} size={16} />
+          ))}
+          {off.map((k) => SNS_ACCOUNTS[k]).join(' · ')} 연결하기
+        </Link>
+      )}
+    </span>
   );
 }
 
@@ -207,9 +240,13 @@ function PostsTab({ canWrite }: { canWrite: boolean }) {
 
   return (
     <>
-      <Accounts ready={d.ready} />
       <Card
-        title="게시물"
+        title={
+          <span className="lk-ig-h">
+            게시물
+            <Accounts ready={d.ready} />
+          </span>
+        }
         right={
           canWrite && (
             <button className="btn sm acc" onClick={() => setEdit('new')}>
@@ -248,14 +285,11 @@ function PostsTab({ canWrite }: { canWrite: boolean }) {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12 }}>
             {shown.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setOpenId(p.id)}
-                style={{ padding: 0, textAlign: 'left', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', background: 'transparent', cursor: 'pointer', color: 'inherit' }}
-              >
+              <div key={p.id} className="lk-ig-card">
+              <button onClick={() => setOpenId(p.id)} aria-label={`${p.caption.split('\n')[0] || '게시물'} 미리보기`}>
                 <div style={{ position: 'relative', aspectRatio: '4 / 5', background: 'var(--line)' }}>
                   {p.media[0] && <Thumb m={p.media[0]} />}
-                  <span className={`tag ${TONE[p.status]}`} style={{ position: 'absolute', left: 8, top: 8, background: 'rgba(0,0,0,.6)' }}>
+                  <span className={`tag ${TONE[p.status]}`} style={{ position: 'absolute', left: 8, top: 8 }}>
                     {SNS_STATUS[p.status]}
                   </span>
                   {p.media.length > 1 && (
@@ -274,6 +308,17 @@ function PostsTab({ canWrite }: { canWrite: boolean }) {
                   <div className="xs mut">{when(p)}</div>
                 </div>
               </button>
+                <div className="acts">
+                  <button className="btn sm" onClick={() => setOpenId(p.id)}>
+                    미리보기
+                  </button>
+                  {canWrite && canEdit(p) && (
+                    <button className="btn sm" onClick={() => setEdit(p)}>
+                      수정하기
+                    </button>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
         )}
@@ -293,6 +338,7 @@ function PostsTab({ canWrite }: { canWrite: boolean }) {
       {open && (
         <PostDialog
           post={open}
+          handle={d.ready.ig || d.ready.th || '엘케이빌더'}
           canWrite={canWrite}
           onClose={() => setOpenId(null)}
           onEdit={() => {
@@ -309,9 +355,8 @@ function PostsTab({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-function PostDialog({ post: p, canWrite, onClose, onEdit, onChanged }: { post: Post; canWrite: boolean; onClose: () => void; onEdit: () => void; onChanged: (gone: boolean) => void }) {
+function PostDialog({ post: p, handle, canWrite, onClose, onEdit, onChanged }: { post: Post; handle: string; canWrite: boolean; onClose: () => void; onEdit: () => void; onChanged: (gone: boolean) => void }) {
   const [busy, setBusy] = useState(false);
-  const [i, setI] = useState(0);
   const run = async (fn: () => Promise<unknown>, msg: string, gone = false) => {
     setBusy(true);
     try {
@@ -324,108 +369,40 @@ function PostDialog({ post: p, canWrite, onClose, onEdit, onChanged }: { post: P
       setBusy(false);
     }
   };
-  const m = p.media[Math.min(i, p.media.length - 1)];
-  return (
-    <div className="modal show" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div className="box wide" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 300px) minmax(0, 1fr)', gap: 18 }}>
-        <div>
-          <div style={{ aspectRatio: '4 / 5', borderRadius: 12, overflow: 'hidden', background: 'var(--line)' }}>{m && <Thumb m={m} controls />}</div>
-          {p.media.length > 1 && (
-            <div className="row" style={{ gap: 6, marginTop: 8, overflowX: 'auto' }}>
-              {p.media.map((x, k) => (
-                <button key={x.id} onClick={() => setI(k)} style={{ width: 48, height: 48, flex: 'none', padding: 0, borderRadius: 8, overflow: 'hidden', border: k === i ? '2px solid var(--acc, #b5651d)' : '1px solid var(--line)' }}>
-                  <Thumb m={x} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="col" style={{ gap: 10, minWidth: 0 }}>
-          <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
-            <span className={`tag ${TONE[p.status]}`}>{SNS_STATUS[p.status]}</span>
-            {p.project && <span className="xs mut">{p.project.name}</span>}
-            <span className="xs mut" style={{ marginLeft: 'auto' }}>
-              {when(p)}
-            </span>
-          </div>
-          <div className="sm" style={{ whiteSpace: 'pre-wrap', maxHeight: 220, overflowY: 'auto' }}>
-            {p.caption}
-          </div>
-          {p.hashtags.length > 0 && (
-            <div className="sm" style={{ color: 'var(--blu)' }}>
-              {p.hashtags.map((h) => `#${h}`).join(' ')}
-            </div>
-          )}
-          {/* 올린 곳마다 결과 */}
-          <div style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
-            {p.targets.map((t, k) => (
-              <div key={t.channel} style={{ padding: '9px 12px', borderTop: k ? '1px solid var(--line)' : undefined }}>
-                <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                  <span className="sm" style={{ fontWeight: 600 }}>
-                    {SNS_CHANNELS[t.channel]}
-                  </span>
-                  <span className="grow" />
-                  {t.url && (
-                    <a href={t.url} target="_blank" rel="noreferrer" className="xs">
-                      보기
-                    </a>
-                  )}
-                  <span className={`tag ${p.status === 'draft' || p.status === 'scheduled' || p.status === 'canceled' ? '' : TTONE[t.status]}`}>
-                    {p.status === 'draft' ? '임시 저장' : p.status === 'scheduled' ? '예약' : p.status === 'canceled' ? '취소' : SNS_TARGET_STATUS[t.status]}
-                  </span>
-                </div>
-                {t.error && (
-                  <div className="xs red" style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>
-                    {t.error}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          {canWrite && (
-            <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>
-              {(p.status === 'failed' || p.status === 'partial') && (
-                <button className="btn sm acc" disabled={busy} onClick={() => void run(() => api(`sns/${p.id}/retry`, { method: 'POST', body: {} }), p.status === 'partial' ? '실패한 곳에만 다시 올리고 있어요.' : '다시 올리고 있어요.')}>
-                  다시 올리기
-                </button>
-              )}
-              {p.status === 'draft' && (
-                <button className="btn sm acc" disabled={busy} onClick={() => void run(() => api(`sns/${p.id}`, { method: 'PATCH', body: { draft: false, scheduledAt: null } }), '올리는 중이에요. 1분 안에 게시돼요.')}>
-                  지금 올리기
-                </button>
-              )}
-              {(p.status === 'draft' || p.status === 'scheduled') && (
-                <button className="btn sm" disabled={busy} onClick={onEdit}>
-                  고치기
-                </button>
-              )}
-              {p.status === 'scheduled' && (
-                <button className="btn sm ghost" disabled={busy} onClick={() => void run(() => api(`sns/${p.id}`, { method: 'DELETE' }), '예약을 취소했어요.')}>
-                  예약 취소
-                </button>
-              )}
-              {p.status !== 'scheduled' && p.status !== 'publishing' && (
-                <button
-                  className="btn sm dan"
-                  disabled={busy}
-                  onClick={() => {
-                    if (!window.confirm(p.status === 'done' || p.status === 'partial' ? '기록을 지울까요? 인스타 · 스레드에 올라간 글은 그 앱에서 따로 지워야 해요.' : '이 게시물을 지울까요? 새로 올린 사진 · 영상도 같이 지워져요.')) return;
-                    void run(() => api(`sns/${p.id}`, { method: 'DELETE' }), '지웠어요.', true);
-                  }}
-                >
-                  지우기
-                </button>
-              )}
-              <span className="grow" />
-              <button className="btn sm ghost" onClick={onClose}>
-                닫기
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  const acts: PvAction[] = [];
+  if (canWrite) {
+    if (p.status !== 'scheduled' && p.status !== 'publishing')
+      acts.push({
+        label: '지우기',
+        tone: 'danger',
+        ask: p.status === 'done' || p.status === 'partial' ? '기록을 지울까요? 인스타 · 스레드에 올라간 글은 그 앱에서 따로 지워야 해요.' : '이 게시물을 지울까요? 새로 올린 사진 · 영상도 같이 지워져요.',
+        onClick: () => void run(() => api(`sns/${p.id}`, { method: 'DELETE' }), '지웠어요.', true),
+      });
+    if (p.status === 'scheduled') acts.push({ label: '예약 취소', onClick: () => void run(() => api(`sns/${p.id}`, { method: 'DELETE' }), '예약을 취소했어요.') });
+    if (p.status === 'draft')
+      acts.push({
+        label: '지금 올리기',
+        ask: '지금 바로 올릴까요?',
+        onClick: () => void run(() => api(`sns/${p.id}`, { method: 'PATCH', body: { draft: false, scheduledAt: null } }), '올리는 중이에요. 1분 안에 게시돼요.'),
+      });
+    if (p.status === 'failed' || p.status === 'partial')
+      acts.push({
+        label: '다시 올리기',
+        tone: 'main',
+        onClick: () => void run(() => api(`sns/${p.id}/retry`, { method: 'POST', body: {} }), p.status === 'partial' ? '실패한 곳에만 다시 올리고 있어요.' : '다시 올리고 있어요.'),
+      });
+    if (canEdit(p)) acts.push({ label: '수정하기', tone: 'main', onClick: onEdit });
+  }
+  const [a] = previewOf(handle, p.channels, p.caption, p.hashtags, p.media);
+  const posts = a.posts.map((x) => {
+    const t = p.targets.find((v) => v.channel === x.ch);
+    if (!t) return x;
+    const wait = p.status === 'draft' || p.status === 'scheduled' || p.status === 'canceled';
+    const label = p.status === 'draft' ? '임시 저장' : p.status === 'scheduled' ? '예약' : p.status === 'canceled' ? '취소' : SNS_TARGET_STATUS[t.status];
+    const tone = wait ? undefined : t.status === 'done' ? ('ok' as const) : t.status === 'failed' ? ('bad' as const) : ('warn' as const);
+    return { ...x, state: { label, tone, url: t.url, error: t.error } };
+  });
+  return <PreviewDialog accounts={[{ ...a, posts }]} status={p.status === 'scheduled' ? '예약' : SNS_STATUS[p.status]} when={p.status === 'scheduled' ? p.scheduledAt : p.publishedAt} note={p.project?.name} actions={acts} busy={busy} onClose={onClose} />;
 }
 
 // ───────────────────────── 만들기 · 고치기
@@ -457,7 +434,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
             alignItems: 'center',
             justifyContent: 'center',
             fontSize: 12,
-            background: done ? 'var(--acc, #b5651d)' : 'var(--line)',
+            background: done ? 'var(--acc)' : 'var(--line)',
             color: done ? '#fff' : 'inherit',
           }}
         >
@@ -482,8 +459,8 @@ function Pick({ on, disabled, onClick, title, sub }: { on: boolean; disabled?: b
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.45 : 1,
         color: 'inherit',
-        background: on ? 'rgba(181,101,29,.12)' : 'transparent',
-        border: on ? '2px solid var(--acc, #b5651d)' : '1px solid var(--line)',
+        background: on ? 'var(--tb-ctl-bg)' : 'transparent',
+        border: on ? '2px solid var(--acc)' : '1px solid var(--line)',
       }}
     >
       <div className="sm" style={{ fontWeight: 700 }}>
@@ -565,6 +542,9 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
     })();
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   });
+  /** 예약된 것을 고치는 중. 임시 저장하면 예약이 풀리므로 그 버튼을 두지 않는다 */
+  const sched = post?.status === 'scheduled';
+  const [pv, setPv] = useState(false);
   const [saving, setSaving] = useState(false);
   const locals = useRef<string[]>([]);
   useEffect(() => () => locals.current.forEach((u) => URL.revokeObjectURL(u)), []);
@@ -696,7 +676,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
       };
       if (post) await api(`sns/${post.id}`, { method: 'PATCH', body });
       else await api('sns', { method: 'POST', body: { ...body, projectId: projectId || undefined } });
-      toast(draft ? '임시 저장했어요.' : scheduledAt ? '예약했어요.' : hasVideo ? '올리는 중이에요. 영상은 몇 분 걸릴 수 있어요.' : '올리는 중이에요. 1분 안에 게시돼요.');
+      toast(draft ? '임시 저장했어요.' : scheduledAt ? (sched ? '예약 게시물을 수정했어요.' : '예약했어요.') : hasVideo ? '올리는 중이에요. 영상은 몇 분 걸릴 수 있어요.' : '올리는 중이에요. 1분 안에 게시돼요.');
       onSaved();
     } catch (e) {
       err(e);
@@ -705,12 +685,17 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
     }
   }
 
-  const first = items[0];
   return (
     <div className="modal show" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
       <div className="box wide" style={{ maxWidth: 1080 }}>
-        <h2>{post ? '게시물 고치기' : '새 게시물'}</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 18, alignItems: 'start' }}>
+        <div className="lk-ig-mk-h">
+          <h2>{sched ? '예약 게시물 수정' : post ? '게시물 수정' : '새 게시물'}</h2>
+          <button className="btn sm" aria-pressed={pv} onClick={() => setPv(!pv)}>
+            {pv ? '글 쓰기로' : '미리보기'}
+          </button>
+        </div>
+        {sched && <div className="note sm" style={{ marginBottom: 12 }}>저장하기 전에는 원래 내용대로 예약돼 있어요.</div>}
+        <div className={`lk-ig-mk${pv ? ' is-pv' : ''}`}>
           <div className="col" style={{ gap: 12 }}>
             <Step n={1} title="사진 · 영상" done={items.length > 0}>
               <div className="row" style={{ gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
@@ -735,11 +720,11 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                   </div>
                 ))}
                 {items.length < 10 && (
-                  <div className="col" style={{ gap: 6, flex: 'none' }}>
+                  <div className="col lk-ig-add" style={{ gap: 6, flex: 'none' }}>
                     <button className="btn sm" onClick={() => fileRef.current?.click()}>
                       + 기기에서 올리기
                     </button>
-                    <button className="btn sm ghost" onClick={() => setPicker((v) => !v)}>
+                    <button className="btn sm" aria-expanded={picker} onClick={() => setPicker((v) => !v)}>
                       현장 사진에서 고르기
                     </button>
                     <span className="xs mut">{items.length}/10 · 영상 50MB</span>
@@ -762,23 +747,17 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                 />
               )}
               {items.length > 0 && !drafts && !writing && (
-                <div style={{ marginTop: 10, padding: 12, borderRadius: 12, background: 'rgba(181,101,29,.08)', textAlign: 'center' }}>
-                  <button className="btn acc" style={{ width: '100%' }} onClick={() => void write(true)} disabled={uploading}>
-                    ✨ AI 초안 쓰기
-                  </button>
-                  <div className="xs mut" style={{ marginTop: 6 }}>사진을 보고 제목 · 캡션 · 해시태그를 3가지로 써요. 2번에 메모를 적으면 더 정확해요</div>
-                </div>
+                <button className="btn acc" style={{ width: '100%', marginTop: 12 }} onClick={() => void write(true)} disabled={uploading}>
+                  ✨ AI 초안 쓰기
+                </button>
               )}
-              <div className="xs mut" style={{ marginTop: 6 }}>
-                사진은 올리기 전에 줄이고, 영상 · 큰 사진은 서버가 한 번 더 압축해요. 인스타에는 비율(4:5 ~ 1.91:1)을 맞춘 JPEG 로 올라가요.
-              </div>
             </Step>
 
             <Step n={2} title="무엇에 대한 글인가요?" done={memo.trim().length > 0}>
               <input value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={500} placeholder="예: 삼봉 34평 전체 리모델링 완료, 주방 · 욕실 위주" style={{ width: '100%' }} />
               <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
                 {IDEAS.map((x) => (
-                  <button key={x} className={`btn sm ${memo === x ? 'acc' : 'ghost'}`} onClick={() => setMemo(x)}>
+                  <button key={x} className={`btn sm ${memo === x ? 'on' : ''}`} aria-pressed={memo === x} onClick={() => setMemo(x)}>
                     {x}
                   </button>
                 ))}
@@ -809,7 +788,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
             </Step>
 
             <Step n={4} title="어떻게 올릴까요?" done={channels.length > 0}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              <div className="lk-ig-ch">
                 {SNS_CHANNEL_KEYS.map((c) => {
                   const acc = SNS_CHANNEL_ACCOUNT[c];
                   const can = ok(acc) && accounts[acc];
@@ -846,9 +825,9 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                     <button
                       key={k}
                       onClick={() => choose(drafts, k)}
-                      style={{ width: 230, flex: 'none', textAlign: 'left', padding: 10, borderRadius: 12, cursor: 'pointer', color: 'inherit', background: pick === k ? 'rgba(181,101,29,.12)' : 'transparent', border: pick === k ? '2px solid var(--acc, #b5651d)' : '1px solid var(--line)' }}
+                      style={{ width: 230, flex: 'none', textAlign: 'left', padding: 10, borderRadius: 12, cursor: 'pointer', color: 'inherit', background: pick === k ? 'var(--tb-ctl-bg)' : 'transparent', border: pick === k ? '2px solid var(--acc)' : '1px solid var(--line)' }}
                     >
-                      <div className="xs" style={{ fontWeight: 700, color: 'var(--acc, #b5651d)' }}>
+                      <div className="xs" style={{ fontWeight: 700, color: 'var(--acc)' }}>
                         {x.title}
                       </div>
                       <div className="xs" style={{ whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden', marginTop: 4 }}>
@@ -886,7 +865,7 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
               <div className={`xs ${tagsOver ? 'red' : 'mut'}`} style={{ marginTop: 6 }}>
                 {tagsOver
                   ? `캡션 속 해시태그까지 ${tags.length + tagCount(caption)}개예요. 인스타는 ${MAX_TAGS}개까지라 빼 주세요.`
-                  : `${tags.length >= MAX_TAGS ? `인스타는 해시태그를 ${MAX_TAGS}개까지만 받아요. ` : ''}${tags.length > 1 ? '끌어서 순서를 바꿀 수 있어요. ' : ''}넣고 빼면 바로 저장돼서 다음 게시물에도 그대로 들어가요.`}
+                  : `${tags.length >= MAX_TAGS ? `인스타는 해시태그를 ${MAX_TAGS}개까지만 받아요. ` : ''}${tags.length > 1 ? '끌어서 순서를 바꿔요. ' : ''}다음 게시물에도 그대로 들어가요.`}
               </div>
               <div className="xs" style={{ marginTop: 6 }}>
                 <span className={fullLen > limit ? 'red' : 'mut'}>
@@ -902,37 +881,27 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                 <Pick on={whenMode === 'now'} onClick={() => setWhenMode('now')} title="지금 바로" sub="1분 안에 올라가요" />
                 <Pick on={whenMode === 'later'} onClick={() => setWhenMode('later')} title="예약" sub="정한 시각에 올라가요" />
               </div>
-              {whenMode === 'later' && <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} style={{ marginTop: 8 }} />}
+              {whenMode === 'later' && <DateTimeInput aria-label="예약" clearable={false} min={localNow()} value={at} onChange={(e) => setAt(e.target.value)} style={{ marginTop: 8 }} />}
             </Step>
 
             <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
               <button className="btn ghost" onClick={onClose}>
                 닫기
               </button>
-              <button className="btn" disabled={saving || uploading} onClick={() => void save(true)}>
-                임시 저장
-              </button>
+              {!sched && (
+                <button className="btn" disabled={saving || uploading} onClick={() => void save(true)}>
+                  임시 저장
+                </button>
+              )}
               <button className="btn acc" disabled={saving || uploading} onClick={() => void save(false)}>
-                {uploading ? '사진 올리는 중' : saving ? '저장하는 중' : whenMode === 'later' ? '예약하기' : '지금 올리기'}
+                {uploading ? '사진 올리는 중' : saving ? '저장하는 중' : whenMode === 'later' ? (sched ? '수정 저장' : '예약하기') : '지금 올리기'}
               </button>
             </div>
           </div>
 
           {/* 미리보기 */}
-          <div style={{ position: 'sticky', top: 0 }}>
-            <div className="xs mut" style={{ marginBottom: 6 }}>
-              인스타그램 미리보기
-            </div>
-            <div style={{ border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden' }}>
-              <div className="sm" style={{ padding: 10, fontWeight: 700 }}>
-                {ready.ig || '엘케이빌더'}
-              </div>
-              <div style={{ aspectRatio: '4 / 5', background: 'var(--line)' }}>{first && <Thumb m={first} />}</div>
-              <div className="xs" style={{ padding: 10, whiteSpace: 'pre-wrap', maxHeight: 260, overflowY: 'auto' }}>
-                {caption || <span className="mut">캡션이 여기 보여요</span>}
-                {tags.length > 0 && <span style={{ color: 'var(--blu)' }}>{'\n\n' + tags.map((t) => `#${t}`).join(' ')}</span>}
-              </div>
-            </div>
+          <div className="pvw">
+            <PostPreview accounts={previewOf(ready.ig || ready.th || '엘케이빌더', channels, caption, tags, items)} />
           </div>
         </div>
       </div>
@@ -996,13 +965,13 @@ function SitePicker({
                       key={p.id}
                       onClick={() => (on || room > 0 ? onToggle(p) : toast('사진 · 영상은 10개까지예요.'))}
                       title={p.name}
-                      style={{ position: 'relative', width: 76, height: 76, padding: 0, borderRadius: 8, overflow: 'hidden', border: on ? '3px solid var(--acc, #b5651d)' : '1px solid var(--line)', background: 'var(--line)' }}
+                      style={{ position: 'relative', width: 76, height: 76, padding: 0, borderRadius: 8, overflow: 'hidden', border: on ? '3px solid var(--acc)' : '1px solid var(--line)', background: 'var(--line)' }}
                     >
                       {p.url && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={p.url} alt="" style={thumbStyle} />
                       )}
-                      {on && <span style={{ position: 'absolute', left: 4, top: 4, width: 18, height: 18, borderRadius: 99, background: 'var(--acc, #b5651d)', color: '#fff', fontSize: 11, lineHeight: '18px' }}>✓</span>}
+                      {on && <span style={{ position: 'absolute', left: 4, top: 4, width: 18, height: 18, borderRadius: 99, background: 'var(--acc)', color: '#fff', fontSize: 11, lineHeight: '18px' }}>✓</span>}
                     </button>
                   );
                 })}
@@ -1023,7 +992,6 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
   const [d, setD] = useState<CommentsRes | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const [toneEdit, setToneEdit] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     api<CommentsRes>(`sns/comments?status=${status}${channel === 'all' ? '' : `&channel=${channel}`}`)
@@ -1055,22 +1023,10 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
   };
 
   const st = d?.settings;
-  const saveSettings = async (b: ReplySettingsBody) => {
-    try {
-      await api('sns/comments/settings', { method: 'PUT', body: b });
-      if (b.channel && b.on != null)
-        toast(b.on ? `${SNS_ACCOUNTS[b.channel]}: 이제부터 달리는 댓글을 가져오고 10분 뒤에 AI 답글을 자동으로 달아요.` : `${SNS_ACCOUNTS[b.channel]} 자동 답글을 껐어요.`);
-      else if (b.commentTarget) toast('자동 답글 대상을 바꿨어요.');
-      else toast('말투를 저장했어요.');
-      setToneEdit(null);
-      reload();
-    } catch (e) {
-      err(e);
-    }
-  };
-
+  const phone = usePhone();
   const items = d?.items ?? [];
-  const sel = items.find((x) => x.id === selId) ?? items[0] ?? null;
+  // 휴대폰은 누른 댓글 바로 아래에 답글 칸을 펼친다. 처음에는 목록만
+  const sel = items.find((x) => x.id === selId) ?? (phone ? null : items[0]) ?? null;
   const update = (c: Comment) => setD((v) => (v ? { ...v, items: v.items.map((x) => (x.id === c.id ? c : x)) } : v));
   const next = () => {
     const i = items.findIndex((x) => x.id === sel?.id);
@@ -1081,9 +1037,14 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
 
   return (
     <>
-      {d && <Accounts ready={d.ready} />}
+      <div className="lk-cm">
       <Card
-        title="댓글"
+        title={
+          <span className="lk-ig-h">
+            댓글
+            {d && (!phone || Object.values(d.ready).some((x) => x === null)) && <Accounts ready={d.ready} />}
+          </span>
+        }
         right={
           canWrite && (
             <button className="btn sm" disabled={syncing} onClick={() => void sync()}>
@@ -1092,7 +1053,7 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
           )
         }
       >
-        <div className="row wrap" style={{ gap: 8, marginBottom: 12 }}>
+        <div className="row wrap lk-cm-f">
           <div className="seg">
             {(
               [
@@ -1106,67 +1067,32 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
               </button>
             ))}
           </div>
-          <div className="seg">
+          <div className="seg ch">
             {(['all', 'ig', 'th'] as const).map((k) => (
-              <button key={k} className={channel === k ? 'on' : ''} onClick={() => (setChannel(k), setSelId(null))}>
-                {k === 'all' ? '모든 채널' : SNS_ACCOUNTS[k]}
+              <button key={k} aria-label={k === 'all' ? '모든 채널' : SNS_ACCOUNTS[k]} className={channel === k ? 'on' : ''} onClick={() => (setChannel(k), setSelId(null))}>
+                {k === 'all' ? (phone ? '전체' : '모든 채널') : <><ChannelMark ch={k} size={18} /><span className="nm">{SNS_ACCOUNTS[k]}</span></>}
                 {k !== 'all' && d?.counts[k] ? ` ${d.counts[k]}` : ''}
               </button>
             ))}
           </div>
-          <span className="xs mut" style={{ alignSelf: 'center' }}>
+          <span className="xs mut lk-cm-tip">
             1시간마다 자동으로 모으고 AI 가 답글 초안을 써 둬요.
           </span>
         </div>
         {st && (
-          <div className="row wrap" style={{ gap: 8, marginBottom: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, alignItems: 'center' }}>
-            <b className="sm">자동 답글</b>
-            {(Object.keys(SNS_ACCOUNTS) as SnsAccount[])
-              .filter((k) => d?.ready?.[k] !== null)
-              .map((k) => {
-                const on = !!st.channels?.[k];
-                return (
-                  <label key={k} className="row" style={{ gap: 6, alignItems: 'center', cursor: canWrite ? 'pointer' : 'default' }} title="켜 두면 켠 뒤에 달린 댓글에 말투대로 AI 답글을 써서 승인 없이 달아요. 질문 댓글과 앱에서 이미 답한 댓글은 건너뛰어요(질문은 직접 답해 주세요).">
-                    <input type="checkbox" checked={on} disabled={!canWrite} onChange={(e) => void saveSettings({ channel: k, on: e.target.checked })} />
-                    <span className="sm">{SNS_ACCOUNTS[k]}</span>
-                    <span className={`tag ${on ? 'grn' : ''}`}>{on ? '켜짐' : '꺼짐'}</span>
-                  </label>
-                );
-              })}
-            <select
-              aria-label="댓글은 어디에 달까요"
-              style={{ width: 'auto' }}
-              value={st.commentTarget ?? 'all'}
-              disabled={!canWrite}
-              onChange={(e) => void saveSettings({ commentTarget: e.target.value === 'pos' ? 'pos' : 'all' })}
-            >
-              <option value="all">질문 빼고 모든 댓글</option>
-              <option value="pos">좋은 댓글만</option>
-            </select>
-            <span className="grow" />
-            {toneEdit == null ? (
-              <>
-                <span className="xs">
-                  말투: <b>{st.tone}</b>
-                </span>
-                {canWrite && (
-                  <button className="btn sm" onClick={() => setToneEdit(st.tone)}>
-                    말투 바꾸기
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <input style={{ minWidth: 240, width: 'auto' }} maxLength={200} value={toneEdit} onChange={(e) => setToneEdit(e.target.value)} placeholder="예: 믿음직하고 따뜻하게, 과장 없이" />
-                <button className="btn sm acc" onClick={() => void saveSettings({ tone: toneEdit })}>
-                  저장
-                </button>
-                <button className="btn sm" onClick={() => setToneEdit(null)}>
-                  취소
-                </button>
-              </>
-            )}
-            <AutoTiming t={st.timing ?? TIMING0} />
+          <div className="lk-mset-line">
+            <span>
+              <em>자동 답글</em>
+              {(Object.keys(SNS_ACCOUNTS) as SnsAccount[]).map((k, i) => (
+                <Fragment key={k}>
+                  {i ? <i /> : null}
+                  <ChannelMark ch={k} size={18} label={SNS_ACCOUNTS[k]} /> <b>{d?.ready?.[k] === null ? '연결 전' : st.channels?.[k] ? '켜짐' : '꺼짐'}</b>
+                </Fragment>
+              ))}
+            </span>
+            <Link href="/conn#auto" className="btn sm">
+              {phone ? '설정' : '답글 설정'}
+            </Link>
           </div>
         )}
         {!d ? (
@@ -1174,67 +1100,49 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
         ) : items.length === 0 ? (
           <Empty>{status === 'todo' ? '밀린 댓글이 없어요 🎉' : '댓글이 없어요.'}</Empty>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 380px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
-            <div style={{ border: '1px solid var(--line)', borderRadius: 12, maxHeight: 620, overflowY: 'auto' }}>
-              {items.map((c, k) => (
-                <button
-                  key={c.id}
-                  onClick={() => setSelId(c.id)}
-                  style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 0, borderTop: k ? '1px solid var(--line)' : undefined, background: sel?.id === c.id ? 'rgba(181,101,29,.10)' : 'transparent', color: 'inherit', cursor: 'pointer' }}
-                >
-                  <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                    <span className="tag">{SNS_ACCOUNTS[c.channel]}</span>
-                    <span className="xs" style={{ fontWeight: 700 }}>
-                      {c.author ?? '익명'}
-                    </span>
-                    <span className="grow" />
-                    {c.reply.status !== 'none' && (
-                      <span className={`tag ${RTONE[c.reply.status]}`}>
-                        {SNS_REPLY_STATUS[c.reply.status]}
-                        {c.reply.auto ? ' · 자동' : ''}
+          <div className="lk-mset-reply">
+            <div className="lk-cm-list">
+              {items.map((c) => (
+                <div key={c.id} className={`it ${sel?.id === c.id ? 'on' : ''}`}>
+                  <button type="button" aria-expanded={phone ? sel?.id === c.id : undefined} onClick={() => setSelId(phone && sel?.id === c.id ? null : c.id)}>
+                    <ChannelMark ch={c.channel} size={phone ? 24 : 22} label={SNS_ACCOUNTS[c.channel]} />
+                    <span className="b">
+                      <span className="h">
+                        <b>{c.author ?? '익명'}</b>
+                        <small>{mdt(c.writtenAt)}</small>
                       </span>
-                    )}
-                    {c.autoAt && <span className="tag blu">{Date.parse(c.autoAt) <= Date.now() ? '자동 답글 다는 중' : `자동 답글 ${hm(c.autoAt)}`}</span>}
-                  </div>
-                  <div className="sm" style={{ marginTop: 4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                    {c.body}
-                  </div>
-                  <div className="xs mut" style={{ marginTop: 2 }}>
-                    {mdt(c.writtenAt)}
-                  </div>
-                </button>
+                      <span className="t">{c.body}</span>
+                      {(c.reply.status !== 'none' || c.autoAt) && (
+                        <span className="g">
+                          {c.reply.status !== 'none' && (
+                            <span className={`tag ${RTONE[c.reply.status]}`}>
+                              {SNS_REPLY_STATUS[c.reply.status]}
+                              {c.reply.auto ? ' · 자동' : ''}
+                            </span>
+                          )}
+                          {c.autoAt && <span className="tag blu">{Date.parse(c.autoAt) <= Date.now() ? '자동 답글 다는 중' : `자동 답글 ${hm(c.autoAt)}`}</span>}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  {phone && sel?.id === c.id && (
+                    <div className="lk-cm-in">
+                      <ReplyPanel c={c} canWrite={canWrite} onSaved={update} onNext={next} inline />
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
-            {sel && <ReplyPanel key={sel.id} c={sel} canWrite={canWrite} onSaved={update} onNext={next} />}
+            {!phone && sel && <ReplyPanel key={sel.id} c={sel} canWrite={canWrite} onSaved={update} onNext={next} />}
           </div>
         )}
       </Card>
+      </div>
     </>
   );
 }
 
-/** 자동 답글 주기 표시 (더비서 라이트 · 안성깍두기와 같은 규칙) */
-function AutoTiming({ t }: { t: typeof TIMING0 }) {
-  const h = t.collectMin / 60;
-  const rows: [string, string][] = [
-    ['가져오기', `${h}시간마다 (인스타 · 스레드)`],
-    ['답글 달기', `가져오고 ${t.replyAfterMin}분 뒤, ${t.checkEveryMin}분마다 확인할 때`],
-    ['실제로 달리는 때', `댓글이 달리고 ${h}시간 ~ ${h}시간 ${t.replyAfterMin + t.checkEveryMin}분 뒤쯤`],
-    ['늦은 댓글', `가져오고 ${t.commentLateHours}시간 넘게 지난 댓글에는 달지 않아요`],
-  ];
-  return (
-    <dl className="xs" style={{ flexBasis: '100%', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', margin: '4px 0 0' }}>
-      {rows.map(([k, v]) => (
-        <Fragment key={k}>
-          <dt className="mut">{k}</dt>
-          <dd style={{ margin: 0 }}>{v}</dd>
-        </Fragment>
-      ))}
-    </dl>
-  );
-}
-
-function ReplyPanel({ c, canWrite, onSaved, onNext }: { c: Comment; canWrite: boolean; onSaved: (c: Comment) => void; onNext: () => void }) {
+function ReplyPanel({ c, canWrite, onSaved, onNext, inline }: { c: Comment; canWrite: boolean; onSaved: (c: Comment) => void; onNext: () => void; /** 휴대폰: 댓글 바로 아래에 펼칠 때는 댓글을 다시 쓰지 않는다 */ inline?: boolean }) {
   const [text, setText] = useState(c.reply.body ?? c.draft ?? '');
   const [busy, setBusy] = useState<'' | 'reply' | 'draft' | 'skip'>('');
   useEffect(() => {
@@ -1279,12 +1187,14 @@ function ReplyPanel({ c, canWrite, onSaved, onNext }: { c: Comment; canWrite: bo
           )}
         </div>
       </div>
+      {!inline && (
       <div>
         <div className="xs mut">
           {c.author ?? '익명'} · {mdt(c.writtenAt)}
         </div>
         <div style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{c.body}</div>
       </div>
+      )}
       {posted ? (
         <div style={{ padding: 10, borderRadius: 12, background: 'rgba(62,207,142,.08)' }}>
           <div className="xs mut">{c.reply.at ? `${mdt(c.reply.at)} 답글` : '답글'}</div>

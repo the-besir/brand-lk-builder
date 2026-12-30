@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PROJECT_STATES, type ProjectStateKey } from '@the-besir/shared';
 import { Icon, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { DateInput } from './date-field';
+import { DateInput, MonthInput } from './date-field';
 import { saveZip } from './company-files';
 import { WD, dateOf, todayIso, type OfBase } from './office-lib';
 import { PhotoMarkup, sharePhotos } from './photo-markup';
@@ -194,7 +194,7 @@ export function OfficeLogs({ base }: { base: OfBase }) {
             </button>
           ))}
         </div>
-        {period === 'month' && <input className="mon" type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="달" />}
+        {period === 'month' && <MonthInput value={month} onChange={(e) => setMonth(e.target.value)} aria-label="달" />}
         {period === 'range' && (
           <span className="row">
             <DateInput value={from} onChange={(e) => setFrom(e.target.value)} aria-label="시작 날짜" />

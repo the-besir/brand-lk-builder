@@ -254,7 +254,7 @@ export default function MarketingPage() {
                             style={{
                               width: `${(m.leads / maxLeads) * 100}%`,
                               height: '100%',
-                              background: 'var(--acc, #b5651d)',
+                              background: 'var(--acc)',
                             }}
                           />
                         </div>

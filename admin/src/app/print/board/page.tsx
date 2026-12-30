@@ -33,6 +33,7 @@ import {
   type BoardOverview,
   type Seg,
 } from '@/components/board-lib';
+import { DateInput } from '@/components/date-field';
 
 type Form = 'calendar' | 'gantt';
 interface Opt {
@@ -224,9 +225,9 @@ export default function BoardPrint() {
             </>
           ) : (
             <>
-              <input type="date" aria-label="시작 날짜" value={opt.from} onChange={(e) => range('from', e.target.value)} />
+              <DateInput clearable={false} aria-label="시작 날짜" value={opt.from} onChange={(e) => range('from', e.target.value)} />
               ~
-              <input type="date" aria-label="끝 날짜" value={opt.to} onChange={(e) => range('to', e.target.value)} />
+              <DateInput clearable={false} aria-label="끝 날짜" value={opt.to} onChange={(e) => range('to', e.target.value)} />
             </>
           )}
           <button className="btn sm ghost" onClick={() => set(opt.unit === 'month' ? { unit: 'day' } : { unit: 'month', from: monthStart(opt.from), to: monthEnd(opt.to) })}>

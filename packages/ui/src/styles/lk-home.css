@@ -293,8 +293,8 @@ body:has(.modal.show) .lk-ai-fab { visibility: hidden; }
 .lk-ai-notice svg { flex: none; margin-top: 2px; }
 .lk-ai-input { display: flex; flex: none; flex-direction: column; gap: 8px; margin: 0 12px 12px; padding: 10px 10px 8px 14px; border-radius: 16px; background: var(--tb-ctl-bg); }
 .lk-ai-input textarea { width: 100%; min-height: 44px; max-height: 160px; padding: 0 !important; border: 0 !important; background: none !important; font: var(--tb-body-xs); color: var(--tb-text); resize: none; field-sizing: content; }
-.lk-ai-input textarea:focus { outline: none; }
-.lk-ai-input:focus-within { box-shadow: 0 0 0 2px var(--tb-focus); }
+.lk-ai-input.lk-ai-input.lk-ai-input textarea:focus { outline: none; background: none !important; }
+.lk-ai-input:has(textarea:focus) { background: var(--white); box-shadow: inset 0 0 0 1px var(--tb-text); }
 .lk-ai-input .row { display: flex; align-items: center; gap: 8px; }
 .lk-ai-input .row .grow { flex: 1; }
 .lk-ai-input .hint { white-space: nowrap; }

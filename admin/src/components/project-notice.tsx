@@ -8,6 +8,7 @@ import { tel } from './interior';
 import { BoardModal, Check, Seg2, WD, addDay, dayDiff, dow, md, patchMeta, useBoardMeta, weekOf, type BProject, type BTask } from './board-lib';
 import type { Company } from './projx-print';
 import { Qr, qrFits } from './qr';
+import { DateInput } from './date-field';
 
 /** 입주민 안내문: 날짜마다 소음을 칠하고, 공정별 소음과 인사말은 회사 기본값으로 저장한다 */
 
@@ -350,11 +351,11 @@ export function NoticeDialog({ projectId, onClose }: { projectId: string; onClos
             {field('hours', '작업 시간')}
             <div>
               <label htmlFor="nt-from">시작일</label>
-              <input id="nt-from" type="date" value={f.from} onChange={(e) => set('from', e.target.value)} />
+              <DateInput id="nt-from" aria-label="시작일" value={f.from} onChange={(e) => set('from', e.target.value)} />
             </div>
             <div>
               <label htmlFor="nt-to">마치는 날</label>
-              <input id="nt-to" type="date" value={f.to} onChange={(e) => set('to', e.target.value)} />
+              <DateInput id="nt-to" aria-label="마치는 날" value={f.to} onChange={(e) => set('to', e.target.value)} />
             </div>
             <div className="all">
               <label htmlFor="nt-greeting">인사말</label>
@@ -380,7 +381,7 @@ export function NoticeDialog({ projectId, onClose }: { projectId: string; onClos
               {field('email', '이메일', '비워도 돼요', 80)}
               <div>
                 <label htmlFor="nt-date">안내 날짜</label>
-                <input id="nt-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} />
+                <DateInput id="nt-date" aria-label="안내 날짜" value={f.date} onChange={(e) => set('date', e.target.value)} />
               </div>
             </div>
           </section>
