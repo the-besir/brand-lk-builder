@@ -454,24 +454,54 @@ export class MessagesService implements OnModuleInit {
       if (!c) throw new NotFoundException('사후 관리 할 일을 찾지 못했어요.');
       const name = c.project.lead?.name ?? '고객';
       const { tok, url } = await this.share(c.projectId);
-      const until = c.until ? ymdKo(c.until) : '';
+      // 한 달 안내는 할 일에 만료일이 없어 같은 현장의 1년 점검 만료일(일반 공종 보증)을 쓴다
+      let untilDate = c.until;
+      if (!untilDate && c.kind === 'call.1m') {
+        const y1 = await this.prisma.careTask.findFirst({
+          where: { projectId: c.projectId, kind: 'visit.1y' },
+          select: { until: true },
+        });
+        untilDate = y1?.until ?? null;
+      }
+      const until = untilDate ? ymdKo(untilDate) : '';
       const asLine = url
         ? `불편한 곳은 고객 페이지 'A/S 접수'에 사진과 함께 남겨 주시거나 이 번호로 연락 주세요.\n${url}`
         : '불편한 곳은 이 번호로 편하게 연락 주세요.';
+      if (c.kind === 'call.1m') {
+        // 카카오 정보성 기준: 안부가 아니라 계약에 따른 하자 보증 안내
+        const text = [
+          `${head} ${name}님, ${c.project.name} 공사 하자 보증 안내입니다.`,
+          '공사를 마친 지 30일이 지났습니다. 계약에 따라 하자 보증 기간 동안 무상으로 처리해 드립니다.',
+          ...(until ? [`- 일반 공종 보증: ${until}까지`] : []),
+          url
+            ? `사용하시며 불편한 곳이 있으면 고객 페이지 'A/S 접수'에 사진과 함께 남겨 주세요.\n${url}`
+            : '사용하시며 불편한 곳이 있으면 이 번호로 연락 주세요.',
+        ].join('\n');
+        return {
+          projectId: c.projectId,
+          toName: name,
+          phone: decryptField(c.project.lead?.phoneEnc),
+          text,
+          tpl: CARE_TEMPLATE['call.1m'],
+          vars: {
+            ...base,
+            고객명: name,
+            현장명: c.project.name,
+            보증만료일: until,
+            토큰: tok,
+          },
+        };
+      }
       const body =
-        c.kind === 'call.1m'
+        c.kind === 'visit.1y'
           ? [
-              '새 집에서 한 달 잘 지내셨나요? 불편하거나 손볼 곳은 없으신지 여쭤봅니다.',
+              `공사를 마친 지 곧 1년입니다. 일반 공종 하자 보증이 ${until}까지입니다.`,
+              '보증이 끝나기 전에 무료 점검 방문을 해 드리려 합니다. 편한 날짜를 알려 주세요.',
             ]
-          : c.kind === 'visit.1y'
-            ? [
-                `공사를 마친 지 곧 1년입니다. 일반 공종 하자 보증이 ${until}까지입니다.`,
-                '보증이 끝나기 전에 무료 점검 방문을 해 드리려 합니다. 편한 날짜를 알려 주세요.',
-              ]
-            : [
-                `설비 · 욕실(방수) 하자 보증이 ${until}까지입니다.`,
-                '누수, 배수, 실리콘 등 점검이 필요하시면 보증 기간 안에 알려 주세요.',
-              ];
+          : [
+              `설비 · 욕실(방수) 하자 보증이 ${until}까지입니다.`,
+              '누수, 배수, 실리콘 등 점검이 필요하시면 보증 기간 안에 알려 주세요.',
+            ];
       return {
         projectId: c.projectId,
         toName: name,
