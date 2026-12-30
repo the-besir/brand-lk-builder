@@ -16,7 +16,6 @@ import {
   type RoutineKey,
 } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
-import type { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CollectorService } from './collector.service';
@@ -152,110 +151,6 @@ export class RoutinesService
     } catch (e) {
       this.logger.warn(`루틴 시계 오류: ${(e as Error).message}`);
     }
-  }
-
-  async list() {
-    const [rows, runs] = await Promise.all([
-      this.prisma.routine.findMany(),
-      this.prisma.routineRun.findMany({
-        orderBy: { startedAt: 'desc' },
-        take: 40,
-      }),
-    ]);
-    return {
-      scheduler:
-        process.env.JOB_WORKER !== 'off' && process.env.ROUTINES !== 'off',
-      routines: ROUTINES.map((r) => {
-        const row = rows.find((x) => x.key === r.key);
-        const last = runs.find((x) => x.routineKey === r.key);
-        return {
-          ...r,
-          enabled: row?.enabled ?? true,
-          time: row?.schedule || r.time,
-          lastRun: last ? this.runView(last) : null,
-        };
-      }),
-      runs: runs.map((x) => this.runView(x)),
-    };
-  }
-
-  private runView(x: {
-    id: string;
-    routineKey: string;
-    trigger: string;
-    startedAt: Date;
-    finishedAt: Date | null;
-    status: string;
-    summary: Prisma.JsonValue;
-    error: string | null;
-  }) {
-    const s = (x.summary ?? {}) as Partial<Outcome>;
-    return {
-      id: x.id,
-      key: x.routineKey,
-      trigger: x.trigger,
-      startedAt: x.startedAt.toISOString(),
-      finishedAt: x.finishedAt?.toISOString() ?? null,
-      status: x.status,
-      items: s.items ?? 0,
-      sent: s.sent ?? 0,
-      text: s.text ?? null,
-      error: x.error,
-    };
-  }
-
-  private def(key: string) {
-    const r = ROUTINES.find((x) => x.key === key);
-    if (!r) throw new BadRequestException('없는 루틴이에요.');
-    return r;
-  }
-
-  async update(
-    u: AuthUser,
-    key: string,
-    d: { enabled?: boolean; time?: string },
-  ) {
-    const r = this.def(key);
-    if (r.at !== 'server')
-      throw new BadRequestException(
-        '맥미니 루틴은 수집기가 생기면 켤 수 있어요.',
-      );
-    const data = {
-      ...(d.enabled !== undefined && { enabled: d.enabled }),
-      ...(d.time !== undefined && {
-        schedule: d.time === r.time ? null : d.time,
-      }),
-    };
-    await this.prisma.routine.upsert({
-      where: { key },
-      create: { key, ...data },
-      update: data,
-    });
-    await this.audit.log({
-      actor: u,
-      action: 'routine.update',
-      target: 'Routine',
-      targetId: key,
-      diff: data,
-    });
-    return this.list();
-  }
-
-  /** 손으로 돌리기 */
-  async runNow(u: AuthUser, key: string) {
-    const r = this.def(key);
-    if (r.at !== 'server')
-      throw new BadRequestException(
-        '맥미니 루틴은 수집기가 생기면 돌릴 수 있어요.',
-      );
-    await this.audit.log({
-      actor: u,
-      action: 'routine.run',
-      target: 'Routine',
-      targetId: key,
-    });
-    await this.run(r.key, 'manual');
-    return this.list();
   }
 
   private async run(key: RoutineKey, trigger: 'cron' | 'manual') {

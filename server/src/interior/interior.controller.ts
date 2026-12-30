@@ -123,8 +123,6 @@ import {
 } from './close.dto';
 import { ChangeApproveDto, ChangeSignDto, SaveChangeDto } from './change.dto';
 import { UpdateCompanyDto } from './company.dto';
-import { UpdateRoutineDto } from './routines.dto';
-import { RoutinesService } from './routines.service';
 import {
   CreateSnsPostDto,
   SnsCaptionsDto,
@@ -1943,35 +1941,6 @@ export class MetaOauthController {
   async disconnect(@CurrentUser() u: AuthUser, @Param('ch') ch: string) {
     await this.meta.disconnect(u, ch);
     return this.conn.overview();
-  }
-}
-
-/** 루틴 (메뉴 routines): 매일 도는 알림 · 요약과 실행 기록 */
-@Controller('api/v1/routines')
-export class RoutinesController {
-  constructor(private readonly routines: RoutinesService) {}
-
-  @Get()
-  @Menu('routines', 'READ')
-  list() {
-    return this.routines.list();
-  }
-
-  @Patch(':key')
-  @Menu('routines', 'WRITE')
-  update(
-    @CurrentUser() u: AuthUser,
-    @Param('key') key: string,
-    @Body() d: UpdateRoutineDto,
-  ) {
-    return this.routines.update(u, key, d);
-  }
-
-  @Post(':key/run')
-  @HttpCode(200)
-  @Menu('routines', 'WRITE')
-  run(@CurrentUser() u: AuthUser, @Param('key') key: string) {
-    return this.routines.runNow(u, key);
   }
 }
 
