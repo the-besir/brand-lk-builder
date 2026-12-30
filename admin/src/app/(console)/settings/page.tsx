@@ -9,6 +9,7 @@ import {
   USER_KINDS,
   companyAccountLine,
   isCostMenu,
+  isOperatorMenu,
   type AdminMenuKey,
   type CompanyProfile,
 } from '@the-besir/shared';
@@ -42,7 +43,7 @@ const ACCESS_LABEL: Record<Access, string> = { NONE: '없음', READ: '보기', W
 const dt = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
 
-/** 설정 > 계정 · 권한. 계정 관리는 대표·운영자만 (서버도 같은 규칙) */
+/** 설정 > 계정 · 권한. 계정 관리는 대표·관리자만 (서버도 같은 규칙) */
 export default function SettingsPage() {
   return (
     <Suspense>
@@ -149,7 +150,7 @@ function Users({ selfId, selfIsOperator }: { selfId: string; selfIsOperator: boo
       {open &&
         (open.kind === 'OPERATOR' && !selfIsOperator ? (
           <Card title={`${open.name} · ${open.email}`}>
-            <div className="note">더비서 운영자 계정이에요. 운영자만 바꿀 수 있어요.</div>
+            <div className="note">더비서 관리자 계정이에요. 관리자만 바꿀 수 있어요.</div>
           </Card>
         ) : (
           <UserEditor key={open.id} user={open} self={open.id === selfId} onSaved={reload} />
@@ -265,7 +266,7 @@ function UserEditor({ user, self, onSaved }: { user: UserRow; self: boolean; onS
           <label>메뉴 권한</label>
           <table>
             <tbody>
-              {ADMIN_MENU_GROUPS.flatMap((g) => g.keys).map((k: AdminMenuKey) => (
+              {ADMIN_MENU_GROUPS.flatMap((g) => g.keys).filter((k) => !isOperatorMenu(k)).map((k: AdminMenuKey) => (
                 <tr key={k}>
                   <td>
                     {ADMIN_MENUS[k].label}
@@ -292,7 +293,9 @@ function UserEditor({ user, self, onSaved }: { user: UserRow; self: boolean; onS
         </>
       ) : (
         <div className="note">
-          {isOperator ? '운영자' : '대표'}는 모든 메뉴를 보고 고칠 수 있고, 원가 · 이익을 보고 승인도 할 수 있어요.
+          {isOperator
+            ? '관리자는 모든 메뉴를 보고 고칠 수 있고, 관리자 전용 메뉴(AI 사용량)도 봐요.'
+            : '대표는 모든 메뉴를 보고 고칠 수 있고, 원가 · 이익을 보고 승인도 할 수 있어요. 관리자 전용 메뉴(AI 사용량)는 안 보여요.'}
         </div>
       )}
 
@@ -328,7 +331,7 @@ const COMPANY_FIELDS: { k: TextKey; label: string; ph?: string; wide?: boolean; 
   { k: 'reviewUrl', label: '네이버 리뷰 쓰기 주소 (만족도 4점 이상 손님께 안내)', ph: 'https://m.place.naver.com/place/…/review/visitor', wide: true },
 ];
 
-/** 견적서 · 마감재 확인서 인쇄와 고객 페이지 결제 일정에 나가는 회사 정보. 대표 · 운영자만 고친다 */
+/** 견적서 · 마감재 확인서 인쇄와 고객 페이지 결제 일정에 나가는 회사 정보. 대표 · 관리자만 고친다 */
 function Company() {
   const [saved, setSaved] = useState<CompanyProfile | null>(null);
   const [f, setF] = useState<CompanyProfile | null>(null);

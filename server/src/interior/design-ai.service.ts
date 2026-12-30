@@ -56,9 +56,15 @@ const dayStart = () => {
   d.setUTCHours(0, 0, 0, 0);
   return new Date(d.getTime() - KST);
 };
-const limit = (name: string, dflt: number) => {
-  const n = Number(process.env[name]);
-  return Number.isFinite(n) && n >= 0 ? n : dflt;
+/**
+ * AI 실사화 하루 장수 (회사 전체). 2026-12-30 기본 제한 없앰(사용량을 보고 정하려고):
+ * 서버 환경변수 RENDER_DAILY 에 1 이상을 넣었을 때만 그 장수로 막는다
+ */
+const renderCap = () => {
+  const n = Number(process.env.RENDER_DAILY);
+  return process.env.RENDER_DAILY?.trim() && Number.isFinite(n) && n >= 1
+    ? Math.floor(n)
+    : null;
 };
 
 /**
@@ -92,7 +98,13 @@ export class DesignAiService {
     return {
       render: {
         provider: this.provider()?.kind ?? null,
-        left: Math.max(0, limit('RENDER_DAILY', 30) - renders),
+        /** 제한이 없으면 null */
+        left: (() => {
+          const cap = renderCap();
+          return cap == null ? null : Math.max(0, cap - renders);
+        })(),
+        /** 오늘 만든 장수 (실패 포함) */
+        used: renders,
       },
       plan: { ready: claudeReady() },
       collectorOnline: Date.now() - last < 15 * 60_000,
@@ -200,7 +212,8 @@ export class DesignAiService {
       throw new BadRequestException(
         '3D 캡처를 골라 주세요(AI 이미지를 다시 그리지는 않아요).',
       );
-    if ((await this.todayCount('render')) >= limit('RENDER_DAILY', 30))
+    const cap = renderCap();
+    if (cap != null && (await this.todayCount('render')) >= cap)
       throw new BadRequestException(
         '오늘 AI 렌더링 횟수를 다 썼어요. 내일 다시 해 주세요.',
       );

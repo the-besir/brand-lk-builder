@@ -70,10 +70,13 @@ export class AiService {
       .create({
         data: {
           task: req.task,
+          executor: result.via ?? (cliOn() ? 'cli' : 'api'),
           model: result.model,
           inputTokens: result.usage?.inputTokens ?? 0,
           outputTokens: result.usage?.outputTokens ?? 0,
           cacheTokens: result.usage?.cacheReadTokens ?? 0,
+          cacheWriteTokens: result.usage?.cacheWriteTokens ?? 0,
+          costUsd: result.usage?.costUsd ?? null,
           refType: req.refType,
           refId: req.refId,
         },

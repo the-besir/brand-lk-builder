@@ -147,7 +147,10 @@ interface CliOut {
     input_tokens?: number;
     output_tokens?: number;
     cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
   };
+  /** Claude Code 가 계산한 이 실행의 API 요금 (구독이면 'API 였다면' 금액) */
+  total_cost_usd?: number;
   modelUsage?: Record<string, { outputTokens?: number }>;
 }
 
@@ -181,10 +184,14 @@ export function parseCli(raw: string, wantJson = false) {
   const result: AiResult = {
     text,
     model,
+    via: 'cli',
     usage: {
       inputTokens: r.usage?.input_tokens ?? 0,
       outputTokens: r.usage?.output_tokens ?? 0,
       cacheReadTokens: r.usage?.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: r.usage?.cache_creation_input_tokens ?? 0,
+      costUsd:
+        typeof r.total_cost_usd === 'number' ? r.total_cost_usd : undefined,
     },
   };
   return { text, json, result };

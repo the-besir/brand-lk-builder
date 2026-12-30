@@ -8,7 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Access } from '@prisma/client';
-import { ADMIN_MENUS, isCostMenu } from '@the-besir/shared';
+import { ADMIN_MENUS, isCostMenu, isOperatorMenu } from '@the-besir/shared';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { RULE_KEY, type Rule } from './auth.decorators';
@@ -72,9 +72,14 @@ export class AuthGuard implements CanActivate {
     const access: Record<string, Access> = {};
     if (CONSOLE_KINDS.includes(u.kind)) {
       for (const k of Object.keys(ADMIN_MENUS)) {
-        access[k] = full
-          ? 'WRITE'
-          : (u.permissions.find((p) => p.menu === k)?.access ?? 'NONE');
+        // 관리자 전용 메뉴는 대표 · 직원이면 권한 기록이 있어도 닫는다
+        access[k] = isOperatorMenu(k)
+          ? u.kind === 'OPERATOR'
+            ? 'WRITE'
+            : 'NONE'
+          : full
+            ? 'WRITE'
+            : (u.permissions.find((p) => p.menu === k)?.access ?? 'NONE');
       }
     }
     return {

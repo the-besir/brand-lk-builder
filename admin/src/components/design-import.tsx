@@ -6,7 +6,8 @@ import { api } from '@the-besir/web/client';
 import { uploadPlanPhoto } from './interior';
 
 export interface DesignAiStatus {
-  render: { provider: 'gemini' | 'openai' | null; left: number };
+  /** left: 오늘 남은 장수, 하루 제한(RENDER_DAILY)이 없으면 null · used: 오늘 만든 장수 */
+  render: { provider: 'gemini' | 'openai' | null; left: number | null; used?: number };
   plan: { ready: boolean };
   collectorOnline: boolean;
   styles: { key: string; label: string }[];

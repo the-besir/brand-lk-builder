@@ -60,16 +60,20 @@ model Job {
 
 /// AI 호출 기록 (2차). 실행 위치와 관계없이 같은 형식으로 남긴다
 model AiUsage {
-  id           String   @id @default(uuid(7))
-  task         String
-  executor     String   @default("server")
-  model        String?
-  inputTokens  Int      @default(0)
-  outputTokens Int      @default(0)
-  cacheTokens  Int      @default(0)
-  refType      String?
-  refId        String?
-  createdAt    DateTime @default(now())
+  id               String   @id @default(uuid(7))
+  task             String
+  executor         String   @default("server") // cli: 구독 Claude Code · api: API 키 · server: 2026-12-30 전 기록(구분 없음)
+  model            String?
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  cacheTokens      Int      @default(0)
+  /// 캐시에 새로 쓴 입력 토큰 (API 요금은 입력의 1.25배). 2026-12-30 부터
+  cacheWriteTokens Int      @default(0)
+  /// 이 호출의 달러 비용. API 는 실제 요금, 구독(Claude Code)은 Claude Code 가 계산한 'API 였다면' 금액. 없으면 화면이 토큰으로 계산
+  costUsd          Float?
+  refType          String?
+  refId            String?
+  createdAt        DateTime @default(now())
 
   @@index([createdAt])
 }

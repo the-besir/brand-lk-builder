@@ -173,7 +173,7 @@ export default function DashboardPage() {
       {receive && <QuickDialog what="as" onClose={() => setReceive(false)} />}
       {nothing && (
         <Card>
-          <Empty>볼 수 있는 메뉴 권한이 없어요. 대표나 운영자에게 권한을 받아 주세요.</Empty>
+          <Empty>볼 수 있는 메뉴 권한이 없어요. 대표나 관리자에게 권한을 받아 주세요.</Empty>
         </Card>
       )}
 

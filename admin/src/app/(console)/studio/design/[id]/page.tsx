@@ -770,8 +770,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           <div className="sm-body">
             {canWrite && ai?.render.provider && (
               <p className="sm-note">
-                AI 실사화: 오늘 {ai.render.left}장 남음
-                {renderTasks.some((t) => t.status === 'running') ? ` · 만드는 중 ${renderTasks.filter((t) => t.status === 'running').length}장 (1~2분 뒤 이 칸에 생겨요)` : ''}
+                AI 실사화: 오늘 {ai.render.left == null ? `${ai.render.used ?? 0}장 만듦` : `${ai.render.left}장 남음`}
+                {renderTasks.some((t) => t.status === 'running') ? ` · 만드는 중 ${renderTasks.filter((t) => t.status === 'running').length}장 (보통 20초쯤 뒤 이 칸에 생겨요)` : ''}
               </p>
             )}
             {canWrite && mode !== '3d' && (
@@ -813,8 +813,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                           <button
                             type="button"
                             className="pb wide"
-                            disabled={!x.url || ai.render.left <= 0 || going > 0}
-                            title={ai.render.left <= 0 ? '오늘 AI 실사화 횟수를 다 썼어요' : ''}
+                            disabled={!x.url || ai.render.left === 0 || going > 0}
+                            title={ai.render.left === 0 ? '오늘 AI 실사화 횟수를 다 썼어요' : ''}
                             onClick={() => setRenderShot(x.id)}
                           >
                             {going ? 'AI 실사화 만드는 중' : 'AI 실사화'}
@@ -2159,14 +2159,16 @@ function RenderDialog({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const left = status?.render.left ?? 0;
+  /** 하루 제한이 없으면 null */
+  const left = status ? status.render.left : 0;
+  const out = left === 0;
   const go = async () => {
     if (!shot) return;
     setBusy(true);
     setErr(null);
     try {
       await api(`designs/${designId}/render`, { body: { shotId: shot.id, style, note: note.trim() || undefined } });
-      toast('AI 실사화를 시작했어요. 1~2분 뒤 캡처 모음에 생겨요.');
+      toast('AI 실사화를 시작했어요. 보통 20초쯤 뒤 캡처 모음에 생겨요.');
       onStarted();
     } catch (e) {
       setErr((e as Error).message);
@@ -2193,7 +2195,7 @@ function RenderDialog({
           <img src={shot.url} alt={shot.caption ?? '3D 캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12 }} />
         )}
         <div className="xs mut">
-          {shot?.caption ?? '3D 화면'} · 오늘 {left}장 남음
+          {shot?.caption ?? '3D 화면'} · {left == null ? `오늘 ${status?.render.used ?? 0}장 만듦` : `오늘 ${left}장 남음`}
         </div>
         <div>
           <div className="sm b" style={{ marginBottom: 6 }}>
@@ -2214,8 +2216,8 @@ function RenderDialog({
         {err && <div className="note xs">{err}</div>}
         <div className="row" style={{ gap: 8 }}>
           <span className="grow" />
-          <button className="btn acc" disabled={busy || !shot || left <= 0} onClick={() => void go()}>
-            {busy ? '보내는 중' : left <= 0 ? '오늘 횟수를 다 썼어요' : 'AI 실사화 시작'}
+          <button className="btn acc" disabled={busy || !shot || out} onClick={() => void go()}>
+            {busy ? '보내는 중' : out ? '오늘 횟수를 다 썼어요' : 'AI 실사화 시작'}
           </button>
         </div>
       </div>

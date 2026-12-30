@@ -62,10 +62,12 @@ export class ClaudeClient {
     return {
       text,
       model: res.model,
+      via: 'api',
       usage: {
         inputTokens: res.usage.input_tokens,
         outputTokens: res.usage.output_tokens,
         cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
       },
     };
   }
@@ -161,10 +163,12 @@ export class ClaudeClient {
       result: {
         text,
         model: res.model,
+        via: 'api',
         usage: {
           inputTokens: res.usage.input_tokens,
           outputTokens: res.usage.output_tokens,
           cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+          cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
         },
       },
     };
@@ -247,10 +251,12 @@ export class ClaudeClient {
       result: {
         text,
         model: res.model,
+        via: 'api',
         usage: {
           inputTokens: res.usage.input_tokens,
           outputTokens: res.usage.output_tokens,
           cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+          cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
         },
       },
     };
@@ -311,10 +317,12 @@ export class ClaudeClient {
       result: {
         text,
         model: res.model,
+        via: 'api',
         usage: {
           inputTokens: res.usage.input_tokens,
           outputTokens: res.usage.output_tokens,
           cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+          cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
         },
       },
     };

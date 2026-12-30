@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Access, Prisma } from '@prisma/client';
-import { ADMIN_MENUS } from '@the-besir/shared';
+import { ADMIN_MENUS, isOperatorMenu } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
 import { CONSOLE_KINDS, type AuthUser } from '../auth/auth.types';
 import {
@@ -133,7 +133,9 @@ export class UsersService {
       throw new BadRequestException('직원 계정만 메뉴 권한이 있어요.');
     const valid = Object.entries(perms).filter(
       ([menu, access]) =>
-        menu in ADMIN_MENUS && ['NONE', 'READ', 'WRITE'].includes(access),
+        menu in ADMIN_MENUS &&
+        !isOperatorMenu(menu) &&
+        ['NONE', 'READ', 'WRITE'].includes(access),
     );
     await this.prisma.$transaction([
       this.prisma.menuPermission.deleteMany({ where: { userId: id } }),

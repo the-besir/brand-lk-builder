@@ -41,10 +41,16 @@ export interface AiUsage {
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens?: number;
+  /** 캐시에 새로 쓴 입력 토큰 */
+  cacheWriteTokens?: number;
+  /** 이 호출의 달러 비용 (구독 Claude Code 는 'API 였다면' 금액) */
+  costUsd?: number;
 }
 
 export interface AiResult {
   text: string;
   model?: string;
   usage?: AiUsage;
+  /** cli: 구독 Claude Code · api: API 키 */
+  via?: 'cli' | 'api';
 }

@@ -22,6 +22,7 @@ import { DealModule } from './work/deal/deal.module';
 import { AlarmsModule } from './work/alarms/alarms.module';
 import { AssistantModule } from './work/assistant/assistant.module';
 
+import { UsageModule } from './usage/usage.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -46,6 +47,7 @@ import { AssistantModule } from './work/assistant/assistant.module';
     DealModule,
     AlarmsModule,
     AssistantModule,
+    UsageModule,
   ],
 })
 export class AppModule {}

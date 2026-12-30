@@ -1,8 +1,8 @@
 /**
- * 대표(ADMIN) 또는 운영자(OPERATOR) 계정을 만든다. 비밀번호는 화면에 보이지 않게 입력받는다.
+ * 대표(ADMIN) 또는 더비서 관리자(OPERATOR) 계정을 만든다. 비밀번호는 화면에 보이지 않게 입력받는다.
  *   pnpm --filter server user:create-admin            # 대표
- *   pnpm --filter server user:create-admin -- --operator   # 더비서 운영자
- * 같은 이메일이 있으면 이름·역할·비밀번호를 새로 맞춘다.
+ *   pnpm --filter server user:create-admin -- --operator   # 더비서 관리자 (AI 사용량 등 관리자 전용 메뉴)
+ * 같은 이메일이 있으면 이름·역할·비밀번호를 새로 맞춘다(대표 계정을 관리자로 바꿀 때도 이걸 쓴다).
  */
 import { createInterface } from 'node:readline';
 import { hashSecret } from '../src/common/crypto';
@@ -64,7 +64,7 @@ async function main() {
   });
   await prisma.$disconnect();
   console.log(
-    `${operator ? '운영자' : '대표'} 계정 준비 완료: ${name} <${email}>`,
+    `${operator ? '관리자' : '대표'} 계정 준비 완료: ${name} <${email}>`,
   );
 }
 
