@@ -36,8 +36,11 @@ export class DashboardService {
         can('lead') ? this.leads(today, monthStart) : null,
         canFin ? this.money(today, monthStart) : null,
         can('exp') ? this.expenses(u) : null,
-        can('approvals')
-          ? this.prisma.approval.count({ where: { status: 'PENDING' } })
+        // 승인함 메뉴를 뺀 뒤로는 사무실 > 직원 승인에서 처리할 직원 요청만 센다
+        can('office')
+          ? this.prisma.approval.count({
+              where: { status: 'PENDING', kind: { startsWith: 'office.' } },
+            })
           : null,
         can('as') ? this.as() : null,
       ],

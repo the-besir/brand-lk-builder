@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { MSG_STATUS, type MsgStatusKey } from '@the-besir/shared';
 import { Icon, toast } from '@the-besir/ui';
@@ -44,7 +43,7 @@ type Stat = 'all' | 'sent' | 'waiting' | 'failed';
 const statOf = (s: MsgStatusKey): Stat | null => (s === 'SENT' ? 'sent' : s === 'FAILED' ? 'failed' : s === 'PENDING' || s === 'APPROVED' ? 'waiting' : null);
 const TONE: Record<MsgStatusKey, string> = { PENDING: 'yel', APPROVED: 'blu', SENT: 'grn', FAILED: 'red', REJECTED: '' };
 
-/** 알림톡 · 문자: 달마다 보낸 기록과, 종류별 켜고 끄기. 보내기는 각 화면에서 초안을 만들어 승인함을 거친다 */
+/** 알림톡 · 문자: 달마다 보낸 기록과, 종류별 켜고 끄기. 보내기는 각 화면에서 초안을 확인하고 바로 보낸다 */
 export function OfficeMsgs() {
   const [month, setMonth] = useState(todayIso().slice(0, 7));
   const [tab, setTab] = useState<'history' | 'kinds'>('history');
@@ -69,7 +68,7 @@ export function OfficeMsgs() {
     try {
       await api(`office/msgs/kinds/${k.kind}`, { method: 'PUT', body: { on: !k.on } });
       setData((d) => d && { ...d, kinds: d.kinds.map((x) => (x.kind === k.kind ? { ...x, on: !k.on } : x)) });
-      toast(`${k.label}을(를) ${k.on ? '껐어요. 이 종류는 승인함으로 올라가지 않아요.' : '켰어요.'}`);
+      toast(`${k.label}을(를) ${k.on ? '껐어요. 이 종류는 보낼 수 없어요.' : '켰어요.'}`);
     } catch (e) {
       toast((e as Error).message);
     }
@@ -80,13 +79,8 @@ export function OfficeMsgs() {
       <div className="lk-of-head">
         <div>
           <h2>알림톡 · 문자</h2>
-          <p className="sm mut">고객 · 작업팀에게 나가는 안내를 한 곳에서 봐요. 보내기 전에는 늘 승인함을 거쳐요.</p>
+          <p className="sm mut">고객 · 작업팀에게 나간 안내를 한 곳에서 봐요. 보내기는 각 화면에서 문구를 확인하고 바로 보내요.</p>
         </div>
-        <span className="grow" />
-        <Link className="btn sm" href="/approvals">
-          승인함
-          <Icon name="arrowR" size={14} />
-        </Link>
       </div>
 
       {data && (
@@ -122,7 +116,7 @@ export function OfficeMsgs() {
           </div>
         </div>
       )}
-      {data && !data.ready && <p className="note">이 서버에는 문자 서비스(솔라피) 키가 아직 없어요. 지금은 승인함으로 올릴 수 없고, 직접 보낸 뒤 &lsquo;직접 보냈어요&rsquo;로 남긴 기록만 쌓여요.</p>}
+      {data && !data.ready && <p className="note">이 서버에는 문자 서비스(솔라피) 키가 아직 없어요. 지금은 보낼 수 없고, 직접 보낸 뒤 &lsquo;직접 보냈어요&rsquo;로 남긴 기록만 쌓여요.</p>}
       {data?.ready && <p className="sm mut">카카오가 검수한 안내는 알림톡으로, 나머지는 문자로 나가요. 팀원 초대 · 협력팀 일정 링크는 그 화면에서 바로 나가고 여기 기록만 남아요.</p>}
 
       <div className="tabs">
@@ -204,7 +198,7 @@ export function OfficeMsgs() {
         </>
       ) : (
         <>
-          <p className="sm mut">지금 보낼 수 있는 안내 {data.kinds.length}종이에요. 끄면 그 종류는 초안을 만들어도 승인함으로 올라가지 않아요.{!data.canEdit && ' 켜고 끄기는 대표 · 총괄만 할 수 있어요.'}</p>
+          <p className="sm mut">지금 보낼 수 있는 안내 {data.kinds.length}종이에요. 끄면 그 종류는 초안을 만들어도 보낼 수 없어요.{!data.canEdit && ' 켜고 끄기는 대표 · 총괄만 할 수 있어요.'}</p>
           <div className="kinds">
             {data.kinds.map((k) => (
               <div key={k.kind} className={k.on ? '' : 'off'}>

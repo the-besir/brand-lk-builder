@@ -236,7 +236,7 @@ function AssistantPanel({ onClose }: { onClose: () => void }) {
     try {
       const r = await api<Msg>(`assistant/messages/${m.id}/${ok ? 'confirm' : 'cancel'}`, { method: 'POST' });
       setMsgs((ms) => ms.map((x) => (x.id === m.id ? r : x)));
-      if (ok && r.actionState === 'DONE') toast(r.actionResult?.kind === 'approval' ? '연차 요청을 승인함에 올렸어요.' : '반영했어요.');
+      if (ok && r.actionState === 'DONE') toast(r.actionResult?.kind === 'approval' ? '연차 요청을 올렸어요. 사무실 > 직원 승인에서 처리돼요.' : '반영했어요.');
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -444,7 +444,7 @@ function ActionCard({ m, busy, decide }: { m: Msg; busy: boolean; decide: (m: Ms
       <b>{m.action!.summary}</b>
       {m.action!.detail && <EstimateDetail d={m.action!.detail} done={s === 'DONE' ? m.actionResult : null} />}
       {s === 'FAILED' && m.actionResult?.error && <p>{m.actionResult.error}</p>}
-      {s === 'DONE' && m.actionResult?.kind === 'approval' && <p>직원 연차는 승인함으로 올라갔어요. 승인되면 달력에 들어가요.</p>}
+      {s === 'DONE' && m.actionResult?.kind === 'approval' && <p>직원 연차는 사무실 &gt; 직원 승인으로 올라갔어요. 승인되면 달력에 들어가요.</p>}
       {s === 'PENDING' && (
         <div className="row">
           <button type="button" className="btn sm ghost" disabled={busy} onClick={() => void decide(m, false)}>

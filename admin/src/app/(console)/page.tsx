@@ -192,7 +192,7 @@ export default function DashboardPage() {
           <Kpi
             label="처리할 일"
             value={`${(d.expenses?.length ?? 0) + (d.approvals ?? 0) + (d.as?.length ?? 0)}건`}
-            sub={[d.expenses && `발주 요청 ${d.expenses.length}`, d.as && `A/S ${d.as.length}`, d.approvals != null && `승인 대기 ${d.approvals}`].filter(Boolean).join(' · ')}
+            sub={[d.expenses && `발주 요청 ${d.expenses.length}`, d.as && `A/S ${d.as.length}`, d.approvals != null && `직원 요청 ${d.approvals}`].filter(Boolean).join(' · ')}
           />
         )}
       </div>
@@ -443,7 +443,7 @@ function homeBrief(d: Dash, now: Today | null): string {
     out.push(`\n[처리할 발주 요청 ${d.expenses.length}건]`);
     for (const e of d.expenses.slice(0, 15)) out.push(`- ${e.project.name} ${e.trade} ${e.item}${e.amount != null ? ` ${won(e.amount)}` : ''}${e.needBy ? ` · 필요일 ${e.needBy}` : ''}`);
   }
-  if (d.approvals) out.push(`\n[승인함] 승인 기다림 ${d.approvals}건`);
+  if (d.approvals) out.push(`\n[직원 요청] 승인 기다림 ${d.approvals}건`);
   if (d.as?.length) {
     out.push(`\n[처리할 A/S ${d.as.length}건]`);
     for (const a of d.as.slice(0, 15)) out.push(`- ${a.project.name} ${a.title} (${AS_STATUS[a.status]}${a.visitAt ? ` · 방문 ${a.visitAt.slice(0, 16).replace('T', ' ')}` : ''})`);

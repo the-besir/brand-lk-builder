@@ -86,7 +86,7 @@ export function MessageButton({
 }
 
 /**
- * 문자 · 알림톡 창: 서버가 만든 초안을 승인함에 올리거나(솔라피 키가 있을 때), 직접 보내고 기록한다.
+ * 문자 · 알림톡 창: 서버가 만든 초안을 바로 보내거나(솔라피 키가 있을 때), 직접 보내고 기록한다.
  * 알림톡은 카카오가 검수한 문구 그대로라 고칠 수 없고, 문자는 고쳐서 보낸다.
  * 받는 번호는 가린 것만 보이고, 다른 번호로 보낼 때만 적는다.
  */
@@ -117,12 +117,13 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
   const noPhone = !d?.toMask && !other;
   const send = async (manual: boolean) => {
     if (manual && !confirm('직접 보낸 것으로 기록할까요? (솔라피로는 보내지 않아요)')) return;
+    if (!manual && !confirm(`${other ? to.trim() : (d?.toName ?? '받는 사람')}님께 ${ata ? '알림톡' : '문자'}을 지금 보낼까요?`)) return;
     setBusy(true);
     try {
       // 직접 보낸 기록은 주소가 들어 있는 문자 문구로 남긴다
       const body = manual && ata ? (d?.smsText ?? text) : text;
       await api('messages', { body: { kind, ref: refId, text: body, manual, ...(other && to.trim() ? { to: to.trim() } : {}) } });
-      toast(manual ? '직접 보낸 것으로 기록했어요.' : '승인함에 올렸어요. 승인되면 보내져요.');
+      toast(manual ? '직접 보낸 것으로 기록했어요.' : '보냈어요.');
       await load(true);
     } catch (e) {
       toast((e as Error).message);
@@ -186,7 +187,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
                 · {bytes > MSG_SMS_BYTES ? '장문(LMS)' : '단문(SMS)'}으로 가요{d.ready && d.why ? ` · 알림톡이 아닌 까닭: ${d.why}` : ''}
               </div>
             )}
-            {d.off && <div className="note sm">이 안내는 사무실 &gt; 알림톡 · 문자에서 꺼 두어 승인함에 올릴 수 없어요. 직접 보냈다면 기록만 남길 수 있어요.</div>}
+            {d.off && <div className="note sm">이 안내는 사무실 &gt; 알림톡 · 문자에서 꺼 두어 보낼 수 없어요. 직접 보냈다면 기록만 남길 수 있어요.</div>}
             {!d.ready && (
               <div className="note sm">
                 솔라피 키가 서버에 아직 없어 자동으로 보낼 수 없어요. 내용을 복사해 휴대폰으로 보내고 &lsquo;직접 보냈어요&rsquo;로 기록해 주세요. 키를 넣는 법은 연결 화면에 있어요.
@@ -206,7 +207,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
                 onClick={() => send(false)}
                 title={!d.ready ? '솔라피 키가 서버에 없어요' : noPhone ? '받는 번호가 없어요' : ''}
               >
-                승인 요청
+                보내기
               </button>
             </div>
             {d.recent.length > 0 && (

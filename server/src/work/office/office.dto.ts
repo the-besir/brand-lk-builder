@@ -195,3 +195,8 @@ export class AlertPrefsDto {
   @Type(() => AlertDetailDto)
   detail?: AlertDetailDto;
 }
+
+export class RequestDecisionDto {
+  @IsBoolean() approved!: boolean;
+  @IsOptional() @IsString() @Length(0, 500) reason?: string;
+}

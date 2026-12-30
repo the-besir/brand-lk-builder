@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -130,7 +131,7 @@ interface Target {
 
 /**
  * 문자 · 알림톡 (솔라피). 회차 · 현장 · 업체 · A/S 에서 초안을 만들고
- * - 솔라피 키가 서버에 있으면 승인함(message.send)에 올려 승인되면 보낸다
+ * - 솔라피 키가 서버에 있으면 바로 보낸다 (승인함은 2026-12-30 뺐다. 기록은 승인 항목 message.send 로 보낸 사람이 승인한 것으로 남긴다)
  *   (카카오 검수를 통과한 템플릿이 있으면 알림톡 · 문구는 템플릿 그대로, 없으면 고친 문구로 문자)
  * - 없거나 직접 보냈으면 '직접 보냈어요'로 기록만 한다
  * 실행기는 승인 항목의 refId 로 기록을 찾고, 그 기록의 요청이 맞는지 본다. 받는 번호는 화면에 가린 것만.
@@ -867,7 +868,9 @@ export class MessagesService implements OnModuleInit {
         );
       const busy = await this.rows({ kind, refId: d.ref });
       if (busy.some((m) => m.status === 'PENDING' || m.status === 'APPROVED'))
-        throw new BadRequestException('승인을 기다리는 같은 안내가 있어요.');
+        throw new BadRequestException(
+          '예전에 승인함에 올린 같은 안내가 있어요. 아래 기록에서 거두고 다시 보내 주세요.',
+        );
     }
     const toName = d.toName?.trim() || t.toName;
     const channel = ata ? 'alimtalk' : 'sms';
@@ -890,9 +893,17 @@ export class MessagesService implements OnModuleInit {
         ...(d.manual && { status: 'SENT', manual: true, sentAt: new Date() }),
       },
     });
+    let failed: string | null = null;
     if (!d.manual) {
       const label = `${MSG_KINDS[kind].label} ${ata ? '알림톡' : '문자'}`;
-      const a = await this.approvals.request({
+      // 실행기가 기록의 approvalId 를 맞춰 보므로 먼저 적어 둔다
+      const approvalId = randomUUID();
+      await this.prisma.message.update({
+        where: { id: m.id },
+        data: { approvalId },
+      });
+      const a = await this.approvals.run({
+        id: approvalId,
         kind: 'message.send',
         title: `${label}: ${toName} (${m.toMask})`,
         payload: {
@@ -907,10 +918,7 @@ export class MessagesService implements OnModuleInit {
         refId: m.id,
         requestedBy: u.id,
       });
-      await this.prisma.message.update({
-        where: { id: m.id },
-        data: { approvalId: a.id },
-      });
+      if (a.status === 'FAILED') failed = a.error ?? '';
     }
     await this.audit.log({
       actor: u,
@@ -919,6 +927,8 @@ export class MessagesService implements OnModuleInit {
       targetId: m.id,
       diff: { kind, channel, ref: d.ref, to: m.toMask },
     });
+    if (failed !== null)
+      throw new BadRequestException(`보내지 못했어요. ${failed}`.trim());
     return this.draft(u, kind, d.ref).catch(() => ({ ok: true }));
   }
 
@@ -950,7 +960,7 @@ export class MessagesService implements OnModuleInit {
   }
 
   /**
-   * 승인함 실행기: 솔라피로 보낸다. 실패하면 승인 항목이 FAILED 로 남고 다시 보내지 않는다.
+   * message.send 처리기: 솔라피로 보낸다. 실패하면 승인 항목이 FAILED 로 남고 다시 보내지 않는다.
    * 알림톡은 카카오톡을 안 쓰는 번호면 솔라피가 같은 내용을 문자로 대신 보낸다.
    */
   private async deliver(a: Approval) {

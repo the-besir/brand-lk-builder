@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import type { Approval, Prisma } from '@prisma/client';
 import { ApprovalsService } from '../../approvals/approvals.service';
 import { AuditService } from '../../audit/audit.service';
@@ -31,7 +37,7 @@ interface LeavePayload {
 }
 
 /**
- * 직원 승인 요청 (연차 · 구매 · 증빙 발행). 승인함(Approval)에 office.<종류> 로 쌓인다.
+ * 직원 승인 요청 (연차 · 구매 · 증빙 발행). 승인 기록(Approval)에 office.<종류> 로 쌓이고, 사무실 > 직원 승인에서 대표 · 총괄이 처리한다.
  * 승인되면: 연차는 팀 일정이 되고, 구매 · 증빙은 승인 기록만 남긴다(실제 발행 · 결제 없음).
  */
 @Injectable()
@@ -131,6 +137,23 @@ export class OfficeRequestsService implements OnModuleInit {
         };
       }),
     };
+  }
+
+  async decide(
+    u: AuthUser,
+    id: string,
+    d: { approved: boolean; reason?: string },
+  ) {
+    if (!(await this.people.exec(u)))
+      throw new ForbiddenException(
+        '직원 요청은 대표 · 총괄만 승인할 수 있어요.',
+      );
+    const a = await this.prisma.approval.findUnique({ where: { id } });
+    if (!a || !REQUEST_KINDS.map(KIND_OF).includes(a.kind))
+      throw new NotFoundException('요청을 찾지 못했어요.');
+    if (d.approved) await this.approvals.approve(u, id);
+    else await this.approvals.reject(u, id, d.reason?.trim() || undefined);
+    return { ok: true };
   }
 
   async add(u: AuthUser, d: StaffRequestDto) {

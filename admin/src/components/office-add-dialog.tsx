@@ -525,7 +525,7 @@ function Body({ base, mode = 'event', date, event, todo: plain, check, leave, fr
                 <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
                 저장하고 고객에게 안내 보내기
               </label>
-              <p className="xs mut">{project?.customerName ?? '고객'}님께 보낼 글이 바로 열려요. 날짜 · 시간 · 장소가 들어가고, 승인함을 거쳐 나가요.</p>
+              <p className="xs mut">{project?.customerName ?? '고객'}님께 보낼 글이 바로 열려요. 날짜 · 시간 · 장소가 들어가고, 확인하고 바로 보내요.</p>
             </Field>
           )}
           <Field label="공개">

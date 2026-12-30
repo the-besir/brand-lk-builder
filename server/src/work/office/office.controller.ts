@@ -36,6 +36,7 @@ import {
   MemoFolderRemoveDto,
   SharedDto,
   StaffRequestDto,
+  RequestDecisionDto,
   TodoSaveDto,
 } from './office.dto';
 
@@ -289,6 +290,17 @@ export class OfficeController {
   @Menu('office', 'WRITE')
   requestAdd(@CurrentUser() u: AuthUser, @Body() d: StaffRequestDto) {
     return this.requests.add(u, d);
+  }
+
+  /** 대표 · 총괄이 직원 요청을 승인 · 반려 (승인함 메뉴를 뺀 뒤 여기서만) */
+  @Post('requests/:id/decision')
+  @Menu('office', 'WRITE')
+  requestDecide(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: RequestDecisionDto,
+  ) {
+    return this.requests.decide(u, id, d);
   }
 }
 

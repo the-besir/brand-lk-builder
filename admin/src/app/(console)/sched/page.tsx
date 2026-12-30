@@ -427,7 +427,7 @@ interface UpcomingVendor {
   lastSentAt: string | null;
 }
 
-/** 앞으로 2주 안에 공정이 있는 협력업체(일정에 태그된 협력업체)에 일정 문자. 승인함을 거친다 */
+/** 앞으로 2주 안에 공정이 있는 협력업체(일정에 태그된 협력업체)에 일정 문자. 확인하고 바로 보낸다 */
 function VendorShare() {
   const [d, setD] = useState<{ ready: boolean; vendors: UpcomingVendor[]; off?: boolean } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -442,7 +442,7 @@ function VendorShare() {
   return (
     <section className="lk-pan lk-bt-share" id="vendor-share">
       <h3>업체에 2주 공정 보내기</h3>
-      <p className="sm mut">{d.ready ? '승인함을 거쳐 문자로 나가요.' : '문자 연결 전이라 글을 복사해서 직접 보내요.'}</p>
+      <p className="sm mut">{d.ready ? '확인하고 바로 문자로 보내요.' : '문자 연결 전이라 글을 복사해서 직접 보내요.'}</p>
       {d.off ? (
         <p className="sm mut">아직 연결 전이에요. 연결되면 여기서 업체별로 바로 보낼 수 있어요.</p>
       ) : d.vendors.length === 0 ? (

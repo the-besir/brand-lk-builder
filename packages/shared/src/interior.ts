@@ -832,7 +832,7 @@ export function snsCaptionDraft(d: { place?: string | null; pyeong?: number | nu
 }
 
 /**
- * 문자 (솔라피 SMS · LMS). 외부로 나가는 일이라 전부 승인함(message.send)을 거친다.
+ * 문자 (솔라피 SMS · LMS). 보내기를 누르면 바로 나간다(승인함은 2026-12-30 뺐다).
  * menu: 이 종류를 만들 수 있는 메뉴(WRITE). 알림톡은 카카오 템플릿 승인 뒤에 붙인다.
  */
 export const MSG_KINDS = {
@@ -857,7 +857,7 @@ export const MSG_KINDS = {
   'cust.completion': { label: '준공 확인 요청', menu: 'proj' },
 } as const;
 
-/** 손님 자동 안내: 이 일이 생기면 손님 문자 초안을 승인함에 올린다 (현장마다 켜고 끈다) */
+/** 손님 안내 종류 (현장 화면의 '손님 안내' 버튼으로 보낸다) */
 export const CUSTOMER_NOTICES = {
   'cust.task': { label: '공정 시작 전날', desc: '내일 시작하는 공정 (오후 4시에 한 번)' },
   'cust.inspect': { label: '품질 점검 끝', desc: '고객 페이지에 보이기로 한 점검표를 끝냈을 때' },

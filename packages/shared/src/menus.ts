@@ -35,7 +35,6 @@ export const ADMIN_MENUS = {
   as: { label: 'A/S', title: 'A/S 관리', sub: '접수 · 방문 예정 · 처리 완료' },
   vend: { label: '협력업체', title: '협력업체', sub: '공종 · 담당 · 연락처 · 평가 · 진행 현장' },
   conn: { label: '연결', title: '연결', sub: '인스타그램 · 스레드 · 오늘의집 계정 상태' },
-  approvals: { label: '승인함', title: '승인함', sub: '견적 링크 발송 · 인스타 · 스레드 게시 전 확인' },
   aiuse: { label: 'AI 사용량', title: 'AI 사용량', sub: '이미지 AI · 구독 Claude 사용량과 비용 (일 · 월 · 년), API 로 바꾸면 예상 비용', operatorOnly: true },
   settings: { label: '설정', title: '설정', sub: '계정 · 권한 · 회사 정보 · 견적 문구 · 알림 템플릿' },
 } as const satisfies Record<string, AdminMenu>;
@@ -50,13 +49,13 @@ export const isCostMenu = (k: AdminMenuKey) =>
 export const isOperatorMenu = (k: string) =>
   (ADMIN_MENUS as Record<string, AdminMenu>)[k]?.operatorOnly === true;
 
-/** 사이드바 묶음. 대표 메뉴안 순서. 마감재는 견적 · 시공이 같이 쓰는 기준 정보라 시공 끝에, 문의 폼 · 연결 · 승인함은 '운영'에 둔다. 루틴 메뉴는 2026-12-30 뺐다(루틴은 서버에서 정해진 시각에 그대로 돈다) */
+/** 사이드바 묶음. 대표 메뉴안 순서. 마감재는 견적 · 시공이 같이 쓰는 기준 정보라 시공 끝에, 문의 폼 · 연결은 '운영'에 둔다. 루틴 · 승인함 메뉴는 2026-12-30 뺐다(루틴은 서버에서 그대로 돌고, 손님 안내는 바로 보내며, 직원 요청은 사무실 > 직원 승인에서 처리) */
 export const ADMIN_MENU_GROUPS: { label: string; keys: AdminMenuKey[] }[] = [
   { label: '', keys: ['dash', 'sched', 'office', 'chat', 'proj', 'exp', 'team'] },
   { label: '영업 · 상담', keys: ['lead', 'studio', 'mat'] },
   { label: '마케팅', keys: ['mkt', 'insta', 'ohou'] },
   { label: '재무', keys: ['fin', 'pay', 'as', 'settings'] },
-  { label: '운영', keys: ['chan', 'conn', 'approvals', 'aiuse'] },
+  { label: '운영', keys: ['chan', 'conn', 'aiuse'] },
 ];
 
 /** 사용자 종류. server prisma UserKind 와 같다 */

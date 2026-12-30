@@ -103,7 +103,7 @@ export const TEAM_PERMS: TeamPerm[] = [
   { key: 'client.alimtalk', group: '프로젝트 · 고객', label: '알림톡 발송', desc: '실제 요금이 나가요.', warn: 'on' },
 
   { key: 'leave.others', group: '사무실 · 연차', label: '다른 직원 연차 보기', desc: '끄면 본인 연차와 전 직원 휴무만 봐요.' },
-  { key: 'approve.box', group: '승인함', label: '승인함 승인 · 반려', desc: '알림톡 · 문자 · 견적 링크를 내보내기 전에 승인하거나 돌려보내요.', warn: 'on' },
+  { key: 'approve.box', group: '사무실 · 연차', label: '직원 요청 승인 · 반려', desc: '직원이 올린 연차 · 구매 · 증빙 요청을 사무실 > 직원 승인에서 처리해요.', warn: 'on' },
 
   { key: 'leave.approve', group: '사무실 · 연차', label: '연차 바로 등록 · 승인', desc: '끄면 그 사람이 올린 연차는 승인을 기다려요.' },
 ];
