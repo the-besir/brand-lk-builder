@@ -79,7 +79,8 @@ interface DesignView {
   lead: { id: string; name: string; areaPyeong: number | null; siteName: string | null };
   data: DesignData;
   materials: DesignMat[];
-  shots: { id: string; kind: 'capture' | 'render'; caption: string | null; url: string | null; createdAt: string }[];
+  /** source: AI 실사가 대신하는 원본 3D 캡처 (그 캡처는 목록에서 빠진다) */
+  shots: { id: string; kind: 'capture' | 'render'; caption: string | null; url: string | null; source: { id: string; caption: string | null; url: string | null } | null; createdAt: string }[];
   source: { planUrl?: string | null; label?: string | null; complex?: string | null; note?: string; scaled?: number } | null;
   /** 방마다 미리 구운 360° 실사 */
   panos?: PanoRec[];
@@ -182,6 +183,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [toEst, setToEst] = useState(false);
   /** AI 실사화 창을 연 캡처 */
   const [renderShot, setRenderShot] = useState<string | null>(null);
+  /** 원본 3D 캡처를 잠깐 보고 있는 AI 실사 */
+  const [peek, setPeek] = useState<string | null>(null);
   const view3d = useRef<Design3DHandle>(null);
 
   const load = useCallback(() => {
@@ -519,7 +522,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
     }
   };
   const delShot = async (sid: string) => {
-    if (!confirm('이 캡처를 지울까요?')) return;
+    const shot = v.shots.find((x) => x.id === sid);
+    if (!confirm(shot?.source ? '이 실사 사진을 지울까요? 원본 3D 캡처가 그 자리로 돌아와요.' : '이 캡처를 지울까요?')) return;
     try {
       const r = await api<DesignView>(`designs/${id}/shots/${sid}`, { method: 'DELETE' });
       setV({ ...v, shots: r.shots });
@@ -766,12 +770,12 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       )}
       {top === 'shots' && (
         <>
-          {head(`캡처 모음 ${v.shots.length}/${DESIGN_MAX_SHOTS}`, '찍어 둔 3D 장면이에요. 손님 견적 링크에 보여 줄 수 있어요.')}
+          {head(`캡처 모음 ${v.shots.length}/${DESIGN_MAX_SHOTS}`, '찍어 둔 3D 장면이에요. AI 실사화를 하면 실사 사진이 그 자리를 대신해요.')}
           <div className="sm-body">
             {canWrite && ai?.render.provider && (
               <p className="sm-note">
                 AI 실사화: 오늘 {ai.render.left == null ? `${ai.render.used ?? 0}장 만듦` : `${ai.render.left}장 남음`}
-                {renderTasks.some((t) => t.status === 'running') ? ` · 만드는 중 ${renderTasks.filter((t) => t.status === 'running').length}장 (보통 20초쯤 뒤 이 칸에 생겨요)` : ''}
+                {renderTasks.some((t) => t.status === 'running') ? ` · 만드는 중 ${renderTasks.filter((t) => t.status === 'running').length}장 (보통 20초쯤 뒤 캡처 자리에 들어가요)` : ''}
               </p>
             )}
             {canWrite && mode !== '3d' && (
@@ -783,12 +787,16 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               <p className="sm-empty">아직 찍은 장면이 없어요.{mode === '3d' && canWrite ? <><br />3D 화면 위쪽의 &lsquo;캡처&rsquo;를 누르면 여기에 모여요.</> : null}</p>
             ) : (
               <div className="sm-shots">
-                {v.shots.map((x) => (
+                {v.shots.map((x) => {
+                  const orig = peek === x.id && x.source?.url ? x.source : null;
+                  const url = orig ? orig.url : x.url;
+                  return (
                   <figure key={x.id}>
-                    {x.url ? (
-                      <a href={x.url} target="_blank" rel="noreferrer" title="크게 보기">
+                    {url ? (
+                      <a href={url} target="_blank" rel="noreferrer" title="크게 보기" className={orig ? 'sm-orig' : undefined}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={x.url} alt={x.caption ?? '3D 캡처'} />
+                        <img src={url} alt={orig ? (orig.caption ?? '원본 3D 캡처') : (x.caption ?? '3D 캡처')} />
+                        {orig && <span className="sm-tag">원본 3D</span>}
                       </a>
                     ) : (
                       <div className="sm-empty">사진을 못 불러왔어요</div>
@@ -804,8 +812,13 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                         </button>
                       )}
                     </figcaption>
-                    {canWrite && x.kind !== 'render' && ai?.render.provider && (() => {
-                      const ts = renderOf(x.id);
+                    {x.source?.url && (
+                      <button type="button" className="pb wide" onClick={() => setPeek(orig ? null : x.id)}>
+                        {orig ? '실사 사진 보기' : '원본 3D 보기'}
+                      </button>
+                    )}
+                    {canWrite && (x.kind !== 'render' || x.source) && ai?.render.provider && (() => {
+                      const ts = renderOf(x.source?.id ?? x.id);
                       const going = ts.filter((t) => t.status === 'running').length;
                       const failed = ts.find((t) => t.status === 'failed' && Date.now() - Date.parse(t.createdAt) < 3_600_000 && !ts.some((o) => o.status !== 'failed' && Date.parse(o.createdAt) > Date.parse(t.createdAt)));
                       return (
@@ -817,14 +830,15 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                             title={ai.render.left === 0 ? '오늘 AI 실사화 횟수를 다 썼어요' : ''}
                             onClick={() => setRenderShot(x.id)}
                           >
-                            {going ? 'AI 실사화 만드는 중' : 'AI 실사화'}
+                            {going ? 'AI 실사화 만드는 중' : x.source ? '다른 느낌으로 다시' : 'AI 실사화'}
                           </button>
                           {failed && <p className="sm-fail">AI 실사화 실패: {failed.error ?? '원인을 알 수 없어요'}</p>}
                         </>
                       );
                     })()}
                   </figure>
-                ))}
+                  );
+                })}
               </div>
             )}
             {canWrite && (
@@ -1535,6 +1549,8 @@ const STUDIO_CSS = `
 .sm-shots figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font: var(--tb-label); }
 .sm-shots .sm-ai { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--tb-ctl-bg); font: 600 11px/18px var(--tb-font); vertical-align: 1px; }
 .sm-shots .pb { margin-top: 2px; }
+.sm-shots .sm-orig { position: relative; display: block; }
+.sm-shots .sm-tag { position: absolute; left: 8px; top: 8px; padding: 0 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); color: #fff; font: 600 11px/20px var(--tb-font); }
 .sm-fail { margin: 6px 0 0; font: var(--tb-caption); color: var(--tb-danger-text, #c0362c); word-break: break-all; }
 .sm-share { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 16px; border-radius: 12px; background: var(--tb-block); cursor: pointer; }
 .sm-share input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; }
@@ -2157,6 +2173,8 @@ function RenderDialog({
 }) {
   const [style, setStyle] = useState('natural');
   const [note, setNote] = useState('');
+  /** 다시 만들 때는 숨겨 둔 원본 3D 캡처에서 */
+  const src = shot?.source ?? shot;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   /** 하루 제한이 없으면 null */
@@ -2168,7 +2186,7 @@ function RenderDialog({
     setErr(null);
     try {
       await api(`designs/${designId}/render`, { body: { shotId: shot.id, style, note: note.trim() || undefined } });
-      toast('AI 실사화를 시작했어요. 보통 20초쯤 뒤 캡처 모음에 생겨요.');
+      toast('AI 실사화를 시작했어요. 보통 20초쯤 뒤 캡처 자리에 실사 사진이 들어가요.');
       onStarted();
     } catch (e) {
       setErr((e as Error).message);
@@ -2188,14 +2206,15 @@ function RenderDialog({
           </button>
         </div>
         <div className="xs mut">
-          3D 캡처의 구도 · 방 배치 · 마감 색을 그대로 두고 실사처럼 다시 그려요. 손님 견적 링크에는 &lsquo;AI 예시 이미지&rsquo;로 보여요.
+          3D 캡처의 구도 · 방 배치 · 마감 색을 그대로 두고 실사처럼 다시 그려요. 다 되면 실사 사진이 이 캡처 자리를 대신하고, 손님 견적 링크에는 &lsquo;AI 예시 이미지&rsquo;로 보여요.
+          {src !== shot && ' 원본 3D 캡처로 다시 만들고, 지금 실사 사진은 새 사진으로 바뀌어요.'}
         </div>
-        {shot?.url && (
+        {src?.url && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={shot.url} alt={shot.caption ?? '3D 캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12 }} />
+          <img src={src.url} alt={src.caption ?? '3D 캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12 }} />
         )}
         <div className="xs mut">
-          {shot?.caption ?? '3D 화면'} · {left == null ? `오늘 ${status?.render.used ?? 0}장 만듦` : `오늘 ${left}장 남음`}
+          {src?.caption ?? '3D 화면'} · {left == null ? `오늘 ${status?.render.used ?? 0}장 만듦` : `오늘 ${left}장 남음`}
         </div>
         <div>
           <div className="sm b" style={{ marginBottom: 6 }}>

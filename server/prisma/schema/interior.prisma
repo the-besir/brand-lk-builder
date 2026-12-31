@@ -1143,11 +1143,16 @@ model DesignShot {
   caption   String?
   /// capture: 3D 캡처 · render: AI 렌더링(예시 이미지)
   kind      String     @default("capture")
+  /// render 의 원본 3D 캡처. 실사가 있는 캡처는 목록 · 개수 · 손님 링크에서 빠지고(실사가 그 자리를 대신), 실사를 지우면 돌아온다
+  sourceId  String?
   createdAt DateTime   @default(now())
-  design    Design     @relation(fields: [designId], references: [id], onDelete: Cascade)
-  file      FileObject @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  design    Design       @relation(fields: [designId], references: [id], onDelete: Cascade)
+  file      FileObject   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  source    DesignShot?  @relation("ShotRender", fields: [sourceId], references: [id], onDelete: SetNull)
+  renders   DesignShot[] @relation("ShotRender")
 
   @@index([designId, sort])
+  @@index([sourceId])
 }
 
 /// 3D 스튜디오의 오래 걸리는 AI 일: render(캡처 → 실사 이미지) · plan(평면도 그림 → 방 배치)

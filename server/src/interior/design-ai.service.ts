@@ -8,7 +8,6 @@ import {
 import type { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import {
-  DESIGN_MAX_SHOTS,
   DESIGN_PATTERNS,
   DESIGN_RENDER_STYLES,
   DESIGN_ROOM_KINDS,
@@ -195,22 +194,22 @@ export class DesignAiService {
       );
     const design = await this.prisma.design.findUnique({
       where: { id: designId },
-      include: {
-        _count: { select: { shots: { where: { kind: { not: 'pano' } } } } },
-      },
     });
     if (!design) throw new NotFoundException('3D 시안을 찾지 못했어요.');
-    if (design._count.shots >= DESIGN_MAX_SHOTS)
-      throw new BadRequestException(
-        `캡처는 ${DESIGN_MAX_SHOTS}장까지예요. 안 쓰는 캡처를 지운 뒤 렌더링해 주세요.`,
-      );
-    const shot = await this.prisma.designShot.findFirst({
+    const picked = await this.prisma.designShot.findFirst({
       where: { id: d.shotId, designId },
     });
-    if (!shot) throw new NotFoundException('캡처를 찾지 못했어요.');
-    if (shot.kind === 'render')
+    if (!picked) throw new NotFoundException('캡처를 찾지 못했어요.');
+    // 실사에서 '다른 느낌으로 다시': AI 이미지를 또 그리면 뭉개지니 숨겨 둔 원본 3D 캡처로 다시 만든다
+    const shot =
+      picked.kind === 'render' && picked.sourceId
+        ? await this.prisma.designShot.findFirst({
+            where: { id: picked.sourceId, designId },
+          })
+        : picked;
+    if (!shot || shot.kind !== 'capture')
       throw new BadRequestException(
-        '3D 캡처를 골라 주세요(AI 이미지를 다시 그리지는 않아요).',
+        '원본 3D 캡처가 없어 다시 만들 수 없어요. 3D 화면에서 다시 찍어 주세요.',
       );
     const cap = renderCap();
     if (cap != null && (await this.todayCount('render')) >= cap)
@@ -235,7 +234,7 @@ export class DesignAiService {
         designId,
         kind: 'render',
         input: {
-          shotId: d.shotId,
+          shotId: shot.id,
           style: d.style,
           note: d.note ?? null,
           provider: p.kind,
@@ -250,7 +249,7 @@ export class DesignAiService {
       targetId: designId,
       diff: { style: d.style, provider: p.kind },
     });
-    void this.runRender(t.id, u.id, designId, shot.fileId, shot.caption, d, p);
+    void this.runRender(t.id, u.id, designId, shot, d, p);
     return { taskId: t.id };
   }
 
@@ -258,13 +257,12 @@ export class DesignAiService {
     taskId: string,
     userId: string,
     designId: string,
-    fileId: string,
-    caption: string | null,
+    source: { id: string; fileId: string; caption: string | null },
     d: { style: DesignRenderStyle; note?: string },
     p: { kind: 'gemini' | 'openai'; key: string },
   ) {
     try {
-      const src = await this.files.read(fileId);
+      const src = await this.files.read(source.fileId);
       if (!src) throw new Error('캡처 사진을 읽지 못했어요.');
       const design = await this.prisma.design.findUniqueOrThrow({
         where: { id: designId },
@@ -287,28 +285,33 @@ export class DesignAiService {
         `ai-render.${mime.split('/')[1]}`,
         'design',
       );
-      const n = await this.prisma.designShot.count({
-        where: { designId, kind: { not: 'pano' } },
+      // 실사는 원본 캡처 자리를 대신한다 (캡처 수는 그대로). 그새 원본이 지워졌으면 저장하지 않는다
+      const orig = await this.prisma.designShot.findFirst({
+        where: { id: source.id, designId },
+        include: { renders: { select: { fileId: true } } },
       });
-      if (n >= DESIGN_MAX_SHOTS) {
+      if (!orig) {
         await this.files.remove([f.id]);
-        throw new Error(
-          `캡처가 ${DESIGN_MAX_SHOTS}장이 꽉 차서 저장하지 못했어요.`,
-        );
+        throw new Error('원본 캡처가 지워져서 저장하지 않았어요.');
       }
       const label = DESIGN_RENDER_STYLES[d.style].label;
       const shot = await this.prisma.designShot.create({
         data: {
           designId,
           fileId: f.id,
-          sort: n,
+          sort: orig.sort,
           kind: 'render',
-          caption: `AI · ${label}${caption ? ` · ${caption}` : ''}`.slice(
-            0,
-            60,
-          ),
+          sourceId: orig.id,
+          caption:
+            `AI · ${label}${orig.caption ? ` · ${orig.caption}` : ''}`.slice(
+              0,
+              60,
+            ),
         },
       });
+      // 한 자리에 실사 한 장: 다시 만들었으면 예전 실사는 지운다
+      if (orig.renders.length)
+        await this.files.remove(orig.renders.map((r) => r.fileId));
       await this.finish(taskId, { status: 'done', shotId: shot.id });
     } catch (e) {
       this.logger.warn(`AI 렌더링 실패 ${taskId}: ${(e as Error).message}`);

@@ -32,8 +32,14 @@ import type {
   SaveDesignDto,
 } from './design.dto';
 
-/** 방마다 미리 구운 360° 실사(kind 'pano')는 캡처 목록 · 개수 · 손님 링크에서 뺀다 */
-const NOT_PANO = { kind: { not: 'pano' } } as const;
+/**
+ * 보이는 캡처(목록 · 개수 · 손님 링크): 방마다 미리 구운 360° 실사(kind 'pano')를 빼고,
+ * AI 실사가 대신하는 원본 3D 캡처도 뺀다
+ */
+export const SHOWN_SHOT = {
+  kind: { not: 'pano' },
+  renders: { none: {} },
+} as const;
 
 /** pano 캡션에 넣는 정보: 어느 방 · 눈 자리(mm) · 구울 때의 시안 지문 */
 interface PanoMeta {
@@ -88,14 +94,16 @@ export class DesignService {
       take: leadId ? 50 : 60,
       include: {
         lead: { select: { id: true, name: true, areaPyeong: true } },
-        estimate: { select: { id: true, no: true, version: true, status: true } },
+        estimate: {
+          select: { id: true, no: true, version: true, status: true },
+        },
         shots: {
-          where: NOT_PANO,
+          where: SHOWN_SHOT,
           orderBy: { sort: 'asc' },
           take: 1,
           include: { file: { select: { id: true, key: true } } },
         },
-        _count: { select: { shots: { where: NOT_PANO } } },
+        _count: { select: { shots: { where: SHOWN_SHOT } } },
       },
     });
     const urls = await this.files.urls(
@@ -128,7 +136,9 @@ export class DesignService {
         lead: {
           select: { id: true, name: true, areaPyeong: true, siteName: true },
         },
-        estimate: { select: { id: true, no: true, version: true, status: true } },
+        estimate: {
+          select: { id: true, no: true, version: true, status: true },
+        },
         shots: {
           orderBy: { sort: 'asc' },
           include: { file: { select: { id: true, key: true } } },
@@ -158,15 +168,25 @@ export class DesignService {
       materials: mats.map((m) => this.matView(m, urls)),
       source: d.source ?? null,
       estimate: d.estimate,
-      shots: d.shots
-        .filter((s) => s.kind !== 'pano')
-        .map((s) => ({
+      shots: this.shown(d.shots).map((s) => {
+        const src = s.sourceId
+          ? d.shots.find((o) => o.id === s.sourceId)
+          : undefined;
+        return {
           id: s.id,
           kind: s.kind,
           caption: s.caption,
           url: urls[s.file.id] ?? null,
+          source: src
+            ? {
+                id: src.id,
+                caption: src.caption,
+                url: urls[src.file.id] ?? null,
+              }
+            : null,
           createdAt: s.createdAt.toISOString(),
-        })),
+        };
+      }),
       panos: d.shots.flatMap((s) => {
         const m = s.kind === 'pano' ? panoMeta(s.caption) : null;
         const url = urls[s.file.id];
@@ -275,7 +295,7 @@ export class DesignService {
 
   async addShot(u: AuthUser, id: string, d: DesignShotDto) {
     const n = await this.prisma.designShot.count({
-      where: { designId: id, ...NOT_PANO },
+      where: { designId: id, ...SHOWN_SHOT },
     });
     if (!(await this.prisma.design.count({ where: { id } })))
       throw new NotFoundException('3D 시안을 찾지 못했어요.');
@@ -435,7 +455,8 @@ export class DesignService {
       ],
     });
     // 시안 목록 · 편집 화면에 '견적 있음'으로 보이게 마지막으로 넣은 견적을 적어 둔다 (고친 시각은 그대로)
-    await this.prisma.$executeRaw`UPDATE "Design" SET "estimateId" = ${estimateId} WHERE id = ${id}`;
+    await this.prisma
+      .$executeRaw`UPDATE "Design" SET "estimateId" = ${estimateId} WHERE id = ${id}`;
     await this.audit.log({
       actor: u,
       action: 'design.estimate',
@@ -454,11 +475,11 @@ export class DesignService {
   /** 손님 견적 링크의 '3D 시안' (보이기로 한 시안의 캡처만) */
   async forLink(leadId: string) {
     const ds = await this.prisma.design.findMany({
-      where: { leadId, shared: true, shots: { some: NOT_PANO } },
+      where: { leadId, shared: true, shots: { some: SHOWN_SHOT } },
       orderBy: { createdAt: 'asc' },
       include: {
         shots: {
-          where: NOT_PANO,
+          where: SHOWN_SHOT,
           orderBy: { sort: 'asc' },
           include: { file: { select: { id: true, key: true } } },
         },
@@ -480,6 +501,16 @@ export class DesignService {
         ),
       };
     });
+  }
+
+  /** 캡처 모음에 보일 것: pano 와 AI 실사가 대신하는 원본 캡처를 뺀다 */
+  private shown<
+    T extends { id: string; kind: string; sourceId: string | null },
+  >(shots: T[]) {
+    const replaced = new Set(
+      shots.flatMap((s) => (s.sourceId ? [s.sourceId] : [])),
+    );
+    return shots.filter((s) => s.kind !== 'pano' && !replaced.has(s.id));
   }
 
   private materialIds(d: DesignData) {
