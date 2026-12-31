@@ -524,7 +524,8 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
   const [memo, setMemo] = useState(post?.memo ?? '');
   const ok = (k: SnsAccount) => ready[k] !== null;
   const [accounts, setAccounts] = useState<Record<SnsAccount, boolean>>(() =>
-    post ? { ig: post.channels.some((c) => SNS_CHANNEL_ACCOUNT[c] === 'ig'), th: post.channels.includes('th') } : { ig: ok('ig') || !ok('th'), th: ok('th') },
+    // 스레드는 처음에 꺼 둔다 (스레드만 이어진 때는 켠다). 스토리만 고르려다 스레드까지 올라가는 일이 있었다 (2026-12-31)
+    post ? { ig: post.channels.some((c) => SNS_CHANNEL_ACCOUNT[c] === 'ig'), th: post.channels.includes('th') } : { ig: ok('ig') || !ok('th'), th: ok('th') && !ok('ig') },
   );
   const [igKinds, setIgKinds] = useState<SnsChannel[]>(() => (post ? post.channels.filter((c) => c !== 'th') : ['ig']));
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
@@ -560,6 +561,10 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
   /** 해시태그까지 붙인 본문 길이 (채널별 본문은 서버가 snsCaptionFor 로 만든다) */
   const fullLen = snsCaptionFor('ig', caption, tags).length;
   const needCaption = channels.some((c) => c !== 'story');
+  /** 스토리만 고름: 캡션이 어디에도 안 붙는다 */
+  const storyOnly = channels.length > 0 && !needCaption;
+  /** 스토리와 같이 올라가는 다른 방식 */
+  const withStory = channels.includes('story') ? channels.filter((c) => c !== 'story') : [];
 
   async function onFiles(files: FileList | null) {
     if (!files?.length) return;
@@ -804,12 +809,22 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                   );
                 })}
               </div>
-              {channels.includes('story') && <div className="xs mut" style={{ marginTop: 6 }}>스토리는 첫 번째 사진 · 영상 하나만, 글 없이 올라가요.</div>}
+              {storyOnly ? (
+                <div className="xs mut" style={{ marginTop: 6 }}>스토리는 첫 번째 사진 · 영상 하나만, 글 없이 올라가요.</div>
+              ) : withStory.length ? (
+                <div className="xs" style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, background: 'var(--tb-ctl-bg)' }}>
+                  ⚠️ 스토리와 함께 <b>{withStory.map((c) => SNS_CHANNELS[c]).join(' · ')}</b>에도 올라가요. 캡션은 {withStory.map((c) => SNS_CHANNELS[c]).join(' · ')}에만 붙고, 스토리는 첫 번째 사진 · 영상만 글 없이 올라가요.
+                </div>
+              ) : null}
               {channels.includes('reel') && !hasVideo && <div className="xs red" style={{ marginTop: 6 }}>릴스는 영상이 있어야 해요.</div>}
             </Step>
 
             <Step n={5} title="캡션" done={!needCaption || caption.trim().length > 0}>
               <div id="post-text" style={{ scrollMarginTop: 16 }} aria-hidden />
+              {storyOnly ? (
+                <div className="sm mut">스토리에는 캡션이 붙지 않아요. 글을 같이 올리려면 위에서 인스타 피드나 스레드를 골라 주세요.</div>
+              ) : (
+                <>
               {writing ? (
                 <div className="sm mut" style={{ padding: '18px 0', textAlign: 'center' }}>
                   AI 가 사진을 보고 캡션을 쓰고 있어요. 보통 20~40초 걸려요
@@ -874,6 +889,8 @@ function Composer({ post, ready, onClose, onSaved }: { post: Post | null; ready:
                 </span>
                 <span className="mut"> · 고객 이름 · 동 · 호수가 글이나 사진에 나오지 않게 확인해 주세요.</span>
               </div>
+                </>
+              )}
             </Step>
 
             <Step n={6} title="언제 올릴까요?">
