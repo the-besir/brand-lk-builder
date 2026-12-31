@@ -1,9 +1,10 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { TRADES, companyAccountLine, estimateExtra, estimateTotals, lineAmount } from '@the-besir/shared';
+import { TRADES, companyAccountLine, designQty, estimateExtra, estimateTotals, lineAmount } from '@the-besir/shared';
 import { api } from '@the-besir/web/client';
 import { CompanyLines, useCompany } from '@/components/company';
+import { PlanPrint, shotsByRoom, useEstimateDesign } from '@/components/estimate-design';
 import { full, type Estimate } from '@/components/interior';
 
 /** '손님' · '고객님'처럼 끝나는 이름에 '님'이 겹치지 않게 */
@@ -11,14 +12,15 @@ const honor = (n: string) => (n.trim().endsWith('님') ? n.trim() : `${n.trim()}
 
 /**
  * 견적서 인쇄 · PDF 저장 화면 (손님에게 주는 문서). 원가 · 이익은 어떤 권한이어도 찍지 않는다.
+ * 표지(단지명) → 견적서 → 평면도 → 공간별 디자인(3D 캡처 · AI 실사). 평면도 · 사진은 이 문의의 3D 시안에서 바로 가져온다.
  * 브라우저 인쇄 창에서 'PDF로 저장'을 고르면 PDF 가 된다. 서버 PDF · 견적 링크 발송은 다음 단계.
  */
 export default function EstimatePrint({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [e, setE] = useState<Estimate | null>(null);
   const [err, setErr] = useState('');
-  const [cover, setCover] = useState(false);
   const co = useCompany();
+  const design = useEstimateDesign(e?.lead.id, id);
 
   useEffect(() => {
     api<Estimate>(`estimates/${id}`)
@@ -31,7 +33,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   }, [e]);
 
   if (err) return <div style={{ padding: 40 }}>{err}</div>;
-  if (!e || !co) return <div style={{ padding: 40 }}>불러오는 중</div>;
+  if (!e || !co || design === undefined) return <div style={{ padding: 40 }}>불러오는 중</div>;
 
   // 손님 문서라 원가는 계산에 넣지 않는다
   const t = estimateTotals(e.items.map((i) => ({ qty: i.qty, price: i.price })), e.discountPct, estimateExtra(e.externalRef));
@@ -41,6 +43,11 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
     .map((tr) => ({ tr, sum: e.items.filter((i) => i.trade === tr).reduce((a, i) => a + lineAmount(i), 0) }))
     .filter((x) => x.sum > 0);
   const valid = new Date(new Date(e.date).getTime() + co.validDays * 86_400_000);
+  const site = e.lead.siteName?.trim() || e.lead.address;
+  const groups = design ? shotsByRoom(design) : [];
+  const hero = design?.shots.find((s) => s.kind === 'render') ?? design?.shots[0];
+  const hasPlan = !!design?.data.rooms.length;
+  const q = hasPlan && design ? designQty(design.data) : null;
   const ymd = (d: string | Date) => {
     const x = new Date(d);
     return `${x.getFullYear()}년 ${x.getMonth() + 1}월 ${x.getDate()}일`;
@@ -50,17 +57,18 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
     <div className="est-print">
       <style>{CSS}</style>
       <div className="no-print bar">
-        <span>미리보기 · 원가는 찍히지 않아요</span>
-        <label>
-          <input type="checkbox" checked={cover} onChange={(x) => setCover(x.target.checked)} /> 표지 · 갑지 넣기
-        </label>
+        <span>미리보기 · 원가는 찍히지 않아요{design ? '' : ' · 3D 시안이 없어 평면도 · 사진은 빠져요'}</span>
         <button onClick={() => window.print()}>인쇄 · PDF로 저장</button>
       </div>
-      {cover && (
-        <div className="page cover">
-          <p>견적서</p>
-          <h1>{e.title}</h1>
-          <p>{e.lead.address}</p>
+      <div className="page cover">
+          <p>인테리어 견적서</p>
+          <h1>{site}</h1>
+          <p className="sub">{e.title}</p>
+          {site !== e.lead.address && e.lead.address && <p>{e.lead.address}</p>}
+          {hero?.url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="hero" src={hero.url} alt={hero.caption ?? '디자인 이미지'} />
+          )}
           <table className="kv">
             <tbody>
               <tr>
@@ -86,8 +94,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
           <div className="by">
             <CompanyLines c={co} nameClass="ep-co-name" />
           </div>
-        </div>
-      )}
+      </div>
       <div className="page">
         <h1>견 적 서</h1>
         <div className="ep-head">
@@ -222,6 +229,37 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
           {` · ${e.no}${e.version > 1 ? ` (${e.version}차)` : ''}`}
         </div>
       </div>
+      {design && hasPlan && (
+        <div className="page brk">
+          <h1>평 면 도</h1>
+          <p className="ep-sub">
+            {site}
+            {q ? ` · 전용 약 ${q.innerPyeong}평 (${q.innerM2}㎡) · 방 ${design.data.rooms.length}곳` : ''}
+          </p>
+          <PlanPrint data={design.data} />
+          <p className="ep-note">상담용 평면이라 실제 치수와 조금 다를 수 있어요. 시공 전 현장 실측으로 맞춰 드립니다.</p>
+        </div>
+      )}
+      {groups.length > 0 && (
+        <div className="page brk">
+          <h1>공간별 디자인</h1>
+          <p className="ep-sub">{site} · AI 예시 이미지는 실제 시공과 다를 수 있어요.</p>
+          {groups.map(([room, shots]) => (
+            <section key={room} className="ep-room">
+              <h2>{room}</h2>
+              <div className="ep-shots">
+                {shots.map((s) => (
+                  <figure key={s.id}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.url!} alt={s.caption ?? room} />
+                    <figcaption>{s.kind === 'render' ? `AI 예시 이미지${s.caption ? ` · ${s.caption.replace(/^AI · /, '')}` : ''}` : `3D 시안${s.caption ? ` · ${s.caption}` : ''}`}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -266,14 +304,23 @@ function Totals({ t, pct }: { t: ReturnType<typeof estimateTotals>; pct: number 
 const CSS = `
 .est-print .cover{display:flex;flex-direction:column}
 .est-print .cover>p{margin:0;font-size:14px;color:#505966}
-.est-print .cover>p:first-child{margin-top:48mm}
-.est-print .cover h1{text-align:left;font-size:32px;line-height:1.3;letter-spacing:0;margin:12px 0}
-.est-print .cover .kv{flex:none;margin-top:24mm;font-size:14px}
+.est-print .cover>p:first-child{margin-top:28mm}
+.est-print .cover h1{text-align:left;font-size:36px;line-height:1.3;letter-spacing:0;margin:10px 0 6px}
+.est-print .cover .sub{font-size:16px;color:#111}
+.est-print .cover .hero{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;margin-top:12mm}
+.est-print .cover .kv{flex:none;margin-top:12mm;font-size:14px}
 .est-print .cover .kv th{width:96px}
 .est-print .cover .by{margin-top:auto}
-.est-print .bar label{display:flex;gap:6px;align-items:center;margin:0}
-.est-print .bar input{width:auto}
-@media print{.est-print .page.cover{min-height:270mm!important;break-after:page}}
+@media print{.est-print .page.cover{min-height:270mm!important;break-after:page}.est-print .page.brk{break-before:page}}
+.est-print .ep-sub{text-align:center;color:#505966;margin:-10px 0 14px}
+.est-print .ep-plan{display:block;width:100%;max-height:220mm;margin:0 auto}
+.est-print .ep-note{color:#6b7482;font-size:11px;margin-top:8px}
+.est-print .ep-room{break-inside:avoid-page;margin-bottom:10px}
+.est-print .ep-room h2{border-bottom:1px solid #dcdfe4;padding-bottom:4px}
+.est-print .ep-shots{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.est-print .ep-shots figure{margin:0;break-inside:avoid}
+.est-print .ep-shots img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
+.est-print .ep-shots figcaption{font-size:11px;color:#505966;margin-top:2px}
 
 html[data-mood],html[data-mood] body{background:#eff3f8!important;color:#111!important}
 .est-print{font-size:12px;line-height:1.5;color:#111}
