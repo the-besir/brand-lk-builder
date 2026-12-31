@@ -226,7 +226,8 @@ function DatePop({
   const m = focus.getMonth();
   const first = new Date(y, m, 1);
   const days = new Date(y, m + 1, 0).getDate();
-  const cells: (Date | null)[] = [...Array(first.getDay()).fill(null), ...Array.from({ length: days }, (_, i) => new Date(y, m, i + 1))];
+  // 앞쪽도 지난달 날짜를 옅게 채운다 (빈칸을 두면 감싸는 화면의 스타일에 따라 빈칸이 사라져 요일이 밀린다)
+  const cells: (Date | null)[] = [...Array.from({ length: first.getDay() }, (_, i) => new Date(y, m, i - first.getDay() + 1)), ...Array.from({ length: days }, (_, i) => new Date(y, m, i + 1))];
   // 늘 여섯 줄: 다음 달 앞쪽 날도 옅게 이어 보여 준다 (달을 넘겨도 판 높이가 안 바뀐다)
   for (let i = 1; cells.length < 42; i++) cells.push(new Date(y, m + 1, i));
   const prevOk = !lo || new Date(y, m, 0) >= lo;

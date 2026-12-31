@@ -116,9 +116,9 @@ export function OfficeMsgs() {
               <b>{data.counts[k]}</b>건
             </button>
           ))}
-          <div title="문자 요금제를 정하기 전이라 예시 한도예요">
+          <div title="실제로 나간 것만 세요. 실패한 건은 빠져요. 한도는 문자 요금제를 정하기 전이라 임시로 둔 값이에요">
             <span>이번 달 남은 발송</span>
-            <b>{Math.max(0, data.quota.limit - data.quota.used)}</b>/ {data.quota.limit}건 <i>예시 한도</i>
+            <b>{Math.max(0, data.quota.limit - data.quota.used)}</b>/ {data.quota.limit}건 <i>임시 한도 · 나간 것만 셈</i>
           </div>
         </div>
       )}
