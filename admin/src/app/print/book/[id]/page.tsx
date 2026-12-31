@@ -179,10 +179,12 @@ export default function BookPrint({ params }: { params: Promise<{ id: string }> 
               <th>계약 금액</th>
               <td>{p.contractAmount ? `${full(p.contractAmount)}원 (부가가치세 포함)` : ''}</td>
             </tr>
-            <tr>
-              <th>현장 담당</th>
-              <td>{p.managers.map((x) => x.name).join(', ')}</td>
-            </tr>
+            {p.managers.length > 0 && (
+              <tr>
+                <th>현장 담당</th>
+                <td>{p.managers.map((x) => x.name).join(', ')}</td>
+              </tr>
+            )}
             {p.siteInfo && (
               <tr>
                 <th>현장 메모</th>

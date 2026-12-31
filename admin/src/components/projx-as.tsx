@@ -74,7 +74,9 @@ function StateChips({ rows, value, onChange }: { rows: AsTicket[]; value: AsStat
 }
 
 function TicketCard({ t, x, showProject, onOpen }: { t: AsTicket; x?: Extra; showProject?: boolean; onOpen: () => void }) {
-  const symptom = t.content || t.title;
+  // 여기서 접수하면 제목이 증상 첫 줄이라 증상만, A/S 관리에서 제목을 따로 적었으면 제목과 증상을 둘 다
+  const own = !!t.content && !t.content.startsWith(t.title);
+  const symptom = own ? t.title : t.content || t.title;
   return (
     <button type="button" className="lk-asx-card" onClick={onOpen}>
       <span className="row top">
@@ -88,6 +90,7 @@ function TicketCard({ t, x, showProject, onOpen }: { t: AsTicket; x?: Extra; sho
       </span>
       {showProject && <span className="sm mut">{t.project.name}</span>}
       <b className="ttl">{symptom}</b>
+      {own && <span className="sm mut">{t.content}</span>}
       <span className="lk-asx-facts">
         {[x?.space, t.trade, x?.fault].filter(Boolean).map((v) => (
           <span key={v as string}>{v}</span>

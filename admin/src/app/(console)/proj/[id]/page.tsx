@@ -636,6 +636,8 @@ export default function ProjectPage({
         </div>
       ) : tab === 'pay' ? (
         <BillingTab
+          // 계약 · 착공 · 준공일을 바꾸면 서버가 예정일을 다시 맞추니 새로 불러온다
+          key={`${p.contractDate ?? ''}|${p.startDate ?? ''}|${p.endDate ?? ''}`}
           projectId={p.id}
           projectName={p.name}
           canWrite={canWrite && can('con.billing.edit')}

@@ -267,7 +267,12 @@ export class DesignAiService {
       const design = await this.prisma.design.findUniqueOrThrow({
         where: { id: designId },
       });
-      const prompt = await this.renderPrompt(design.data, d.style, d.note);
+      const prompt = await this.renderPrompt(
+        design.data,
+        d.style,
+        d.note,
+        source.caption,
+      );
       const out =
         p.kind === 'gemini'
           ? await this.gemini(
@@ -312,6 +317,10 @@ export class DesignAiService {
       // 한 자리에 실사 한 장: 다시 만들었으면 예전 실사는 지운다
       if (orig.renders.length)
         await this.files.remove(orig.renders.map((r) => r.fileId));
+      await this.prisma.design.update({
+        where: { id: designId },
+        data: { updatedAt: new Date() },
+      });
       await this.finish(taskId, { status: 'done', shotId: shot.id });
     } catch (e) {
       this.logger.warn(`AI 렌더링 실패 ${taskId}: ${(e as Error).message}`);
@@ -327,8 +336,18 @@ export class DesignAiService {
     raw: unknown,
     style: DesignRenderStyle,
     note?: string,
+    caption?: string | null,
   ) {
     const data = cleanDesign(raw);
+    // 캡처 이름(찍은 방)을 알려 줘야 거실에 침대를 그리는 일이 없다
+    const here = caption
+      ? data.rooms.find((r) => r.name && caption.includes(r.name))
+      : undefined;
+    const scene = here
+      ? `This view is inside the room "${here.name}" (${DESIGN_ROOM_KINDS[here.kind].label}). Furnish it only as that kind of room: no bed outside a bedroom, no bathtub or toilet outside a bathroom.`
+      : caption
+        ? `This view: "${caption}". Furnish it only with furniture that fits this room.`
+        : '';
     const ids = [
       ...new Set(
         data.rooms.flatMap((r) =>
@@ -360,6 +379,7 @@ export class DesignAiService {
       'Turn this simple 3D interior model screenshot of a Korean apartment into a photorealistic interior design rendering.',
       'Keep exactly the same camera angle, room layout, wall positions, doors, windows and furniture placement. Do not add or remove walls or rooms.',
       'Replace the flat untextured look with realistic materials, real furniture and natural lighting with soft shadows.',
+      scene,
       `Style: ${DESIGN_RENDER_STYLES[style].prompt}.`,
       rooms ? `Finishes to keep (room: floor, walls): ${rooms}.` : '',
       note?.trim() ? `Designer note: ${note.trim().slice(0, 300)}` : '',

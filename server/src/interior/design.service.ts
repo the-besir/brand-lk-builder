@@ -312,6 +312,7 @@ export class DesignService {
         caption: d.caption?.trim() || null,
       },
     });
+    await this.touch(id);
     return this.get(id);
   }
 
@@ -366,6 +367,7 @@ export class DesignService {
     });
     if (!s) throw new NotFoundException('캡처를 찾지 못했어요.');
     await this.files.remove([s.fileId]);
+    await this.touch(id);
     return this.get(id);
   }
 
@@ -500,6 +502,14 @@ export class DesignService {
             : [],
         ),
       };
+    });
+  }
+
+  /** 캡처를 넣거나 지우면 시안 목록의 '고침' 시각도 바뀌게 */
+  private touch(id: string) {
+    return this.prisma.design.update({
+      where: { id },
+      data: { updatedAt: new Date() },
     });
   }
 

@@ -131,7 +131,7 @@ export function StaffRequests({ compact = false }: { compact?: boolean }) {
                     : current === 'leave'
                       ? { days: Number(f.get('days')) }
                       : {}),
-                }, `${labels[current]} 승인 요청을 올렸어요.`)
+                }, `${current === 'leave' ? ({ 1: '연차', 0.5: '반차', 0.25: '반반차' }[Number(f.get('days'))] ?? '휴가') : labels[current]} 승인 요청을 올렸어요.`)
               ) {
                 form.reset();
                 setDate('');

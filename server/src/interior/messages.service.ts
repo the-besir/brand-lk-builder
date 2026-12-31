@@ -75,6 +75,7 @@ const won = (n: number) => n.toLocaleString('ko-KR');
  */
 export const MSG_TEMPLATE: Partial<Record<MsgKind, string>> = {
   'estimate.link': '견적서 링크',
+  'lead.received': '문의 접수 안내',
   'pay.notice': '입금 안내',
   'share.link': '고객 페이지 링크',
   'week.report': '주간 공사 보고',
@@ -567,6 +568,8 @@ export class MessagesService implements OnModuleInit {
                 '아쉽게도 이번 공사는 일정상 맡아 드리기 어렵습니다. 다음에 다시 찾아 주시면 성심껏 도와드리겠습니다.',
               ]),
         ].join('\n'),
+        tpl: MSG_TEMPLATE[kind],
+        vars: { ...base, 고객명: l.name },
       };
     }
     // as.received · as.visit · as.done

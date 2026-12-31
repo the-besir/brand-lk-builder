@@ -774,7 +774,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           <div className="sm-body">
             {canWrite && ai?.render.provider && (
               <p className="sm-note">
-                AI 실사화: 오늘 {ai.render.left == null ? `${ai.render.used ?? 0}장 만듦` : `${ai.render.left}장 남음`}
+                AI 실사화(회사 전체): 오늘 {ai.render.left == null ? `${ai.render.used ?? 0}장 만듦` : `${ai.render.left}장 남음`}
                 {renderTasks.some((t) => t.status === 'running') ? ` · 만드는 중 ${renderTasks.filter((t) => t.status === 'running').length}장 (보통 20초쯤 뒤 캡처 자리에 들어가요)` : ''}
               </p>
             )}
@@ -803,8 +803,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                     )}
                     <figcaption>
                       <span>
-                        {x.caption ?? '3D 화면'}
-                        {x.kind === 'render' && <span className="sm-ai">AI</span>}
+                        {orig ? `원본 3D${orig.caption ? ` · ${orig.caption}` : ''}` : (x.caption ?? '3D 화면')}
+                        {x.kind === 'render' && !orig && <span className="sm-ai">AI</span>}
                       </span>
                       {canWrite && (
                         <button type="button" className="pp-x" title="캡처 지우기" aria-label="캡처 지우기" onClick={() => delShot(x.id)}>
@@ -2214,7 +2214,7 @@ function RenderDialog({
           <img src={src.url} alt={src.caption ?? '3D 캡처'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12 }} />
         )}
         <div className="xs mut">
-          {src?.caption ?? '3D 화면'} · {left == null ? `오늘 ${status?.render.used ?? 0}장 만듦` : `오늘 ${left}장 남음`}
+          {src?.caption ?? '3D 화면'} · {left == null ? `회사 전체 오늘 ${status?.render.used ?? 0}장 만듦` : `회사 전체 오늘 ${left}장 남음`}
         </div>
         <div>
           <div className="sm b" style={{ marginBottom: 6 }}>

@@ -127,6 +127,8 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
       await load(true);
     } catch (e) {
       toast((e as Error).message);
+      // 실패한 기록(까닭 포함)도 아래 '이 건으로 보낸 안내'에 바로 보이게
+      await load(true).catch(() => undefined);
     } finally {
       setBusy(false);
     }
