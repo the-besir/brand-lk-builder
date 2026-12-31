@@ -538,6 +538,11 @@ function TicketDialog({ project, ticket, extra, canWrite, showLink, onBack, onCl
           </span>
         )}
         <span className="grow" />
+        {t && canWrite && t.status === 'RECEIVED' && (
+          <span data-guard-skip>
+            <MessageButton kind="as.received" refId={t.id} label="접수 안내 보내기" className="btn sm" />
+          </span>
+        )}
         {t && canWrite && t.visitAt && t.status === 'SCHEDULED' && (
           <span data-guard-skip>
             <MessageButton kind="as.visit" refId={t.id} label="방문 안내 보내기" className="btn sm" />
