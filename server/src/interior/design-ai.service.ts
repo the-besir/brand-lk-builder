@@ -253,6 +253,106 @@ export class DesignAiService {
     return { taskId: t.id };
   }
 
+  /**
+   * 고른 캡처들을 한 번에 실사화. 아직 실사가 없는 3D 캡처만 받고, 하루 남은 횟수 안에서만.
+   * 일은 한꺼번에 만들어 화면에 '만드는 중 N장'으로 보이고, 실제로는 두 장씩 차례로 그린다
+   */
+  async renderMany(
+    u: AuthUser,
+    designId: string,
+    d: { shotIds: string[]; style: DesignRenderStyle; note?: string },
+  ) {
+    const p = this.provider();
+    if (!p)
+      throw new ServiceUnavailableException(
+        'AI 렌더링 키가 없어요. 서버 환경변수 GEMINI_API_KEY 또는 OPENAI_API_KEY 를 넣어 주세요.',
+      );
+    const design = await this.prisma.design.findUnique({
+      where: { id: designId },
+    });
+    if (!design) throw new NotFoundException('3D 시안을 찾지 못했어요.');
+    const ids = [...new Set(d.shotIds)];
+    const shots = await this.prisma.designShot.findMany({
+      where: {
+        id: { in: ids },
+        designId,
+        kind: 'capture',
+        renders: { none: {} },
+      },
+      orderBy: { sort: 'asc' },
+    });
+    if (!shots.length)
+      throw new BadRequestException(
+        '실사화할 3D 캡처가 없어요. 이미 실사가 있는 캡처는 빼고 골라 주세요.',
+      );
+    const running = await this.prisma.designTask.count({
+      where: {
+        designId,
+        kind: 'render',
+        status: 'running',
+        createdAt: { gte: new Date(Date.now() - STALE_MS) },
+      },
+    });
+    if (running)
+      throw new BadRequestException(
+        '이 시안은 실사화가 진행 중이에요. 끝난 뒤 다시 골라 주세요.',
+      );
+    const cap = renderCap();
+    if (cap != null) {
+      const left = cap - (await this.todayCount('render'));
+      if (left <= 0)
+        throw new BadRequestException(
+          '오늘 AI 렌더링 횟수를 다 썼어요. 내일 다시 해 주세요.',
+        );
+      if (shots.length > left)
+        throw new BadRequestException(
+          `오늘 ${left}장만 더 만들 수 있어요. ${left}장 이하로 골라 주세요.`,
+        );
+    }
+    const tasks: { shot: (typeof shots)[number]; task: { id: string } }[] = [];
+    for (const s of shots)
+      tasks.push({
+        shot: s,
+        task: await this.prisma.designTask.create({
+          data: {
+            leadId: design.leadId,
+            designId,
+            kind: 'render',
+            input: {
+              shotId: s.id,
+              style: d.style,
+              note: d.note ?? null,
+              provider: p.kind,
+              batch: true,
+            },
+            createdBy: u.id,
+          },
+        }),
+      });
+    await this.audit.log({
+      actor: u,
+      action: 'design.render',
+      target: 'Design',
+      targetId: designId,
+      diff: { style: d.style, provider: p.kind, count: tasks.length },
+    });
+    // 두 장씩: AI 쪽 동시 요청을 줄이고, 기다리던 일은 시작할 때 시각을 새로 찍어 '오래 걸림'으로 보지 않게
+    const queue = [...tasks];
+    const worker = async () => {
+      for (let x = queue.shift(); x; x = queue.shift()) {
+        await this.prisma.designTask
+          .update({ where: { id: x.task.id }, data: { createdAt: new Date() } })
+          .catch(() => undefined);
+        await this.runRender(x.task.id, u.id, designId, x.shot, d, p);
+      }
+    };
+    void Promise.all([worker(), worker()]);
+    return {
+      taskIds: tasks.map((x) => x.task.id),
+      skipped: ids.length - shots.length,
+    };
+  }
+
   private async runRender(
     taskId: string,
     userId: string,

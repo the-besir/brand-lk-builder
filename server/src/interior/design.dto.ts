@@ -1,4 +1,7 @@
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -11,6 +14,7 @@ import {
   Min,
 } from 'class-validator';
 import {
+  DESIGN_MAX_SHOTS,
   DESIGN_PRESET_KEYS,
   DESIGN_RENDER_STYLE_KEYS,
   type DesignPreset,
@@ -54,6 +58,17 @@ export class DesignToEstimateDto {
 export class DesignRenderDto {
   /** 다시 그릴 3D 캡처 */
   @IsString() shotId!: string;
+  @IsIn(DESIGN_RENDER_STYLE_KEYS) style!: DesignRenderStyle;
+  @IsOptional() @IsString() @Length(0, 300) note?: string;
+}
+
+/** 여러 캡처를 한 번에 실사화 (같은 분위기 · 메모) */
+export class DesignRenderManyDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(DESIGN_MAX_SHOTS)
+  @IsString({ each: true })
+  shotIds!: string[];
   @IsIn(DESIGN_RENDER_STYLE_KEYS) style!: DesignRenderStyle;
   @IsOptional() @IsString() @Length(0, 300) note?: string;
 }

@@ -16,6 +16,7 @@ import {
   DesignFromPlanDto,
   DesignLandDto,
   DesignRenderDto,
+  DesignRenderManyDto,
   DesignPanoDto,
   DesignShotDto,
   DesignToEstimateDto,
@@ -155,6 +156,18 @@ export class DesignController {
     @Body() d: DesignRenderDto,
   ) {
     return this.ai.render(u, id, d);
+  }
+
+  /** 고른 3D 캡처들을 한 번에 AI 실사화 (두 장씩 차례로) */
+  @Post(':id/render-many')
+  @HttpCode(200)
+  @Menu('studio', 'WRITE')
+  renderMany(
+    @CurrentUser() u: AuthUser,
+    @Param('id') id: string,
+    @Body() d: DesignRenderManyDto,
+  ) {
+    return this.ai.renderMany(u, id, d);
   }
 
   @Post(':id/estimate')
