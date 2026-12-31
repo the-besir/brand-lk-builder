@@ -76,6 +76,10 @@ const won = (n: number) => n.toLocaleString('ko-KR');
 export const MSG_TEMPLATE: Partial<Record<MsgKind, string>> = {
   'estimate.link': '견적서 링크',
   'lead.received': '문의 접수 안내',
+  'lead.decline': '문의 거절 안내',
+  'as.received': 'A/S 접수 안내',
+  'as.done': 'A/S 완료 안내',
+  'office.meeting': '고객 미팅 안내',
   'pay.notice': '입금 안내',
   'share.link': '고객 페이지 링크',
   'week.report': '주간 공사 보고',
@@ -189,7 +193,8 @@ export class MessagesService implements OnModuleInit {
     // 알림톡 템플릿은 '#{고객명}님', '#{견적명} 견적서' 로 쓰여 있어 값 쪽에서 겹치는 말을 뺀다
     const v = t.vars ? { ...t.vars } : undefined;
     if (v?.고객명) v.고객명 = v.고객명.trim().replace(/(.)님$/, '$1');
-    if (v?.견적명) v.견적명 = v.견적명.trim().replace(/\s*견적서?$/, '') || v.견적명;
+    if (v?.견적명)
+      v.견적명 = v.견적명.trim().replace(/\s*견적서?$/, '') || v.견적명;
     return { ...t, text: t.text.replace(/님님/g, '님'), vars: v };
   }
 
@@ -546,6 +551,49 @@ export class MessagesService implements OnModuleInit {
         },
       };
     }
+    if (kind === 'office.meeting') {
+      const ev = await this.prisma.officeEvent.findUnique({
+        where: { id: ref },
+        select: { date: true, time: true, place: true, projectId: true },
+      });
+      if (!ev) throw new NotFoundException('일정을 찾지 못했어요.');
+      if (!ev.projectId || !ev.time)
+        throw new BadRequestException(
+          '현장과 시간이 있는 일정만 고객에게 안내할 수 있어요.',
+        );
+      const p = await this.prisma.project.findUnique({
+        where: { id: ev.projectId },
+        select: {
+          name: true,
+          address: true,
+          lead: { select: { name: true, phoneEnc: true } },
+        },
+      });
+      if (!p) throw new NotFoundException('현장을 찾지 못했어요.');
+      const name = p.lead?.name ?? '고객';
+      const when = `${mdLong(ev.date)} ${ev.time}`;
+      const place = ev.place?.trim() || p.address || p.name;
+      return {
+        projectId: ev.projectId,
+        toName: name,
+        phone: decryptField(p.lead?.phoneEnc),
+        text: [
+          `${head} ${name}님, 안녕하세요.`,
+          `${p.name} 미팅 일정 안내드립니다.`,
+          `일시: ${when}`,
+          `장소: ${place}`,
+          '일정이 어려우시면 이 번호로 연락 주세요.',
+        ].join('\n'),
+        tpl: MSG_TEMPLATE[kind],
+        vars: {
+          ...base,
+          고객명: name,
+          현장명: p.name,
+          일시: when,
+          장소: place,
+        },
+      };
+    }
     if (kind === 'lead.received' || kind === 'lead.decline') {
       const l = await this.prisma.lead.findUnique({
         where: { id: ref },
@@ -572,7 +620,9 @@ export class MessagesService implements OnModuleInit {
         vars: { ...base, 고객명: l.name },
       };
     }
-    // as.received · as.visit · as.done
+    // as.received · as.visit · as.done (그 밖의 종류는 아래에서 막는다)
+    if (!kind.startsWith('as.'))
+      throw new BadRequestException('아직 보낼 수 없는 안내예요.');
     const t = await this.prisma.asTicket.findUnique({
       where: { id: ref },
       select: {
@@ -605,6 +655,8 @@ export class MessagesService implements OnModuleInit {
           `접수하신 A/S(${t.title}) 잘 받았습니다.`,
           '담당자가 확인한 뒤 방문 일정을 안내드리겠습니다.',
         ].join('\n'),
+        tpl: MSG_TEMPLATE[kind],
+        vars: { ...base, 고객명: name, 제목: t.title },
       };
     if (kind === 'as.done')
       return {
@@ -616,6 +668,8 @@ export class MessagesService implements OnModuleInit {
           `접수하신 A/S(${t.title}) 처리를 마쳤습니다.`,
           '불편한 점이 남아 있으면 이 번호로 연락 주세요.',
         ].join('\n'),
+        tpl: MSG_TEMPLATE[kind],
+        vars: { ...base, 고객명: name, 제목: t.title },
       };
     if (kind !== 'as.visit')
       throw new BadRequestException('아직 보낼 수 없는 안내예요.');
