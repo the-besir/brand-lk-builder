@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { encryptField, maskPhone } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -77,7 +77,7 @@ export class MessagingService {
       this.logger.warn(`알림톡 템플릿 읽기 실패: ${(e as Error).message}`);
       return {
         channel: 'sms',
-        why: '알림톡 템플릿을 읽지 못했어요',
+        why: `알림톡 템플릿을 읽지 못했어요 (${(e as Error).message})`,
       };
     }
     if (!t)
@@ -137,7 +137,7 @@ export class MessagingService {
 
   /**
    * 화면에서 바로 보내고 보낸 기록(Message)에 남긴다. 알림톡 템플릿이 없으면 문자로.
-   * 실패하면 던진다 (기록은 남기지 않는다).
+   * 실패하면 실패 기록(status FAILED, vars.error 에 까닭)을 남기고 까닭을 담아 던진다.
    */
   async sendDirect(d: {
     kind: DirectKind;
@@ -148,12 +148,32 @@ export class MessagingService {
     smsText: string;
     by: string;
   }) {
-    const r = await this.deliver(
-      d.phone,
-      DIRECT_KINDS[d.kind].tpl,
-      d.vars,
-      d.smsText,
-    );
+    let r: Awaited<ReturnType<MessagingService['deliver']>>;
+    try {
+      r = await this.deliver(
+        d.phone,
+        DIRECT_KINDS[d.kind].tpl,
+        d.vars,
+        d.smsText,
+      );
+    } catch (e) {
+      const error = (e as Error).message;
+      await this.prisma.message.create({
+        data: {
+          kind: d.kind,
+          refId: d.refId,
+          channel: 'sms',
+          toName: d.toName,
+          toEnc: encryptField(d.phone),
+          toMask: maskPhone(d.phone) ?? '번호 없음',
+          text: d.smsText,
+          status: 'FAILED',
+          vars: { error },
+          by: d.by,
+        },
+      });
+      throw new BadRequestException(`보내지 못했어요. ${error}`);
+    }
     await this.prisma.message.create({
       data: {
         kind: d.kind,

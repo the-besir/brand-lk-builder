@@ -182,7 +182,13 @@ export class MessagesService implements OnModuleInit {
     );
   }
 
+  /** 이름이 '손님' · '고객님'처럼 끝나면 '님'이 겹치지 않게 */
   private async target(kind: MsgKind, ref: string): Promise<Target> {
+    const t = await this.buildTarget(kind, ref);
+    return { ...t, text: t.text.replace(/님님/g, '님') };
+  }
+
+  private async buildTarget(kind: MsgKind, ref: string): Promise<Target> {
     const co = await this.company.get();
     const head = `[${co.name}]`;
     const base = { 회사명: co.name };
@@ -399,7 +405,10 @@ export class MessagesService implements OnModuleInit {
       const lines = tasks.map((t) => {
         const s = md(t.startDate);
         const e = md(t.endDate);
-        const where = t.project.address || t.project.name;
+        // 같은 주소에 현장이 둘이어도 구분되게 현장 이름을 먼저, 주소는 괄호로
+        const where = t.project.address
+          ? `${t.project.name} (${t.project.address})`
+          : t.project.name;
         return `· ${s === e ? s : `${s}~${e}`} ${where} ${t.name}`;
       });
       return {
@@ -779,6 +788,8 @@ export class MessagesService implements OnModuleInit {
 
   private state(m: Message, a?: Approval | null): MsgStatusKey {
     if (m.status === 'SENT') return 'SENT';
+    // 화면에서 바로 보내다 실패한 것 (팀원 초대 · 협력팀 일정 링크)
+    if (m.status === 'FAILED') return 'FAILED';
     if (!a) return 'REJECTED';
     if (a.status === 'PENDING') return 'PENDING';
     if (a.status === 'APPROVED') return 'APPROVED';
@@ -810,7 +821,12 @@ export class MessagesService implements OnModuleInit {
         text: m.text,
         status: this.state(m, a),
         manual: m.manual,
-        error: a?.status === 'FAILED' ? a.error : null,
+        error:
+          a?.status === 'FAILED'
+            ? a.error
+            : m.status === 'FAILED'
+              ? ((m.vars as { error?: string } | null)?.error ?? null)
+              : null,
         reason: a?.status === 'REJECTED' ? a.reason : null,
         sentAt: m.sentAt?.toISOString() ?? null,
         byName: m.by ? (uName.get(m.by) ?? null) : null,

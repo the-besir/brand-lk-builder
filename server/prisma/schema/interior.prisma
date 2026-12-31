@@ -1318,7 +1318,7 @@ model Message {
   toEnc      String?
   toMask     String
   text       String
-  status     String    @default("REQUESTED") // REQUESTED, SENT
+  status     String    @default("REQUESTED") // REQUESTED, SENT, FAILED(화면에서 바로 보내다 실패, vars.error)
   manual     Boolean   @default(false)
   approvalId String?
   providerId String? // 솔라피 messageId

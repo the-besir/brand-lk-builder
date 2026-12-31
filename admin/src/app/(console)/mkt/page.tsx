@@ -309,7 +309,8 @@ function SpendCard({
   );
   const [draft, setDraft] = useState<Record<string, string>>({});
   useEffect(() => setDraft({}), [month, o]);
-  const sum = [...saved.values()].reduce((a, b) => a + b, 0);
+  // 지금 안 쓰는 채널의 예전 광고비는 위쪽 요약처럼 합계에서 뺀다
+  const sum = [...saved.entries()].filter(([c]) => !(RETIRED_LEAD_SOURCES as readonly string[]).includes(c)).reduce((a, [, b]) => a + b, 0);
   // 뺀 채널은 그 달에 예전 광고비가 남아 있을 때만 보여 지울 수 있게 한다
   const retired = RETIRED_LEAD_SOURCES.filter((c) => saved.has(c));
 

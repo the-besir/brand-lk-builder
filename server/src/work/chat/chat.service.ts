@@ -446,7 +446,12 @@ export class ChatService {
       .map((x) => ({
         id: x.id,
         name: x.name,
-        tag: pmap.get(x.id)?.jobRole ?? null,
+        // 대표 계정은 직무를 따로 안 정했으면(기본값 '직원') '대표'로 보인다
+        tag:
+          x.kind === 'ADMIN' &&
+          (!pmap.get(x.id)?.jobRole || pmap.get(x.id)?.jobRole === '직원')
+            ? '대표'
+            : (pmap.get(x.id)?.jobRole ?? null),
         sort: pmap.get(x.id)?.sort ?? 0,
         canViewProject:
           x.kind === 'ADMIN' || (x.permissions[0]?.access ?? 'NONE') !== 'NONE',

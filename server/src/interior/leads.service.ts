@@ -413,7 +413,13 @@ export class LeadsService {
     const consult = (
       await this.prisma.project.findMany({
         where: { leadId, deletedAt: null },
-        select: { id: true, status: true, contractDate: true },
+        select: {
+          id: true,
+          status: true,
+          contractDate: true,
+          customerName: true,
+          customerPhone: true,
+        },
         orderBy: { createdAt: 'asc' },
       })
     ).find(isConsult);
@@ -437,6 +443,9 @@ export class LeadsService {
         endDate: optDay(d.endDate),
         managerId,
         estimateId: d.estimateId || null,
+        // 현장 고객 = 문의 손님 (상담 현장에 이미 적어 둔 고객은 그대로)
+        customerName: consult?.customerName || lead.name,
+        customerPhone: consult?.customerPhone || lead.phoneEnc,
       };
       const p = consult
         ? await tx.project.update({

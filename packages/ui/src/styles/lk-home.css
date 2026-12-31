@@ -315,8 +315,8 @@ body:has(.modal.show) .lk-ai-fab { visibility: hidden; }
 @media (max-width: 860px) {
   .lk-ai-fab { right: 16px; bottom: calc(160px + env(safe-area-inset-bottom)); width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 50%; }
   /* 아래로 스크롤하는 동안 둥근 버튼을 옆으로 비켜 둔다 (fab-hide.tsx) */
-  .lk-ai-fab, .lk-quick.fab { transition: transform .2s ease, opacity .2s ease; }
-  body.fab-hide .lk-ai-fab, body.fab-hide .lk-quick.fab { opacity: 0; pointer-events: none; transform: translateX(24px); }
+  .lk-ai-fab, .lk-quick.fab, .lk-of-fab { transition: transform .2s ease, opacity .2s ease; }
+  body.fab-hide :is(.lk-ai-fab, .lk-quick.fab, .lk-of-fab) { opacity: 0; pointer-events: none; transform: translateX(24px); }
   .lk-ai-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .lk-ai { inset: 0; width: auto; max-width: none; padding-bottom: env(safe-area-inset-bottom); border-radius: 0; }
   .lk-ai-head .btn, .lk-ai-input .btn { min-height: 44px; }

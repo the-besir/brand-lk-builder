@@ -117,7 +117,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
   const noPhone = !d?.toMask && !other;
   const send = async (manual: boolean) => {
     if (manual && !confirm('직접 보낸 것으로 기록할까요? (솔라피로는 보내지 않아요)')) return;
-    if (!manual && !confirm(`${other ? to.trim() : (d?.toName ?? '받는 사람')}님께 ${ata ? '알림톡' : '문자'}을 지금 보낼까요?`)) return;
+    if (!manual && !confirm(`${(other ? to.trim() : (d?.toName ?? '받는 사람')).replace(/님$/, '')}님께 ${ata ? '알림톡을' : '문자를'} 지금 보낼까요?`)) return;
     setBusy(true);
     try {
       // 직접 보낸 기록은 주소가 들어 있는 문자 문구로 남긴다
