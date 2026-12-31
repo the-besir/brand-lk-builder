@@ -66,8 +66,8 @@ export function shotsByRoom(d: EstimateDesign) {
     const room = [...names].sort((a, b) => b.length - a.length).find((n) => cap.includes(n)) ?? '그 밖의 장면';
     groups.set(room, [...(groups.get(room) ?? []), s]);
   }
-  const order = [...names, '그 밖의 장면'];
-  return [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  // 캡처 모음 순서(찍은 순서)대로. '그 밖의 장면'은 맨 뒤
+  return [...groups.entries()].sort((a, b) => (a[0] === '그 밖의 장면' ? 1 : 0) - (b[0] === '그 밖의 장면' ? 1 : 0));
 }
 
 /** 인쇄용 평면도 (그리기만, 손으로 고칠 수 없음). 방 · 문 · 창 · 가구와 방마다 이름 · 면적 */

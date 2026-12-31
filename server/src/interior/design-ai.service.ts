@@ -224,9 +224,9 @@ export class DesignAiService {
         createdAt: { gte: new Date(Date.now() - STALE_MS) },
       },
     });
-    if (running >= 2)
+    if (running)
       throw new BadRequestException(
-        '이 시안은 렌더링이 이미 2장 진행 중이에요. 끝난 뒤 해 주세요.',
+        '이 시안은 실사화가 진행 중이에요. 끝난 뒤 다시 해 주세요.',
       );
     const t = await this.prisma.designTask.create({
       data: {

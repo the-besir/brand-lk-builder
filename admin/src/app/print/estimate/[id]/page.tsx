@@ -43,7 +43,8 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
     .map((tr) => ({ tr, sum: e.items.filter((i) => i.trade === tr).reduce((a, i) => a + lineAmount(i), 0) }))
     .filter((x) => x.sum > 0);
   const valid = new Date(new Date(e.date).getTime() + co.validDays * 86_400_000);
-  const site = e.lead.siteName?.trim() || e.lead.address;
+  // 표지 큰 글씨: 단지명 → 주소 → 견적 이름 (둘 다 빈 예전 문의도 빈칸이 안 되게)
+  const site = e.lead.siteName?.trim() || e.lead.address.trim() || e.title;
   const groups = design ? shotsByRoom(design) : [];
   const hero = design?.shots.find((s) => s.kind === 'render') ?? design?.shots[0];
   const hasPlan = !!design?.data.rooms.length;
@@ -57,13 +58,16 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
     <div className="est-print">
       <style>{CSS}</style>
       <div className="no-print bar">
-        <span>미리보기 · 원가는 찍히지 않아요{design ? '' : ' · 3D 시안이 없어 평면도 · 사진은 빠져요'}</span>
+        <span>
+          미리보기 · 원가는 찍히지 않아요
+          {!design ? ' · 3D 시안이 없어 평면도 · 사진은 빠져요' : !groups.length ? ' · 3D 캡처가 없어 공간별 디자인은 빠져요' : ''}
+        </span>
         <button onClick={() => window.print()}>인쇄 · PDF로 저장</button>
       </div>
       <div className="page cover">
           <p>인테리어 견적서</p>
           <h1>{site}</h1>
-          <p className="sub">{e.title}</p>
+          {site !== e.title && <p className="sub">{e.title}</p>}
           {site !== e.lead.address && e.lead.address && <p>{e.lead.address}</p>}
           {hero?.url && (
             // eslint-disable-next-line @next/next/no-img-element
@@ -233,8 +237,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
         <div className="page brk">
           <h1>평 면 도</h1>
           <p className="ep-sub">
-            {site}
-            {q ? ` · 전용 약 ${q.innerPyeong}평 (${q.innerM2}㎡) · 방 ${design.data.rooms.length}곳` : ''}
+            {[site, q ? `전용 약 ${q.innerPyeong}평 (${q.innerM2}㎡)` : '', `방 ${design.data.rooms.length}곳`].filter(Boolean).join(' · ')}
           </p>
           <PlanPrint data={design.data} />
           <p className="ep-note">상담용 평면이라 실제 치수와 조금 다를 수 있어요. 시공 전 현장 실측으로 맞춰 드립니다.</p>

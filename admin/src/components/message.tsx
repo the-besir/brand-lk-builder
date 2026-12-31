@@ -152,7 +152,8 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
       <div className="box col" style={{ gap: 10, maxHeight: '90vh', overflowY: 'auto', maxWidth: 560 }}>
         <div className="row" style={{ gap: 8 }}>
           <h2 style={{ margin: 0 }}>
-            {MSG_KINDS[kind].label} {d ? (ata ? '알림톡' : '문자') : '안내'}
+            {MSG_KINDS[kind].label}
+            {d ? (ata ? ' 알림톡' : ' 문자') : MSG_KINDS[kind].label.endsWith('안내') ? '' : ' 안내'}
           </h2>
           <span className="grow" />
           <button className="btn sm ghost" onClick={onClose}>

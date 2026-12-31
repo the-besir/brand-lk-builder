@@ -156,7 +156,9 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   useEffect(() => {
     if (!menu) return;
     const down = (e: PointerEvent) => {
-      if (barRef.current && !barRef.current.contains(e.target as Node)) setMenu(null);
+      // 메뉴에서 연 창(AI 실사화 등, body 에 붙는다) 안을 누른 것은 바깥으로 보지 않는다 — 창을 닫아도 캡처 모음이 남게
+      const el = e.target as Element | null;
+      if (barRef.current && !barRef.current.contains(el) && !el?.closest?.('.modal')) setMenu(null);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenu(null);
@@ -223,6 +225,8 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const renderTasks = aiTasks.filter((t) => t.kind === 'render');
   /** 캡처마다 진행 중 · 최근 1시간 실패한 실사화 (서버는 원본 캡처를 input.shotId 에 둔다) */
   const renderOf = (sid: string) => renderTasks.filter((t) => t.input?.shotId === sid);
+  /** 이 시안에서 실사화가 돌고 있으면 새로 시작하지 않는다 (끝난 뒤 한 번에 · 하나씩) */
+  const rendering = renderTasks.some((t) => t.status === 'running');
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -793,7 +797,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
               if (!free.length) return null;
               if (!picks)
                 return (
-                  <button type="button" className="pb wide" disabled={ai.render.left === 0} onClick={() => setPicks(free.map((x) => x.id))}>
+                  <button type="button" className="pb wide" disabled={ai.render.left === 0 || rendering} title={rendering ? '지금 만드는 실사화가 끝나면 할 수 있어요' : ''} onClick={() => setPicks(free.map((x) => x.id))}>
                     실사 안 된 캡처 골라 한 번에 실사화 ({free.length}장)
                   </button>
                 );
@@ -862,11 +866,11 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
                           <button
                             type="button"
                             className="pb wide"
-                            disabled={!x.url || ai.render.left === 0 || going > 0}
-                            title={ai.render.left === 0 ? '오늘 AI 실사화 횟수를 다 썼어요' : ''}
+                            disabled={!x.url || ai.render.left === 0 || rendering}
+                            title={ai.render.left === 0 ? '오늘 AI 실사화 횟수를 다 썼어요' : rendering && !going ? '지금 만드는 실사화가 끝나면 할 수 있어요' : ''}
                             onClick={() => setRenderShot(x.id)}
                           >
-                            {going ? 'AI 실사화 만드는 중' : x.source ? '다른 느낌으로 다시' : 'AI 실사화'}
+                            {going ? 'AI 실사화 만드는 중' : rendering ? '다른 실사화가 끝난 뒤' : x.source ? '다른 느낌으로 다시' : 'AI 실사화'}
                           </button>
                           {failed && <p className="sm-fail">AI 실사화 실패: {failed.error ?? '원인을 알 수 없어요'}</p>}
                         </>
@@ -2278,7 +2282,7 @@ function RenderDialog({
           )
         )}
         <div className="xs mut">
-          {many ? `${many.length}장을 같은 분위기로 · 두 장씩 차례로 만들어요` : (src?.caption ?? '3D 화면')} · {left == null ? `회사 전체 오늘 ${status?.render.used ?? 0}장 만듦` : `회사 전체 오늘 ${left}장 남음`}
+          {many ? (many.length > 1 ? `${many.length}장을 같은 분위기로 · 두 장씩 차례로 만들어요` : (many[0]?.caption ?? '3D 화면')) : (src?.caption ?? '3D 화면')} · {left == null ? `회사 전체 오늘 ${status?.render.used ?? 0}장 만듦` : `회사 전체 오늘 ${left}장 남음`}
         </div>
         <div>
           <div className="sm b" style={{ marginBottom: 6 }}>
