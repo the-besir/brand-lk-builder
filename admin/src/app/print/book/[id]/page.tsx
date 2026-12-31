@@ -114,7 +114,7 @@ export default function BookPrint({ params }: { params: Promise<{ id: string }> 
           <p>{p.address}</p>
           <p>{period(p)}</p>
           <p className="co">
-            {co.name} · {co.phone}
+            {[co.name, co.phone].filter(Boolean).join(' · ')}
           </p>
           {inside && <p style={{ color: '#b3261e' }}>회사 내부용 (원가 포함)</p>}
         </div>

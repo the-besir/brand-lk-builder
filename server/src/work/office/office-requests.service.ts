@@ -11,7 +11,7 @@ import { AuditService } from '../../audit/audit.service';
 import type { AuthUser } from '../../auth/auth.types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { day } from '../work-lib';
-import { LEAVE_APPROVAL, REQUESTS_ON_KEY } from './office.service';
+import { LEAVE_APPROVAL } from './office.service';
 import { OfficePeople } from './office-people';
 import { REQUEST_KINDS, type StaffRequestDto } from './office.dto';
 
@@ -103,9 +103,9 @@ export class OfficeRequestsService implements OnModuleInit {
   }
 
   async list(u: AuthUser) {
-    const [boss, enabled] = await Promise.all([
+    const [boss, conf] = await Promise.all([
       this.people.exec(u),
-      this.people.setting(REQUESTS_ON_KEY, true),
+      this.people.requestConf(),
     ]);
     const rows = await this.prisma.approval.findMany({
       where: {
@@ -117,8 +117,8 @@ export class OfficeRequestsService implements OnModuleInit {
     });
     return {
       boss,
-      enabled,
-      kinds: [...REQUEST_KINDS],
+      enabled: conf.enabled,
+      kinds: conf.kinds,
       rows: rows.map((r) => {
         const p = (r.payload ?? {}) as Record<string, unknown>;
         return {
@@ -157,8 +157,13 @@ export class OfficeRequestsService implements OnModuleInit {
   }
 
   async add(u: AuthUser, d: StaffRequestDto) {
-    if (!(await this.people.setting(REQUESTS_ON_KEY, true)))
+    const conf = await this.people.requestConf();
+    if (!conf.enabled)
       throw new BadRequestException('직원 승인 요청이 꺼져 있어요.');
+    if (!conf.kinds.includes(d.kind))
+      throw new BadRequestException(
+        `${LABEL[d.kind]} 요청은 꺼져 있어요. 대표나 총괄이 팀 관리에서 켤 수 있어요.`,
+      );
     if (d.kind === 'purchase' && !d.amount)
       throw new BadRequestException('금액을 적어 주세요.');
     const days = d.kind === 'leave' ? (d.days ?? 1) : 0;

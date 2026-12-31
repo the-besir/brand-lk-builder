@@ -66,6 +66,30 @@ export class OfficePeople {
     return isBoss(u) || EXEC_ROLES.includes(await this.orgRole(u));
   }
 
+  /**
+   * 직원 승인 요청 설정. 팀 관리의 '직원 승인 요청' 카드(team.approval)가 기준이고,
+   * 그 카드를 한 번도 저장하지 않았으면 예전 사무실 설정(office.requests.enabled, 기본 켬)을 따른다.
+   */
+  async requestConf(): Promise<{
+    enabled: boolean;
+    kinds: ('leave' | 'purchase' | 'issue')[];
+  }> {
+    const [team, legacy] = await Promise.all([
+      this.prisma.setting.findUnique({ where: { key: 'team.approval' } }),
+      this.setting('office.requests.enabled', true),
+    ]);
+    const v = team?.value as Partial<
+      Record<'enabled' | 'leave' | 'purchase' | 'issue', boolean>
+    > | null;
+    if (!v) return { enabled: !!legacy, kinds: ['leave', 'purchase', 'issue'] };
+    return {
+      enabled: !!v.enabled,
+      kinds: (['leave', 'purchase', 'issue'] as const).filter(
+        (k) => v[k] !== false,
+      ),
+    };
+  }
+
   async setting<T>(key: string, fallback: T): Promise<T> {
     const s = await this.prisma.setting.findUnique({ where: { key } });
     return (s?.value as T | undefined) ?? fallback;

@@ -282,6 +282,7 @@ export function OfficeCalendar({ base, view, onChanged }: { base: OfBase; view: 
           {e.time && <b>{e.time}</b>}
           {e.isPrivate && <Icon name="lock" size={12} />}
           {e.repeat && <Icon name="repeat" size={12} />}
+          {(e.tag === '반차' || e.tag === '반반차') && !e.title.includes(e.tag) && <b>{e.tag}</b>}
           <span className="tx">{e.title}</span>
         </span>
         <span className="s">

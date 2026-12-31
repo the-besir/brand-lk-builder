@@ -340,8 +340,8 @@ export function LeadPanel({
                 </dl>
                 {canWrite && lead.status !== 'CONTRACTED' && (
                   <div className="row msgs">
-                    {lead.status === 'NEW' && <MessageButton kind="lead.received" refId={lead.id} label="접수 안내 문자" className="btn sm" />}
-                    <MessageButton kind="lead.decline" refId={lead.id} label="거절 안내 문자" className="btn sm" />
+                    {lead.status === 'NEW' && <MessageButton kind="lead.received" refId={lead.id} label="접수 안내" className="btn sm" />}
+                    <MessageButton kind="lead.decline" refId={lead.id} label="거절 안내" className="btn sm" />
                   </div>
                 )}
               </section>

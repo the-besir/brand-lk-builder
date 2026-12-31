@@ -430,7 +430,7 @@ export class OfficeService {
     if (
       v.leaveDays &&
       !(await this.people.exec(u)) &&
-      (await this.people.setting(REQUESTS_ON_KEY, true))
+      (await this.people.requestConf()).enabled
     ) {
       const days =
         v.endDate && v.endDate !== v.date ? `${v.date} ~ ${v.endDate}` : v.date;

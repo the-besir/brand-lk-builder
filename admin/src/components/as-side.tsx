@@ -439,7 +439,7 @@ export function AsSide({
                 <button className="btn sm" data-leave onClick={() => edit('visit')}>
                   방문 바꾸기
                 </button>
-                <MessageButton kind="as.visit" refId={t.id} label="방문 안내 문자" className="btn sm" />
+                <MessageButton kind="as.visit" refId={t.id} label="방문 안내" className="btn sm" />
                 {just && (
                   <button className="btn sm" disabled={busy} onClick={() => back('RECEIVED')}>
                     되돌리기
@@ -463,7 +463,7 @@ export function AsSide({
                 <button className="btn sm" onClick={() => edit('done')}>
                   처리 내용 고치기
                 </button>
-                <MessageButton kind="as.done" refId={t.id} label="완료 안내 문자" className="btn sm" />
+                <MessageButton kind="as.done" refId={t.id} label="완료 안내" className="btn sm" />
                 {just && (
                   <button className="btn sm" disabled={busy} onClick={() => back(reopen)}>
                     되돌리기
@@ -478,7 +478,7 @@ export function AsSide({
           <section className="lk-as-card">
             <div className="st">
               <h3>{t.status === 'RECEIVED' ? '방문을 잡아 주세요' : '방문 바꾸기'}</h3>
-              {t.status === 'RECEIVED' && <MessageButton kind="as.received" refId={t.id} label="접수 안내 문자" />}
+              {t.status === 'RECEIVED' && <MessageButton kind="as.received" refId={t.id} label="접수 안내" />}
             </div>
             <div>
               <label>방문 일시</label>

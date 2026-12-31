@@ -88,14 +88,14 @@ export function StaffRequests({ compact = false }: { compact?: boolean }) {
         {pending.length}건 ›
       </Link>
     ) : null;
-  const current = k ?? data.kinds[0];
-  async function submit(route: string, body: object) {
+  const current = k && data.kinds.includes(k) ? k : data.kinds[0];
+  async function submit(route: string, body: object, done: string) {
     if (busy) return false;
     lock(true);
     try {
       await api(route, { body });
       await load();
-      toast('처리했어요.');
+      toast(done);
       return true;
     } catch (e) {
       toast((e as Error).message);
@@ -131,7 +131,7 @@ export function StaffRequests({ compact = false }: { compact?: boolean }) {
                     : current === 'leave'
                       ? { days: Number(f.get('days')) }
                       : {}),
-                })
+                }, `${labels[current]} 승인 요청을 올렸어요.`)
               ) {
                 form.reset();
                 setDate('');
@@ -241,7 +241,7 @@ export function StaffRequests({ compact = false }: { compact?: boolean }) {
                         void submit(path + '/' + id + '/decision', {
                           approved: false,
                           reason,
-                        });
+                        }, '반려했어요.');
                     }}
                   >
                     반려
@@ -253,7 +253,7 @@ export function StaffRequests({ compact = false }: { compact?: boolean }) {
                       if (confirm(title + ' 요청을 승인할까요?'))
                         void submit(path + '/' + id + '/decision', {
                           approved: true,
-                        });
+                        }, '승인했어요.');
                     }}
                   >
                     승인

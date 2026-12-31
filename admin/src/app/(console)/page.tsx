@@ -412,6 +412,9 @@ function Bar({ pct, label, warn }: { pct: number; label: string; warn?: boolean 
   );
 }
 
+/** 서버 시각(UTC ISO) → 한국 시간 'YYYY-MM-DD HH:mm'. 그대로 자르면 9시간 빠르게 읽힌다 */
+const kstMin = (v: string) => new Date(Date.parse(v) + 9 * 3600_000).toISOString().slice(0, 16).replace('T', ' ');
+
 /** 홈 AI 요약에 넘길 오늘 홈 문장. 화면에 보이는 것(권한 안의 묶음)만 적는다 */
 function homeBrief(d: Dash, now: Today | null): string {
   const out: string[] = [`오늘 ${d.today} (이번 주 ${d.weekEnd}까지)`];
@@ -433,7 +436,7 @@ function homeBrief(d: Dash, now: Today | null): string {
   if (d.leads) {
     const l = d.leads;
     out.push(`\n[문의 · 상담] 이번 달 문의 ${l.thisMonth}건 · ${LEAD_STATUS_KEYS.filter((k) => l.pipeline[k]).map((k) => `${LEAD_STATUS[k]} ${l.pipeline[k]}`).join(' · ')}`);
-    for (const a of l.appointments.slice(0, 15)) out.push(`- 약속 ${a.scheduledAt.slice(0, 16).replace('T', ' ')} ${a.lead.name}${a.lead.siteName ? `(${a.lead.siteName})` : ''} ${LEAD_LOG_KIND[a.kind]} ${a.content}`);
+    for (const a of l.appointments.slice(0, 15)) out.push(`- 약속 ${kstMin(a.scheduledAt)} ${a.lead.name}${a.lead.siteName ? `(${a.lead.siteName})` : ''} ${LEAD_LOG_KIND[a.kind]} ${a.content}`);
   }
   if (d.money) {
     const m = d.money;
@@ -447,7 +450,7 @@ function homeBrief(d: Dash, now: Today | null): string {
   if (d.approvals) out.push(`\n[직원 요청] 승인 기다림 ${d.approvals}건`);
   if (d.as?.length) {
     out.push(`\n[처리할 A/S ${d.as.length}건]`);
-    for (const a of d.as.slice(0, 15)) out.push(`- ${a.project.name} ${a.title} (${AS_STATUS[a.status]}${a.visitAt ? ` · 방문 ${a.visitAt.slice(0, 16).replace('T', ' ')}` : ''})`);
+    for (const a of d.as.slice(0, 15)) out.push(`- ${a.project.name} ${a.title} (${AS_STATUS[a.status]}${a.visitAt ? ` · 방문 ${kstMin(a.visitAt)}` : ''})`);
   }
   return out.join('\n').slice(0, 11000);
 }

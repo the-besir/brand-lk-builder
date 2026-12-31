@@ -185,7 +185,11 @@ export class MessagesService implements OnModuleInit {
   /** 이름이 '손님' · '고객님'처럼 끝나면 '님'이 겹치지 않게 */
   private async target(kind: MsgKind, ref: string): Promise<Target> {
     const t = await this.buildTarget(kind, ref);
-    return { ...t, text: t.text.replace(/님님/g, '님') };
+    // 알림톡 템플릿은 '#{고객명}님', '#{견적명} 견적서' 로 쓰여 있어 값 쪽에서 겹치는 말을 뺀다
+    const v = t.vars ? { ...t.vars } : undefined;
+    if (v?.고객명) v.고객명 = v.고객명.trim().replace(/(.)님$/, '$1');
+    if (v?.견적명) v.견적명 = v.견적명.trim().replace(/\s*견적서?$/, '') || v.견적명;
+    return { ...t, text: t.text.replace(/님님/g, '님'), vars: v };
   }
 
   private async buildTarget(kind: MsgKind, ref: string): Promise<Target> {
@@ -1106,9 +1110,11 @@ export class MessagesService implements OnModuleInit {
 
   /** 달마다 보낸 기록 · 종류별 켜고 끄기 */
   async office(u: AuthUser, month: string) {
+    // 한국 시간 달 첫날 0시 ~ 다음 달 첫날 0시. from 에 setUTCMonth 를 쓰면 UTC 로는 전달 말일이라 마지막 날이 빠진다
+    const [y, mo] = month.split('-').map(Number);
+    const next = new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7);
     const from = new Date(`${month}-01T00:00:00+09:00`);
-    const to = new Date(from);
-    to.setUTCMonth(to.getUTCMonth() + 1);
+    const to = new Date(`${next}-01T00:00:00+09:00`);
     const [ms, off, who] = await Promise.all([
       this.prisma.message.findMany({
         where: { createdAt: { gte: from, lt: to } },

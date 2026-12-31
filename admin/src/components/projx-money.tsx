@@ -254,7 +254,7 @@ export function RoundCards({ b, m, canWrite, editing, form, onRun, onChanged, on
               <span className="grow" />
               {canWrite && (
                 <>
-                  {!paid && <MessageButton kind="pay.notice" refId={x.id} label="안내 문자" />}
+                  {!paid && <MessageButton kind="pay.notice" refId={x.id} label="입금 안내" />}
                   {!paid && (
                     <button className="btn sm ghost" onClick={() => onSplit(x.id)}>
                       나눠 받기

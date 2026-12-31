@@ -540,6 +540,11 @@ function TicketDialog({ project, ticket, extra, canWrite, showLink, onBack, onCl
             <MessageButton kind="as.visit" refId={t.id} label="방문 안내 보내기" className="btn sm" />
           </span>
         )}
+        {t && canWrite && t.status === 'DONE' && (
+          <span data-guard-skip>
+            <MessageButton kind="as.done" refId={t.id} label="완료 안내 보내기" className="btn sm" />
+          </span>
+        )}
         {showLink && (
           <Link href={`/proj/${project.id}?tab=care`} className="btn sm" data-guard-skip>
             현장으로 가기

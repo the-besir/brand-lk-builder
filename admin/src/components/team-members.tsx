@@ -473,6 +473,11 @@ function InviteModal({ d, onClose, onJobs, onDone }: { d: Overview; onClose: () 
     if (!f.name.trim()) return toast('받는 분 이름을 적어 주세요.');
     if (!f.jobRole) return toast('직무를 골라 주세요.');
     if (f.method === 'ALIMTALK' && f.phone.replace(/\D/g, '').length < 10) return toast('휴대폰 번호를 확인해 주세요.');
+    if (f.method === 'ALIMTALK') {
+      const n = f.phone.replace(/\D/g, '');
+      const shown = n.length === 11 ? `${n.slice(0, 3)}-${n.slice(3, 7)}-${n.slice(7)}` : n.length === 10 ? `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}` : n;
+      if (!confirm(`${f.name.trim()} 님께 ${shown} 로 초대장을 보낼까요?`)) return;
+    }
     setBusy(true);
     try {
       const r = await api<InviteRes>('team/invites', { body: { name: f.name.trim(), jobRole: f.jobRole, method: f.method, phone: f.method === 'ALIMTALK' ? f.phone : undefined } });

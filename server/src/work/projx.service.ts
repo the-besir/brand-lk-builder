@@ -17,6 +17,7 @@ import {
   type ProjxTabConfig,
 } from '@the-besir/shared';
 import { AuditService } from '../audit/audit.service';
+import { syncDueDates } from '../interior/billing.service';
 import type { AuthUser } from '../auth/auth.types';
 import { decryptField, encryptField } from '../common/crypto';
 import { FilesService } from '../files/files.service';
@@ -287,7 +288,18 @@ export class ProjxService {
     await this.row(id);
     if (d.name !== undefined && !d.name.trim())
       throw new BadRequestException('현장 이름을 적어 주세요.');
-    await this.prisma.project.update({ where: { id }, data: this.data(d) });
+    const p = await this.prisma.project.update({
+      where: { id },
+      data: this.data(d),
+      select: { id: true, contractDate: true, startDate: true, endDate: true },
+    });
+    // 계약 · 착공 · 준공일이 바뀌면 규칙이 있는 수금 회차 예정일도 다시 맞춘다
+    if (
+      d.contractDate !== undefined ||
+      d.startDate !== undefined ||
+      d.endDate !== undefined
+    )
+      await syncDueDates(this.prisma, p);
     await this.audit.log({
       actor: u,
       action: 'project.update',

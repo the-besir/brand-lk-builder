@@ -193,8 +193,8 @@ export function LeadWindow({
                 .filter(Boolean)
                 .join(' · ')}
               <span className="grow" />
-              {canWrite && lead.status === 'NEW' && <MessageButton kind="lead.received" refId={lead.id} label="접수 안내 문자" />}
-              {canWrite && lead.status !== 'CONTRACTED' && <MessageButton kind="lead.decline" refId={lead.id} label="거절 안내 문자" />}
+              {canWrite && lead.status === 'NEW' && <MessageButton kind="lead.received" refId={lead.id} label="접수 안내" />}
+              {canWrite && lead.status !== 'CONTRACTED' && <MessageButton kind="lead.decline" refId={lead.id} label="거절 안내" />}
             </div>
             <div className="tabs">
               {TABS.filter((t) => t.key !== '3d' || can('est.studio')).map((t) => (

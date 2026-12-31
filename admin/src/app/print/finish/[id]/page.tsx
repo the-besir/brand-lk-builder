@@ -102,7 +102,7 @@ export default function FinishPrint({ params }: { params: Promise<{ id: string }
               </tr>
               <tr>
                 <th>고객</th>
-                <td>{p.lead ? `${p.lead.name} 님` : ''}</td>
+                <td>{p.lead ? (p.lead.name.trim().endsWith('님') ? p.lead.name.trim() : `${p.lead.name.trim()} 님`) : ''}</td>
               </tr>
               <tr>
                 <th>작성일</th>

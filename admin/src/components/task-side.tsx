@@ -481,7 +481,7 @@ export function TaskSide({
                   <p>{v.name}</p>
                   <span className="sm mut">{[v.contactName, v.phone ? tel(v.phone) : '전화번호 없음'].filter(Boolean).join(' · ')}</span>
                 </div>
-                {canWrite && <MessageButton kind="vendor.schedule" refId={v.id} label="일정 문자" className="btn sm" />}
+                {canWrite && <MessageButton kind="vendor.schedule" refId={v.id} label="일정 보내기" className="btn sm" />}
                 {v.phone && (
                   <a className="btn sm" href={`tel:${v.phone}`}>
                     전화 걸기

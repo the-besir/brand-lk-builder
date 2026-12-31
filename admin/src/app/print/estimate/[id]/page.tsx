@@ -6,6 +6,9 @@ import { api } from '@the-besir/web/client';
 import { CompanyLines, useCompany } from '@/components/company';
 import { full, type Estimate } from '@/components/interior';
 
+/** '손님' · '고객님'처럼 끝나는 이름에 '님'이 겹치지 않게 */
+const honor = (n: string) => (n.trim().endsWith('님') ? n.trim() : `${n.trim()} 님`);
+
 /**
  * 견적서 인쇄 · PDF 저장 화면 (손님에게 주는 문서). 원가 · 이익은 어떤 권한이어도 찍지 않는다.
  * 브라우저 인쇄 창에서 'PDF로 저장'을 고르면 PDF 가 된다. 서버 PDF · 견적 링크 발송은 다음 단계.
@@ -62,7 +65,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
             <tbody>
               <tr>
                 <th>고객</th>
-                <td>{e.lead.name} 님 귀하</td>
+                <td>{honor(e.lead.name)} 귀하</td>
               </tr>
               <tr>
                 <th>견적 번호</th>
@@ -102,7 +105,7 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
               </tr>
               <tr>
                 <th>고객</th>
-                <td>{e.lead.name} 님 귀하</td>
+                <td>{honor(e.lead.name)} 귀하</td>
               </tr>
               <tr>
                 <th>공사명</th>

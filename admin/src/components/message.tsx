@@ -66,8 +66,8 @@ export function MessageButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={className} onClick={() => (SMS_ON ? setOpen(true) : toast('문자 발송은 아직 연결 전이에요. 연결되면 여기서 바로 보낼 수 있어요.'))}>
-        {label ?? '문자'}
+      <button type="button" className={className} onClick={() => (SMS_ON ? setOpen(true) : toast('알림톡 · 문자 발송은 아직 연결 전이에요. 연결되면 여기서 바로 보낼 수 있어요.'))}>
+        {label ?? '안내 보내기'}
       </button>
       {open &&
         createPortal(
