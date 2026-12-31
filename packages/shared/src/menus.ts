@@ -36,6 +36,7 @@ export const ADMIN_MENUS = {
   vend: { label: '협력업체', title: '협력업체', sub: '공종 · 담당 · 연락처 · 평가 · 진행 현장' },
   conn: { label: '마케팅 설정', title: '마케팅 설정', sub: '계정 연결 · 답글 말투 · 자동 답글 · 해시태그' },
   aiuse: { label: 'AI 사용량', title: 'AI 사용량', sub: '이미지 AI · 구독 Claude 사용량과 비용 (일 · 월 · 년), API 로 바꾸면 예상 비용', operatorOnly: true },
+  msguse: { label: '알림톡 사용량', title: '알림톡 사용량', sub: '알림톡 · 문자 보낸 건수와 비용 (일 · 월 · 년), 안내 종류별 비용', operatorOnly: true },
   settings: { label: '설정', title: '설정', sub: '계정 · 권한 · 회사 정보 · 견적 문구 · 알림 템플릿' },
 } as const satisfies Record<string, AdminMenu>;
 
@@ -55,7 +56,7 @@ export const ADMIN_MENU_GROUPS: { label: string; keys: AdminMenuKey[] }[] = [
   { label: '영업 · 상담', keys: ['lead', 'studio', 'mat'] },
   { label: '마케팅', keys: ['mkt', 'insta', 'ohou', 'conn'] },
   { label: '재무', keys: ['fin', 'pay', 'as', 'settings'] },
-  { label: '운영', keys: ['chan', 'aiuse'] },
+  { label: '운영', keys: ['chan', 'aiuse', 'msguse'] },
 ];
 
 /** 사용자 종류. server prisma UserKind 와 같다 */

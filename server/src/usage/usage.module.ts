@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
-import { UsageController } from './usage.controller';
+import { MessageUsageService } from './message-usage.service';
+import { MessageUsageController, UsageController } from './usage.controller';
 import { UsageService } from './usage.service';
 
 @Module({
-  controllers: [UsageController],
-  providers: [UsageService],
+  controllers: [UsageController, MessageUsageController],
+  providers: [UsageService, MessageUsageService],
 })
 export class UsageModule {}
