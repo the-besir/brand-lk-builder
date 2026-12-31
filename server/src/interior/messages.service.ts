@@ -111,6 +111,7 @@ const KIND_INFO: Partial<
   'as.done': { where: 'A/S 처리 완료', to: '손님' },
   'lead.received': { where: '문의', to: '손님' },
   'lead.decline': { where: '문의', to: '손님' },
+  'office.meeting': { where: '사무실 > 일정 (고객 미팅)', to: '손님' },
   'vendor.schedule': { where: '일정 > 업체에 2주 공정 보내기', to: '협력업체' },
   'estimate.link': { where: '견적 > 손님 견적 링크', to: '손님' },
   'week.report': { where: '프로젝트 > 주간 보고', to: '손님' },

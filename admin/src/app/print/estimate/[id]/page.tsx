@@ -46,7 +46,10 @@ export default function EstimatePrint({ params }: { params: Promise<{ id: string
   // 표지 큰 글씨: 단지명 → 주소 → 견적 이름 (둘 다 빈 예전 문의도 빈칸이 안 되게)
   const site = e.lead.siteName?.trim() || e.lead.address.trim() || e.title;
   const groups = design ? shotsByRoom(design) : [];
-  const hero = design?.shots.find((s) => s.kind === 'render') ?? design?.shots[0];
+  // 표지 사진: 거실 실사 → 아무 실사 → 첫 캡처
+  const living = design?.data.rooms.filter((r) => r.kind === 'living').map((r) => r.name) ?? [];
+  const renders = design?.shots.filter((s) => s.kind === 'render') ?? [];
+  const hero = renders.find((s) => living.some((n) => n && s.caption?.includes(n))) ?? renders[0] ?? design?.shots[0];
   const hasPlan = !!design?.data.rooms.length;
   const q = hasPlan && design ? designQty(design.data) : null;
   const ymd = (d: string | Date) => {

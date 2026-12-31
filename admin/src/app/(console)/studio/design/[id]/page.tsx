@@ -2238,7 +2238,7 @@ function RenderDialog({
     try {
       if (many?.length) {
         const r = await api<{ taskIds: string[] }>(`designs/${designId}/render-many`, { body: { shotIds: many.map((x) => x.id), style, note: note.trim() || undefined } });
-        toast(`${r.taskIds.length}장 실사화를 시작했어요. 두 장씩 차례로 만들어 캡처 자리에 들어가요.`);
+        toast(r.taskIds.length > 1 ? `${r.taskIds.length}장 실사화를 시작했어요. 두 장씩 차례로 만들어 캡처 자리에 들어가요.` : 'AI 실사화를 시작했어요. 보통 20초쯤 뒤 캡처 자리에 실사 사진이 들어가요.');
       } else if (shot) {
         await api(`designs/${designId}/render`, { body: { shotId: shot.id, style, note: note.trim() || undefined } });
         toast('AI 실사화를 시작했어요. 보통 20초쯤 뒤 캡처 자리에 실사 사진이 들어가요.');
