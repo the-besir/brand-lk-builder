@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ESTIMATE_STATUS, LEAD_LOG_KIND, LEAD_STATUS, LEAD_STATUS_KEYS, type LeadStatusKey } from '@the-besir/shared';
 import { Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
+import { DesignImport, Working, useDesignTasks, type DesignAiStatus } from './design-import';
+import type { DesignRow } from './design-tab';
 import { dayDiff, full, md, mdt, tel, today, useManagers, won, type EstimateSummary, type LeadDetail } from './interior';
 import { InfoTab, LogComposer, type LeadTabKey } from './lead-window';
 import { MessageButton } from './message';
@@ -41,7 +43,7 @@ export function LeadPanel({
   const managers = useManagers();
   const [data, setData] = useState<LeadDetail | null>(null);
   const [ests, setEsts] = useState<EstimateSummary[] | null>(null);
-  const [mode, setMode] = useState<'read' | 'edit' | 'plan' | 'log'>('read');
+  const [mode, setMode] = useState<'read' | 'edit' | 'plan' | 'log' | 'floor'>('read');
   const [ver, setVer] = useState(0);
   const lead = data?.id === id ? data : null;
   const plans = (lead?.logs ?? []).filter((l) => l.scheduledAt && !l.done).sort((a, b) => +new Date(a.scheduledAt!) - +new Date(b.scheduledAt!));
@@ -71,6 +73,28 @@ export function LeadPanel({
       off = true;
     };
   }, [id, estAccess]);
+
+  // 3D 시안: 이 손님 시안 목록 · 평면도 읽기 진행
+  const [designs, setDesigns] = useState<DesignRow[] | null>(null);
+  const loadDesigns = useCallback(() => {
+    if (estAccess === 'NONE') return;
+    api<DesignRow[]>(`designs?leadId=${id}`)
+      .then(setDesigns)
+      .catch(() => undefined);
+  }, [id, estAccess]);
+  useEffect(() => {
+    setDesigns(null);
+    loadDesigns();
+  }, [loadDesigns]);
+  const [aiStatus, setAiStatus] = useState<DesignAiStatus | null>(null);
+  useEffect(() => {
+    if (estAccess === 'WRITE')
+      api<DesignAiStatus>('designs/ai/status')
+        .then(setAiStatus)
+        .catch(() => undefined);
+  }, [estAccess]);
+  const { tasks: designTasks, reload: reloadDesignTasks } = useDesignTasks(`leadId=${id}`, loadDesigns);
+  const planTasks = designTasks.filter((t) => t.kind === 'plan' && t.status !== 'done' && (t.status === 'running' || Date.now() - Date.parse(t.createdAt) < 3_600_000)).slice(0, 3);
 
   const changed = useCallback(() => {
     setVer((v) => v + 1);
@@ -278,6 +302,56 @@ export function LeadPanel({
                   )}
                 </div>
               ) : null}
+
+              {estAccess !== 'NONE' && designs && (
+                <section>
+                  <div className="st">
+                    <h3>3D 시안 {designs.length || ''}</h3>
+                    {estAccess === 'WRITE' && mode !== 'floor' && (
+                      <button className="btn sm ghost" onClick={() => setMode('floor')}>
+                        평면도 가져오기
+                      </button>
+                    )}
+                    {mode === 'floor' && (
+                      <button className="btn sm ghost" onClick={() => setMode('read')}>
+                        닫기
+                      </button>
+                    )}
+                  </div>
+                  {mode === 'floor' && (
+                    <DesignImport
+                      leadId={lead.id}
+                      defaultQuery={lead.siteName || lead.address || ''}
+                      status={aiStatus}
+                      onStarted={() => {
+                        setMode('read');
+                        reloadDesignTasks();
+                      }}
+                    />
+                  )}
+                  {planTasks.map((t) =>
+                    t.status === 'running' ? (
+                      <Working key={t.id} title={`평면도를 읽고 있어요 · ${String(t.input.label ?? '평면도')}`} detail="Claude 가 방 · 문 · 창을 읽어 시안을 만들어요. 보통 1~2분 걸려요." since={Date.parse(t.createdAt)} />
+                    ) : (
+                      <div key={t.id} className="lk-load err">
+                        평면도 읽기 실패 ({String(t.input.label ?? '')}): {t.error ?? ''}
+                      </div>
+                    ),
+                  )}
+                  {designs.length === 0 && !planTasks.length && mode !== 'floor' && <p className="mut">아직 3D 시안이 없어요.</p>}
+                  {designs.map((d) => (
+                    <button key={d.id} className="est" data-leave onClick={() => router.push(`/studio/design/${d.id}`)}>
+                      <span className="grow">
+                        <b>{d.name}</b>
+                        <span className="sm mut">
+                          {d.innerPyeong}평 · 방 {d.rooms} · 캡처 {d.shots} · {md(d.updatedAt)} 고침
+                        </span>
+                      </span>
+                      <Icon name="chevR" size={16} />
+                    </button>
+                  ))}
+                </section>
+              )}
 
               {estAccess !== 'NONE' && ests && (
                 <section>

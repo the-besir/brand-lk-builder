@@ -30,6 +30,7 @@ import {
   md,
   mdt,
   num,
+  pyeongNum,
   tel,
   today,
   useManagers,
@@ -276,7 +277,7 @@ export function LeadWindow({
               (estAccess === 'NONE' ? (
                 <Empty>3D 시안은 &lsquo;견적 · 상담 스튜디오&rsquo; 메뉴 권한이 있어야 볼 수 있어요.</Empty>
               ) : (
-                <DesignTab leadId={lead.id} areaPyeong={lead.areaPyeong} defaultQuery={lead.siteName || lead.address || ''} canWrite={estAccess === 'WRITE'} />
+                <DesignTab leadId={lead.id} areaPyeong={lead.areaPyeong} canWrite={estAccess === 'WRITE'} />
               ))}
             {(tab === 'page' || tab === 'chat' || tab === 'ask') && (
               <LeadProjectTab
@@ -417,13 +418,19 @@ export function InfoTab({
 
   const save = () => {
     if (!f.name.trim()) return toast('성함을 넣어 주세요.');
+    let area: number | null;
+    try {
+      area = pyeongNum(f.areaPyeong);
+    } catch (e) {
+      return toast((e as Error).message);
+    }
     const budget = num(f.budget);
     return onSave({
       name: f.name,
       phone: f.phone || null,
       address: f.address,
       siteName: f.siteName || null,
-      areaPyeong: num(f.areaPyeong),
+      areaPyeong: area,
       budget: budget == null ? null : budget * 10_000,
       source: f.source,
       receivedAt: f.receivedAt || undefined,

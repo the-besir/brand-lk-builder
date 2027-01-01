@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DESIGN_PRESETS, DESIGN_PRESET_KEYS, presetForPyeong, type DesignPreset } from '@the-besir/shared';
 import { Empty, toast } from '@the-besir/ui';
 import { api } from '@the-besir/web/client';
-import { DesignImport, Working, useDesignTasks, type DesignAiStatus } from './design-import';
+import { Working, useDesignTasks } from './design-import';
 import { mdt } from './interior';
 
 export interface DesignRow {
@@ -69,7 +69,7 @@ export function DesignCards({ rows, showLead, onCopy, onRemove }: { rows: Design
 }
 
 /** 손님 상담 창 '3D 렌더링' 탭: 이 손님의 시안 목록 · 새 시안(평형 기본 배치) · 복사 · 지우기 */
-export function DesignTab({ leadId, areaPyeong, defaultQuery = '', canWrite }: { leadId: string; areaPyeong: number | null; defaultQuery?: string; canWrite: boolean }) {
+export function DesignTab({ leadId, areaPyeong, canWrite }: { leadId: string; areaPyeong: number | null; canWrite: boolean }) {
   const router = useRouter();
   const [rows, setRows] = useState<DesignRow[] | null>(null);
   const [preset, setPreset] = useState<DesignPreset>(presetForPyeong(areaPyeong));
@@ -80,14 +80,7 @@ export function DesignTab({ leadId, areaPyeong, defaultQuery = '', canWrite }: {
       .catch((e: Error) => toast(e.message));
   }, [leadId]);
   useEffect(reload, [reload]);
-  const [status, setStatus] = useState<DesignAiStatus | null>(null);
-  useEffect(() => {
-    if (canWrite)
-      api<DesignAiStatus>('designs/ai/status')
-        .then(setStatus)
-        .catch(() => undefined);
-  }, [canWrite]);
-  const { tasks, reload: reloadTasks } = useDesignTasks(`leadId=${leadId}`, reload);
+  const { tasks } = useDesignTasks(`leadId=${leadId}`, reload);
   const plans = tasks.filter((t) => t.kind === 'plan' && (t.status === 'running' || Date.now() - Date.parse(t.createdAt) < 3_600_000) && t.status !== 'done').slice(0, 3);
 
   const create = async (body: object) => {
@@ -127,7 +120,7 @@ export function DesignTab({ leadId, areaPyeong, defaultQuery = '', canWrite }: {
           <span className="xs mut">평형 기본 배치에서 시작해 방 크기 · 마감재 · 가구를 고쳐요</span>
         </div>
       )}
-      {canWrite && <DesignImport leadId={leadId} defaultQuery={defaultQuery} status={status} onStarted={reloadTasks} />}
+      {canWrite && <span className="xs mut">평면도로 시안을 만들려면 문의 · 상담 목록에서 손님을 눌러 옆 패널의 &lsquo;평면도 가져오기&rsquo;를 써 주세요.</span>}
       {plans.map((t) =>
         t.status === 'running' ? (
           <Working key={t.id} title={`평면도를 읽고 있어요 · ${String(t.input.label ?? '평면도')}`} detail="Claude 가 방 · 문 · 창을 읽어 시안을 만들어요. 보통 1~2분 걸리고, 끝나면 아래 시안 목록에 생겨요." since={Date.parse(t.createdAt)} />

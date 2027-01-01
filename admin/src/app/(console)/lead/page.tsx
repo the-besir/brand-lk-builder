@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { LEAD_SOURCES, LEAD_STATUS, LEAD_STATUS_KEYS, type LeadStatusKey } from '@the-besir/shared';
 import { Card, Empty, Icon, toast } from '@the-besir/ui';
 import { api, useMe } from '@the-besir/web/client';
-import { dayDiff, md, mdt, num, tel, today, useManagers, won, type Lead } from '@/components/interior';
+import { dayDiff, md, mdt, num, pyeongNum, tel, today, useManagers, won, type Lead } from '@/components/interior';
 import { LeadPanel } from '@/components/lead-panel';
 import { type LeadTabKey } from '@/components/lead-window';
 import { consultUrl, onLeadChanged, openConsult } from '@/components/consult-open';
@@ -360,7 +360,7 @@ function NewLead({ onDone, onClose }: { onDone: (id: string) => void; onClose: (
           name: f.name,
           phone: f.phone || undefined,
           address: f.address || undefined,
-          areaPyeong: num(f.areaPyeong) ?? undefined,
+          areaPyeong: pyeongNum(f.areaPyeong) ?? undefined,
           budget: budget == null ? undefined : budget * 10_000,
           source: f.source,
           receivedAt: f.receivedAt || undefined,

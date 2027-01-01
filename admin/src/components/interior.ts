@@ -231,6 +231,19 @@ export function num(v: string): number | null {
   return d ? Number(d) : null;
 }
 
+/** 평형 칸 입력 → 평 (비면 null). 첫 숫자만 읽고 소수는 반올림, ㎡·m2 로만 적었으면 평으로 바꾼다. 2000 넘으면 오류 */
+export function pyeongNum(v: string): number | null {
+  const t = v.replace(/,/g, '').trim();
+  const m = t.match(/\d+(?:\.\d+)?/);
+  if (!m) return null;
+  let n = Number(m[0]);
+  const rest = t.slice(m.index! + m[0].length).trimStart();
+  if (/^(㎡|m2|m²|제곱|헤베)/i.test(rest)) n = n / 3.3058;
+  n = Math.round(n);
+  if (n > 2000) throw new Error('평형은 2000 이하로 넣어 주세요.');
+  return n;
+}
+
 /** 담당자 고르기용 계정 목록 (한 번만 부른다) */
 let managersCache: Promise<Ref[]> | null = null;
 export function useManagers() {

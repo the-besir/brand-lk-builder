@@ -26,6 +26,7 @@ import {
   full,
   md,
   num,
+  pyeongNum,
   useManagers,
   type Project,
 } from '@/components/interior';
@@ -605,7 +606,6 @@ export default function ProjectPage({
           <DesignTab
             leadId={p.leadId}
             areaPyeong={p.areaPyeong}
-            defaultQuery={p.address || p.name}
             canWrite={me.access.studio === 'WRITE'}
           />
         ) : (
@@ -742,10 +742,16 @@ function InfoTab({
     setF({ ...f, [k]: e.target.value });
   const save = () => {
     if (!f.name.trim()) return toast('현장 이름을 넣어 주세요.');
+    let area: number | null;
+    try {
+      area = pyeongNum(f.areaPyeong);
+    } catch (e) {
+      return toast((e as Error).message);
+    }
     return onSave({
       name: f.name,
       address: f.address,
-      areaPyeong: num(f.areaPyeong),
+      areaPyeong: area,
       contractAmount: num(f.contractAmount) ?? 0,
       contractDate: f.contractDate || null,
       startDate: f.startDate || null,
