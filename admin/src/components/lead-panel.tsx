@@ -76,6 +76,8 @@ export function LeadPanel({
 
   // 3D 시안: 이 손님 시안 목록 · 평면도 읽기 진행
   const [designs, setDesigns] = useState<DesignRow[] | null>(null);
+  /** 누른 시안: 3D 화면이 뜨기까지 몇 초 걸려서 '여는 중'을 보여 준다 */
+  const [opening, setOpening] = useState<string | null>(null);
   const loadDesigns = useCallback(() => {
     if (estAccess === 'NONE') return;
     api<DesignRow[]>(`designs?leadId=${id}`)
@@ -340,14 +342,25 @@ export function LeadPanel({
                   )}
                   {designs.length === 0 && !planTasks.length && mode !== 'floor' && <p className="mut">아직 3D 시안이 없어요.</p>}
                   {designs.map((d) => (
-                    <button key={d.id} className="est" data-leave onClick={() => router.push(`/studio/design/${d.id}`)}>
+                    <button
+                      key={d.id}
+                      className="est"
+                      data-leave
+                      disabled={!!opening}
+                      aria-busy={opening === d.id}
+                      onClick={() => {
+                        setOpening(d.id);
+                        router.push(`/studio/design/${d.id}`);
+                      }}
+                    >
                       <span className="grow">
                         <b>{d.name}</b>
                         <span className="sm mut">
                           {d.innerPyeong}평 · 방 {d.rooms} · 캡처 {d.shots} · {md(d.updatedAt)} 고침
                         </span>
                       </span>
-                      <Icon name="chevR" size={16} />
+                      {opening === d.id ? <span className="lk-spin" aria-hidden /> : <Icon name="chevR" size={16} />}
+                      {opening === d.id && <span className="sm mut">여는 중</span>}
                     </button>
                   ))}
                 </section>

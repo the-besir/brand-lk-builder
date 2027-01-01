@@ -52,10 +52,15 @@ model RefreshToken {
   device    String?
   expiresAt DateTime
   revokedAt DateTime?
+  /// 한 번의 로그인에서 이어진 토큰 묶음(첫 토큰 id). 도난으로 보이면 이 묶음만 끊는다 (다른 기기 로그인은 그대로)
+  family    String?
+  /// 이 토큰을 쓰고 받은 다음 토큰 id
+  replacedById String?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([family])
 }
 
 model AuditLog {

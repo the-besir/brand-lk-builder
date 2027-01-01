@@ -27,12 +27,25 @@ export interface DesignRow {
 
 /** 시안 카드 (캡처 첫 장 · 이름 · 면적) */
 export function DesignCards({ rows, showLead, onCopy, onRemove }: { rows: DesignRow[]; showLead?: boolean; onCopy?: (r: DesignRow) => void; onRemove?: (r: DesignRow) => void }) {
+  /** 누른 시안: 3D 화면이 뜨기까지 몇 초 걸려서 '여는 중'을 보여 준다 */
+  const [opening, setOpening] = useState<string | null>(null);
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 10 }}>
       {rows.map((r) => (
         <div key={r.id} className="col" style={{ gap: 6, padding: 8, border: '1px solid var(--line)', borderRadius: 12 }}>
-          <Link href={`/studio/design/${r.id}`} className="col" style={{ gap: 6, textDecoration: 'none', color: 'inherit' }}>
-            <span style={{ display: 'grid', placeItems: 'center', width: '100%', aspectRatio: '4 / 3', borderRadius: 8, background: r.thumb ? `center / cover url("${r.thumb}")` : '#eef0f2', color: '#8b8f96', fontSize: 13 }}>{r.thumb ? '' : '캡처 없음'}</span>
+          <Link href={`/studio/design/${r.id}`} className="col" aria-busy={opening === r.id} onClick={(e) => !(e.metaKey || e.ctrlKey || e.shiftKey) && setOpening(r.id)} style={{ gap: 6, textDecoration: 'none', color: 'inherit' }}>
+            <span style={{ position: 'relative', display: 'grid', placeItems: 'center', width: '100%', aspectRatio: '4 / 3', borderRadius: 8, background: r.thumb ? `center / cover url("${r.thumb}")` : '#eef0f2', color: '#8b8f96', fontSize: 13 }}>
+              {opening === r.id ? (
+                <span className="row" style={{ gap: 6, padding: '4px 10px', borderRadius: 999, background: 'rgba(255,255,255,.92)', color: 'var(--tb-text)' }}>
+                  <span className="lk-spin" aria-hidden />
+                  여는 중
+                </span>
+              ) : r.thumb ? (
+                ''
+              ) : (
+                '캡처 없음'
+              )}
+            </span>
             <b className="sm">
               {showLead ? `${r.leadName} · ` : ''}
               {r.name}

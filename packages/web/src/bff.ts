@@ -130,10 +130,14 @@ export function createBff(opts: BffOptions) {
     }
     const rr = (await pending.catch(() => null))?.clone();
     if (!rr?.ok) {
-      const res = await toResponse(r);
-      // 갱신 토큰이 정말 끝났을 때(401)만 쿠키를 지운다. server 가 잠깐 안 될 때는 그대로 둔다
-      if (rr?.status === 401) clearTokens(res);
-      return res;
+      // 갱신 토큰이 정말 끝났을 때(401)만 쿠키를 지우고 로그인으로 보낸다.
+      // server 가 잠깐 안 될 때는 쿠키를 두고 503 으로 알린다 (401 을 넘기면 화면이 로그인으로 보내 버린다)
+      if (rr?.status === 401) {
+        const res = await toResponse(r);
+        clearTokens(res);
+        return res;
+      }
+      return NextResponse.json({ message: '서버와 잠깐 연결이 안 돼요. 잠시 뒤 다시 해 주세요.' }, { status: 503 });
     }
     const tokens = (await rr.json()) as Tokens;
     r = await call(tokens.accessToken);
