@@ -112,7 +112,7 @@ export class SnsReplySettingsDto {
   @IsOptional() @IsBoolean() autoReply?: boolean;
   @IsOptional() @IsString() @MaxLength(200) tone?: string;
   /** 채널마다 켜고 끄기 (on 과 같이) */
-  @IsOptional() @IsIn(['ig', 'th']) channel?: 'ig' | 'th';
+  @IsOptional() @IsIn(['ig', 'th', 'nv']) channel?: 'ig' | 'th' | 'nv';
   @IsOptional() @IsBoolean() on?: boolean;
   /** 댓글 대상: all(질문 뺀 모든 댓글) · pos(좋은 댓글만) */
   @IsOptional() @IsIn(['all', 'pos']) commentTarget?: 'all' | 'pos';

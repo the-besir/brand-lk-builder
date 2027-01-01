@@ -12,6 +12,7 @@ import { mdt } from '@/components/interior';
 import { BrandMark, ChannelMark } from '@/components/channel-mark';
 import { canSeeOne } from '@/components/lk-more';
 import { MktSettings } from '@/components/mkt-settings';
+import { NaverCard } from './naver-card';
 
 interface Account {
   kind: ExternalAccountKind;
@@ -104,7 +105,8 @@ export default function ConnPage() {
   const seeConn = canSeeOne(me, 'conn');
   const seeInsta = canSeeOne(me, 'insta');
   const [o, setO] = useState<Overview | null>(null);
-  const [login, setLogin] = useState(false);
+  const [login, setLogin] = useState<null | 'ohou' | 'naver_place'>(null);
+  const [nvKey, setNvKey] = useState(0);
   const [sheet, setSheet] = useState(false);
 
   const reload = useCallback(() => {
@@ -171,11 +173,14 @@ export default function ConnPage() {
                 ? `맥미니 수집기 연락 끊김 · 마지막 ${mdt(o.agentSeenAt)}`
                 : null
         }
-        onLogin={() => setLogin(true)}
+        onLogin={() => setLogin('ohou')}
         litly={o.accounts.find((a) => a.kind === 'litly') ?? null}
         litlyInfo={o.litly}
         onSheet={() => setSheet(true)}
       />
+      </section>
+      <section id="naver">
+        <NaverCard key={nvKey} canWrite={canWrite} onLogin={() => setLogin('naver_place')} />
       </section>
       {seeInsta && <MktSettings />}
       </div>
@@ -193,8 +198,9 @@ export default function ConnPage() {
 
       {login && (
         <LoginDialog
-          onClose={() => setLogin(false)}
-          onSaved={(x) => (setO(x), setLogin(false))}
+          kind={login}
+          onClose={() => setLogin(null)}
+          onSaved={(x) => (setO(x), setLogin(null), setNvKey((k) => k + 1))}
         />
       )}
     </div>
@@ -648,9 +654,11 @@ function SheetDialog({
 
 /** 오늘의집 아이디 · 비밀번호. 서버가 암호화해 두고 다시 보여 주지 않는다 */
 function LoginDialog({
+  kind,
   onClose,
   onSaved,
 }: {
+  kind: 'ohou' | 'naver_place';
   onClose: () => void;
   onSaved: (o: Overview) => void;
 }) {
@@ -665,7 +673,7 @@ function LoginDialog({
     setBusy(true);
     try {
       onSaved(
-        await api<Overview>('conn/accounts/ohou/login', {
+        await api<Overview>(`conn/accounts/${kind}/login`, {
           method: 'PUT',
           body: { username: username.trim(), password },
         }),
@@ -680,9 +688,11 @@ function LoginDialog({
   return (
     <div className="modal show" onClick={onClose}>
       <div className="box lk-conn-dlg" onClick={(e) => e.stopPropagation()}>
-        <h3>오늘의집 연결</h3>
+        <h3>{kind === 'ohou' ? '오늘의집 연결' : '네이버 플레이스 연결'}</h3>
         <p className="d">
-          시공 파트너센터 계정을 넣어 주세요.
+          {kind === 'ohou'
+            ? '시공 파트너센터 계정을 넣어 주세요.'
+            : '개발사 네이버 계정을 넣어 주세요. 매장(플레이스)마다 이 계정을 주인 또는 관리자로 초대받아야 해요.'}
           <br />
           암호화해 저장하고, 자동 로그인에 써요.
         </p>

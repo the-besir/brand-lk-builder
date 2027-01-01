@@ -27,6 +27,7 @@ import { VatService } from './vat.service';
 import { WeekReportService } from './week-report.service';
 import { MonthReportService, prevMonth } from './month-report.service';
 import { MetaOauthService } from './meta-oauth.service';
+import { NaverPlaceService } from './naver-place.service';
 import { SalesService, staleLeads } from './sales.service';
 
 const DAY = 86_400_000;
@@ -91,6 +92,7 @@ export class RoutinesService
     private readonly months: MonthReportService,
     private readonly meta: MetaOauthService,
     private readonly landPrefetch: LandPrefetchService,
+    private readonly naver: NaverPlaceService,
     private readonly litly: LitlyService,
   ) {}
 
@@ -112,6 +114,11 @@ export class RoutinesService
       .ohouTick(now)
       .catch((e: Error) =>
         this.logger.warn(`오늘의집 상담 신청 맡기기 오류: ${e.message}`),
+      );
+    await this.naver
+      .tick(now)
+      .catch((e: Error) =>
+        this.logger.warn(`네이버 플레이스 리뷰 맡기기 오류: ${e.message}`),
       );
     await this.litly
       .tick(now)

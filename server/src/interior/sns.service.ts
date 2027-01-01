@@ -1,3 +1,4 @@
+import { NaverPlaceService } from './naver-place.service';
 import {
   BadRequestException,
   Injectable,
@@ -21,6 +22,7 @@ import {
   SNS_CHANNEL_KEYS,
   snsCaptionDraft,
   snsCaptionFor,
+  type CommentChannel,
   type SnsAccount,
   type SnsChannel,
   type SnsStatusKey,
@@ -193,6 +195,7 @@ export class SnsService
     private readonly meta: MetaOauthService,
     private readonly media: SnsMediaService,
     private readonly ai: AiService,
+    private readonly naver: NaverPlaceService,
   ) {}
 
   onModuleInit() {
@@ -268,7 +271,7 @@ export class SnsService
     d: {
       autoReply?: boolean;
       tone?: string;
-      channel?: 'ig' | 'th';
+      channel?: 'ig' | 'th' | 'nv';
       on?: boolean;
       commentTarget?: 'all' | 'pos';
     },
@@ -279,7 +282,7 @@ export class SnsService
     // 채널마다 켜기: 새로 켜면 그 뒤 달린 댓글부터 (밀린 댓글에 한꺼번에 달지 않게). 예전 전체 스위치(autoReply)는 둘 다
     const m = { ...(cur.channels ?? {}) };
     const now = new Date().toISOString();
-    const set = (ch: 'ig' | 'th', on: boolean) => {
+    const set = (ch: 'ig' | 'th' | 'nv', on: boolean) => {
       if (on) m[ch] ??= now;
       else delete m[ch];
     };
@@ -352,6 +355,7 @@ export class SnsService
 
   /** 댓글 하나 자동 답글. 단 경우 true */
   private async autoReplyOne(c0: SnsComment) {
+    if (c0.channel === 'nv') return this.autoReplyNaver(c0);
     const acc = c0.channel as SnsAccount;
     const cred = await this.meta.cred(acc);
     if (!cred) return false;
@@ -1121,16 +1125,55 @@ export class SnsService
     }
   }
 
+  /** 네이버 리뷰 자동 답글: AI 초안을 맥미니에 맡긴다 (등록 결과는 수집기가 알려 준다) */
+  private async autoReplyNaver(c0: SnsComment) {
+    const c = c0.draft?.trim() ? c0 : await this.writeDraft(c0);
+    const body = (c.draft ?? '').trim();
+    if (!body) return false;
+    const claim = await this.prisma.snsComment.updateMany({
+      where: { id: c.id, replyStatus: 'none', updatedAt: c.updatedAt },
+      data: {
+        replyStatus: 'posting',
+        replyBody: body,
+        replyError: null,
+        replyBy: 'auto',
+      },
+    });
+    if (!claim.count) return false;
+    await this.naver.enqueueReply(c, body);
+    await this.audit.log({
+      actor: null,
+      action: 'sns.reply.auto',
+      target: 'SnsComment',
+      targetId: c.id,
+      diff: { body, channel: 'nv' },
+    });
+    return true;
+  }
+
+  /** 네이버 플레이스가 리뷰를 가져올 준비가 됐는지: 개발사 계정 아이디 (안 됐으면 null) */
+  private async nvReady() {
+    const [acc, places] = await Promise.all([
+      this.prisma.externalAccount.findUnique({
+        where: { kind_scope: { kind: 'naver_place', scope: 'company' } },
+      }),
+      this.naver.places(),
+    ]);
+    return acc?.secret && acc.status === 'connected' && places.length
+      ? (acc.username ?? '네이버')
+      : null;
+  }
+
   // ───────── 댓글
 
   async comments(q: { status?: string; channel?: string }) {
     const status = q.status ?? 'todo';
     const where = {
-      ...(q.channel === 'ig' || q.channel === 'th'
+      ...(q.channel === 'ig' || q.channel === 'th' || q.channel === 'nv'
         ? { channel: q.channel }
         : {}),
       ...(status === 'todo'
-        ? { replyStatus: { in: ['none', 'failed'] } }
+        ? { replyStatus: { in: ['none', 'failed', 'posting'] } }
         : status === 'done'
           ? { replyStatus: { in: ['posted', 'skipped'] } }
           : {}),
@@ -1150,8 +1193,13 @@ export class SnsService
     const n = (ch: string) => todo.find((t) => t.channel === ch)?._count ?? 0;
     const st = await this.replySettings();
     return {
-      ready: await this.ready(),
-      counts: { todo: n('ig') + n('th'), ig: n('ig'), th: n('th') },
+      ready: { ...(await this.ready()), nv: await this.nvReady() },
+      counts: {
+        todo: n('ig') + n('th') + n('nv'),
+        ig: n('ig'),
+        th: n('th'),
+        nv: n('nv'),
+      },
       settings: {
         autoReply: st.autoReply,
         channels: st.channels ?? {},
@@ -1167,7 +1215,7 @@ export class SnsService
     const now = Date.now();
     return {
       id: c.id,
-      channel: c.channel as SnsAccount,
+      channel: c.channel as CommentChannel,
       author: c.author,
       body: c.body,
       writtenAt: c.writtenAt.toISOString(),
@@ -1323,10 +1371,14 @@ export class SnsService
       refType: 'SnsComment',
       refId: c.id,
       instructions: [
-        `너는 인테리어 회사 계정으로 ${c.channel === 'ig' ? '인스타그램' : '스레드'} 댓글에 답글을 단다. ${BRAND.replace(/ 말투는.*$/, '')}`,
+        c.channel === 'nv'
+          ? `너는 인테리어 회사 사장으로 네이버 플레이스 방문자 리뷰에 사장님 답글을 단다. ${BRAND.replace(/ 말투는.*$/, '')}`
+          : `너는 인테리어 회사 계정으로 ${c.channel === 'ig' ? '인스타그램' : '스레드'} 댓글에 답글을 단다. ${BRAND.replace(/ 말투는.*$/, '')}`,
         `말투: ${tone}`,
         '답글 한 개만 쓴다. 1~3문장, 존댓말, 이모지는 0~1개.',
-        '견적 · 비용 · 일정 문의면 금액을 말하지 말고 DM 이나 프로필 링크로 상담을 남겨 달라고 안내한다.',
+        c.channel === 'nv'
+          ? '리뷰 작성자 이름 · 닉네임은 부르지 않는다. 견적 · 비용 문의면 금액을 말하지 말고 전화나 네이버 문의로 상담을 남겨 달라고 안내한다.'
+          : '견적 · 비용 · 일정 문의면 금액을 말하지 말고 DM 이나 프로필 링크로 상담을 남겨 달라고 안내한다.',
         '칭찬이면 고마움을 짧게. 불만 · 하자 얘기면 사과하고 DM 으로 자세히 듣겠다고.',
         '모르는 사실(가격 · 기간 · 자재)을 지어내지 않는다. 답글 글만 쓰고 다른 말은 하지 않는다.',
       ].join('\n'),
@@ -1371,6 +1423,7 @@ export class SnsService
     const c = await this.comment(id);
     if (c.replyStatus === 'posted')
       throw new BadRequestException('이미 답글을 달았어요.');
+    if (c.channel === 'nv') return this.replyNaver(u, c, body);
     const acc = c.channel as SnsAccount;
     const cred = await this.meta.cred(acc);
     if (!cred)
@@ -1414,6 +1467,36 @@ export class SnsService
       target: 'SnsComment',
       targetId: id,
       diff: { status: saved.replyStatus },
+    });
+    return this.commentView(saved);
+  }
+
+  /** 네이버 리뷰 답글: 맥미니가 스마트플레이스에 올린다 (올리는 중 → 답글 등록 · 등록 실패) */
+  private async replyNaver(u: AuthUser, c: SnsComment, body: string) {
+    if (c.replyStatus === 'posting')
+      throw new BadRequestException(
+        '맥미니가 올리는 중이에요. 잠시 기다려 주세요.',
+      );
+    if (!(await this.nvReady()))
+      throw new BadRequestException(
+        '네이버 플레이스가 연결되지 않았어요. 연결 화면에서 개발사 계정과 플레이스 주소를 넣어 주세요.',
+      );
+    const saved = await this.prisma.snsComment.update({
+      where: { id: c.id },
+      data: {
+        replyStatus: 'posting',
+        replyBody: body,
+        replyError: null,
+        replyBy: u.id,
+      },
+    });
+    await this.naver.enqueueReply(saved, body);
+    await this.audit.log({
+      actor: u,
+      action: 'sns.reply',
+      target: 'SnsComment',
+      targetId: c.id,
+      diff: { status: 'posting', channel: 'nv' },
     });
     return this.commentView(saved);
   }

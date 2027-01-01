@@ -18,6 +18,7 @@ import {
   type LandParams,
 } from './land-cache';
 import { InquiryService } from './inquiry.service';
+import { NaverPlaceService } from './naver-place.service';
 
 const SEEN = 'agent.lastSeen';
 const INFO = 'agent.info';
@@ -37,6 +38,7 @@ const OHOU_HOURS = [8, 22] as const;
 /** 수집기 프로필 폴더 첫 이름 → 연결 화면의 계정 */
 const PROFILE_KIND: Record<string, ExternalAccountKind> = {
   ohou: 'ohou',
+  naver: 'naver_place',
 };
 const MAC_KINDS = EXTERNAL_ACCOUNTS.filter((a) => a.at === 'macmini').map(
   (a) => a.kind,
@@ -73,6 +75,7 @@ export class CollectorService {
     private readonly jobs: JobsService,
     private readonly notifications: NotificationsService,
     private readonly inquiry: InquiryService,
+    private readonly naver: NaverPlaceService,
   ) {}
 
   private setSetting(key: string, value: Prisma.InputJsonValue) {
@@ -167,7 +170,9 @@ export class CollectorService {
         params:
           job.kind === 'ohou.inquiries'
             ? await this.withOhouLogin(job.params)
-            : job.params,
+            : job.kind === 'naver.login'
+              ? await this.naver.withLogin(job.params)
+              : job.params,
         attempts: job.attempts,
       });
     }
@@ -235,6 +240,12 @@ export class CollectorService {
           this.logger.warn(`오늘의집 상담 신청 넣기 오류: ${e.message}`),
         );
     }
+    if (job.kind.startsWith('naver.') && job.kind !== LAND_KIND)
+      await this.naver
+        .done(job.kind, (job.params ?? {}) as Record<string, unknown>, result)
+        .catch((e: Error) =>
+          this.logger.warn(`네이버 플레이스 결과 넣기 오류: ${e.message}`),
+        );
     // 네이버 부동산 결과는 화면이 읽기 전에 바로 기억한다 (미리 찾기도 이걸로 쓰인다)
     if (job.kind === LAND_KIND)
       await landRemember(
@@ -294,6 +305,15 @@ export class CollectorService {
     await this.trackStreak(job.kind, false, error).catch(() => undefined);
     if (job.kind === 'ohou.inquiries' && needsLogin)
       await this.ohouStatus('login_failed', error);
+    if (job.kind.startsWith('naver.') && job.kind !== LAND_KIND)
+      await this.naver
+        .fail(
+          job.kind,
+          (job.params ?? {}) as Record<string, unknown>,
+          error,
+          needsLogin,
+        )
+        .catch(() => undefined);
     if (needsLogin)
       await this.notifications.notifyAdmins({
         kind: 'collector.login',

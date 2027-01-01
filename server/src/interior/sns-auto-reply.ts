@@ -35,7 +35,7 @@ export interface SnsReplySettings {
   /** 예전 전체 스위치를 켠 시각 (channels 가 없을 때 옮기는 데만 쓴다) */
   autoReplySince: string | null;
   /** 채널마다 켠 시각 (ISO). 없는 채널은 꺼짐 (2026-12-30 채널마다) */
-  channels?: Partial<Record<'ig' | 'th', string>>;
+  channels?: Partial<Record<'ig' | 'th' | 'nv', string>>;
   /** 댓글 대상 */
   commentTarget?: CommentTarget;
   tone: string;
@@ -127,8 +127,19 @@ export function autoReplyEligible(
   s: Pick<SnsReplySettings, 'channels' | 'commentTarget'>,
   now: number,
 ) {
-  const since = s.channels?.[c.channel as 'ig' | 'th'];
-  if (!since || c.writtenAt.getTime() < Date.parse(since)) return false;
+  const since = s.channels?.[c.channel as 'ig' | 'th' | 'nv'];
+  if (!since) return false;
+  if (c.channel === 'nv') {
+    // 네이버 리뷰는 작성 날짜만 있다: 켠 날(한국 날짜) 이후 작성 + 켠 뒤 가져온 것
+    const day = Date.parse(
+      `${new Date(Date.parse(since) + 9 * 3_600_000).toISOString().slice(0, 10)}T00:00:00+09:00`,
+    );
+    if (
+      c.writtenAt.getTime() < day ||
+      c.createdAt.getTime() < Date.parse(since)
+    )
+      return false;
+  } else if (c.writtenAt.getTime() < Date.parse(since)) return false;
   if (isQuestion(c.body)) return false;
   if (commentTargetOf(s.commentTarget) === 'pos' && !isPositive(c.body))
     return false;

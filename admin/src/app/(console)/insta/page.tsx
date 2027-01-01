@@ -6,6 +6,7 @@ import { ChannelMark } from '@/components/channel-mark';
 import { usePhone } from '@/components/office-lib';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  COMMENT_CHANNELS,
   SNS_ACCOUNTS,
   SNS_CHANNELS,
   SNS_CHANNEL_ACCOUNT,
@@ -15,6 +16,7 @@ import {
   SNS_STATUS,
   SNS_TARGET_STATUS,
   snsCaptionFor,
+  type CommentChannel,
   type SnsAccount,
   type SnsChannel,
   type SnsReplyStatus,
@@ -66,7 +68,7 @@ interface Photo {
 }
 interface Comment {
   id: string;
-  channel: SnsAccount;
+  channel: CommentChannel;
   author: string | null;
   body: string;
   writtenAt: string;
@@ -79,14 +81,14 @@ interface Comment {
 interface ReplySettings {
   autoReply: boolean;
   /** 채널마다 켠 시각 (없는 채널은 꺼짐) */
-  channels?: Partial<Record<SnsAccount, string>>;
+  channels?: Partial<Record<CommentChannel, string>>;
   /** 댓글 대상: all(질문 뺀 모든 댓글) · pos(좋은 댓글만) */
   commentTarget?: 'all' | 'pos';
   tone: string;
   /** 가져오기 · 자동 답글 주기 (서버 sns-auto-reply.ts 와 같은 값) */
   timing?: { collectMin: number; replyAfterMin: number; checkEveryMin: number; commentLateHours: number };
 }
-type CommentsRes = { ready: Ready; counts: { todo: number; ig: number; th: number }; settings?: ReplySettings; items: Comment[] };
+type CommentsRes = { ready: Ready & { nv?: string | null }; counts: { todo: number; ig: number; th: number; nv?: number }; settings?: ReplySettings; items: Comment[] };
 
 const TONE: Record<SnsStatusKey, string> = {
   draft: '',
@@ -98,7 +100,7 @@ const TONE: Record<SnsStatusKey, string> = {
   canceled: '',
 };
 const TTONE: Record<SnsTargetStatus, string> = { pending: 'yel', done: 'grn', failed: 'red', skipped: 'yel' };
-const RTONE: Record<SnsReplyStatus, string> = { none: '', posted: 'grn', failed: 'red', skipped: '' };
+const RTONE: Record<SnsReplyStatus, string> = { none: '', posting: 'yel', posted: 'grn', failed: 'red', skipped: '' };
 const HINT: Record<SnsChannel, string> = { ig: '사진 · 4:5', reel: '동영상', story: '24시간', th: '글 + 사진' };
 /** 인스타는 게시물 하나에 해시태그를 5개까지만 받는다 */
 const MAX_TAGS = 5;
@@ -1005,7 +1007,7 @@ function SitePicker({
 
 function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: number) => void }) {
   const [status, setStatus] = useState<'todo' | 'done' | 'all'>('todo');
-  const [channel, setChannel] = useState<SnsAccount | 'all'>('all');
+  const [channel, setChannel] = useState<CommentChannel | 'all'>('all');
   const [d, setD] = useState<CommentsRes | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -1027,10 +1029,11 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
   const sync = async () => {
     setSyncing(true);
     try {
-      const r = await api<{ fresh: number; errors: string[]; accounts: number }>('sns/comments/sync', { method: 'POST', body: {} });
-      if (!r.accounts) toast('연결된 인스타 · 스레드가 없어요.');
-      else if (r.errors.length) toast(`가져오지 못했어요. ${r.errors[0]}`);
-      else toast(r.fresh ? `새 댓글 ${r.fresh}개를 가져왔어요.` : '새 댓글이 없어요.');
+      const r = await api<{ fresh: number; errors: string[]; accounts: number; nv?: number }>('sns/comments/sync', { method: 'POST', body: {} });
+      const nv = r.nv ? ' 네이버 리뷰는 맥미니가 곧 가져와요.' : '';
+      if (!r.accounts) toast(nv ? nv.trim() : '연결된 인스타 · 스레드 · 네이버 플레이스가 없어요.');
+      else if (r.errors.length) toast(`가져오지 못했어요. ${r.errors[0]}${nv}`);
+      else toast(`${r.fresh ? `새 댓글 ${r.fresh}개를 가져왔어요.` : '새 댓글이 없어요.'}${nv}`);
       reload();
     } catch (e) {
       err(e);
@@ -1059,7 +1062,7 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
         title={
           <span className="lk-ig-h">
             댓글
-            {d && (!phone || Object.values(d.ready).some((x) => x === null)) && <Accounts ready={d.ready} />}
+            {d && (!phone || (['ig', 'th'] as const).some((k) => d.ready[k] === null)) && <Accounts ready={d.ready} />}
           </span>
         }
         right={
@@ -1085,9 +1088,9 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
             ))}
           </div>
           <div className="seg ch">
-            {(['all', 'ig', 'th'] as const).map((k) => (
-              <button key={k} aria-label={k === 'all' ? '모든 채널' : SNS_ACCOUNTS[k]} className={channel === k ? 'on' : ''} onClick={() => (setChannel(k), setSelId(null))}>
-                {k === 'all' ? (phone ? '전체' : '모든 채널') : <><ChannelMark ch={k} size={18} /><span className="nm">{SNS_ACCOUNTS[k]}</span></>}
+            {(['all', 'ig', 'th', 'nv'] as const).map((k) => (
+              <button key={k} aria-label={k === 'all' ? '모든 채널' : COMMENT_CHANNELS[k]} className={channel === k ? 'on' : ''} onClick={() => (setChannel(k), setSelId(null))}>
+                {k === 'all' ? (phone ? '전체' : '모든 채널') : <><ChannelMark ch={k} size={18} /><span className="nm">{COMMENT_CHANNELS[k]}</span></>}
                 {k !== 'all' && d?.counts[k] ? ` ${d.counts[k]}` : ''}
               </button>
             ))}
@@ -1100,10 +1103,10 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
           <div className="lk-mset-line">
             <span>
               <em>자동 답글</em>
-              {(Object.keys(SNS_ACCOUNTS) as SnsAccount[]).map((k, i) => (
+              {(Object.keys(COMMENT_CHANNELS) as CommentChannel[]).map((k, i) => (
                 <Fragment key={k}>
                   {i ? <i /> : null}
-                  <ChannelMark ch={k} size={18} label={SNS_ACCOUNTS[k]} /> <b>{d?.ready?.[k] === null ? '연결 전' : st.channels?.[k] ? '켜짐' : '꺼짐'}</b>
+                  <ChannelMark ch={k} size={18} label={COMMENT_CHANNELS[k]} /> <b>{d?.ready?.[k] == null ? '연결 전' : st.channels?.[k] ? '켜짐' : '꺼짐'}</b>
                 </Fragment>
               ))}
             </span>
@@ -1122,7 +1125,7 @@ function CommentsTab({ canWrite, onCount }: { canWrite: boolean; onCount: (n: nu
               {items.map((c) => (
                 <div key={c.id} className={`it ${sel?.id === c.id ? 'on' : ''}`}>
                   <button type="button" aria-expanded={phone ? sel?.id === c.id : undefined} onClick={() => setSelId(phone && sel?.id === c.id ? null : c.id)}>
-                    <ChannelMark ch={c.channel} size={phone ? 24 : 22} label={SNS_ACCOUNTS[c.channel]} />
+                    <ChannelMark ch={c.channel} size={phone ? 24 : 22} label={COMMENT_CHANNELS[c.channel]} />
                     <span className="b">
                       <span className="h">
                         <b>{c.author ?? '익명'}</b>
@@ -1175,6 +1178,9 @@ function ReplyPanel({ c, canWrite, onSaved, onNext, inline }: { c: Comment; canW
         if (r.reply.status === 'posted') {
           toast('답글을 달았어요.');
           onNext();
+        } else if (r.reply.status === 'posting') {
+          toast('맥미니가 스마트플레이스에 올리고 있어요. 1~2분 뒤 답글 등록으로 바뀌어요.');
+          onNext();
         } else toast(`답글을 달지 못했어요. ${r.reply.error ?? ''}`);
       }
       if (k === 'skip') onNext();
@@ -1184,7 +1190,7 @@ function ReplyPanel({ c, canWrite, onSaved, onNext, inline }: { c: Comment; canW
       setBusy('');
     }
   };
-  const posted = c.reply.status === 'posted';
+  const posted = c.reply.status === 'posted' || c.reply.status === 'posting';
   return (
     <div className="col" style={{ gap: 12 }}>
       <div className="row" style={{ gap: 10, alignItems: 'flex-start', padding: 10, border: '1px solid var(--line)', borderRadius: 12 }}>
@@ -1193,13 +1199,13 @@ function ReplyPanel({ c, canWrite, onSaved, onNext, inline }: { c: Comment; canW
           <img src={c.post.thumb} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, flex: 'none' }} />
         )}
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="xs mut">{SNS_ACCOUNTS[c.channel]} 게시물</div>
+          <div className="xs mut">{c.channel === 'nv' ? '네이버 플레이스 방문자 리뷰' : `${COMMENT_CHANNELS[c.channel]} 게시물`}</div>
           <div className="xs" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
             {c.post.caption || '(글 없음)'}
           </div>
           {c.post.url && (
             <a href={c.post.url} target="_blank" rel="noreferrer" className="xs">
-              게시물 열기
+              {c.channel === 'nv' ? '플레이스 리뷰 보기' : '게시물 열기'}
             </a>
           )}
         </div>
@@ -1214,7 +1220,7 @@ function ReplyPanel({ c, canWrite, onSaved, onNext, inline }: { c: Comment; canW
       )}
       {posted ? (
         <div style={{ padding: 10, borderRadius: 12, background: 'rgba(62,207,142,.08)' }}>
-          <div className="xs mut">{c.reply.at ? `${mdt(c.reply.at)} 답글` : '답글'}</div>
+          <div className="xs mut">{c.reply.status === 'posting' ? '맥미니가 올리는 중' : c.reply.at ? `${mdt(c.reply.at)} 답글` : '답글'}</div>
           <div className="sm" style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>
             {c.reply.body}
           </div>
@@ -1247,7 +1253,7 @@ function ReplyPanel({ c, canWrite, onSaved, onNext, inline }: { c: Comment; canW
               )}
               <span className="grow" />
               <button className="btn sm acc" disabled={!!busy || !text.trim()} onClick={() => void act('reply')}>
-                {busy === 'reply' ? '다는 중' : `${SNS_ACCOUNTS[c.channel]}에 답글 달기`}
+                {busy === 'reply' ? '다는 중' : `${COMMENT_CHANNELS[c.channel]}에 답글 달기`}
               </button>
             </div>
           )}

@@ -11,6 +11,7 @@ import { StorageService } from '../files/storage.service';
 import { CollectorService } from './collector.service';
 import { LitlyService } from './litly.service';
 import { MetaOauthService } from './meta-oauth.service';
+import { NaverPlaceService } from './naver-place.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AccountLoginDto, UpdateAccountDto } from './conn.dto';
 
@@ -43,6 +44,7 @@ export class ConnService {
     private readonly meta: MetaOauthService,
     private readonly collector: CollectorService,
     private readonly litly: LitlyService,
+    private readonly naver: NaverPlaceService,
   ) {}
 
   async overview() {
@@ -176,10 +178,10 @@ export class ConnService {
     return this.overview();
   }
 
-  /** 오늘의집: 아이디 · 비밀번호를 암호화해 두고 맥미니가 바로 로그인해 보게 한다 */
+  /** 오늘의집 · 네이버 플레이스(개발사 계정): 아이디 · 비밀번호를 암호화해 두고 맥미니가 바로 로그인해 보게 한다 */
   async setLogin(u: AuthUser, kindRaw: string, d: AccountLoginDto) {
     const kind = this.kindOf(kindRaw);
-    if (kind !== 'ohou')
+    if (kind !== 'ohou' && kind !== 'naver_place')
       throw new BadRequestException(
         '아이디 · 비밀번호로 연결하는 계정이 아니에요.',
       );
@@ -205,7 +207,8 @@ export class ConnService {
       targetId: kind,
       diff: { username: data.username },
     });
-    await this.collector.ohouNow();
+    if (kind === 'ohou') await this.collector.ohouNow();
+    else await this.naver.login();
     return this.overview();
   }
 

@@ -1,3 +1,4 @@
+import { NaverPlaceService } from './naver-place.service';
 import { OhouService } from './ohou.service';
 import { CollectorService } from './collector.service';
 import { SnsService } from './sns.service';
@@ -53,6 +54,7 @@ import {
   EstimateViewController,
   SnsController,
   CollectorController,
+  NaverPlaceController,
   DashboardController,
   TodayController,
   InspectionController,
@@ -139,6 +141,7 @@ import { LandPrefetchService } from './land-prefetch.service';
     EstimateViewController,
     SnsController,
     CollectorController,
+    NaverPlaceController,
   ],
   providers: [
     MessagesService,
@@ -166,6 +169,7 @@ import { LandPrefetchService } from './land-prefetch.service';
     VendorReviewService,
     PunchService,
     InquiryService,
+    NaverPlaceService,
     LitlyService,
     ConnService,
     OhouService,

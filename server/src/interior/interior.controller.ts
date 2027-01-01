@@ -1,3 +1,4 @@
+import { NaverPlaceService } from './naver-place.service';
 import {
   Body,
   Controller,
@@ -89,6 +90,7 @@ import {
   AccountLoginDto,
   LitlyMapDto,
   LitlySheetDto,
+  NaverPlacesDto,
   UpdateAccountDto,
 } from './conn.dto';
 import { ConnService } from './conn.service';
@@ -1804,6 +1806,46 @@ export class CompanyController {
 }
 
 /** 연결 (메뉴 conn): 서버 설정 · 외부 계정 상태 */
+/** 네이버 플레이스: 개발사 계정 하나 + 플레이스 주소로 연동 (연결 화면) */
+@Controller('api/v1/naver-place')
+export class NaverPlaceController {
+  constructor(private readonly naver: NaverPlaceService) {}
+
+  @Get()
+  @Menu('conn', 'READ')
+  status() {
+    return this.naver.status();
+  }
+
+  @Put('places')
+  @Menu('conn', 'WRITE')
+  places(@CurrentUser() u: AuthUser, @Body() d: NaverPlacesDto) {
+    return this.naver.setPlaces(u, d.urls);
+  }
+
+  /** 맥미니 로그인 다시 */
+  @Post('login')
+  @HttpCode(200)
+  @Menu('conn', 'WRITE')
+  login() {
+    return this.naver.login();
+  }
+
+  /** 플레이스 연동 확인 (개발사 계정이 가져올 수 있는 플레이스 목록) */
+  @Post('check')
+  @HttpCode(200)
+  @Menu('conn', 'WRITE')
+  check() {
+    return this.naver.checkBizes();
+  }
+
+  @Get('jobs/:id')
+  @Menu('conn', 'READ')
+  job(@Param('id') id: string) {
+    return this.naver.job(id);
+  }
+}
+
 @Controller('api/v1/conn')
 export class ConnController {
   constructor(
@@ -1947,7 +1989,10 @@ export class MetaOauthController {
 /** 인스타 · 스레드 (메뉴 insta): 게시물(피드 · 릴스 · 스토리 · 스레드) · 댓글 */
 @Controller('api/v1/sns')
 export class SnsController {
-  constructor(private readonly sns: SnsService) {}
+  constructor(
+    private readonly sns: SnsService,
+    private readonly naver: NaverPlaceService,
+  ) {}
 
   @Get()
   @Menu('insta', 'READ')
@@ -2020,7 +2065,9 @@ export class SnsController {
   async syncComments() {
     const r = await this.sns.syncComments();
     if (r.fresh) await this.sns.draftReplies();
-    return r;
+    // 네이버 리뷰는 맥미니가 읽어 온다: 지금 한 번 맡기고, 들어오면 1시간 주기 초안에서 AI 가 쓴다
+    const nv = await this.naver.reviewsNow().catch(() => 0);
+    return { ...r, nv };
   }
 
   @Post('comments/:id/reply')

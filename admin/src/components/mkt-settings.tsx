@@ -7,8 +7,8 @@ import { ChannelMark } from './channel-mark';
 import { useChipSort } from './use-chip-sort';
 import './mkt-settings.css';
 
-type Ch = 'ig' | 'th';
-const NAME: Record<Ch, string> = { ig: '인스타그램', th: '스레드' };
+type Ch = 'ig' | 'th' | 'nv';
+const NAME: Record<Ch, string> = { ig: '인스타그램', th: '스레드', nv: '네이버 플레이스' };
 interface Reply {
   channels: Partial<Record<Ch, string>>;
   commentTarget: 'all' | 'pos';
@@ -237,15 +237,23 @@ export function MktSettings() {
         <Card title="자동 답글">
           <p className="lk-mset-p">켠 뒤에 달린 댓글부터 고른 말투로 달아요. 질문 댓글에는 달지 않으니 직접 답해 주세요.</p>
           <ul className="lk-mset-rows">
-            {(['ig', 'th'] as const).map((ch) => {
-              const linked = d.ready[ch] !== null;
+            {(['ig', 'th', 'nv'] as const).map((ch) => {
+              const linked = d.ready[ch] != null;
               const on = !!st.channels[ch];
               return (
                 <li key={ch}>
                   <ChannelMark ch={ch} />
                   <span className="grow">
                     <b>{NAME[ch]}</b>
-                    <small>{linked ? '댓글에 달아요' : '계정을 연결하면 켤 수 있어요'}</small>
+                    <small>
+                      {ch === 'nv'
+                        ? linked
+                          ? '방문자 리뷰에 달아요 (켠 날 작성된 리뷰부터)'
+                          : '개발사 계정과 플레이스 주소를 넣으면 켤 수 있어요'
+                        : linked
+                          ? '댓글에 달아요'
+                          : '계정을 연결하면 켤 수 있어요'}
+                    </small>
                   </span>
                   <button
                     type="button"

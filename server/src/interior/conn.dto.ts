@@ -1,4 +1,12 @@
-import { IsOptional, IsString, Length, ValidateIf } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsOptional,
+  IsString,
+  Length,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 
 /** 표시용 아이디 · 메모만 받는다. 비밀번호 · 토큰 칸은 일부러 없다(맥미니 · 서버 환경변수에만) */
 /** 아이디 · 비밀번호로 연결하는 계정(오늘의집). 비밀번호는 암호화해 두고 응답 · 로그에 내보내지 않는다 */
@@ -65,4 +73,13 @@ export class UpdateAccountDto {
   @IsString()
   @Length(0, 200)
   note?: string | null;
+}
+
+/** 네이버 플레이스 주소 목록 (통째로 저장) */
+export class NaverPlacesDto {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  urls!: string[];
 }

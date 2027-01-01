@@ -56,6 +56,7 @@ function collector(o: {
     } as any,
     { notifyAdmins: jest.fn(async () => undefined) } as any,
     {} as any,
+    {} as any,
   );
   return { svc, enqueue, prisma };
 }

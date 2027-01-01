@@ -672,6 +672,7 @@ export const freelancerTax = (amount: number) => Math.floor((amount * 0.03) / 10
  */
 export const EXTERNAL_ACCOUNTS = [
   { kind: 'ohou', label: '오늘의집', use: '시공 사례 · 상담 신청 · 리뷰', at: 'macmini' },
+  { kind: 'naver_place', label: '네이버 플레이스', use: '방문자 리뷰 가져오기 · 답글 (개발사 네이버 계정 하나로, 맥미니 로그인)', at: 'macmini' },
   { kind: 'litly', label: '리틀리', use: '문의 (리틀리가 적어 두는 구글 시트를 서버가 읽어 옴)', at: 'server' },
   { kind: 'meta', label: '인스타그램 · 스레드', use: '현장 사진 게시물 올리기 (Meta 공식 API, 로그인으로 연결)', at: 'server' },
 ] as const;
@@ -789,7 +790,10 @@ export type SnsStatusKey = keyof typeof SNS_STATUS;
 export const SNS_TARGET_STATUS = { pending: '올리는 중', done: '게시됨', failed: '실패', skipped: '건너뜀' } as const;
 export type SnsTargetStatus = keyof typeof SNS_TARGET_STATUS;
 /** 댓글 답글 상태 */
-export const SNS_REPLY_STATUS = { none: '답 안 함', posted: '답글 등록', failed: '등록 실패', skipped: '넘김' } as const;
+export const SNS_REPLY_STATUS = { none: '답 안 함', posting: '올리는 중', posted: '답글 등록', failed: '등록 실패', skipped: '넘김' } as const;
+/** 답글을 다는 채널: 인스타 · 스레드 댓글 + 네이버 플레이스 방문자 리뷰 (nv 는 맥미니 수집기가 올린다) */
+export const COMMENT_CHANNELS = { ig: '인스타그램', th: '스레드', nv: '네이버 플레이스' } as const;
+export type CommentChannel = keyof typeof COMMENT_CHANNELS;
 export type SnsReplyStatus = keyof typeof SNS_REPLY_STATUS;
 
 /** 채널별 본문: 캡션 + 해시태그 (스토리는 글 없음, 스레드는 500자). 라이트 captionFor 와 같다 */
