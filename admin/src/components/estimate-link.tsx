@@ -74,7 +74,7 @@ function EstimateLinkModal({ estimateId, canWrite, dirty, onClose }: { estimateI
                   <button className="btn sm acc" onClick={copy}>
                     복사
                   </button>
-                  <a className="btn sm ghost" href={s.url} target="_blank" rel="noreferrer">
+                  <a className="btn sm ghost" href={`${s.url}${s.url.includes('?') ? '&' : '?'}preview=1`} target="_blank" rel="noreferrer" title="회사에서 연 것은 손님이 연 횟수에 세지 않아요">
                     열어 보기
                   </a>
                 </div>

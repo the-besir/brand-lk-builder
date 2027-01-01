@@ -844,10 +844,11 @@ export class EstimatesController {
 export class EstimateViewController {
   constructor(private readonly links: EstimateLinkService) {}
 
+  /** count=0: 회사에서 '열어 보기'로 연 것 · 링크 미리 보기 로봇이라 손님 열람으로 세지 않는다 */
   @Public()
   @Get(':token')
-  view(@Param('token') token: string) {
-    return this.links.view(token);
+  view(@Param('token') token: string, @Query('count') count?: string) {
+    return this.links.view(token, count !== '0');
   }
 }
 

@@ -13,11 +13,7 @@ const BASE = () =>
   (process.env.SOLAPI_URL || 'https://api.solapi.com').replace(/\/$/, '');
 
 export const solapiReady = () =>
-  !!(
-    process.env.SOLAPI_API_KEY &&
-    process.env.SOLAPI_API_SECRET &&
-    from()
-  );
+  !!(process.env.SOLAPI_API_KEY && process.env.SOLAPI_API_SECRET && from());
 
 /** 솔라피에 등록해 카카오 검수를 통과한 알림톡 템플릿 */
 export interface AlimtalkTemplate {
@@ -27,6 +23,8 @@ export interface AlimtalkTemplate {
   content: string;
   /** 본문 · 버튼 주소에 쓰인 변수 이름 (보낼 때 이것만 넘긴다) */
   vars: string[];
+  /** 버튼 수 (0이면 링크 버튼 없이 글만 간다) */
+  buttons?: number;
 }
 
 interface SendResult {
@@ -149,6 +147,7 @@ export async function approvedTemplates(): Promise<AlimtalkTemplate[]> {
           pfId,
           name: t.name.trim(),
           content: t.content,
+          buttons: t.buttons?.length ?? 0,
           vars: templateVars(
             [
               t.content,

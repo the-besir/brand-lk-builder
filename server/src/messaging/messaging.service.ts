@@ -15,7 +15,10 @@ export type Plan =
   | {
       channel: 'alimtalk';
       text: string;
-      tpl: Pick<AlimtalkTemplate, 'templateId' | 'pfId' | 'name' | 'vars'>;
+      tpl: Pick<
+        AlimtalkTemplate,
+        'templateId' | 'pfId' | 'name' | 'vars' | 'buttons'
+      >;
       vars: Record<string, string>;
     }
   | { channel: 'sms'; why: string | null };
@@ -102,6 +105,7 @@ export class MessagingService {
         pfId: t.pfId,
         name: t.name,
         vars: t.vars,
+        buttons: t.buttons ?? 0,
       },
       vars: clean,
     };

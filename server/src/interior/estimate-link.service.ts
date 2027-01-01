@@ -102,8 +102,8 @@ export class EstimateLinkService {
     return this.status(id);
   }
 
-  /** 손님 화면 */
-  async view(token: string) {
+  /** 손님 화면. count=false 면 열람 횟수 · 첫 열람 알림을 남기지 않는다 */
+  async view(token: string, count = true) {
     const e = await this.prisma.estimate.findUnique({
       where: { linkTokenHash: sha256(token) },
       select: {
@@ -138,11 +138,12 @@ export class EstimateLinkService {
       throw new NotFoundException(
         '링크를 찾지 못했어요. 담당자에게 새 링크를 받아 주세요.',
       );
-    await this.prisma.estimate.update({
-      where: { id: e.id },
-      data: { linkViews: { increment: 1 }, linkViewedAt: new Date() },
-    });
-    if (e.linkViews === 0 && e.by)
+    if (count)
+      await this.prisma.estimate.update({
+        where: { id: e.id },
+        data: { linkViews: { increment: 1 }, linkViewedAt: new Date() },
+      });
+    if (count && e.linkViews === 0 && e.by)
       await this.notifications
         .notifyUsers([e.by], {
           kind: 'estimate.viewed',

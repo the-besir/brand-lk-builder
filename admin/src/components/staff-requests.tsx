@@ -133,7 +133,11 @@ export function StaffRequests({ compact = false }: { compact?: boolean }) {
                       : {}),
                 }, `${current === 'leave' ? ({ 1: '연차', 0.5: '반차', 0.25: '반반차' }[Number(f.get('days'))] ?? '휴가') : labels[current]} 승인 요청을 올렸어요.`)
               ) {
-                form.reset();
+                // 종류 · 휴가 일수는 그대로 두고 적은 내용만 비워요
+                for (const n of ['item', 'amount']) {
+                  const el = form.elements.namedItem(n);
+                  if (el instanceof HTMLInputElement) el.value = '';
+                }
                 setDate('');
                 show('PENDING');
               }

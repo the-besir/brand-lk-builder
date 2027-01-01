@@ -921,6 +921,8 @@ export class MessagesService implements OnModuleInit {
       toName: t.toName,
       toMask: t.phone ? maskPhone(t.phone) : null,
       channel: p.channel,
+      /** 알림톡 버튼 수 (버튼이 있을 때만 '버튼을 누르면 링크가 열려요'를 보여 준다) */
+      buttons: p.channel === 'alimtalk' ? (p.tpl.buttons ?? 0) : 0,
       /** 알림톡이 아닌 까닭 (문자일 때) */
       why: p.channel === 'sms' ? p.why : null,
       /** 알림톡은 카카오가 검수한 문구 그대로 나가 고칠 수 없다. 직접 보낼 때 쓰라고 문자 문구도 준다 */

@@ -32,6 +32,8 @@ interface Draft {
   why: string | null;
   /** 직접 보낼 때 쓰는 문자 문구 (주소가 들어 있다) */
   smsText: string;
+  /** 알림톡 버튼 수 */
+  buttons?: number;
   ready: boolean;
   /** 사무실 > 알림톡 · 문자에서 끈 종류 */
   off: boolean;
@@ -180,7 +182,7 @@ export function MessageModal({ kind, refId, onClose }: { kind: MsgKind; refId: s
             <textarea rows={Math.min(14, Math.max(6, text.split('\n').length + 1))} value={text} readOnly={ata} onChange={(e) => setText(e.target.value)} />
             {ata ? (
               <div className="xs mut" style={{ marginTop: -4 }}>
-                카카오 알림톡으로 가요. 카카오가 검수한 문구라 고칠 수 없어요. 버튼을 누르면 링크가 열려요. 카카오톡을 안 쓰는 번호면 같은 내용이 문자로 가요.
+                카카오 알림톡으로 가요. 카카오가 검수한 문구라 고칠 수 없어요.{d.buttons ? ' 버튼을 누르면 링크가 열려요.' : ''} 카카오톡을 안 쓰는 번호면 같은 내용이 문자로 가요.
               </div>
             ) : (
               <div className="xs mut" style={{ marginTop: -4 }}>

@@ -126,7 +126,7 @@ export default function ReceiptPrint({ params }: { params: Promise<{ id: string 
         <table className="lines">
           <thead>
             <tr>
-              <th>받은 날</th>
+              <th>{later.length ? '날짜' : '받은 날'}</th>
               <th>내용</th>
               <th>방법</th>
               <th className="r">금액</th>

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { read } from '@/api';
 import { TRADES, estimateTotals, lineAmount } from '@the-besir/shared';
 import { Account } from '../../p/[token]/soft';
@@ -58,15 +59,19 @@ interface EstimateView {
   };
 }
 
-const load = (token: string) => read<EstimateView>(`estimate-view/${encodeURIComponent(token)}`);
+// 링크 미리 보기 로봇(카톡 등)과 회사에서 '열어 보기'(?preview=1)로 연 것은 손님 열람으로 세지 않는다
+const BOT = /kakaotalk-scrap|facebookexternalhit|facebookcatalog|slackbot|twitterbot|discordbot|telegrambot|whatsapp|linkedinbot|yeti|daumoa|bingbot|googlebot|bot\/|crawler|spider|preview/i;
+const load = (token: string, count: boolean) => read<EstimateView>(`estimate-view/${encodeURIComponent(token)}${count ? '' : '?count=0'}`);
 
 const ymd = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월 ${Number(v.slice(8, 10))}일`;
 const n = (v: number) => v.toLocaleString('ko-KR');
 const SPACES = ['공통', '현관', '거실', '주방', '안방', '작은방1', '작은방2', '드레스룸', '욕실1', '욕실2', '발코니'];
 
-export default async function EstimatePage({ params }: { params: Promise<{ token: string }> }) {
+export default async function EstimatePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ preview?: string }> }) {
   const { token } = await params;
-  const e = await load(token);
+  const { preview } = await searchParams;
+  const bot = BOT.test((await headers()).get('user-agent') ?? '');
+  const e = await load(token, !preview && !bot);
   if (!e) {
     return (
       <main style={{ maxWidth: 560, margin: '0 auto', padding: '40px 16px' }}>
