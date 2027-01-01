@@ -186,7 +186,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ token
           {(e.designs ?? []).map((d, k) => (
             <div key={k} style={{ marginBottom: 16 }}>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                {d.name} <span className="mut" style={{ fontWeight: 400, fontSize: 13 }}>· 약 {d.innerPyeong}평</span>
+                {d.name} <span className="mut" style={{ fontWeight: 400, fontSize: 13 }}>· 전용 약 {d.innerPyeong}평</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
                 {d.shots.map((s, i) => (

@@ -52,7 +52,13 @@ html[data-mood],html[data-mood] body{background:#eff3f8!important;color:#111!imp
 }
 `;
 
-export const kDay = (v: string | null | undefined) => (v ? `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월 ${Number(v.slice(8, 10))}일` : '');
+// 시각이 붙은 값(접수 시각 등)은 한국 날짜로 바꿔 찍어요. 날짜만 있는 값은 UTC 자정이라 9시간을 더해도 같은 날이에요.
+const kstYmd = (v: string) => (v.length > 10 && !Number.isNaN(Date.parse(v)) ? new Date(Date.parse(v) + 9 * 3600_000).toISOString().slice(0, 10) : v);
+export const kDay = (v: string | null | undefined) => {
+  if (!v) return '';
+  const d = kstYmd(v);
+  return `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+};
 export interface Company {
   name: string;
   ceo?: string;
