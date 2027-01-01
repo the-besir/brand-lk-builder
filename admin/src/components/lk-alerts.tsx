@@ -48,7 +48,8 @@ async function load() {
   await Promise.all([
     api<Alert[]>('notifications')
       .then((r) => {
-        store.rows = r;
+        // 예전에 쌓인 '손님님' 같은 제목도 바로잡아 보여 줘요
+        store.rows = r.map((x) => ({ ...x, title: x.title.replace(/님님/g, '님'), body: x.body?.replace(/님님/g, '님') ?? x.body }));
         store.failed = false;
       })
       .catch(() => {

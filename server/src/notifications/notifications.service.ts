@@ -23,6 +23,14 @@ export class NotificationsService {
   async notifyUsers(userIds: string[], n: NewNotification) {
     const ids = [...new Set(userIds.filter(Boolean))];
     if (!ids.length) return;
+    // 이름이 '테스트2 손님'처럼 '님'으로 끝나면 '손님님'이 되지 않게
+    n = {
+      ...n,
+      title: n.title.replace(/님님/g, '님'),
+      ...(typeof n.body === 'string'
+        ? { body: n.body.replace(/님님/g, '님') }
+        : {}),
+    };
     const data = await this.byPrefs(ids, n);
     if (!data.length) return;
     await this.prisma.notification.createMany({ data });
@@ -81,12 +89,23 @@ export class NotificationsService {
     );
   }
 
-  list(userId: string) {
-    return this.prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+  /** 안 읽은 알림은 모두(300개까지) 주고, 읽은 알림은 최근 50개만 붙인다. 종 숫자가 목록에서 세어지기 때문 */
+  async list(userId: string) {
+    const [unread, read] = await Promise.all([
+      this.prisma.notification.findMany({
+        where: { userId, readAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+      }),
+      this.prisma.notification.findMany({
+        where: { userId, readAt: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+    ]);
+    return [...unread, ...read].sort(
+      (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+    );
   }
 
   async markRead(userId: string, ids?: string[]) {
